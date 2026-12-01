@@ -86,7 +86,6 @@ final class ExposedTypes {
         .enum$,
         .extensionType,
       }.contains(element.kind) &&
-      element.range != null &&
       isPrivateName(element.name);
 
   Future<Map<String, ExposedMembers>?> _readLibrary(String library) async {
