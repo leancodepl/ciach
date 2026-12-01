@@ -17,8 +17,7 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart'
-    show DocumentSymbol, Location, TypeHierarchyItem;
+import 'package:pro_lsp/pro_lsp.dart' show Location, TypeHierarchyItem;
 
 /// One override hierarchy: operators that override each other.
 final class OperatorHierarchy {
@@ -89,23 +88,19 @@ final class _HierarchyLookup {
   final LspClient _client;
   final String _analysisRoot;
 
-  late final _symbols = CachedMap<String, Future<List<DocumentSymbol>>>(
-    (uri) => _client.documentSymbol(.parse(uri)),
-  );
-
   /// The subtypes of each type, the direct and the indirect ones.
   late final _subtypes = CachedMap<Location, Future<List<Location>>>(
     (type) => _client.implementations(.parse(type.uri), type.range.start),
   );
 
-  /// The direct supertypes of each type.
-  late final _supertypes = CachedMap<Location, Future<List<TypeHierarchyItem>>>(
+  /// Every supertype of each type, the direct and the indirect ones.
+  late final _supertypes = CachedMap<Location, Future<Set<TypeHierarchyItem>>>(
     (type) async =>
         await (await _client.typeHierarchyItems(
           .parse(type.uri),
           type.range.start,
-        )).firstOrNull?.let(_client.supertypes) ??
-        const [],
+        )).firstOrNull?.let(_client.allSupertypes) ??
+        const {},
   );
 
   /// Returns [operator] and the other members of its hierarchy, or `null`
@@ -141,7 +136,7 @@ final class _HierarchyLookup {
   /// A member of an extension has none.
   Future<List<Location>> _relatedTo(Location member, _OperatorKind kind) async {
     final declaring = symbolCovering(
-      await _symbols[member.uri],
+      await _client.documentSymbol(.parse(member.uri)),
       member.range.start,
     );
     if (declaring == null) {
@@ -162,39 +157,32 @@ final class _HierarchyLookup {
   Future<List<Location>> _operatorsInSupertypes(
     Location type,
     _OperatorKind kind,
-  ) async {
-    final overridden = <Location>[];
-    final seen = <Location>{};
-    final pending = [type];
-    while (pending.isNotEmpty) {
-      for (final item in await _supertypes[pending.removeLast()]) {
-        final supertype = Location(uri: item.uri, range: item.selectionRange);
-        if (!seen.add(supertype)) {
-          continue;
-        }
-        pending.add(supertype);
-        if (await _declaredOperator(supertype, kind) case final declared?) {
-          overridden.add(declared);
-        }
-      }
-    }
-    return overridden;
-  }
+  ) async => [
+    for (final item in await _supertypes[type])
+      ?await _declaredOperator(
+        .new(uri: item.uri, range: item.selectionRange),
+        kind,
+      ),
+  ];
 
   /// Returns the operator of [kind] that [type] declares, if any.
   Future<Location?> _declaredOperator(
     Location type,
     _OperatorKind kind,
-  ) async => symbolNamedAt(await _symbols[type.uri], type.range.start)?.children
-      ?.firstWhereOrNull(
-        (member) =>
-            member.isOperator &&
-            member.name == kind.name &&
-            member.hasNoParameters == kind.isUnary,
-      )
-      ?.let<Location>(
-        (member) => .new(uri: type.uri, range: member.selectionRange),
-      );
+  ) async =>
+      symbolNamedAt(
+            await _client.documentSymbol(.parse(type.uri)),
+            type.range.start,
+          )?.children
+          ?.firstWhereOrNull(
+            (member) =>
+                member.isOperator &&
+                member.name == kind.name &&
+                member.hasNoParameters == kind.isUnary,
+          )
+          ?.let<Location>(
+            (member) => .new(uri: type.uri, range: member.selectionRange),
+          );
 
   bool _isInsideAnalysisRoot(Location declaration) =>
       Uri.parse(declaration.uri).isScheme('file') &&
