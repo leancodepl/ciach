@@ -5,6 +5,23 @@
   from the SDK or another package, is never reported. See
   [MIGRATION.md](MIGRATION.md).
   ([#157](https://github.com/leancodepl/ciach/pull/157))
+- Add `annotation` rules to `entry-points`. The rule
+  `{annotation: Story, package: stories}` keeps every declaration annotated
+  with `Story`, with a subtype of it, or with a constant that holds one.
+  ([#180](https://github.com/leancodepl/ciach/pull/180))
+- Stop reporting a declaration annotated with a constant that holds a Flutter
+  `Preview` or `MultiPreview`, such as `@preview` for
+  `const preview = Preview();`.
+  ([#180](https://github.com/leancodepl/ciach/pull/180))
+
+## 0.7.2
+
+- Stop reporting the declarations in Pigeon input files that Pigeon generates
+  code from. ([#183](https://github.com/leancodepl/ciach/pull/183))
+- Fix reporting the later variables of a top-level statement such as
+  `@pragma('vm:entry-point') int a = 0, b = 0;`. Before, only `a` was kept by
+  the annotation, or by a `// ciach:ignore` above the statement, and `b` was
+  reported as unused. ([#174](https://github.com/leancodepl/ciach/pull/174))
 - Stop reporting Flutter widget previews: the declarations annotated with
   `@Preview` or `@MultiPreview`, or with a subtype of either, in a package
   that depends on `flutter`. ([#179](https://github.com/leancodepl/ciach/pull/179))

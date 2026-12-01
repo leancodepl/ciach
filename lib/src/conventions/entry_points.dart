@@ -1,5 +1,6 @@
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/conventions/test_reflective_loader.dart';
+import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:collection/collection.dart';
 import 'package:glob/glob.dart';
@@ -8,18 +9,20 @@ import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
 
 part 'annotation_named_entry_point.dart';
 part 'named_entry_point.dart';
+part 'pigeon_input_entry_point.dart';
 part 'subtype_entry_point.dart';
 
 /// A declaration a framework or tool calls by convention, with no source
 /// reference for the search to find.
 ///
-/// A rule selects declarations by their name, by an annotation or by a
-/// supertype, in the files it lives in. It keeps what it selects, and for a
-/// type, it may keep some of the type's members too. That is the whole
-/// contract the callers apply themselves — flutter_tools finds
-/// `flutter_test_config.dart` by name and generates a call to
-/// `testExecutable` — so a rule says nothing about the declaration's shape.
-/// The compiler enforces the shape at the generated call site.
+/// A rule selects declarations by their name, by an annotation, by a
+/// supertype, or, in a Pigeon input file, by their kind and keywords, in the
+/// files it lives in. It keeps what it selects, and for a type, it may keep
+/// some of the type's members too. That is the whole contract the callers
+/// apply themselves — flutter_tools finds `flutter_test_config.dart` by name
+/// and generates a call to `testExecutable` — so a rule that selects by name
+/// says nothing about the declaration's shape. The compiler enforces the
+/// shape at the generated call site.
 sealed class EntryPoint {
   /// Creates a rule that selects the declaration called [name], which is
   /// `name` or `Container.member`. [files] are POSIX globs relative to the
@@ -47,16 +50,22 @@ sealed class EntryPoint {
     List<String> files,
   }) = SubtypeEntryPoint;
 
-  /// Creates a rule that selects every declaration with an annotation called
-  /// [annotation] that one of [packages] declares, and whose first argument
-  /// is the string [argument] unless that is `null`. With [subtypes], it selects a declaration whose annotation calls
-  /// a constructor of the class [annotation] or of a subtype of it instead,
-  /// also through a typedef. It keeps the declaration for [reason] and, in a
-  /// type, the [members].
+  /// Creates a rule that keeps the declarations annotated with [annotation],
+  /// which one of [packages] declares. It keeps them for [reason] and, in a
+  /// type, also keeps the [members].
+  ///
+  /// The rule compares the name after the `@` with [annotation]. With
+  /// [matchesClass], it compares the class of the annotation's object
+  /// instead, and counts its subtypes. A rule for `Story` then also keeps
+  /// `@DarkStory()` for a subclass, `@StoryAlias()` for a typedef and
+  /// `@story` for `const story = Story();`.
+  ///
+  /// With [argument], the first argument of the constructor call has to be
+  /// that string, as `'vm:entry-point'` is in `@pragma('vm:entry-point')`.
   factory EntryPoint.annotationNamed(
     String annotation, {
     required Set<String> packages,
-    bool subtypes,
+    bool matchesClass,
     String? argument,
     String? reason,
     KeptMembers? members,
@@ -95,11 +104,49 @@ sealed class EntryPoint {
     return .new(name: name, files: files, reason: reason);
   }
 
+  /// Creates an [EntryPoint.annotationNamed] rule from the `entry-points`
+  /// setting. The rule compares the class of the annotation's object, so a
+  /// subtype of the class and a constant count too.
+  ///
+  /// Throws a [FormatException] if [annotation] is not a class name or
+  /// [package] is not a package name. The constructor throws for a glob that
+  /// does not parse.
+  factory EntryPoint.annotationFromConfig(
+    String annotation, {
+    required String package,
+    List<String> files = const [],
+    String reason = _configReason,
+  }) {
+    if (annotation.startsWith('@')) {
+      throw FormatException(
+        "'$annotation': write the class name without `@`, such as `${annotation.substring(1)}`.",
+      );
+    }
+    if (annotation.contains('.') || !_qualifiedName.hasMatch(annotation)) {
+      throw FormatException(
+        "'$annotation' is not a class name; expected an identifier such as 'Story'.",
+      );
+    }
+    if (!_packageName.hasMatch(package)) {
+      throw FormatException(
+        "'$package' is not a package name; expected a name such as 'storybook', without `package:`.",
+      );
+    }
+    return .annotationNamed(
+      annotation,
+      packages: {package},
+      matchesClass: true,
+      files: files,
+      reason: reason,
+    );
+  }
+
   static const _configReason = 'listed under `entry-points` in the config file';
   static final _posix = p.Context(style: .posix);
   static final _qualifiedName = RegExp(
     r'^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)?$',
   );
+  static final _packageName = RegExp(r'^[a-z_][a-z0-9_]*$');
 
   /// The file globs as written; empty matches any file.
   List<String> get files => [for (final glob in _globs) glob.pattern];
@@ -218,6 +265,10 @@ final class KeptMembers {
 
 /// Which members of a type a rule keeps.
 enum MemberSelection {
+  /// Every member, private ones too, which Pigeon reads from a class or an
+  /// enum in an input file.
+  allMembers,
+
   /// The public methods, which Serverpod's dispatcher calls.
   publicMethods,
 
@@ -230,21 +281,21 @@ enum MemberSelection {
   reflectiveTestMethods;
 
   /// Whether [member] is one of the selected members.
-  bool includes(DocumentSymbol member) =>
-      !isPrivateName(member.name) &&
-      switch (this) {
-        publicMethods => member.kind == .method,
-        publicMembers => member.kind != .constructor,
-        reflectiveTestMethods =>
-          member.kind == .method && isReflectiveTestMethod(member.name),
-      };
+  bool includes(DocumentSymbol member) => switch (this) {
+    allMembers => true,
+    _ when isPrivateName(member.name) => false,
+    publicMethods => member.kind == .method,
+    publicMembers => member.kind != .constructor,
+    reflectiveTestMethods =>
+      member.kind == .method && isReflectiveTestMethod(member.name),
+  };
 }
 
 /// A kind of request that a rule needs the analysis server to answer before
 /// it can select a declaration.
 enum ServerLookup {
-  /// The class that an annotation's constructor call creates, and its
-  /// supertypes.
+  /// The class of the object that an annotation creates, through a
+  /// constructor call or a constant, and its supertypes.
   annotationClasses,
 
   /// The supertypes of a class.
