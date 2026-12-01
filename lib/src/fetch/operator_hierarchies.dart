@@ -48,28 +48,26 @@ Future<List<OperatorHierarchy>> operatorHierarchies(
   // Skipping `==` here saves the requests that would only reach `Object.==`.
   final lookedUp = operators.where((o) => o.symbol.name != '==').toList();
   final membersOf = await mapPooled(lookedUp, concurrency, lookup.membersOf);
-  var hierarchies = <OperatorHierarchy>[];
+  final hierarchyOf = <Location, OperatorHierarchy>{};
   for (final (i, members) in membersOf.indexed) {
     if (members == null) {
       continue;
     }
     // The lookups of two operators in one hierarchy can return different
     // members, so hierarchies that share a member are merged.
-    final overlapping = hierarchies
-        .where((hierarchy) => hierarchy.members.any(members.contains))
-        .toList();
-    hierarchies = [
-      ...hierarchies.whereNot(overlapping.contains),
-      .new(
-        {...members, for (final hierarchy in overlapping) ...hierarchy.members},
-        [
-          for (final hierarchy in overlapping) ...hierarchy.candidates,
-          lookedUp[i],
-        ],
-      ),
-    ];
+    final overlapping = {for (final member in members) ?hierarchyOf[member]};
+    final merged = OperatorHierarchy(
+      {...members, for (final hierarchy in overlapping) ...hierarchy.members},
+      [
+        for (final hierarchy in overlapping) ...hierarchy.candidates,
+        lookedUp[i],
+      ],
+    );
+    for (final member in merged.members) {
+      hierarchyOf[member] = merged;
+    }
   }
-  return hierarchies;
+  return hierarchyOf.values.toSet().toList();
 }
 
 /// An operator's name and whether it is unary, because a class can declare
