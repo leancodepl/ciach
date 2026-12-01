@@ -204,5 +204,174 @@ void f() {}
         'override',
       ]);
     });
+
+    test('the tokens before the name run from the code to the name', () {
+      Outline outline({required bool withName}) => .fromJson({
+        'element': {
+          'kind': 'FUNCTION',
+          'name': 'f',
+          if (withName)
+            'range': {
+              'start': {'line': 2, 'character': 5},
+              'end': {'line': 2, 'character': 6},
+            },
+        },
+        'range': {
+          'start': {'line': 0, 'character': 0},
+          'end': {'line': 2, 'character': 11},
+        },
+        'codeRange': {
+          'start': {'line': 2, 'character': 0},
+          'end': {'line': 2, 'character': 11},
+        },
+      });
+      expect(
+        sources
+            .tokensBeforeName(path, outline(withName: true))
+            .map((t) => t.text),
+        ['void'],
+      );
+      expect(sources.tokensBeforeName(path, outline(withName: false)), isEmpty);
+    });
+  });
+
+  SemanticToken token(String type, String text) => .new(
+    line: 0,
+    character: 0,
+    length: text.length,
+    type: type,
+    modifiers: const {},
+    text: text,
+  );
+
+  group('SemanticToken.stringValue', () {
+    test('is the text between the quotes of a plain string literal', () {
+      expect(
+        [
+          "'vm:entry-point'",
+          '"vm:entry-point"',
+          "r'vm:entry-point'",
+          "'''vm:entry-point'''",
+          '"""vm:entry-point"""',
+        ].map((text) => token('string', text).stringValue),
+        everyElement('vm:entry-point'),
+      );
+    });
+
+    test(
+      'is `null` for a string with an escape or an interpolation, and for another token',
+      () {
+        expect(
+          [
+            token('string', r"'vm:entry\-point'"),
+            token('string', r"'vm:$point'"),
+            token('string', '\'vm:entry-point"'),
+            token('variable', 'entryPoint'),
+          ].map((token) => token.stringValue),
+          everyElement(isNull),
+        );
+      },
+    );
+  });
+
+  group('SemanticTokenLookup.annotationArgumentAfter', () {
+    // The tokens that the server gives annotations: their punctuation has
+    // the type `annotation`.
+    final at = token('annotation', '@');
+    final open = token('annotation', '(');
+    final close = token('annotation', ')');
+    SemanticToken string(String text) => token('string', text);
+    SemanticToken name(String text) => token('class', text);
+
+    test('is the first argument, from the `@` or from the name', () {
+      final tokens = [
+        at,
+        name('pragma'),
+        open,
+        string("'vm:entry-point'"),
+        close,
+      ];
+
+      expect(
+        (tokens.annotationArgumentAfter(0), tokens.annotationArgumentAfter(1)),
+        ('vm:entry-point', 'vm:entry-point'),
+      );
+    });
+
+    test('skips an import prefix, type arguments and a named constructor', () {
+      final prefixed = [
+        at,
+        token('variable', 'core'),
+        token('annotation', '.'),
+        name('pragma'),
+        open,
+        string("'a'"),
+        close,
+      ];
+      final typed = [
+        at,
+        name('Story'),
+        token('annotation', '<'),
+        name('int'),
+        token('annotation', '>('),
+        string("'b'"),
+        close,
+      ];
+      final named = [
+        at,
+        name('Story'),
+        token('annotation', '<'),
+        name('int'),
+        token('annotation', '>.'),
+        token('method', 'dark'),
+        open,
+        string("'c'"),
+        close,
+      ];
+
+      expect(
+        [
+          prefixed.annotationArgumentAfter(0),
+          typed.annotationArgumentAfter(0),
+          named.annotationArgumentAfter(0),
+        ],
+        ['a', 'b', 'c'],
+      );
+    });
+
+    test(
+      'is `null` without arguments and for a first argument that is no plain string',
+      () {
+        final cases = [
+          // `@story @Story('a')`: the argument of the next annotation is
+          // not the constant's.
+          [
+            at,
+            token('property', 'story'),
+            at,
+            name('Story'),
+            open,
+            string("'a'"),
+            close,
+          ],
+          // `@Story()`
+          [at, name('Story'), open, close],
+          // `@Story(b: 'a')`
+          [
+            at,
+            name('Story'),
+            open,
+            token('parameter', 'b'),
+            string("'a'"),
+            close,
+          ],
+        ];
+
+        expect(
+          cases.map((tokens) => tokens.annotationArgumentAfter(0)),
+          everyElement(isNull),
+        );
+      },
+    );
   });
 }

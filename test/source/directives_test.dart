@@ -55,6 +55,22 @@ import "a.dart" if (dart.library.io) "b.dart";
     });
   });
 
+  test(
+    '`Directive.importsIn` returns the imports that are not commented out',
+    () {
+      expect(
+        Directive.importsIn('''
+import 'a.dart';
+// import 'b.dart';
+export 'c.dart';
+part 'd.dart';
+import "e.dart" as e;
+''').map((import) => import.uris.single.namedGroup('uri')),
+        ['a.dart', 'e.dart'],
+      );
+    },
+  );
+
   group('libraryOf and filesOfLibrary', () {
     late Directory dir;
 
@@ -85,7 +101,7 @@ import "a.dart" if (dart.library.io) "b.dart";
     test('a part that names its library by name has no known library', () {
       final paths = write({'a.dart': 'part of my.lib;'});
 
-      expect(libraryOf(paths['a.dart']!, PackageResolver()), isNull);
+      expect(libraryOf(paths['a.dart']!, .new()), isNull);
     });
 
     test('`part of` directives that form a cycle have no library', () {
@@ -94,7 +110,7 @@ import "a.dart" if (dart.library.io) "b.dart";
         'b.dart': "part of 'a.dart';",
       });
 
-      expect(libraryOf(paths['a.dart']!, PackageResolver()), isNull);
+      expect(libraryOf(paths['a.dart']!, .new()), isNull);
     });
   });
 }

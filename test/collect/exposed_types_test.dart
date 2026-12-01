@@ -11,7 +11,6 @@ import 'dart:io';
 
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
-import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -51,7 +50,7 @@ void main() {
     }
     final library = sources.keys.first;
     final unit = await client.outline(File(library).uri);
-    return await ExposedTypes(client, SourceIndex()).of(library, unit);
+    return await ExposedTypes(client, .new()).of(library, unit);
   }
 
   test('a supertype of a public class exposes its instance members', () async {
