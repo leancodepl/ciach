@@ -17,7 +17,8 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, TypeHierarchyItem;
+import 'package:pro_lsp/pro_lsp.dart'
+    show DocumentSymbol, Location, TypeHierarchyItem;
 
 /// One override hierarchy: operators that override each other.
 final class OperatorHierarchy {
@@ -76,6 +77,20 @@ final class _OperatorKind {
 
   final String name;
   final bool isUnary;
+
+  /// Returns the operator of this kind that [type] declares among the
+  /// [symbols] of its file, if any.
+  Location? declaredBy(Location type, List<DocumentSymbol> symbols) =>
+      symbolNamedAt(symbols, type.range.start)?.children
+          ?.firstWhereOrNull(
+            (member) =>
+                member.isOperator &&
+                member.name == name &&
+                member.hasNoParameters == isUnary,
+          )
+          ?.let(
+            (member) => Location(uri: type.uri, range: member.selectionRange),
+          );
 }
 
 /// Finds the members of hierarchies, and caches the server's answers, which
@@ -168,19 +183,7 @@ final class _HierarchyLookup {
     Location type,
     _OperatorKind kind,
   ) async =>
-      symbolNamedAt(
-            await _client.documentSymbol(.parse(type.uri)),
-            type.range.start,
-          )?.children
-          ?.firstWhereOrNull(
-            (member) =>
-                member.isOperator &&
-                member.name == kind.name &&
-                member.hasNoParameters == kind.isUnary,
-          )
-          ?.let<Location>(
-            (member) => .new(uri: type.uri, range: member.selectionRange),
-          );
+      kind.declaredBy(type, await _client.documentSymbol(.parse(type.uri)));
 
   bool _isInsideAnalysisRoot(Location declaration) =>
       Uri.parse(declaration.uri).isScheme('file') &&
