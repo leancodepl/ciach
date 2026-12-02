@@ -88,9 +88,7 @@ final class _OperatorKind {
                 member.name == name &&
                 member.hasNoParameters == isUnary,
           )
-          ?.let(
-            (member) => Location(uri: type.uri, range: member.selectionRange),
-          );
+          ?.let((member) => .new(uri: type.uri, range: member.selectionRange));
 }
 
 /// Finds the members of hierarchies, and caches the server's answers, which

@@ -221,10 +221,10 @@ Use a dot shorthand wherever the context type lets you: `.new(path, c)`
 rather than `DeclKey(path, c)`, `.plain` rather than `Style.plain`, including
 inside lambdas whose return type the context already fixes. Never replace a
 shorthand with the full type name. Don't add a type argument only to give a
-shorthand its context: write `?.let((member) => Location(…))`, not
-`?.let<Location>((member) => .new(…))`. When the expression ends an `async`
-function, whose return type makes `let` infer a `FutureOr`, move the
-synchronous part into a function of its own. Annotation arguments are the exception:
+shorthand its context: where the return type gives it, write
+`?.let((member) => .new(…))`, not `?.let<Location>((member) => .new(…))`. When
+the expression ends an `async` function, whose return type makes `let` infer a
+`FutureOr`, move the synchronous part into a function of its own. Annotation arguments are the exception:
 `@Timeout(Duration(minutes: 5))` stays, since `package:test` parses it with
 an evaluator of its own that knows no shorthands. Give a top-level or static
 field a declared type when its initializer has a shorthand inside the
