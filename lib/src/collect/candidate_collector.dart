@@ -76,8 +76,8 @@ final class CandidateCollector {
   /// `--verbose`.
   void reportSkipped() => _kept.report();
 
-  /// The declarations of the open file [path] worth checking, where
-  /// [exposedTypes] reads the same [client].
+  /// The declarations of the open file [path] worth checking. [exposedTypes]
+  /// tells which private types of its library a public declaration exposes.
   Future<List<Candidate>> collect(
     LspClient client,
     ExposedTypes exposedTypes,
