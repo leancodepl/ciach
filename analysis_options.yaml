@@ -2,11 +2,6 @@
 # them run the same lint rules and plugins.
 include: package:leancode_lint/analysis_options.yaml
 
-linter:
-  rules:
-    # pana scores the package with package:lints, which has this rule.
-    implicit_call_tearoffs: true
-
 plugins:
   leancode_lint:
     version: ^28.0.0
