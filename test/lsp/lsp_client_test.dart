@@ -79,7 +79,7 @@ exit $exitCode
   });
 
   // Fails references like the Dart server: bare error, then a logMessage.
-  // Reports [version] in `initialize` when it is given.
+  // With `version`, it also reports that version in `initialize`.
   String failingReferencesServer({String? version}) {
     final server = File(p.join(tmp.path, 'server.dart'))
       ..writeAsStringSync(r'''

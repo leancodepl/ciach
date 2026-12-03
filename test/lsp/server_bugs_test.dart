@@ -17,7 +17,7 @@ void main() {
   };
 
   test(
-    '`missedOperatorUses` affects a server before 3.15.0-125.0.dev, one that reports no version and one built from source',
+    '`missedOperatorUses` affects a server before 3.15.0-125.0.dev, one that reports no version and a build of the `main` branch',
     () {
       expect(
         affected(.missedOperatorUses, [

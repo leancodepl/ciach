@@ -113,7 +113,8 @@ class LspClient {
   SemanticTokensLegend get semanticTokensLegend => _semanticTokensLegend;
 
   /// The Dart SDK version that the server reports, such as `3.14.2`. `null`
-  /// until [initialize], or when the server reports none.
+  /// until [initialize], and when the server reports none or one that isn't
+  /// a semantic version.
   Version? get serverVersion => _serverVersion;
 
   /// Spawns `<dart> language-server --protocol=lsp` and wires up the client.

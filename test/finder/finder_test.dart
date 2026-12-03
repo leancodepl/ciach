@@ -33,8 +33,8 @@ import '../support/sdk_version.dart';
 
 /// Whether the analysis server of the SDK that runs the tests misses the
 /// references that the recovery finds. Dart 3.14.0 fixes dart-lang/sdk#63903
-/// and dart-lang/sdk#63944; there, the server finds these references itself,
-/// and the recovery reports nothing.
+/// and dart-lang/sdk#63944, so its server finds these references itself, and
+/// the recovery reports nothing.
 final _serverMissesReferences = sdkVersion < Version(3, 14, 0);
 
 void main() {

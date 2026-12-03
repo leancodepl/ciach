@@ -7,9 +7,10 @@
 /// Finds the uses of operators, such as `a + b`, `a[i]` and `case < 0`.
 ///
 /// On a server with [ServerBug.missedOperatorUses], the reference search
-/// misses most of them. There, each operator is renamed in unsaved copies of
-/// the files, together with the operators that it overrides and that override
-/// it. Every compile error that this causes is a use.
+/// misses most of them, so each operator is renamed in unsaved copies of the
+/// files, together with the operators that it overrides and that override it.
+/// Every compile error that this causes is a use. On other servers, the uses
+/// come from the reference search.
 library;
 
 import 'dart:io';
