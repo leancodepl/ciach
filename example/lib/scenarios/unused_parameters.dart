@@ -47,6 +47,13 @@ class Account {
   final String name;
 }
 
+class Animal(final String name, {required final int legs});
+
+/// `nickname` -> UNUSED in a primary constructor; `super.name` and
+/// `super.legs` pass their values on, and `final int age` is a field.
+class Dog(super.name, final int age, String nickname, {required super.legs})
+    extends Animal;
+
 extension Shouting on String {
   /// `times` -> UNUSED in an extension method.
   String shout(int times) => toUpperCase();
@@ -123,6 +130,17 @@ class Range(final int start, int step) {
   final int end = start + step;
 }
 
+/// `lives` is read by the body of the primary constructor.
+class Cat(super.name, int lives, {required super.legs}) extends Animal {
+  this : assert(lives > 0);
+}
+
+/// The server's outline has no constructor for the primary constructor of an
+/// enum, so `unchecked` isn't reported.
+enum Coin(final int cents, int unchecked) {
+  penny(1, 0),
+}
+
 /// External: no body here.
 external void native(int handle);
 
@@ -160,6 +178,9 @@ void useParameters() {
   [1].forEach(Square().resize);
   print(Derived.from(1).id);
   print(Range(1, 2).end);
+  print(Dog('Rex', 3, 'R', legs: 4).age);
+  print(Cat('Tom', 9, legs: 4).legs);
+  print(Coin.penny.cents);
   keptByMarker(1);
   native(1);
   print('a'.shout(2));

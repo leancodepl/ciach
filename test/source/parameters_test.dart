@@ -120,6 +120,47 @@ class B extends A {
         expect(await ownOf(source, 'B'), ['own']);
       },
     );
+
+    test(
+      'leaves out each form of `super.x` in a primary constructor',
+      () async {
+        const source = '''
+class A(int a, int Function(int) f, [int b = 0]) {}
+class B(int super.a, int super.f(int inner), [super.b = 1, int own = 0]) extends A;
+class C({required int c}) {}
+class D({required super.c, int own = 0}) extends C;
+''';
+        expect(await ownOf(source, 'B'), ['own']);
+        expect(await ownOf(source, 'D'), ['own']);
+      },
+    );
+
+    test(
+      'leaves out each form of a declaring parameter and `this.x`',
+      () async {
+        const source = '''
+class C(var int a, final b, covariant var int c, final int Function(int x) f, this.g, int plain, [final int d = 0]) {
+  final int g;
+}
+class D(int plain, {required final int e});
+''';
+        expect(await ownOf(source, 'C'), ['plain']);
+        expect(await ownOf(source, 'D'), ['plain']);
+      },
+    );
+
+    test(
+      'lists the parameters of a named and a `const` primary constructor',
+      () async {
+        expect(
+          await ownOf('class C.named(final int a, int plain);\n', 'C.named'),
+          ['plain'],
+        );
+        expect(await ownOf('class const C(final int a, int plain);\n', 'C'), [
+          'plain',
+        ]);
+      },
+    );
   });
 
   group('isRead', () {

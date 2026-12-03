@@ -48,6 +48,7 @@ void main() {
         'Printer.write.prefix',
         'Printer.repeat.count',
         'Account.new.currency',
+        'Dog.new.nickname',
         'Shouting.shout.times',
         'Level.new.weight',
       });
