@@ -1044,7 +1044,7 @@ void main() {
     ('--public', true),
   ]) {
     test(
-      '$option keeps the members of a private class that an exported package hands out',
+      '$option keeps the members of a private class that a public function of an exported package returns',
       () async {
         final result = await runFinder(
           exportedPackages: const ['**'],

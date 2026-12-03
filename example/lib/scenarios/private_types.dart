@@ -109,7 +109,8 @@ class _Aliased {
   /// Never called -> UNUSED, but public: `Alias.create()` calls it.
   _Aliased.create();
 
-  /// Never called -> UNUSED, but public: `Alias` hands it out.
+  /// Never called -> UNUSED, but public: other libraries can call it on an
+  /// `Alias`.
   void aliased() {}
 
   /// Never called -> UNUSED, but public: `Alias.util()` calls it.
@@ -119,8 +120,8 @@ class _Aliased {
 typedef Alias = _Aliased;
 
 class _PartAliased {
-  /// Never called -> UNUSED, but public: `PartAlias`, in the part file,
-  /// hands it out.
+  /// Never called -> UNUSED, but public: other libraries can call it on a
+  /// `PartAlias`, which the part file declares.
   void partAliased() {}
 }
 
@@ -139,7 +140,7 @@ enum _Tier {
 
 typedef Tier = _Tier;
 
-/// Called by `main` -> USED. Hands out a `_Tool`.
+/// Called by `main` -> USED. It returns a `_Tool` to other libraries.
 _Tool makeTool() => _Tool();
 
 class _Tool {

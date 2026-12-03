@@ -169,7 +169,7 @@ that are report-only because removing them would not compile:
 | `--config <path>` | auto | Read this config file instead of the discovered one. See [Configuration file](#configuration-file). |
 | `--no-config` | off | Ignore the config file. |
 | `--analysis-root <path>` | the scanned path | Count references from this whole directory, not just the scanned package. See [Monorepos][docs-packages]. |
-| `--[no-]public` | on | Report public declarations too. Off reports only private ones: `_`-prefixed, an unnamed extension and its members, or a member of a `_`-prefixed type that no public declaration hands out. |
+| `--[no-]public` | on | Report public declarations too. Off reports only private ones: `_`-prefixed, an unnamed extension and its members, or a member of a `_`-prefixed type that other packages cannot reach through a public declaration. |
 | `--[no-]generated` | off | Scan generated files (`*.g.dart`, `*.freezed.dart`, `*.mocks.dart`, …) too. |
 | `--exported-packages <glob>` | none | Packages that code outside the analysis imports, such as one published to pub.dev: their public API is not reported. Repeatable. See [Library packages][docs-packages]. |
 | `--[no-]project-config` | on | Read [entry points][docs-skips] and [generated files][docs-skips] from `pubspec.yaml`, `build.yaml`, `l10n.yaml`, `analysis_options.yaml`, `firebase.json` and Pigeon input files. |

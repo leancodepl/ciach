@@ -36,11 +36,11 @@ enum ExposedMembers {
 /// Which private types other libraries can reach through a public
 /// declaration, so that their members count as public.
 ///
-/// A public declaration in any file of the library exposes the private types
+/// A public declaration in any file of the library exposes each private type
 /// that its signature or header names, such as the return type of a public
-/// function.
-/// An exposed private type exposes the ones that its own signatures name. A
-/// body never hands a type out.
+/// function. An exposed private type in turn exposes the private types that
+/// its own public signatures name. A type that only a function body names
+/// stays private, since other libraries see the signature, not the body.
 final class ExposedTypes {
   ExposedTypes(this._client, this._sources);
 
