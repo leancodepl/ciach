@@ -8,6 +8,9 @@
   `Preview` or `MultiPreview`, such as `@preview` for
   `const preview = Preview();`.
   ([#180](https://github.com/leancodepl/ciach/pull/180))
+- `--no-public` now also reports the unused members of a private type,
+  unless other packages can reach the type through a public declaration.
+  ([#135](https://github.com/leancodepl/ciach/pull/135))
 
 ## 0.7.2
 

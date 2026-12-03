@@ -13,8 +13,9 @@ changelog, pull request descriptions and review replies.
   "selects a declaration whose annotation creates an object of the class
   [annotation] or of a subtype instead" became two sentences.
 - Say things literally. Avoid stilted or figurative phrases such as "X, less
-  the Y", "gives way to", "is dead with", "reads as unused" or "knows a CI
-  runner from a terminal".
+  the Y", "gives way to", "is dead with", "reads as unused", "knows a CI
+  runner from a terminal" or "a body never hands a type out", and don't let a
+  phrase that you like spread through the pull request.
 - Make every reference clear. Write "too", "also", "both", "there", "these
   prefixes" or "the change" only when the same sentence names what they refer
   to. Don't leave out a predicate ("each member is a finding, but they aren't")
@@ -138,7 +139,9 @@ easy-to-follow sentences, not how it works inside.
 
 A function's doc comment starts with what the function does or returns
 ("Returns …"), says what a parameter holds when that isn't obvious, and gives
-an example when a term is abstract. A comment that contrasts two things, such
+an example when a term is abstract. Write such an example as a short snippet
+of its own, such as `class B extends _A`, not with the names of a test fixture
+such as `Alias.create()`. A comment that contrasts two things, such
 as the class of an annotation and the name after its `@`, shows a case where
 they differ: `@DarkPreview()` for a subclass of `Preview`. Keep a doc comment
 about as short as the doc comments of its neighbors. Leave the evidence for a
@@ -146,7 +149,8 @@ claim, such as the SDK code that you read or how many runs you checked, to the
 pull request and the review reply. Don't add doc comments that the member's
 siblings lack or that repeat the name, and don't describe the internal steps or
 why a caller needs the member. When a name confuses a reader, rename it instead
-of lengthening its comment.
+of lengthening its comment. A class's doc comment says in a few sentences what
+the class decides; its special cases go on the members that handle them.
 
 A comment says what the code can't show: why a condition needs all rather than
 any, which part of a category a function handles and why, whether paths are
@@ -398,6 +402,12 @@ explicit null check.
   should change. When the complete change is possible, make it in the same pull
   request and list the cases that block it, instead of only reporting what a
   later pull request could remove.
+- When ciach can't be sure that a declaration is unused, it keeps it. A
+  missed finding is acceptable; a removal that breaks the build of the user's
+  code, or of a package that uses it, is the worst outcome, and no speedup
+  justifies the risk. When a check trusts an answer that may be wrong, such
+  as the server's references or a guess about which files hold the uses, make
+  it err toward keeping.
 - Don't leave a case out as a shortcut, and never because of a limit that you
   haven't checked ("can't be told apart"). Check what the exclusion does to the
   rest of the code, and whether it undoes the point of the pull request. This
