@@ -225,7 +225,7 @@ class LspClient {
       ),
     );
     _semanticTokensLegend = .fromCapabilities(result.capabilities.toJson());
-    _serverVersion = result.serverInfo?.version?.let(Version.parse);
+    _serverVersion = result.serverInfo?.version?.let(_parsedVersion);
     if (emptyRoot == null) {
       return;
     }
@@ -727,6 +727,16 @@ class LspClient {
     } on FileSystemException {
       // The OS cleans up the temp directory later.
     }
+  }
+}
+
+/// Returns [version] parsed, or `null` when it isn't a semantic version, such
+/// as `3.14`.
+Version? _parsedVersion(String version) {
+  try {
+    return Version.parse(version);
+  } on FormatException {
+    return null;
   }
 }
 

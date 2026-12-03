@@ -6,9 +6,11 @@ import 'dart:io';
 
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
-import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
+
+import '../support/sdk_version.dart';
 
 void main() {
   late Directory tmp;
@@ -77,7 +79,8 @@ exit $exitCode
   });
 
   // Fails references like the Dart server: bare error, then a logMessage.
-  String failingReferencesServer() {
+  // Reports [version] in `initialize` when it is given.
+  String failingReferencesServer({String? version}) {
     final server = File(p.join(tmp.path, 'server.dart'))
       ..writeAsStringSync(r'''
 import 'dart:convert';
@@ -89,7 +92,7 @@ void send(Map<String, Object?> message) {
   stdout.add(body);
 }
 
-void main() {
+void main(List<String> args) {
   var buffer = <int>[];
   stdin.listen((chunk) {
     buffer.addAll(chunk);
@@ -109,7 +112,14 @@ void main() {
       final id = message['id'];
       switch (message['method']) {
         case 'initialize':
-          send({'id': id, 'result': {'capabilities': <String, Object?>{}}});
+          send({
+            'id': id,
+            'result': {
+              'capabilities': <String, Object?>{},
+              if (args.isNotEmpty)
+                'serverInfo': {'name': 'fake', 'version': args.first},
+            },
+          });
         case 'textDocument/references':
           const error = 'An error occurred while handling '
               'textDocument/references request';
@@ -136,7 +146,7 @@ void main() {
 ''');
     final script = File(p.join(tmp.path, 'dart'))
       ..writeAsStringSync(
-        '#!/bin/sh\nexec "${Platform.resolvedExecutable}" "${server.path}"\n',
+        '#!/bin/sh\nexec "${Platform.resolvedExecutable}" "${server.path}"${version?.let((v) => ' "$v"') ?? ''}\n',
       );
     Process.runSync('chmod', ['+x', script.path]);
     return script.path;
@@ -367,10 +377,20 @@ void main(List<String> args) {
       addTearDown(client.dispose);
       await client.initialize(tmp.uri);
 
-      expect(
-        client.serverVersion,
-        Version.parse(Platform.version.split(' ').first),
+      expect(client.serverVersion, sdkVersion);
+    },
+  );
+
+  test(
+    '`serverVersion` is `null` when the server reports a version that is not a semantic version',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: failingReferencesServer(version: '3.14'),
       );
+      addTearDown(client.dispose);
+      await client.initialize(tmp.uri);
+
+      expect(client.serverVersion, isNull);
     },
   );
 

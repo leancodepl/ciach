@@ -5,9 +5,10 @@ a project, so it runs into reference-search bugs that an editor rarely hits.
 These are the ones we reported to the Dart SDK. On an SDK without the fix, the
 affected code can be reported as unused, or the query can fail.
 
-ciach works around the bugs that hide references, and skips each workaround
-when the analysis server reports a Dart version that has the fix. `ServerBug`
-in `lib/src/lsp/server_bugs.dart` lists the workarounds and these versions.
+ciach finds the uses of operators by renaming them and reading the compile
+errors that this causes, unless the analysis server reports a Dart version
+that fixes #64629 and #64630. `ServerBug` in `lib/src/lsp/server_bugs.dart`
+holds that version.
 
 The Dart SDK takes changes through Gerrit rather than pull requests, so each
 fix links to its CL and to the commit it landed as.

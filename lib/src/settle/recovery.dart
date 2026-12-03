@@ -7,7 +7,6 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/cross_library_refs.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
-import 'package:ciach/src/lsp/server_bugs.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -21,7 +20,6 @@ final _log = Logger('ciach.finder');
 
 /// The secondary definition check over the rounds of a run: probes each name
 /// a round leaves unreferenced, once, and words what it recovers as warnings.
-/// It runs only on a server that has [ServerBug.missedReferences].
 final class ReferenceRecovery {
   ReferenceRecovery({
     required SourceIndex sources,
@@ -54,9 +52,6 @@ final class ReferenceRecovery {
     List<List<Location>> liveRefs,
     List<List<Location>> refsByCandidate,
   ) {
-    if (!ServerBug.missedReferences.affects(client.serverVersion)) {
-      return .value(.empty);
-    }
     final unsure = [
       for (final (i, candidate) in candidates.indexed)
         if (_classifier.externalRefs(candidate, liveRefs[i]).isEmpty &&

@@ -197,6 +197,45 @@ void main() => print((const Split() + const Split()) / const Split());
   );
 
   test(
+    'counts the index operators that `??=` on an index, a cascade and `?[]` use in another file',
+    () async {
+      expect(
+        await findUnusedIn(
+          library: '''
+class IfNullIndex {
+  int? operator [](int index) => null;
+  void operator []=(int index, int? value) {}
+}
+
+class CascadeIndex {
+  int operator [](int index) => 0;
+  void operator []=(int index, int value) {}
+}
+
+class NullAwareIndex {
+  int operator [](int index) => 0;
+}
+''',
+          main: '''
+import 'package:ops/ops.dart';
+
+NullAwareIndex? maybeIndex() => null;
+
+void main() {
+  final ifNull = IfNullIndex();
+  ifNull[0] ??= 1;
+  print(CascadeIndex()..[0] = 1);
+  print(CascadeIndex()..[0]);
+  print(maybeIndex()?[0]);
+}
+''',
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
     'counts a use through a class that inherits `+` from two interfaces for both of them',
     () async {
       expect(

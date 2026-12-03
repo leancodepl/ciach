@@ -15,7 +15,6 @@ import 'dart:io';
 
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/finder.dart';
-import 'package:ciach/src/lsp/server_bugs.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
@@ -30,13 +29,13 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 
 import '../support/copy_tree.dart';
+import '../support/sdk_version.dart';
 
-/// Whether the recovery runs on the analysis server of the SDK that runs the
-/// tests. Without the bug, the server finds the references itself, and the
-/// recovery reports nothing.
-final _recoveryRuns = ServerBug.missedReferences.affects(
-  Version.parse(Platform.version.split(' ').first),
-);
+/// Whether the analysis server of the SDK that runs the tests misses the
+/// references that the recovery finds. Dart 3.14.0 fixes dart-lang/sdk#63903
+/// and dart-lang/sdk#63944; there, the server finds these references itself,
+/// and the recovery reports nothing.
+final _serverMissesReferences = sdkVersion < Version(3, 14, 0);
 
 void main() {
   // The example package doubles as the test fixture: a real `sample_pkg`
@@ -1595,7 +1594,7 @@ void main() {
           result.recoveredReferences
               .where((w) => w.qualifiedName == 'XrefSurface.glossy')
               .map((w) => p.basename(w.usageFilePath)),
-          _recoveryRuns ? ['xref_uses.dart'] : isEmpty,
+          _serverMissesReferences ? ['xref_uses.dart'] : isEmpty,
         );
       },
     );
@@ -1642,7 +1641,7 @@ void main() {
         expect(signOut.usageFilePath, endsWith('xref_uses.dart'));
         expect(signOut.message, contains('likely a Dart SDK find-references'));
       },
-      skip: _recoveryRuns
+      skip: _serverMissesReferences
           ? false
           : 'The analysis server of this SDK finds these references.',
     );
@@ -1679,7 +1678,10 @@ void main() {
 
     expect(unused, contains('deadUnshownGetter'));
     expect(unused, isNot(contains('liveShownGetter')));
-    expect(recovered, _recoveryRuns ? contains('liveShownGetter') : isEmpty);
+    expect(
+      recovered,
+      _serverMissesReferences ? contains('liveShownGetter') : isEmpty,
+    );
   });
 
   group('conditional imports', () {
@@ -1747,7 +1749,10 @@ void main() {
         expect(unused, contains('DeadState.status'));
         // The used-only-cross-file namesake is recovered, not reported.
         expect(unused, isNot(contains('LiveState.status')));
-        expect(warned, _recoveryRuns ? {'LiveState.status'} : isEmpty);
+        expect(
+          warned,
+          _serverMissesReferences ? {'LiveState.status'} : isEmpty,
+        );
       },
     );
   });

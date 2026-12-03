@@ -17,31 +17,7 @@ void main() {
   };
 
   test(
-    '`missedReferences` affects a server before 3.14.0, its dev builds included, and one that reports no version',
-    () {
-      expect(
-        affected(.missedReferences, [
-          null,
-          '3.13.7',
-          '3.14.0-300.0.dev',
-          '3.14.0',
-          '3.14.2',
-          '3.15.0-196.0.dev',
-        ]),
-        {
-          null: true,
-          '3.13.7': true,
-          '3.14.0-300.0.dev': true,
-          '3.14.0': false,
-          '3.14.2': false,
-          '3.15.0-196.0.dev': false,
-        },
-      );
-    },
-  );
-
-  test(
-    '`missedOperatorUses` affects a server before 3.15.0-125.0.dev and one that reports no version',
+    '`missedOperatorUses` affects a server before 3.15.0-125.0.dev, one that reports no version and one built from source',
     () {
       expect(
         affected(.missedOperatorUses, [
@@ -51,6 +27,7 @@ void main() {
           '3.15.0-125.0.dev',
           '3.15.0-196.0.dev',
           '3.15.0',
+          '3.16.0-edge.0123abc',
         ]),
         {
           null: true,
@@ -59,6 +36,7 @@ void main() {
           '3.15.0-125.0.dev': false,
           '3.15.0-196.0.dev': false,
           '3.15.0': false,
+          '3.16.0-edge.0123abc': true,
         },
       );
     },
