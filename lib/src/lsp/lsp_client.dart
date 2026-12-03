@@ -735,7 +735,7 @@ class LspClient {
 /// as `3.14`.
 Version? _parsedVersion(String version) {
   try {
-    return Version.parse(version);
+    return .parse(version);
   } on FormatException {
     return null;
   }
