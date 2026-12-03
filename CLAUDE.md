@@ -13,8 +13,9 @@ changelog, pull request descriptions and review replies.
   "selects a declaration whose annotation creates an object of the class
   [annotation] or of a subtype instead" became two sentences.
 - Say things literally. Avoid stilted or figurative phrases such as "X, less
-  the Y", "gives way to", "is dead with", "reads as unused" or "knows a CI
-  runner from a terminal".
+  the Y", "gives way to", "is dead with", "reads as unused", "knows a CI
+  runner from a terminal" or "a body never hands a type out", and don't let a
+  phrase that you like spread through the pull request.
 - Make every reference clear. Write "too", "also", "both", "there", "these
   prefixes" or "the change" only when the same sentence names what they refer
   to. Don't leave out a predicate ("each member is a finding, but they aren't")
