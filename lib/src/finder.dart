@@ -362,7 +362,7 @@ class Ciach {
     'variant is not checked.',
   );
 
-  /// The references of [collected], less the candidates left unchecked.
+  /// The references of [collected], without the candidates left unchecked.
   ///
   /// Members of an unexported type wait until the types' references show
   /// which ones another package can reach; the rest are settled by

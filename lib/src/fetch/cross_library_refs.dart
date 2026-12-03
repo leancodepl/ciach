@@ -217,7 +217,7 @@ class CrossLibraryReferences {
       decl: {...sites, ...?other._usageByDecl[decl]},
   });
 
-  /// The recoveries less the usage sites (absolute path, position) that pass
+  /// The recoveries without the usage sites (absolute path, position) that pass
   /// [test].
   CrossLibraryReferences whereNot(
     bool Function(String path, Position position) test,

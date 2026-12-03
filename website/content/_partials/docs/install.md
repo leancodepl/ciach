@@ -17,4 +17,4 @@ dart install ciach
 dart pub add --dev ciach
 ```
 
-The native binary runs the analysis server with the `dart` on your `PATH` (an fvm or Flutter `dart` works too); `--dart <path>` picks another one.
+The native binary runs the analysis server with the `dart` on your `PATH` (an FVM or Flutter `dart` works too); `--dart <path>` picks another one.

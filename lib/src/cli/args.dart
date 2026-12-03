@@ -234,7 +234,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
       // Rejects an unknown kind wherever it came from; the conversion to
       // symbol kinds happens later.
       customValidator: parseKinds,
-      // Listed in `usage`, which can read them off kindAliases.
+      // Listed in `usage`, which can read them off `kindAliases`.
       helpText:
           'Restrict to these declaration kinds (comma-separated). The kinds are listed at the end of this help.',
     ),

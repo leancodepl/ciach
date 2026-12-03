@@ -8,7 +8,7 @@ part 'faq.scopes.dart';
 
 class const FaqEntry(final String question, final String answer);
 
-/// Shared with the FAQPage JSON-LD, so the structured data and the visible
+/// Shared with the `FAQPage` JSON-LD, so the structured data and the visible
 /// answers can never drift apart. Backticks mark inline code; the structured
 /// data drops them.
 const faqEntries = [

@@ -4,6 +4,14 @@ The rules in this section apply to every sentence you write: doc comments, code
 comments, test names, messages, `--help`, README.md, the website, the
 changelog, pull request descriptions and review replies.
 
+Vale checks some of these rules in the Markdown files and in the comments of
+the Dart files: run `dart run tool/vale.dart`. Its rules are in
+`.vale/styles/Ciach/`. The spelling check skips code in backticks and doc
+references such as `[rootPath]`, and flags other code. So put code in
+backticks rather than adding it to
+`.vale/styles/config/vocabularies/Ciach/accept.txt`, which lists the names
+and terms that the check accepts.
+
 - Write full sentences that read right the first time. Keep "that" and "which"
   where they make a sentence easier to read, and keep articles and verbs: "the
   statement that the symbols belong to", not "the statement the symbols belong
@@ -15,7 +23,8 @@ changelog, pull request descriptions and review replies.
 - Say things literally. Avoid stilted or figurative phrases such as "X, less
   the Y", "gives way to", "is dead with", "reads as unused", "knows a CI
   runner from a terminal" or "a body never hands a type out", and don't let a
-  phrase that you like spread through the pull request.
+  phrase that you like spread through the pull request. `Ciach.Figurative`
+  flags these phrases.
 - Make every reference clear. Write "too", "also", "both", "there", "these
   prefixes" or "the change" only when the same sentence names what they refer
   to. Don't leave out a predicate ("each member is a finding, but they aren't")
@@ -36,8 +45,9 @@ changelog, pull request descriptions and review replies.
   versions that every supported setup already has; the `sdk:` constraint in
   `pubspec.yaml` says what is supported.
 - Don't repeat a word a few words after you used it ("Detect CI. In CI, …").
-- Use US spelling, and a neutral tone in docs: "the marker says that they are
-  kept on purpose", not "you said so".
+- Use US spelling, which `Ciach.USSpelling` checks.
+- Use a neutral tone in docs: "the marker says that they are kept on
+  purpose", not "you said so".
 - When a change makes any text untrue, whether a comment, the docs, the help
   text or the pull request description, fix that text in the same change.
 - When a reviewer flags one sentence, reread all the prose that the pull
@@ -636,7 +646,8 @@ request that you didn't open, suggest the rule instead of pushing it.
   request description, with the code that it would flag and how a quick fix
   would rewrite it. Once a lint enforces a rule, cut the rule here down to a
   pointer to the lint. `prefer_multiline_string` and `prefer_let` started as
-  rules in this file.
+  rules in this file. A rule about prose that a pattern can check, such as a
+  phrase to avoid, goes in a Vale rule in `.vale/styles/Ciach/`.
 
 # Pull requests
 
@@ -674,11 +685,13 @@ multi-line `run: |` script consistently.
 Use the newest patch of the Dart SDK line CI installs (`sdk: 'x.y'` in
 `.github/workflows/test.yml`): an older patch can format differently. Then
 run what CI runs. In the root, where `dart pub get` also resolves `example/`:
-`dart analyze --fatal-infos`, `dart format --set-exit-if-changed .` and
-`dart test`. In `tool/ciach_lints/`: `dart pub get` and `dart test`. In
-`website/`, a Dart package of its own with its own workflow: `dart pub get`,
-`dart analyze --fatal-infos`, `dart format --set-exit-if-changed .` and
-`dart test`, which renders the committed assets and compares them.
+`dart analyze --fatal-infos`, `dart format --set-exit-if-changed .`,
+`dart test` and, with [Vale](https://vale.sh/docs/install) installed,
+`dart run tool/vale.dart`. In `tool/ciach_lints/`: `dart pub get` and
+`dart test`. In `website/`, a Dart package of its own with its own workflow:
+`dart pub get`, `dart analyze --fatal-infos`,
+`dart format --set-exit-if-changed .` and `dart test`, which renders the
+committed assets and compares them.
 
 When the base branch moves, merge it in; never rebase, amend or force-push a
 pushed branch, even when asked to update it with `main`. A hunk that lands in a

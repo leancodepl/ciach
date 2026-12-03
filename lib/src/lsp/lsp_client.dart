@@ -56,7 +56,7 @@ class LspClient {
   /// Set when the server dies outside [dispose].
   AnalysisServerExitedException? _exitError;
 
-  /// Completers waiting for the server to become idle.
+  /// The `Completer`s waiting for the server to become idle.
   final _idleWaiters = <Completer<void>>[];
 
   /// True from when [initialize] adds the workspace folder until the server

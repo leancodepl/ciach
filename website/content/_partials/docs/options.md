@@ -15,7 +15,7 @@
 | `--no-public` | Report private declarations only. Cheapest mode. |
 | `--exported-packages <glob>` | Packages that code outside the analysis imports, such as one published to pub.dev, whose API is not reported. |
 | `--remove`, `--force` | Delete what was found after confirming. `--force` skips the prompt. |
-| `-f, --format <fmt>` | text, json, github, azure, teamcity, sarif, checkstyle or gitlab. |
+| `-f, --format <fmt>` | `text`, `json`, `github`, `azure`, `teamcity`, `sarif`, `checkstyle` or `gitlab`. |
 | `--set-exit-if-changed` | Exit 1 when anything is found. On by default in CI. |
 | `-k, --kinds <list>` | Restrict to declaration kinds, e.g. `class,function,method`. |
 | `-i, --include <glob>`, `-e, --exclude <glob>` | Include or exclude file globs. References are still counted from everywhere. |

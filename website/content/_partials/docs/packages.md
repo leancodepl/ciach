@@ -12,7 +12,7 @@
 
 ### Library packages
 
-By default, ciach checks the API of every package, which suits an app. But it can't see importers outside the analysis. So list in `exported-packages` the packages that code outside the analysis imports, such as one published to pub.dev or used as a git dependency. ciach then doesn't report what other packages can import from them: the libraries under `lib/` outside `lib/src/`, what they export (`show`/`hide` respected), and the members of any type those hand out, say in a return type, a field or a supertype.
+By default, ciach checks the API of every package, which suits an app. But it can't see importers outside the analysis. So list in `exported-packages` the packages that code outside the analysis imports, such as one published to pub.dev or used as a git dependency. ciach then doesn't report what other packages can import from them: the libraries under `lib/` outside `lib/src/`, what they export (`show`/`hide` respected), and the members of any type that other packages can reach through them, such as in a return type, a field or a supertype.
 
 Each entry is a glob of a package directory, relative to the scanned path. `'**'` matches every package:
 

@@ -15,7 +15,7 @@ typedef PackageTree = ({Set<String> dartFiles, Set<String> libDirs});
 /// Walks [root], never entering a skipped directory. Paths are absolute and
 /// normalized.
 PackageTree scanPackageTree(String root) {
-  final files = _filesUnder(.new(root));
+  final files = filesUnder(.new(root));
   return (
     dartFiles: {
       for (final file in files)
@@ -28,11 +28,12 @@ PackageTree scanPackageTree(String root) {
   );
 }
 
-/// Every file under [dir], never entering a skipped directory.
-List<String> _filesUnder(Directory dir) => [
+/// Every file under [dir], never entering a skipped directory. Paths are
+/// absolute and normalized.
+List<String> filesUnder(Directory dir) => [
   for (final entity in dir.listSync(followLinks: false))
     if (entity is Directory && !isInSkippedDir(p.basename(entity.path)))
-      ..._filesUnder(entity)
+      ...filesUnder(entity)
     else if (entity is File)
       p.normalize(entity.absolute.path),
 ];
@@ -109,7 +110,7 @@ final class PackageResolver {
   /// This is true if the package has its own package config. It is also true
   /// if the package is a workspace member and the workspace's package config
   /// lists it. A parent package's config doesn't count, because it doesn't
-  /// include this package's dev_dependencies.
+  /// include this package's `dev_dependencies`.
   bool isResolved(String root) =>
       _configFile(root).existsSync() || _isListedWorkspaceMember(root);
 

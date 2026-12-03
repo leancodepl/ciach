@@ -1,7 +1,7 @@
 // Dependency-free stand-ins exercising the serialization-hook handling:
-// `toJson` is exempt by convention (jsonEncode can call it invisibly), while an
-// unused `fromJson` is still reported. Scanned only by the dedicated tests (see
-// test/finder_test.dart).
+// `toJson` is exempt by convention (`jsonEncode` can call it invisibly), while
+// an unused `fromJson` is still reported. Scanned only by the dedicated tests
+// (see test/finder_test.dart).
 
 import 'dart:convert';
 

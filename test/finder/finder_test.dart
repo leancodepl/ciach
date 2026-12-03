@@ -334,7 +334,7 @@ void main() {
         // constructor and the `State<DeadStatefulWidget>` pairing)...
         expect(names, contains('DeadStatefulWidget'));
         // ...but not its constructor, and not the paired private State subclass,
-        // which is not independently "unused" (createState references it).
+        // which is not independently "unused" (`createState` references it).
         expect(names, isNot(contains('DeadStatefulWidget.new')));
         expect(names, isNot(contains('_DeadStatefulWidgetState')));
         // The State subclass is instead coupled to the widget's removal, so
@@ -1436,7 +1436,7 @@ void main() {
     test('a redirecting-factory arm of a @Freezed union with a referenced '
         'fromJson is treated as used (was a false positive)', () async {
       final names = await runFreezedUnions();
-      // Built only by the generated fromJson, never hand-called.
+      // Built only by the generated `fromJson`, never hand-called.
       expect(names, isNot(contains('Base.contestEvent')));
       expect(names, isNot(contains('Base.matchEvent')));
     });
@@ -1530,7 +1530,7 @@ void main() {
       // The non-Map JSON-value hooks re-appear under the flag as well.
       expect(names, contains('Listy.toJson'));
       expect(names, contains('Stringy.toJson'));
-      // fromJson reporting is independent of the toJson flag.
+      // `fromJson` reporting is independent of the `toJson` flag.
       expect(names, contains('Plain.fromJson'));
     });
   });

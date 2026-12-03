@@ -194,7 +194,7 @@ class const OutputFormats({super.key}) extends StatelessComponent {
           div(
             classes: _list.name,
             // The switch is radio inputs with labels, which is what assistive
-            // technology already sees; a tablist would promise tab roles the
+            // technology already sees; a `tablist` would promise tab roles the
             // labels do not have.
             attributes: const {'role': 'group', 'aria-label': 'Output format'},
             [

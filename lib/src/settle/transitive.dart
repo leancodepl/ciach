@@ -101,7 +101,7 @@ final class TransitiveSweep {
     ], rootPath);
   }
 
-  /// [refsByCandidate] less the references inside [deadSpans].
+  /// [refsByCandidate] without the references inside [deadSpans].
   static List<List<Location>> liveRefs(
     List<List<Location>> refsByCandidate,
     DeadSpans deadSpans,

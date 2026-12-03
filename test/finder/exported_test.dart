@@ -10,14 +10,14 @@ import 'package:test/test.dart';
 /// Leaving out the exported API depends on the package layout, so this builds
 /// a package:
 /// - `lib/exported_pkg.dart`, a public library exporting `lib/src/api.dart`;
-/// - `lib/src/api.dart`, whose signatures each hand out one type of
-///   `lib/src/types.dart` in a different way;
+/// - `lib/src/api.dart`, whose signatures each let other packages reach one
+///   type of `lib/src/types.dart` in a different way;
 /// - `lib/src/types.dart`, not exported, where each type has a `…Dead`
 ///   member;
 /// - `bin/` and `test/`, which no other package can import.
 ///
 /// With the package in `exportedPackages`, a type's members are kept only when
-/// an exported signature hands the type out.
+/// other packages can reach the type through an exported signature.
 void main() {
   late Directory root;
 
@@ -52,10 +52,10 @@ void cliHelper() {}''');
     write('lib/src/api.dart', '''
 import 'types.dart';
 
-// Each hands out the type it names: as a return type, a callback parameter,
-// a type argument, a supertype, an inferred type, a wrapper, a type alias and
-// a function type alias. Config and Retry are reached through Client's
-// getters, Carried through Carrier's.
+// Through each, other packages can reach the type it names: as a return
+// type, a callback parameter, a type argument, a supertype, an inferred type,
+// a wrapper, a type alias and a function type alias. Config and Retry are
+// reached through Client's getters, Carried through Carrier's.
 Client createClient() => Client();
 void listen(void Function(Callback) f) {}
 Future<List<Generic>> generics() async => [];
@@ -66,14 +66,16 @@ Wrapper makeWrapper() => Wrapper(1);
 typedef Aliased = AliasTarget;
 typedef AliasCallback = void Function(AliasArg arg);
 
-// Untyped signatures hand out whatever the body builds.
+// Through an untyped signature, other packages can reach whatever the body
+// builds.
 dynamic makeDynamic() => DynamicOnly();
 untypedReturn() => UntypedOnly();
 Function makeFunction() => () => FunctionOnly();
 void callBack(cb) => cb(CallbackArg());
 T makeGeneric<T>() => GenericOnly() as T;
 
-// Hand out nothing: private code, a doc link, and a typed function's body.
+// Let other packages reach nothing: private code, a doc link, and a typed
+// function's body.
 void _private() => 1.privateUsed();
 
 extension _PrivateExtension on int {
@@ -81,7 +83,7 @@ extension _PrivateExtension on int {
   void privateExtensionDead() {}
 }
 
-/// Mentions [DocOnly], which hands nothing out.
+/// Mentions [DocOnly]; a doc comment doesn't let other packages reach it.
 void work() {
   final body = BodyOnly()..used();
   Hidden().deep.used();
@@ -90,7 +92,7 @@ void work() {
 }
 ''');
     // Every `…Dead` member is dead. Leaving out the exported API, only those of
-    // types api.dart doesn't hand out are reported.
+    // types that other packages can't reach through api.dart are reported.
     write('lib/src/types.dart', '''
 class Client {
   Config get config => Config();
@@ -222,9 +224,9 @@ void main() => Helper().used();
     return {for (final decl in result.unused) decl.qualifiedName};
   }
 
-  // Reported either way: private, unexported, or a member of a type no
-  // exported signature hands out. Only a doc comment mentions `DocOnly`, so it
-  // is reported instead of its unused member.
+  // Reported either way: private, unexported, or a member of a type that no
+  // exported signature lets other packages reach. Only a doc comment mentions
+  // `DocOnly`, so it is reported instead of its unused member.
   const internal = {
     'Client._clientPrivateDead',
     'DocOnly',

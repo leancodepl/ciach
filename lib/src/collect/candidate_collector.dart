@@ -30,8 +30,8 @@ final _log = Logger('ciach.finder');
 const _uncollectedFile = 'Could not list declarations; file skipped.';
 
 /// Which declarations get their references checked: every document symbol
-/// of a scanned file, less the kinds, visibilities, entry points and
-/// conventions the options leave out.
+/// of a scanned file, except the kinds, visibilities, entry points and
+/// conventions that the options leave out.
 final class CandidateCollector {
   CandidateCollector({
     required this.options,

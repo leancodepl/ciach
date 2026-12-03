@@ -922,8 +922,8 @@ format: text''', origin: 'c.yaml'),
     });
 
     test('reports every problem at once, not just the first', () {
-      // An out-of-range `--format` is not among them: an option's `allowed`
-      // list is the arg parser's business, so that fails before resolution.
+      // An out-of-range `--format` is not among them: the argument parser
+      // checks an option's `allowed` list, so that fails before resolution.
       expect(
         () => resolve(const ['-k', 'klass', '-j', '0']),
         throwsA(

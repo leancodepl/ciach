@@ -60,7 +60,7 @@ final class KeptDeclarations {
     }
   }
 
-  /// [candidates] less the types a member entry point lives in; see
+  /// [candidates] without the types that declare a member entry point; see
   /// [_entryPointContainers]. Their other members stay candidates.
   Iterable<Candidate> withoutContainers(
     List<Candidate> candidates,

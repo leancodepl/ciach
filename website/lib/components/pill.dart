@@ -7,7 +7,7 @@ import 'package:jaspr_class_scope/jaspr_class_scope.dart';
 
 part 'pill.scopes.dart';
 
-/// A small rounded badge: a version, a licence, a requirement. With [href] it
+/// A small rounded badge: a version, a license, a requirement. With [href] it
 /// links out; [accent] draws it in the accent color; [icon] leads the text.
 @scopedCss
 class const Pill(

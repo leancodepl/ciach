@@ -27,12 +27,12 @@ typedef OverriddenMember = ({List<CoupledRemoval> removals, bool blocked});
 
 /// Couples a dead member's overrides to its removal.
 ///
-/// An override is dead with the member it implements — a call through any
-/// subclass would have referenced that member — but it is not a candidate
-/// (see [FinderOptions.skipOverrides]), so removing the member alone would
-/// leave it overriding nothing. `textDocument/implementation` answers with
-/// every override of a member, transitively and across files. Lookups are
-/// cached by candidate index across the rounds of a run.
+/// An override is unused when the member it implements is unused — a call
+/// through any subclass would have referenced that member — but it is not a
+/// candidate (see [FinderOptions.skipOverrides]), so removing the member alone
+/// would leave it overriding nothing. `textDocument/implementation` answers
+/// with every override of a member, transitively and across files. Lookups
+/// are cached by candidate index across the rounds of a run.
 final class OverrideRemovals {
   OverrideRemovals(
     this._client,

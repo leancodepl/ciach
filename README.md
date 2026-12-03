@@ -58,7 +58,7 @@ dart install ciach
 ```
 
 That builds a native `ciach` you can run from anywhere. It runs the analysis
-server with the `dart` on your `PATH` (an fvm or Flutter `dart` works too);
+server with the `dart` on your `PATH` (an FVM or Flutter `dart` works too);
 `--dart <path>` picks another one.
 
 Or add it as a dev dependency, which pins the version for the team and CI:
@@ -279,8 +279,11 @@ logger; listen on `Logger.root.onRecord` to see the records.
 ```bash
 dart pub get
 dart analyze --fatal-infos
-dart test          # spins up a real analysis server against the example/ package
+dart test               # spins up a real analysis server against the example/ package
+dart run tool/vale.dart # checks the Markdown files and the Dart comments with Vale
 ```
+
+The last command needs [Vale](https://vale.sh/docs/install) on your `PATH`.
 
 The implementation lives under `lib/src/`; the CLI entry point is `bin/`.
 `lib/src/finder.dart` runs a scan as a pipeline, and its doc comment maps the

@@ -59,6 +59,37 @@ jobs:
         uses: leancodepl/mobile-tools/.github/actions/pana-score@pana-score-v1.3
         continue-on-error: true
 
+  prose:
+    name: Check prose with Vale
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@v1.8.1
+        with:
+          sdk: '3.13'
+
+      - name: Download pub dependencies
+        run: dart pub get
+
+      - name: Install Vale
+        env:
+          VALE_VERSION: '3.29.0'
+        run: |
+          curl -sSfL "https://github.com/vale-cli/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" vale
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Check prose
+        run: dart run tool/vale.dart
+
   verify-sdk-floor:
     name: Verify Dart 3.10 floor
 

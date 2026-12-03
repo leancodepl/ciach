@@ -19,8 +19,8 @@ import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 /// A type is reachable when it is named outside a function body in an
 /// importable file: in a signature, a field initializer, a supertype or a
 /// typedef. A mention inside another type counts only if that type is
-/// reachable too. An omitted return type is `dynamic`, so a body never hands
-/// a type out.
+/// reachable too. An omitted return type is `dynamic`, so another package
+/// can't reach a type that only a function body names.
 final class ReachableTypes {
   ReachableTypes._(this._filesOf);
 
@@ -48,7 +48,8 @@ final class ReachableTypes {
       types.entries.map((entry) async {
         final MapEntry(:key, value: type) = entry;
         final carriers = await carriersOf(type);
-        // A carrier that is not a type here, such as [_root], hands it out.
+        // Another package can reach the type through a carrier that is not
+        // one of [types], such as [_root].
         if (api.exposes(key.path, key.name) ||
             !carriers.every(types.containsKey)) {
           reachable.add(key);
@@ -93,7 +94,8 @@ final class ReachableTypes {
         try {
           outlines[path] = await client.outline(File(path).uri);
         } on LspRequestException {
-          // A file without an outline hands out every type it names.
+          // Every package can reach the types that a file without an
+          // outline names.
         }
       }),
     );
@@ -144,7 +146,8 @@ const _root = DeclKey('', '');
 
 typedef _Type = ({Candidate candidate, List<Location> refs});
 
-/// What hands a type out, read from the outlines of the files naming it.
+/// The declarations through which other packages can reach a type, read from
+/// the outlines of the files naming it.
 final class _Carriers {
   _Carriers(this._client, this._sources, this._api, this._outlines);
 
@@ -157,15 +160,15 @@ final class _Carriers {
   );
 
   /// The types holding a reference to [type], and [_root] for a reference
-  /// that hands it to everyone.
+  /// through which every package can reach it.
   Future<Set<DeclKey>> call(_Type type) async => {
     for (final loc in type.refs)
       if (_canHandOut(type, loc))
         ?await _carrierAt(SourceIndex.pathOf(loc.uri), loc.range.start),
   };
 
-  /// Whether [loc] can hand [type] to another package: in an importable
-  /// file, outside [type] itself, not a doc comment.
+  /// Whether another package can reach [type] through the reference at
+  /// [loc]: in an importable file, outside [type] itself, not a doc comment.
   bool _canHandOut(_Type type, Location loc) {
     final path = SourceIndex.pathOf(loc.uri);
     return _api.isImportable(path) &&
@@ -174,9 +177,9 @@ final class _Carriers {
         !_sources.isDocReference(loc);
   }
 
-  /// The type the reference at [pos] hands its type to, [_root] when it
-  /// hands it to everyone, or `null` when it sits in a body, a directive or
-  /// an extension no other package can import.
+  /// The type that holds the reference at [pos], [_root] when every package
+  /// can reach the referenced type through it, or `null` when it sits in a
+  /// body, a directive or an extension that no other package can import.
   Future<DeclKey?> _carrierAt(String path, Position pos) async {
     final unit = _outlines[path];
     if (unit == null) {
@@ -204,7 +207,8 @@ final class _Carriers {
   }
 
   /// Whether a mention at [pos] in the function-like [node] stays inside it:
-  /// it sits in the body, and nothing the signature hands out is `dynamic`.
+  /// it sits in the body, and the signature has no `dynamic` and no type
+  /// parameter through which the body could return the mentioned type.
   Future<bool> _hidesIn(
     Outline node,
     Outline? owner,

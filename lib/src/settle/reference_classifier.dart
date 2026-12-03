@@ -55,7 +55,7 @@ class ReferenceClassifier {
     return external.every(_sources.isDocReference) ? .docOnly : .used;
   }
 
-  /// [refs] less the ones inside [candidate]'s own span.
+  /// [refs] without the ones inside [candidate]'s own span.
   List<Location> externalRefs(Candidate candidate, List<Location> refs) => [
     for (final loc in refs)
       if (!isSelfReference(candidate, loc)) loc,

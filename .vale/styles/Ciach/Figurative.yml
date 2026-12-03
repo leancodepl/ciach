@@ -1,0 +1,16 @@
+# AI-Provenance:
+#   model: claude-opus-5-5
+#   harness: Claude Code
+
+# The stilted and figurative phrases that CLAUDE.md lists under "Say things
+# literally".
+extends: existence
+message: "Say literally what happens instead of '%s'."
+level: error
+ignorecase: true
+tokens:
+  - less the
+  - gives? way to
+  - is dead with
+  - reads as unused
+  - (?:hands?|handed|handing) (?:\w+ ){0,2}out

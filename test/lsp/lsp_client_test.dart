@@ -75,7 +75,7 @@ exit $exitCode
     );
   });
 
-  // Fails references like the Dart server: bare error, then a logMessage.
+  // Fails references like the Dart server: bare error, then a `logMessage`.
   String failingReferencesServer() {
     final server = File(p.join(tmp.path, 'server.dart'))
       ..writeAsStringSync(r'''

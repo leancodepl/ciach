@@ -1,0 +1,45 @@
+# AI-Provenance:
+#   model: claude-opus-5-5
+#   harness: Claude Code
+
+# British spellings, which CLAUDE.md rules out. Vale's dictionary accepts
+# both `behavior` and `behaviour`, so Vale.Spelling doesn't flag them.
+extends: existence
+message: "Use the US spelling instead of '%s'."
+level: error
+ignorecase: true
+tokens:
+  # `-ise` and its inflections, except the words that the dictionary has no
+  # `-ize` form for, such as `advise`, `crisis` and every `-wise`. The
+  # dictionary lists `expertise`, `exorcise`, `camise` and `frise` with an
+  # `-ize` form too, but they are the usual US spellings.
+  - '(?!(?:\w*w|absc|adv|advert|affranch|an|anagnor|anglepo|antino|appr|appra|ar|bra|bru|cam|centipo|cer|cha|chast|chem|circumc|compr|comprom|conc|counterpo|cr|cru|dem|desp|dev|disgu|dispra|empr|enfranch|enterpr|epicr|equipo|exc|exerc|exorc|expert|fr|fra|frambo|franch|fundra|gu|immunocomprom|imparad|imprec|improv|inc|ka|lia|lyonna|m|mala|marqu|mayonna|merchand|moonr|mort|no|overexerc|overpra|overprec|parad|phth|po|polona|porpo|pra|pract|prec|prem|presurm|procomprom|prom|r|ra|reappra|reauthor|rem|repr|rev|soub|sunr|superv|surm|surpr|syncr|telev|torto|treat|turquo|uncomprom|undisgu|unenterpr|upr|upra|v|val|vichysso)is(?:e|es|ed|ing|er|ers)\b)\w+is(?:e|es|ed|ing|er|ers)'
+  - '(?!(?:improvis|iris)ations?\b)\w+isations?'
+  # `-yses` is left out: it is also the plural of a noun such as `analysis`.
+  - '(?!lys(?:e|ed|ing)\b)\w+ys(?:e|ed|ing)'
+  # Not every `-our` word has an `-or` form: `four`, `hour`, `tour`.
+  - '(?:arbo|ardo|armo|behavio|cando|clamo|colo|demeano|endeavo|favo|fervo|flavo|harbo|hono|humo|labo|neighbo|odo|parlo|rigo|rumo|savo|splendo|tumo|valo|vapo|vigo)ur(?:s|ed|ing|ite|ites|able|al|ally|less|ful|ist|ists|er|ers)?'
+  - '(?:cent|met|lit|theat|fib|calib|spect|somb|lust|meag|sab|manoeuv)res?'
+  - '(?:licen|defen|offen|preten)ces?'
+  - '(?:catalo|analo)gue[sd]?'
+  - '(?:cancel|label|model|travel|signal|level|total|fuel|channel|tunnel|marshal)l(?:ed|ing|er|ers)'
+  - 'counsellors?'
+  - 'jewellery'
+  - 'enrol(?:s|ment|ments)?'
+  - 'fulfil(?:s|ment)?'
+  - 'instalments?'
+  - 'greys?'
+  - 'programmes?'
+  - '(?:judge|acknowledge)ments?'
+  - 'whilst'
+  - 'amongst'
+  - 'learnt'
+  - 'spelt'
+  - 'cheques?'
+  - 'tyres?'
+  - 'aluminium'
+  - 'moulds?'
+  - 'sceptic(?:s|al|ism)?'
+  - 'artefacts?'
+  - 'ageing'
+  - 'practis(?:e|es|ed|ing)'
