@@ -409,9 +409,12 @@ explicit null check.
   first, last and only element, all of them, mixed dead and live parts, an
   enhanced enum, generic classes, methods and extensions, positional and named
   parameters, each syntax that can name a declaration (`is`, `is!`, `.new()`,
-  `.named()`, `Class.new`), and the neighboring kinds that must not change. A
-  rule that matches by name gets a test with an unrelated declaration of the
-  same name. Compile each negative case to check that it really differs.
+  `.named()`, `Class.new`), and the neighboring kinds that must not change.
+  When the code handles one place where a form can appear, test it in the
+  others too: `super.x` in a constructor in the class body and in a primary
+  constructor. A rule that matches by name gets a test with an unrelated
+  declaration of the same name. Compile each negative case to check that it
+  really differs.
 - Every check that you run to answer a reviewer becomes a committed test.
 - Compare records, not strings that encode several fields, and call the code
   under test once per test.
