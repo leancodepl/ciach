@@ -138,7 +138,9 @@ easy-to-follow sentences, not how it works inside.
 
 A function's doc comment starts with what the function does or returns
 ("Returns …"), says what a parameter holds when that isn't obvious, and gives
-an example when a term is abstract. A comment that contrasts two things, such
+an example when a term is abstract. Write such an example as a short snippet
+of its own, such as `class B extends _A`, not with the names of a test fixture
+such as `Alias.create()`. A comment that contrasts two things, such
 as the class of an annotation and the name after its `@`, shows a case where
 they differ: `@DarkPreview()` for a subclass of `Preview`. Keep a doc comment
 about as short as the doc comments of its neighbors. Leave the evidence for a

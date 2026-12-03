@@ -28,8 +28,8 @@ enum ExposedMembers {
   /// lets other libraries call.
   instance,
 
-  /// All of them, which a public type alias names: `Alias.create()` calls a
-  /// constructor and `Alias.util()` a static method.
+  /// All of them, constructors and static members included, which a public
+  /// type alias of the type lets other libraries call.
   all,
 }
 
@@ -37,7 +37,8 @@ enum ExposedMembers {
 /// declaration, so that their members count as public.
 ///
 /// A public declaration in any file of the library exposes the private types
-/// that its signature or header names, such as `_Tool` in `_Tool makeTool()`.
+/// that its signature or header names, such as the return type of a public
+/// function.
 /// An exposed private type exposes the ones that its own signatures name. A
 /// body never hands a type out.
 final class ExposedTypes {
@@ -177,8 +178,9 @@ final class ExposedTypes {
   }
 
   /// Returns the private names in the type alias [node]. The type that a
-  /// public `typedef Alias = _Aliased;` names first exposes all of its
-  /// members, since `Alias.create()` calls a constructor.
+  /// public type alias names first exposes all of its members, since other
+  /// libraries can call its constructors and static members through the
+  /// alias.
   Iterable<_Mention> _aliasMentions(
     String path,
     Outline node,
@@ -187,7 +189,7 @@ final class ExposedTypes {
     final element = node.element;
     final carrier = _carrierOf(element);
     // A function type alias can name a type before its own name:
-    // `typedef _Item Make();`.
+    // `typedef _A F();`.
     final names = _privateNames(
       tokens.between(node.codeRange.start, node.codeRange.end),
     );
@@ -209,7 +211,7 @@ final class ExposedTypes {
   }
 
   /// Returns the private names in the header of the type [node] that expose
-  /// a type, such as `_Base` in `class Circle extends _Base`. A bound counts
+  /// a type, such as `_A` in `class B extends _A`. A bound counts
   /// only when the type uses its type parameters, and the `on` type of an
   /// extension never does. A type that a concrete class implements counts
   /// too: removing one of its members also removes the override.
