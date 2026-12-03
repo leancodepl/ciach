@@ -64,10 +64,6 @@ final class ResolvedClasses {
   /// its definition.
   final _byConstant = <(String, Position), Future<List<AnnotationClass>>>{};
 
-  /// A class and all its supertypes, by the file and the position of the
-  /// class's name in its declaration.
-  final _byClass = <(String, Position), Future<Set<ResolvedClass>>>{};
-
   /// Resolves the annotations among [tokens] and the classes among [symbols],
   /// the semantic tokens and the document symbols of the open file [path] at
   /// [relativePath], so that [annotationClassesOf] and [supertypesOf] can
@@ -306,30 +302,13 @@ final class ResolvedClasses {
     TypeHierarchyItem item,
   ) async {
     final type = _classOf(config, item);
-    final all = await _withSupertypes(client, config, item);
-    return (type: type, supertypes: {...all}..remove(type));
-  }
-
-  /// Returns the class of [item] and all its supertypes.
-  Future<Set<ResolvedClass>> _withSupertypes(
-    LspClient client,
-    PackageConfig? config,
-    TypeHierarchyItem item,
-  ) => _byClass[(item.uri, item.selectionRange.start)] ??=
-      _requestWithSupertypes(client, config, item);
-
-  /// Requests the class of [item] and all its supertypes from [client].
-  Future<Set<ResolvedClass>> _requestWithSupertypes(
-    LspClient client,
-    PackageConfig? config,
-    TypeHierarchyItem item,
-  ) async {
-    final supertypes = await client.supertypes(item);
-    final classes = await Future.wait([
-      for (final supertype in supertypes)
-        _withSupertypes(client, config, supertype),
-    ]);
-    return {_classOf(config, item), for (final set in classes) ...set};
+    final supertypes = await client.allSupertypes(item);
+    return (
+      type: type,
+      supertypes: {
+        for (final supertype in supertypes) _classOf(config, supertype),
+      }..remove(type),
+    );
   }
 
   /// Returns the class that [item] names. The server names a generic class

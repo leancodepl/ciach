@@ -9,7 +9,6 @@
  */
 
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,6 +19,7 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/version.dart';
+import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' as lsp;
 import 'package:stream_channel/stream_channel.dart';
 
@@ -71,6 +71,15 @@ class LspClient {
   Directory? _emptyRoot;
 
   final _outlines = <String, Outline>{};
+
+  /// The answers of [documentSymbol], by URI, until the document is opened
+  /// or changed again.
+  final _documentSymbols = <String, Future<List<lsp.DocumentSymbol>>>{};
+
+  /// The answers of [allSupertypes], by the file and the position of the
+  /// type's name, until a document is opened or changed.
+  final _allSupertypes =
+      <(String, lsp.Position), Future<Set<lsp.TypeHierarchyItem>>>{};
 
   final _outlineWaiters = <String, Completer<Outline>>{};
 
@@ -396,17 +405,12 @@ class LspClient {
   Map<String, List<lsp.Diagnostic>> get diagnostics =>
       UnmodifiableMapView(_diagnostics);
 
-  /// Completes once the server has analyzed the content that every
-  /// [didChange] so far sent. The server handles messages in order, so it
-  /// answers the `foldingRange` request sent here after those changes.
+  /// Completes once the server has analyzed every change sent with
+  /// [didChange]. The server answers the `hover` request only after it starts
+  /// that analysis, so after the answer, waiting until it is idle is enough.
   Future<void> waitForChangesAnalyzed() async {
     if (_lastChanged case final changed?) {
-      await _guard(
-        lsp.RequestMethod.foldingRange.value,
-        () => _client.server.textDocument.foldingRange(
-          .new(textDocument: .new(uri: changed.toString())),
-        ),
-      );
+      await hover(changed, const .new(line: 0, character: 0));
     }
     if (_analyzing) {
       await waitForAnalysisComplete();
@@ -416,6 +420,7 @@ class LspClient {
   /// Notifies the server that [uri] is open with the given [text].
   void didOpen(Uri uri, String text) {
     _versions[uri.toString()] = 1;
+    _forgetAnswersAbout(uri);
     _client.server.textDocument.didOpen(
       .new(
         textDocument: .new(
@@ -428,6 +433,25 @@ class LspClient {
     );
   }
 
+  /// Closes every open document, and returns their URIs. The server still
+  /// analyzes them and publishes their diagnostics.
+  List<Uri> closeAll() {
+    final uris = [for (final key in _versions.keys) Uri.parse(key)];
+    for (final uri in uris) {
+      _client.server.textDocument.didClose(
+        .new(textDocument: .new(uri: uri.toString())),
+      );
+    }
+    _versions.clear();
+    return uris;
+  }
+
+  /// Forgets the cached answers that the content of [uri] can change.
+  void _forgetAnswersAbout(Uri uri) {
+    _documentSymbols.remove(uri.toString());
+    _allSupertypes.clear();
+  }
+
   /// Opens [uri] with [text], unless it is open already.
   void ensureOpen(Uri uri, String text) {
     if (!_versions.containsKey(uri.toString())) {
@@ -435,11 +459,17 @@ class LspClient {
     }
   }
 
-  /// Replaces the content of the open document [uri] with [text], for this
-  /// session only; the file on disk doesn't change.
+  /// Replaces the content of the document [uri] with [text], for this session
+  /// only; the file on disk doesn't change. A document that isn't open, such
+  /// as a file that the scan skips, is opened with [text].
   void didChange(Uri uri, String text) {
     final key = uri.toString();
     _lastChanged = uri;
+    _forgetAnswersAbout(uri);
+    if (!_versions.containsKey(key)) {
+      didOpen(uri, text);
+      return;
+    }
     // The server publishes the outline of the new content.
     _outlines.remove(key);
     _client.server.textDocument.didChange(
@@ -459,17 +489,29 @@ class LspClient {
   ///
   /// Hierarchical support is advertised in [initialize], so this is always the
   /// `DocumentSymbol[]` variant (never flat `SymbolInformation`).
-  Future<List<lsp.DocumentSymbol>> documentSymbol(Uri uri) async {
-    final result = await _guard(
-      lsp.RequestMethod.documentSymbol.value,
-      () => _client.server.textDocument.documentSymbol(
-        .new(textDocument: .new(uri: uri.toString())),
-      ),
-    );
-    if (result.isNull) {
-      return const [];
+  /// Each document's symbols are requested once, until [didOpen] or
+  /// [didChange] gives it new content.
+  Future<List<lsp.DocumentSymbol>> documentSymbol(Uri uri) =>
+      _documentSymbols[uri.toString()] ??= _requestDocumentSymbol(uri);
+
+  Future<List<lsp.DocumentSymbol>> _requestDocumentSymbol(Uri uri) async {
+    final key = uri.toString();
+    try {
+      final result = await _guard(
+        lsp.RequestMethod.documentSymbol.value,
+        () => _client.server.textDocument.documentSymbol(
+          .new(textDocument: .new(uri: key)),
+        ),
+      );
+      if (result.isNull) {
+        return const [];
+      }
+      return result.asDocumentSymbolList ?? const [];
+    } on LspRequestException {
+      // A failed request is sent again the next time.
+      _documentSymbols.remove(key)?.ignore();
+      rethrow;
     }
-    return result.asDocumentSymbolList ?? const [];
   }
 
   /// Returns all references to the symbol at [position] within [uri].
@@ -595,6 +637,22 @@ class LspClient {
       () => _client.server.typeHierarchy.supertypes(.new(item: item)),
     );
     return result ?? const [];
+  }
+
+  /// Returns every supertype of [item], the direct and the indirect ones.
+  /// They are requested once for each type, until [didOpen] or [didChange]
+  /// gives a document new content.
+  Future<Set<lsp.TypeHierarchyItem>> allSupertypes(
+    lsp.TypeHierarchyItem item,
+  ) => _allSupertypes[(item.uri, item.selectionRange.start)] ??=
+      _requestAllSupertypes(item);
+
+  Future<Set<lsp.TypeHierarchyItem>> _requestAllSupertypes(
+    lsp.TypeHierarchyItem item,
+  ) async {
+    final direct = await supertypes(item);
+    final indirect = await Future.wait(direct.map(allSupertypes));
+    return {...direct, ...indirect.flattened};
   }
 
   /// The members that override the member at [position] in [uri], via

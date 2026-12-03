@@ -53,13 +53,14 @@ entry, run `dart run tool/check_changelog.dart --pr N`; CI runs the same check.
 Write an entry for the people who use ciach. In one to three short, plain
 sentences, say what was added, fixed or changed, as they will see it, and keep
 it about as long as the entries around it, also after a later commit adds an
-effect to it. For a fix, say what went wrong before. Leave out how it was
-implemented: no class or method names, internal terms or reasoning about the
-code. Leave the details of a rule, such as which kinds of declaration it
-keeps, to the docs page: "Stop reporting the declarations in Pigeon input
-files that Pigeon generates code from." Show a new config form by an example,
-such as `{annotation: Story, package: stories}`, rather than by describing
-its keys.
+effect to it. For a fix, say what went wrong before. For a new or changed
+behavior, say only what it is now, not how ciach behaved before. Leave out how
+it was implemented: no class or method names, internal terms or reasoning
+about the code. Leave the details of a rule, such as which kinds of
+declaration it keeps, to the docs page: "Stop reporting the declarations in
+Pigeon input files that Pigeon generates code from." Show a new config form by
+an example, such as `{annotation: Story, package: stories}`, rather than by
+describing its keys.
 
 Every pull request that changes what users see adds its entry under
 `## Unreleased`, without being asked. Write one entry per change and name every
@@ -95,7 +96,9 @@ easy-to-follow sentences, not how it works inside.
   `test/readme_toc_test.dart` checks it against the file, so run `dart test`
   after changing a heading.
 - README.md covers the current version. Removed options and upgrade steps go in
-  MIGRATION.md. Notes for library users go in the doc comment of the API that
+  MIGRATION.md, under a heading such as "From 0.7 to the next release" until
+  the release names the version. Don't guess the number of an unreleased
+  version. Notes for library users go in the doc comment of the API that
   they concern, and notes on which tool versions a parser supports go next to
   that parser. Leave out warnings about conventions that a lint already
   enforces.
@@ -221,7 +224,11 @@ plain sentences with no `\n`; the parser wraps them (`usageLineLength`).
 Use a dot shorthand wherever the context type lets you: `.new(path, c)`
 rather than `DeclKey(path, c)`, `.plain` rather than `Style.plain`, including
 inside lambdas whose return type the context already fixes. Never replace a
-shorthand with the full type name. Annotation arguments are the exception:
+shorthand with the full type name. Don't add a type argument only to give a
+shorthand its context: where the return type gives it, write
+`?.let((member) => .new(…))`, not `?.let<Location>((member) => .new(…))`. When
+the expression ends an `async` function, whose return type makes `let` infer a
+`FutureOr`, move the synchronous part into a function of its own. Annotation arguments are the exception:
 `@Timeout(Duration(minutes: 5))` stays, since `package:test` parses it with
 an evaluator of its own that knows no shorthands. Give a top-level or static
 field a declared type when its initializer has a shorthand inside the
@@ -366,8 +373,11 @@ explicit null check.
   (copying only the lists that change instead of all of them), a stored copy
   of a value that you can compute, a field that only carries state from one
   method to another, a value built twice, a one-field JSON object, an unused
-  style or variant, or a factory left over from a refactor. Before wrapping a
-  library call or its exception, check what the exception already carries.
+  style or variant, or a factory left over from a refactor. A measured speedup
+  still has to pay for its code: rounds that several operators shared saved
+  3 s of 30 on `xml`, which didn't justify 50 lines and a second way to tell
+  which operator an error belongs to. Before wrapping a library call or its
+  exception, check what the exception already carries.
 - Make every combination of an API's options work, as `matchesClass` and
   `argument` of an annotation rule do, instead of forbidding one with an
   assert. Keep the API to the fewest options that its callers need.
@@ -445,7 +455,10 @@ explicit null check.
 - One test pins each default; other tests and group names don't restate it.
 - Put each case under the test that names it. Keep a mechanism's fixtures
   together under `example/lib/scenarios/`, named after the mechanism, so that
-  `example/` covers every kind that ciach reports. When a change forces an edit
+  `example/` covers every kind that ciach reports. Name each fixture file and
+  its classes after the case that they cover, such as
+  `operators_unscanned_override.dart`, not after a made-up example such as
+  `operators_ring.dart` with a class `Ring`. When a change forces an edit
   to an unrelated fixture, add a comment there that says why.
 - Test your own code, not the behavior of a library that it calls.
 - Test a function by calling it and checking its result, in the test file

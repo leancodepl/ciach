@@ -1,5 +1,10 @@
 ## Unreleased
 
+- **Breaking:** Unused operators are reported by default, and
+  `--also operators` is removed. `==`, and any operator that overrides one
+  from the SDK or another package, is never reported. See
+  [MIGRATION.md](MIGRATION.md).
+  ([#157](https://github.com/leancodepl/ciach/pull/157))
 - Add `annotation` rules to `entry-points`. The rule
   `{annotation: Story, package: stories}` keeps every declaration annotated
   with `Story`, with a subtype of it, or with a constant that holds one.
