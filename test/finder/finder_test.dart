@@ -15,6 +15,7 @@ import 'dart:io';
 
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/finder.dart';
+import 'package:ciach/src/lsp/server_bugs.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
@@ -25,9 +26,17 @@ import 'package:ciach/src/util/log.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 
 import '../support/copy_tree.dart';
+
+/// Whether the recovery runs on the analysis server of the SDK that runs the
+/// tests. Without the bug, the server finds the references itself, and the
+/// recovery reports nothing.
+final _recoveryRuns = ServerBug.missedReferences.affects(
+  Version.parse(Platform.version.split(' ').first),
+);
 
 void main() {
   // The example package doubles as the test fixture: a real `sample_pkg`
@@ -1582,10 +1591,12 @@ void main() {
         final names = result.unused.map((d) => d.qualifiedName).toSet();
         expect(names, isNot(contains('XrefSurface.glossy')));
         expect(names, contains('XrefSurface.matte'));
-        final glossy = result.recoveredReferences.firstWhere(
-          (w) => w.qualifiedName == 'XrefSurface.glossy',
+        expect(
+          result.recoveredReferences
+              .where((w) => w.qualifiedName == 'XrefSurface.glossy')
+              .map((w) => p.basename(w.usageFilePath)),
+          _recoveryRuns ? ['xref_uses.dart'] : isEmpty,
         );
-        expect(glossy.usageFilePath, endsWith('xref_uses.dart'));
       },
     );
 
@@ -1631,6 +1642,9 @@ void main() {
         expect(signOut.usageFilePath, endsWith('xref_uses.dart'));
         expect(signOut.message, contains('likely a Dart SDK find-references'));
       },
+      skip: _recoveryRuns
+          ? false
+          : 'The analysis server of this SDK finds these references.',
     );
   });
 
@@ -1665,7 +1679,7 @@ void main() {
 
     expect(unused, contains('deadUnshownGetter'));
     expect(unused, isNot(contains('liveShownGetter')));
-    expect(recovered, contains('liveShownGetter'));
+    expect(recovered, _recoveryRuns ? contains('liveShownGetter') : isEmpty);
   });
 
   group('conditional imports', () {
@@ -1733,8 +1747,7 @@ void main() {
         expect(unused, contains('DeadState.status'));
         // The used-only-cross-file namesake is recovered, not reported.
         expect(unused, isNot(contains('LiveState.status')));
-        expect(warned, contains('LiveState.status'));
-        expect(warned, isNot(contains('DeadState.status')));
+        expect(warned, _recoveryRuns ? {'LiveState.status'} : isEmpty);
       },
     );
   });

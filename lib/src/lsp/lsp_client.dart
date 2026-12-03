@@ -21,6 +21,7 @@ import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/version.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' as lsp;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:stream_channel/stream_channel.dart';
 
 /// Wire method name for the Dart analysis server's non-standard analysis-status
@@ -103,11 +104,17 @@ class LspClient {
 
   SemanticTokensLegend _semanticTokensLegend = .empty;
 
+  Version? _serverVersion;
+
   /// Everything the server wrote to stderr (useful when things go wrong).
   String get stderr => _stderrBuffer.toString();
 
   /// The legend for `semanticTokens` responses. Empty until [initialize].
   SemanticTokensLegend get semanticTokensLegend => _semanticTokensLegend;
+
+  /// The Dart SDK version that the server reports, such as `3.14.2`. `null`
+  /// until [initialize], or when the server reports none.
+  Version? get serverVersion => _serverVersion;
 
   /// Spawns `<dart> language-server --protocol=lsp` and wires up the client.
   ///
@@ -218,6 +225,7 @@ class LspClient {
       ),
     );
     _semanticTokensLegend = .fromCapabilities(result.capabilities.toJson());
+    _serverVersion = result.serverInfo?.version?.let(Version.parse);
     if (emptyRoot == null) {
       return;
     }

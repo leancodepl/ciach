@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -356,6 +357,33 @@ void main(List<String> args) {
         'textDocument/didChange',
         'textDocument/documentSymbol',
       ]);
+    },
+  );
+
+  test(
+    '`serverVersion` is the SDK version that the server reports in `initialize`',
+    () async {
+      final client = await LspClient.start();
+      addTearDown(client.dispose);
+      await client.initialize(tmp.uri);
+
+      expect(
+        client.serverVersion,
+        Version.parse(Platform.version.split(' ').first),
+      );
+    },
+  );
+
+  test(
+    '`serverVersion` is `null` when the server reports no version',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: failingReferencesServer(),
+      );
+      addTearDown(client.dispose);
+      await client.initialize(tmp.uri);
+
+      expect(client.serverVersion, isNull);
     },
   );
 }
