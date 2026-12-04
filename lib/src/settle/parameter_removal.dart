@@ -127,6 +127,11 @@ final class ParameterRemoval {
           .leadingMetadata(path, owner.outline)
           .any((t) => t.type == 'parameter' && t.text == parameter.text);
       return !linked &&
+          !_namesInferredTypeParameter(
+            owner,
+            list,
+            entries[entryOf[parameter]!].range,
+          ) &&
           arguments.every(
             (call) =>
                 argumentOf(parameter, call)?.let(
@@ -163,6 +168,31 @@ final class ParameterRemoval {
           ],
         ),
     };
+  }
+
+  /// Whether the type of the parameter at [entry] in the parameter [list] of
+  /// [owner] names a type parameter that a call can infer from the argument:
+  /// one that [owner] declares or, for a constructor, one of its class.
+  /// Removing the parameter could change the inferred type: without `value`,
+  /// `Box(1)` for `Box<T>(T value)` creates a `Box<dynamic>`.
+  bool _namesInferredTypeParameter(Candidate owner, Range list, Range entry) {
+    final tokens = _sources.semanticTokens(owner.path)!;
+    Iterable<String> typeParametersBetween(Position start, Position end) =>
+        tokens
+            .between(start, end)
+            .where((t) => t.type == 'typeParameter')
+            .map((t) => t.text);
+    final named = typeParametersBetween(entry.start, entry.end);
+    if (owner.symbol.kind == .constructor) {
+      return named.isNotEmpty;
+    }
+    // A method's own type parameters, as `<T>` in `void m<T>(T x)`, sit
+    // between its name and its parameter list.
+    final own = typeParametersBetween(
+      owner.symbol.selectionRange.end,
+      list.start,
+    ).toSet();
+    return named.any(own.contains);
   }
 
   /// Whether every call of [owner] is a call that a reference search finds.
@@ -288,17 +318,19 @@ final class ParameterRemoval {
     };
   }
 
-  /// Whether the `const` at [keyword] in [path] starts an expression that
-  /// ends at [end].
+  /// Whether the `const` at [keyword] in [path] starts a constant creation or
+  /// literal that ends at [end], as `const Duration(seconds: 1)` does. The
+  /// call in `const Logger().next()` starts at the `const` too, so only the
+  /// smallest node that holds more than the keyword counts.
   bool _isConstantExpression(String path, SemanticToken keyword, Position end) {
+    final keywordEnd = Position(line: keyword.line, character: keyword.end);
     var node = _sources.selectionRangeAt(path, keyword.start);
-    while (node != null && node.range.start == keyword.start) {
-      if (node.range.end == end) {
-        return true;
-      }
+    while (node != null && node.range.end == keywordEnd) {
       node = node.parent;
     }
-    return false;
+    return node != null &&
+        node.range.start == keyword.start &&
+        node.range.end == end;
   }
 
   static bool _isLiteralOrParameter(SemanticToken token) => switch (token) {

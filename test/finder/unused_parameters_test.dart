@@ -72,6 +72,10 @@ void main() {
         'clear.reason',
         'shift.offset',
         'greet.suffix',
+        'wait.delay',
+        'tick.time',
+        'Box.new.unused',
+        '_Shelf._put.item',
         'ping.unused',
         'Shouting.shout.times',
         'Level.new.weight',
@@ -118,6 +122,10 @@ void main() {
             'record.level',
             'send.priority',
             'greet.suffix',
+            'enroll.sample',
+            'wait.delay',
+            'tick.time',
+            'Box.new.unused',
             'ping.unused',
           ])
             (name, UnusedParameters.hint),
@@ -159,6 +167,7 @@ void main() {
         '_sum.unused',
         '_Cache._store.stamp',
         '_Ledger._post.memo',
+        '_Shelf._put.item',
       });
     },
   );
@@ -205,6 +214,10 @@ void main() {
         'record.level',
         'send.priority',
         'greet.suffix',
+        'enroll.sample',
+        'wait.delay',
+        'tick.time',
+        'Box.new.unused',
         'ping.unused',
         'relay.value',
       });

@@ -34,7 +34,8 @@ void forward(int label) => _labeled(label: 1);
 
 void _labeled({required int label}) => print(label);
 
-/// `sample` -> UNUSED in a generic function.
+/// `sample` -> UNUSED in a generic function, report-only: the call infers
+/// `T` from the argument.
 void enroll<T>(String name, T sample) => print(name);
 
 /// `index` -> UNUSED in an empty body.
@@ -107,6 +108,31 @@ void shift(int by, int offset) => print(by);
 /// `suffix` -> UNUSED, report-only: the call passes a string with an
 /// interpolation, which can call a function.
 void greet(String name, String suffix) => print(name);
+
+/// `delay` -> UNUSED, report-only: the call multiplies a constant by
+/// `_nextCode()`, and deleting that argument would drop the call.
+void wait(String task, Duration delay) => print(task);
+
+class Clock {
+  const Clock();
+
+  int next() => 1;
+}
+
+/// `time` -> UNUSED, report-only: the call passes `const Clock().next()`,
+/// which calls a method of a constant.
+void tick(String label, int time) => print(label);
+
+class Box<T> {
+  /// `unused` -> UNUSED, report-only: `Box(1)` infers `T` from the argument.
+  Box(T unused);
+}
+
+class _Shelf<T> {
+  /// `item` -> UNUSED; the class's `T` comes from the receiver, not from the
+  /// argument.
+  void _put(T item) {}
+}
 
 /// `unused` -> UNUSED, report-only: unused_parameters_callers.dart, which the
 /// test doesn't scan, calls it.
@@ -307,4 +333,8 @@ void useParameters() {
   clear('a', null);
   shift(1, -1);
   greet('a', 'x${_nextCode()}');
+  wait('a', const Duration(seconds: 1) * _nextCode());
+  tick('a', const Clock().next());
+  print(Box(1));
+  _Shelf<int>()._put(1);
 }
