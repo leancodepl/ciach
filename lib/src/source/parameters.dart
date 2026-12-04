@@ -69,9 +69,10 @@ extension Parameters on SourceIndex {
   ///
   /// A parameter's syntax node is a child of the parameter list, or a child of
   /// a default value that is. The list is a child of [function] that starts
-  /// after its name; for a function, a node that starts with the list, the
-  /// parameters and the body, stands between them. A closure's parameter
-  /// list, or a function type's, is further down.
+  /// after its name; for a function, a node that holds the type parameters,
+  /// the list and the body stands between them, and starts with the list or
+  /// with the `<` of the type parameters. A closure's parameter list, or a
+  /// function type's, is further down.
   Range? parameterListOf(
     String path,
     Outline function,
@@ -84,14 +85,19 @@ extension Parameters on SourceIndex {
     }
     bool isFunction(Range? range) =>
         range == function.codeRange || range == function.range;
+    bool startsTypeParameters(Range range) =>
+        offsetOf(path, range.start)?.let((o) => content(path)[o] == '<') ??
+        false;
     return [node.parent, node.parent?.parent].firstWhereOrNull((list) {
       if (list == null || !name.atOrBefore(list.range.start)) {
         return false;
       }
       final parent = list.parent;
       return isFunction(parent?.range) ||
-          (parent?.range.start == list.range.start &&
-              isFunction(parent?.parent?.range));
+          (parent != null &&
+              (parent.range.start == list.range.start ||
+                  startsTypeParameters(parent.range)) &&
+              isFunction(parent.parent?.range));
     })?.range;
   }
 

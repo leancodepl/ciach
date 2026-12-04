@@ -94,6 +94,18 @@ void main() {
       },
     );
 
+    test('lists the parameters of a generic function and method', () async {
+      expect(await ownOf('T f<T>(T a, [int b = 0]) => a;\n', 'f'), ['a', 'b']);
+      expect(
+        await ownOf('''
+class C {
+  void m<T>(T a, [int b = 0]) {}
+}
+''', 'm'),
+        ['a', 'b'],
+      );
+    });
+
     test('lists the parameters of a method and a named constructor', () async {
       const source = '''
 class C {
@@ -215,6 +227,13 @@ class D(int plain, {required final int e});
         sources.parameterListOf(path, function, first)!,
       );
     }
+
+    test('is true for the arrow body of a generic function', () {
+      return expectLater(
+        hasBodyIn('T f<T>(T a) => a;\n', 'f'),
+        completion(isTrue),
+      );
+    });
 
     test('is true for a block, an empty block and an arrow body', () async {
       expect(await hasBodyIn('void f(int a) { print(1); }\n', 'f'), isTrue);
