@@ -1,3 +1,13 @@
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-5
+ *   harness: Claude Code
+ *   plugins:
+ *     - lean-ai-provenance
+ *   skills:
+ *     - mark-ai-provenance
+ */
+
 // Parameters that the body of a function, method or constructor never reads.
 // They are reported when only calls use the function; a signature that an
 // override, a subtype or a tear-off fixes stays. `--remove` deletes each one
@@ -192,6 +202,43 @@ void relay(int value) => log('relay', value);
 /// External: no body here.
 external void native(int handle);
 
+class Native {
+  /// External constructors: no body and no initializers here.
+  external factory Native(int code);
+
+  external Native.named(int code);
+}
+
+abstract interface class Sink {
+  void put(int value);
+}
+
+class ListSink implements Sink {
+  /// Implements `Sink.put` without `@override`.
+  // ignore: annotate_overrides
+  void put(int value) {}
+}
+
+class _Writer {
+  void _emit(int code) => print(code);
+}
+
+class _QuietWriter extends _Writer {
+  /// Overrides `_Writer._emit` without `@override`.
+  // ignore: annotate_overrides
+  void _emit(int code) {}
+}
+
+mixin Loud {}
+
+class Speaker {
+  /// The mixin application class `LoudSpeaker` copies this constructor and
+  /// passes `volume` on.
+  Speaker(int volume);
+}
+
+class LoudSpeaker = Speaker with Loud;
+
 /// Kept by a marker, with its parameters.
 // ciach:ignore
 void keptByMarker(int unused) => print('kept');
@@ -231,6 +278,13 @@ void useParameters() {
   print(Coin.penny.cents);
   keptByMarker(1);
   native(1);
+  print(Native.named(1));
+  print(Native(1));
+  final Sink sink = ListSink()..put(1);
+  print(sink);
+  final _Writer writer = _QuietWriter();
+  writer._emit(1);
+  print(LoudSpeaker(1));
   print('a'.shout(2));
   print(Level.values);
   Greeter()('a');

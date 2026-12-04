@@ -286,7 +286,9 @@ class Ciach {
       // With the kind `parameter`, the collector also returns the functions,
       // methods and constructors of the kinds that the options leave out.
       final parameterOwners = options.kinds.contains(parameterKind)
-          ? perFile.flattened.where(_unusedParameters.checks).toList()
+          ? perFile.flattened
+                .where(_unusedParameters.reportsParametersOf)
+                .toList()
           : const <Candidate>[];
       final collected = perFile.flattened
           .where((c) => options.kinds.contains(c.reportedKind))

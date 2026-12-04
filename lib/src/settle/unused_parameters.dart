@@ -1,3 +1,13 @@
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-5
+ *   harness: Claude Code
+ *   plugins:
+ *     - lean-ai-provenance
+ *   skills:
+ *     - mark-ai-provenance
+ */
+
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
@@ -18,7 +28,7 @@ import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
 
-const _uncheckedParameters =
+const _unreportedParameters =
     'Could not check how a function is used; its parameters are not reported.';
 
 /// Reports the parameters that the body of a function, method or constructor
@@ -41,11 +51,11 @@ final class UnusedParameters {
   final int _concurrency;
   final ParameterRemoval _removal;
 
-  /// Whether the parameters of [candidate] are checked: it is a function,
+  /// Whether the parameters of [candidate] are reported: it is a function,
   /// method or constructor whose signature only its calls use, and not an
   /// override.
-  bool checks(Candidate candidate) =>
-      candidate.hasCheckedParameters &&
+  bool reportsParametersOf(Candidate candidate) =>
+      candidate.declaresReportableParameters &&
       _sources
           .leadingMetadata(candidate.path, candidate.outline)
           .none((t) => t.isAnnotationNamed('override'));
@@ -138,8 +148,11 @@ final class UnusedParameters {
       return const [];
     }
     final isConstructor = owner.symbol.kind == .constructor;
+    // A constructor's initializers can read its parameters, so a constructor
+    // with no body still counts, unless it is `external`.
     if (isConstructor
-        ? _sources.isRedirectingFactory(owner)
+        ? _sources.isRedirectingFactory(owner) ||
+              _sources.isExternal(path, outline, list)
         : !_sources.hasBody(path, outline, list)) {
       return const [];
     }
@@ -157,13 +170,21 @@ final class UnusedParameters {
   }
 
   /// Returns the calls of [owner], or `null` when something other than its
-  /// calls fixes its signature: a member that overrides it, or a reference
-  /// that tears it off. `null` also when the server can't tell.
+  /// calls fixes its signature: a member that it overrides or that overrides
+  /// it, a mixin application class that copies its constructor, or a
+  /// reference that tears it off. `null` also when the server can't tell.
   Future<List<Location>?> _callsOf(LspClient client, Candidate owner) async {
     final name = owner.symbol.selectionRange.start;
     try {
-      if (owner.symbol.kind == .method &&
-          (await client.implementations(owner.uri, name)).isNotEmpty) {
+      if (switch (owner.symbol.kind) {
+        // The `@override` check in [reportsParametersOf] misses an override
+        // that has no annotation.
+        .method =>
+          (await client.implementations(owner.uri, name)).isNotEmpty ||
+              await client.superOf(owner.uri, name) != null,
+        .constructor => await _isMixinApplicationSuperclass(client, owner),
+        _ => false,
+      }) {
         return null;
       }
       final refs = await client.references(owner.uri, name);
@@ -177,7 +198,7 @@ final class UnusedParameters {
           : refs.whereNot(_sources.isDocReference).toList();
     } on LspRequestException catch (e) {
       recordProblem(
-        _uncheckedParameters,
+        _unreportedParameters,
         e,
         path: owner.path,
         position: name,
@@ -185,6 +206,27 @@ final class UnusedParameters {
       );
       return null;
     }
+  }
+
+  /// Whether the class of the constructor [owner] is the superclass of a
+  /// mixin application class, as `A` is in `class B = A with M;`. `B` gets a
+  /// constructor with the same parameters for each constructor of `A`, and
+  /// calls of it pass their arguments on.
+  Future<bool> _isMixinApplicationSuperclass(
+    LspClient client,
+    Candidate owner,
+  ) async {
+    final name = owner.containerOutline?.element.range?.start;
+    if (name == null) {
+      return false;
+    }
+    for (final ref in await client.references(owner.uri, name)) {
+      final unit = await client.outline(.parse(ref.uri));
+      if (unit.childAt(ref.range.start)?.element.kind == .classTypeAlias) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Whether [ref] uses the function it names other than by calling it. A

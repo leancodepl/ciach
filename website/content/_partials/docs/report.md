@@ -86,7 +86,8 @@ After you remove a report-only parameter, the analyzer flags each call that stil
 
 A parameter is not reported when something other than the calls fixes the signature, or when it is unused on purpose:
 
-- in an `@override` member, a member that another one overrides, a `call` method, and an abstract or `external` member;
+- in a member that overrides another one, also without `@override`, a member that another one overrides, a `call` method, and an abstract or `external` member;
+- in a constructor of a class that a mixin application class such as `class B = A with M;` extends;
 - in a function that code tears off, as `list.forEach(log)` does, and in an entry point;
 - a parameter named `_`, `this.x`, `super.x`, and a declaring parameter of a primary constructor, which is a field;
 - in a function that is reported as unused, also as a member of an unused class, or that a `// ciach:ignore` marker keeps.

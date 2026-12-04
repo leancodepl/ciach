@@ -1,3 +1,13 @@
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-5
+ *   harness: Claude Code
+ *   plugins:
+ *     - lean-ai-provenance
+ *   skills:
+ *     - mark-ai-provenance
+ */
+
 @Timeout(Duration(minutes: 5))
 library;
 
@@ -83,7 +93,7 @@ void main() {
         log.removalBlocked,
         log.hint,
       ),
-      ('parameter', fixture, 13, 30, false, false, null),
+      ('parameter', fixture, 23, 30, false, false, null),
     );
   });
 
