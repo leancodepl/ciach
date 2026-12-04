@@ -1,6 +1,7 @@
 // Parameters that the body of a function, method or constructor never reads.
 // They are reported when only calls use the function; a signature that an
-// override, a subtype or a tear-off fixes stays. Scanned only by
+// override, a subtype or a tear-off fixes stays. `--remove` deletes each one
+// with its arguments, unless the finding says report-only. Scanned only by
 // test/finder/unused_parameters_test.dart.
 
 // The fixture holds unused parameters for ciach to find.
@@ -31,7 +32,8 @@ void onTap(int index) {}
 void docLinked(int unused) => print('linked');
 
 class Printer {
-  /// `prefix` -> UNUSED, a named parameter of a method.
+  /// `prefix` -> UNUSED, report-only: a public method can be called through
+  /// `dynamic`, which no reference shows.
   void write(String text, {String prefix = ''}) => print(text);
 
   /// `count` -> UNUSED in a static method that a generic call uses.
@@ -53,6 +55,43 @@ class Animal(final String name, {required final int legs});
 /// `super.legs` pass their values on, and `final int age` is a field.
 class Dog(super.name, final int age, String nickname, {required super.legs})
     extends Animal;
+
+class _Cache {
+  /// `stamp` -> UNUSED in a private method.
+  void _store(String key, int stamp) => print(key);
+}
+
+/// `delay` -> UNUSED; the call passes a constant expression.
+void schedule(String task, {Duration delay = Duration.zero}) => print(task);
+
+/// `code` -> UNUSED, report-only: the call passes `_nextCode()`, and deleting
+/// that argument would drop the call. `urgent` -> UNUSED.
+void notify(String message, int code, {bool urgent = false}) => print(message);
+
+int _nextCode() => 1;
+
+/// `level` -> UNUSED, report-only: the call passes a local variable, and
+/// reading a `late` one runs its initializer.
+void record(String entry, int level) => print(entry);
+
+/// Sends [message] with [priority].
+///
+/// `priority` -> UNUSED, report-only: the doc comment links to it.
+void send(String message, int priority) => print(message);
+
+/// `reason` -> UNUSED; the call passes `null`.
+void clear(String key, Object? reason) => print(key);
+
+/// `offset` -> UNUSED; the call passes `-1`.
+void shift(int by, int offset) => print(by);
+
+/// `suffix` -> UNUSED, report-only: the call passes a string with an
+/// interpolation, which can call a function.
+void greet(String name, String suffix) => print(name);
+
+/// `unused` -> UNUSED, report-only: unused_parameters_callers.dart, which the
+/// test doesn't scan, calls it.
+void ping(int unused) {}
 
 extension Shouting on String {
   /// `times` -> UNUSED in an extension method.
@@ -141,6 +180,9 @@ enum Coin(final int cents, int unchecked) {
   penny(1, 0),
 }
 
+/// `value` is read: it is passed to `log`, whose `level` goes with it.
+void relay(int value) => log('relay', value);
+
 /// External: no body here.
 external void native(int handle);
 
@@ -186,4 +228,14 @@ void useParameters() {
   print('a'.shout(2));
   print(Level.values);
   Greeter()('a');
+  _Cache()._store('a', 1);
+  schedule('a', delay: const Duration(seconds: 1));
+  notify('a', _nextCode(), urgent: true);
+  final level = _nextCode();
+  record('a', level);
+  send('a', 1);
+  relay(1);
+  clear('a', null);
+  shift(1, -1);
+  greet('a', 'x${_nextCode()}');
 }

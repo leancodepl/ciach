@@ -68,12 +68,22 @@ A parameter that the body of its function, method or constructor never reads is 
 
 ```console wrap=false
 lib/scenarios/unused_parameters.dart
-  15:28  parameter  _sum.unused  (private)  (unsafe to auto-remove — remove manually)  (also remove its argument at every call)
+  16:28  parameter  _sum.unused  (private)
+  61:31  parameter  _Cache._store.stamp  (private)
 
-Found 1 unused declaration in 1 file (scanned 1 file, 2 declarations, 1.0s)
+Found 2 unused declarations in 1 file (scanned 1 file, 5 declarations, 0.7s)
 ```
 
-Such a finding is report-only, because every call passes an argument for the parameter, and it counts toward `--set-exit-if-changed`. After you remove the parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime. A parameter is not reported when something other than the calls fixes the signature, or when it is unused on purpose:
+`--remove` deletes such a parameter together with its argument at every call. The finding is report-only, with the hint `also remove its argument at every call`, when ciach can't delete every argument safely:
+
+- in a public instance method, because a call through `dynamic` has no reference that ciach can find;
+- when a call passes something other than a literal, such as `1`, `-1`, `'a'`, `true` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`, because deleting the argument could drop a side effect;
+- when the doc comment links to the parameter, as `[level]` does;
+- when a call is in a file that the run doesn't scan.
+
+After you remove a report-only parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime.
+
+A parameter is not reported when something other than the calls fixes the signature, or when it is unused on purpose:
 
 - in an `@override` member, a member that another one overrides, a `call` method, and an abstract or `external` member;
 - in a function that code tears off, as `list.forEach(log)` does, and in an entry point;

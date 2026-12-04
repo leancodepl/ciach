@@ -227,6 +227,22 @@ int? previousNonWhitespace(String content, int before) {
   return null;
 }
 
+/// Returns the index of the first character at or after [from] that isn't a
+/// space or a tab. It never skips a line break.
+int skipSameLineBlank(String content, int from) {
+  var i = from;
+  while (i < content.length && isSpaceOrTab(content[i])) {
+    i++;
+  }
+  return i;
+}
+
+/// Whether [ch] is a space or tab — a blank that stays on the same line.
+bool isSpaceOrTab(String ch) => switch (ch) {
+  ' ' || '\t' => true,
+  _ => false,
+};
+
 bool _isWhitespace(String ch) => switch (ch) {
   ' ' || '\t' || '\n' || '\r' => true,
   _ => false,

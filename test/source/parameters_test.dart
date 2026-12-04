@@ -8,6 +8,8 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/extensions.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 import 'package:test/test.dart';
@@ -225,6 +227,29 @@ abstract class C {
     });
   });
 
+  /// Returns [source]'s file and the references to [name] declared at
+  /// [declaration], in source order, with the selection ranges at their
+  /// starts cached.
+  Future<({String path, SourceIndex sources, List<Location> refs})>
+  referencesTo(String source, String name, Position declaration) async {
+    final (:path, :sources, function: _) = await index(source, name);
+    final uri = File(path).uri;
+    final refs = await client.references(uri, declaration);
+    final ranges = await client.selectionRanges(uri, [
+      for (final ref in refs) ref.range.start,
+    ]);
+    for (final (i, ref) in refs.indexed) {
+      sources.cacheSelectionRange(path, ref.range.start, ranges[i]!);
+    }
+    return (
+      path: path,
+      sources: sources,
+      refs: refs.sortedBy<num>(
+        (ref) => sources.offsetOf(path, ref.range.start)!,
+      ),
+    );
+  }
+
   group('isCall', () {
     /// Returns, for each reference to [name] declared at [declaration] in
     /// [source], in source order, whether it is a call.
@@ -233,17 +258,12 @@ abstract class C {
       String name,
       Position declaration,
     ) async {
-      final (:path, :sources, function: _) = await index(source, name);
-      final uri = File(path).uri;
-      final refs = await client.references(uri, declaration);
-      final ranges = await client.selectionRanges(uri, [
-        for (final ref in refs) ref.range.start,
-      ]);
-      for (final (i, ref) in refs.indexed) {
-        sources.cacheSelectionRange(path, ref.range.start, ranges[i]!);
-      }
-      refs.sort((a, b) => a.range.start.line - b.range.start.line);
-      return [for (final Location ref in refs) sources.isCall(ref)];
+      final (path: _, :sources, :refs) = await referencesTo(
+        source,
+        name,
+        declaration,
+      );
+      return [for (final ref in refs) sources.isCall(ref)];
     }
 
     test('tells calls of a function from its tear-offs', () {
@@ -317,6 +337,106 @@ void use() {
           const .new(line: 0, character: 2),
         ),
         completion([true]),
+      );
+    });
+  });
+
+  group('argumentListOf', () {
+    /// Returns the text of the arguments of each reference to [name] declared
+    /// at [declaration] in [source], in source order.
+    Future<List<String?>> argumentsOf(
+      String source,
+      String name,
+      Position declaration,
+    ) async {
+      final (:path, :sources, :refs) = await referencesTo(
+        source,
+        name,
+        declaration,
+      );
+      await ReferenceFetch(
+        options: .new(rootPath: tempDir.path),
+        sources: sources,
+      ).fetchSelectionRanges(client, {
+        path: {for (final ref in refs) ?sources.closingParenthesisOf(ref)},
+      });
+      return [
+        for (final ref in refs)
+          sources
+              .argumentListOf(ref)
+              ?.let(
+                (list) => source.substring(
+                  sources.offsetOf(path, list.start)!,
+                  sources.offsetOf(path, list.end),
+                ),
+              ),
+      ];
+    }
+
+    test('finds the arguments of a call of a function, also a generic one', () {
+      return expectLater(
+        argumentsOf(
+          '''
+T f<T>(T a, [T? b]) => a;
+void use() {
+  f(1);
+  f<int>(f(2, 3), 4);
+}
+''',
+          'f',
+          const .new(line: 0, character: 2),
+        ),
+        completion(['(1)', '(f(2, 3), 4)', '(2, 3)']),
+      );
+    });
+
+    test('finds the arguments of a call of a method and a cascade', () {
+      return expectLater(
+        argumentsOf(
+          '''
+class C {
+  void m(int a) {}
+}
+void use(C c) {
+  c.m(1);
+  c..m(2);
+}
+''',
+          'm',
+          const .new(line: 1, character: 7),
+        ),
+        completion(['(1)', '(2)']),
+      );
+    });
+
+    test('finds the arguments of `super(…)` and of an enum value', () async {
+      expect(
+        await argumentsOf(
+          '''
+class A {
+  A(int a);
+}
+class B extends A {
+  B() : super(1);
+}
+''',
+          'A',
+          const .new(line: 1, character: 2),
+        ),
+        ['(1)'],
+      );
+      expect(
+        await argumentsOf(
+          '''
+enum E {
+  a(1);
+  const E(int w);
+}
+''',
+          'E',
+          const .new(line: 2, character: 8),
+        ),
+        ['(1)'],
       );
     });
   });
