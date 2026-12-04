@@ -56,6 +56,7 @@ void main() {
         'parse.strict',
         'forward.label',
         'onTap.index',
+        'enroll.sample',
         'docLinked.unused',
         'Printer.write.prefix',
         'Printer.repeat.count',

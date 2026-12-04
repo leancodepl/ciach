@@ -34,6 +34,9 @@ void forward(int label) => _labeled(label: 1);
 
 void _labeled({required int label}) => print(label);
 
+/// `sample` -> UNUSED in a generic function.
+void enroll<T>(String name, T sample) => print(name);
+
 /// `index` -> UNUSED in an empty body.
 void onTap(int index) {}
 
@@ -259,6 +262,7 @@ void useParameters() {
   print(parse('a', true));
   forward(1);
   onTap(1);
+  enroll('a', 1);
   Printer().write('a', prefix: '>');
   print(Printer.repeat<int>(1, 2));
   print(Account(1, 'a', 'PLN').name);
