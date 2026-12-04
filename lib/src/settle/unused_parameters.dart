@@ -16,6 +16,7 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
+import 'package:ciach/src/settle/parameter_removal.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -40,13 +41,15 @@ final class UnusedParameters {
     required int concurrency,
   }) : _sources = sources,
        _fetch = fetch,
-       _concurrency = concurrency;
+       _concurrency = concurrency,
+       _removal = .new(sources: sources, fetch: fetch);
 
   static const hint = 'also remove its argument at every call';
 
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
   final int _concurrency;
+  final ParameterRemoval _removal;
 
   /// Whether the parameters of [candidate] are reported: it is a function,
   /// method or constructor whose signature only its calls use, and not an
@@ -57,15 +60,18 @@ final class UnusedParameters {
           .leadingMetadata(candidate.path, candidate.outline)
           .none((t) => t.isAnnotationNamed('override'));
 
-  /// Returns a report-only finding for each parameter of [owners] that is
-  /// never read. An owner that one of [findings] reports, alone or as part of
-  /// an enclosing declaration, is left out.
+  /// Returns a finding for each parameter of [owners] that is never read. An
+  /// owner that one of [findings] reports, alone or as part of an enclosing
+  /// declaration, is left out. `--remove` deletes the parameters that
+  /// [ParameterRemoval] accepts, given the files in [scannedPaths]; the
+  /// others are report-only.
   Future<List<UnusedDeclaration>> findings(
     LspClient client,
     List<Candidate> owners,
     List<UnusedDeclaration> findings,
-    String rootPath,
-  ) async {
+    String rootPath, {
+    required Set<String> scannedPaths,
+  }) async {
     final reported = DeadSpans.of(findings, rootPath, withReportOnly: true);
     final live = owners
         .whereNot(
@@ -94,17 +100,39 @@ final class UnusedParameters {
             when parameters.isNotEmpty)
           (owner: owner, parameters: parameters),
     ];
-    final fixed = await mapPooled(
+    final calls = await mapPooled(
       unread,
       _concurrency,
-      (entry) => _hasFixedSignature(client, entry.owner),
+      (entry) => _callsOf(client, entry.owner),
     );
-    return [
+    final functions = [
       for (final (i, (:owner, :parameters)) in unread.indexed)
-        if (!fixed[i])
-          for (final parameter in parameters)
-            _finding(owner, parameter, rootPath),
+        if (calls[i] case final calls?)
+          (owner: owner, parameters: parameters, calls: calls),
     ];
+    await _removal.fetchSyntax(client, functions);
+    return [
+      for (final function in functions)
+        for (final MapEntry(key: parameter, value: cut) in _withCuts(
+          function,
+          rootPath,
+          scannedPaths,
+        ).entries)
+          _finding(function.owner, parameter, cut, rootPath),
+    ];
+  }
+
+  /// [function]'s parameters, each with the text that `--remove` deletes, or
+  /// `null` for a parameter that it leaves in place.
+  Map<SemanticToken, ParameterCut?> _withCuts(
+    UnreadParameters function,
+    String rootPath,
+    Set<String> scannedPaths,
+  ) {
+    final cuts = _removal.cutsOf(function, rootPath, scannedPaths);
+    return {
+      for (final parameter in function.parameters) parameter: cuts[parameter],
+    };
   }
 
   /// The own parameters of [owner] that its body never reads, or none when it
@@ -141,11 +169,11 @@ final class UnusedParameters {
     ];
   }
 
-  /// Whether something other than the calls of [owner] fixes its signature:
-  /// a member that it overrides or that overrides it, a mixin application
-  /// class that copies its constructor, or a reference that tears it off.
-  /// `true` when the server can't tell.
-  Future<bool> _hasFixedSignature(LspClient client, Candidate owner) async {
+  /// Returns the calls of [owner], or `null` when something other than its
+  /// calls fixes its signature: a member that it overrides or that overrides
+  /// it, a mixin application class that copies its constructor, or a
+  /// reference that tears it off. `null` also when the server can't tell.
+  Future<List<Location>?> _callsOf(LspClient client, Candidate owner) async {
     final name = owner.symbol.selectionRange.start;
     try {
       if (switch (owner.symbol.kind) {
@@ -157,7 +185,7 @@ final class UnusedParameters {
         .constructor => await _isMixinApplicationSuperclass(client, owner),
         _ => false,
       }) {
-        return true;
+        return null;
       }
       final refs = await client.references(owner.uri, name);
       await _fetch.fetchSelectionRanges(client, {
@@ -165,7 +193,9 @@ final class UnusedParameters {
             in refs.groupListsBy((ref) => SourceIndex.pathOf(ref.uri)).entries)
           path: {for (final ref in inFile) ref.range.start},
       });
-      return refs.any(_tearsOff);
+      return refs.any(_tearsOff)
+          ? null
+          : refs.whereNot(_sources.isDocReference).toList();
     } on LspRequestException catch (e) {
       recordProblem(
         _unreportedParameters,
@@ -174,7 +204,7 @@ final class UnusedParameters {
         position: name,
         name: owner.symbol.declarationName(owner.container),
       );
-      return true;
+      return null;
     }
   }
 
@@ -204,9 +234,12 @@ final class UnusedParameters {
   bool _tearsOff(Location ref) =>
       !_sources.isDocReference(ref) && !_sources.isCall(ref);
 
+  /// Returns the finding for [parameter] of [owner]. Without a [cut], it is
+  /// report-only.
   UnusedDeclaration _finding(
     Candidate owner,
     SemanticToken parameter,
+    ParameterCut? cut,
     String rootPath,
   ) {
     final ownerName = owner.symbol.declarationName(owner.container);
@@ -228,8 +261,10 @@ final class UnusedParameters {
           (owner.container?.let(isPrivateName) ?? false),
       container: owner.container?.let((c) => '$c.$ownerName') ?? ownerName,
       range: range.toDeclarationRange,
-      removalBlocked: true,
-      hint: hint,
+      cut: cut?.cut,
+      coupledRemovals: cut?.arguments ?? const [],
+      removalBlocked: cut == null,
+      hint: cut == null ? hint : null,
     );
   }
 

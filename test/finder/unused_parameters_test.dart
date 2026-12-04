@@ -24,17 +24,19 @@ import '../support/example_package.dart';
 /// comments say which parameters are reported.
 void main() {
   const fixture = 'lib/scenarios/unused_parameters.dart';
+  const callers = 'lib/scenarios/unused_parameters_callers.dart';
 
   setUpAll(resolveExample);
 
   Future<FinderResult> run({
     String? rootPath,
+    List<String> include = const [fixture],
     Set<SymbolKind> kinds = FinderOptions.defaultKinds,
     bool includePublic = true,
   }) => Ciach(
     .new(
       rootPath: rootPath ?? examplePath,
-      includeGlobs: const [fixture],
+      includeGlobs: include,
       kinds: kinds,
       includePublic: includePublic,
     ),
@@ -60,13 +62,28 @@ void main() {
         'Printer.repeat.count',
         'Account.new.currency',
         'Dog.new.nickname',
+        '_Cache._store.stamp',
+        '_Ledger._post.memo',
+        'schedule.delay',
+        'notify.code',
+        'notify.urgent',
+        'record.level',
+        'send.priority',
+        'clear.reason',
+        'shift.offset',
+        'greet.suffix',
+        'wait.delay',
+        'tick.time',
+        'Box.new.unused',
+        '_Shelf._put.item',
+        'ping.unused',
         'Shouting.shout.times',
         'Level.new.weight',
       });
     },
   );
 
-  test('reports a parameter as report-only, with a hint', () async {
+  test('reports a parameter that `--remove` deletes, without a hint', () async {
     final log = (await run()).unused.singleWhere(
       (finding) => finding.qualifiedName == 'log.level',
     );
@@ -81,9 +98,41 @@ void main() {
         log.removalBlocked,
         log.hint,
       ),
-      ('parameter', fixture, 22, 30, false, true, UnusedParameters.hint),
+      ('parameter', fixture, 23, 30, false, false, null),
     );
   });
+
+  test(
+    'reports the parameters that `--remove` keeps as report-only, with a hint',
+    () async {
+      final reportOnly = (await run()).unused.where(
+        (finding) => finding.kind == parameterKind && finding.removalBlocked,
+      );
+
+      expect(
+        {
+          for (final finding in reportOnly)
+            (finding.qualifiedName, finding.hint),
+        },
+        {
+          for (final name in [
+            'Printer.write.prefix',
+            '_Ledger._post.memo',
+            'notify.code',
+            'record.level',
+            'send.priority',
+            'greet.suffix',
+            'enroll.sample',
+            'wait.delay',
+            'tick.time',
+            'Box.new.unused',
+            'ping.unused',
+          ])
+            (name, UnusedParameters.hint),
+        },
+      );
+    },
+  );
 
   test(
     'reports an unused function, not its parameter, among the other kinds',
@@ -114,32 +163,85 @@ void main() {
   test(
     'with `--no-public`, reports only the parameters of private functions',
     () async {
-      expect(parameters(await run(includePublic: false)), {'_sum.unused'});
+      expect(parameters(await run(includePublic: false)), {
+        '_sum.unused',
+        '_Cache._store.stamp',
+        '_Ledger._post.memo',
+        '_Shelf._put.item',
+      });
     },
   );
 
-  test('`--remove` leaves the parameters in place', () async {
-    final copy = Directory.systemTemp.createTempSync('ciach_parameters_');
-    addTearDown(() => copy.deleteSync(recursive: true));
-    for (final path in [
-      fixture,
-      'pubspec.yaml',
-      '.dart_tool/package_config.json',
-    ]) {
-      File(p.join(examplePath, path)).copySync(
-        (File(
-          p.join(copy.path, path),
-        )..parent.createSync(recursive: true)).path,
+  test(
+    '`--remove` deletes the parameters with their arguments, and the code still compiles',
+    () async {
+      final copy = Directory.systemTemp.createTempSync('ciach_parameters_');
+      addTearDown(() => copy.deleteSync(recursive: true));
+      for (final path in [
+        fixture,
+        callers,
+        'pubspec.yaml',
+        '.dart_tool/package_config.json',
+      ]) {
+        File(p.join(examplePath, path)).copySync(
+          (File(
+            p.join(copy.path, path),
+          )..parent.createSync(recursive: true)).path,
+        );
+      }
+      const kinds = {parameterKind};
+
+      removeDeclarations(
+        (await run(rootPath: copy.path, kinds: kinds)).unused,
+        copy.path,
       );
-    }
-    final result = await run(rootPath: copy.path, kinds: const {parameterKind});
-    expect(parameters(result), isNotEmpty);
 
-    removeDeclarations(result.unused, copy.path);
+      final analysis = await Process.run(Platform.resolvedExecutable, [
+        'analyze',
+        'lib/scenarios',
+      ], workingDirectory: copy.path);
+      expect(
+        analysis.exitCode,
+        0,
+        reason: '${analysis.stdout}\n${analysis.stderr}',
+      );
+      // `relay` passed its `value` to `log`, whose `level` went with that
+      // argument.
+      expect(parameters(await run(rootPath: copy.path, kinds: kinds)), {
+        'Printer.write.prefix',
+        '_Ledger._post.memo',
+        'notify.code',
+        'record.level',
+        'send.priority',
+        'greet.suffix',
+        'enroll.sample',
+        'wait.delay',
+        'tick.time',
+        'Box.new.unused',
+        'ping.unused',
+        'relay.value',
+      });
+    },
+  );
 
-    expect(
-      File(p.join(copy.path, fixture)).readAsStringSync(),
-      File(p.join(examplePath, fixture)).readAsStringSync(),
-    );
-  });
+  test(
+    'keeps the parameter of a private method in a library with a part as report-only',
+    () async {
+      final result = await run(
+        include: const [
+          'lib/scenarios/unused_parameters_parts.dart',
+          'lib/scenarios/unused_parameters_part.dart',
+        ],
+        kinds: const {parameterKind},
+      );
+
+      expect(
+        {
+          for (final finding in result.unused)
+            (finding.qualifiedName, finding.removalBlocked),
+        },
+        {('_Tally._add.step', true)},
+      );
+    },
+  );
 }

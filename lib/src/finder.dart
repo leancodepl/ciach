@@ -319,11 +319,12 @@ class Ciach {
       await _fetch.selectionRanges(client, candidates, refsByCandidate);
 
       // Phase 3: settle the verdicts; with `transitive`, in rounds.
+      final scannedPaths = files.where(opened.contains).toSet();
       final declarations = await _settler.settle(
         client,
         candidates,
         refsByCandidate,
-        scannedPaths: files.where(opened.contains).toSet(),
+        scannedPaths: scannedPaths,
         rootPath: rootPath,
         analysisRoot: analysisRoot,
         probed: fetched.probed,
@@ -335,6 +336,7 @@ class Ciach {
         parameterOwners,
         [...declarations.unused, ...declarations.docOnly],
         rootPath,
+        scannedPaths: scannedPaths,
       );
       settled = (
         unused: [

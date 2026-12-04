@@ -68,12 +68,25 @@ A parameter that the body of its function, method or constructor never reads is 
 
 ```console wrap=false
 lib/scenarios/unused_parameters.dart
-  25:28  parameter  _sum.unused  (private)  (unsafe to auto-remove — remove manually)  (also remove its argument at every call)
+  26:28   parameter  _sum.unused  (private)
+  75:31   parameter  _Cache._store.stamp  (private)
+  81:33   parameter  _Ledger._post.memo  (private)  (unsafe to auto-remove — remove manually)  (also remove its argument at every call)
+  134:15  parameter  _Shelf._put.item  (private)
 
-Found 1 unused declaration in 1 file (scanned 1 file, 6 declarations, 0.6s)
+Found 4 unused declarations in 1 file (scanned 1 file, 13 declarations, 0.6s)
 ```
 
-Such a finding is report-only, because every call passes an argument for the parameter, and it counts toward `--set-exit-if-changed`. After you remove the parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime. A parameter is not reported when something other than the calls fixes the signature, or when it is unused on purpose:
+`--remove` deletes such a parameter together with its argument at every call. The finding is report-only, with the hint `also remove its argument at every call`, when ciach can't delete every argument safely:
+
+- in an instance method that code can call through `dynamic`, which leaves no reference: a public one, a private one that its library calls that way, and a private one in a library with parts;
+- when a call passes an argument other than a literal, such as `-1`, `'a'` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`. Deleting any other argument could drop a side effect;
+- when the parameter's type names a type parameter that a call infers from the argument: one of the function, as `T` in `void add<T>(T item)`, or the class type parameter of a constructor;
+- when the doc comment links to the parameter, as `[level]` does;
+- when a call is in a file that the run doesn't scan.
+
+After you remove a report-only parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime.
+
+A parameter is not reported when something other than the calls fixes the signature, or when it is unused on purpose:
 
 - in a member that overrides another one, also without `@override`, a member that another one overrides, a `call` method, and an abstract or `external` member;
 - in a constructor of a class that a mixin application class such as `class B = A with M;` extends;

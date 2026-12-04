@@ -18,7 +18,7 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/line_starts.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Position, SelectionRange;
+import 'package:pro_lsp/pro_lsp.dart' show Position, Range, SelectionRange;
 
 const _noSemanticTokens =
     'Could not read comments and annotations; findings may be missed.';
@@ -111,6 +111,28 @@ class SourceIndex {
   /// The syntax nodes enclosing [position] in [path], innermost first.
   SelectionRange? selectionRangeAt(String path, Position position) =>
       _selectionRanges[path]?[(position.line, position.character)];
+
+  /// Returns the children of the syntax node [parent] in [path] that hold
+  /// [positions], in the order of [positions], or `null` when the selection range at one
+  /// of [positions] isn't cached or doesn't reach [parent].
+  List<Range>? childrenAt(
+    String path,
+    Range parent,
+    Iterable<Position> positions,
+  ) {
+    final children = <Position, Range>{};
+    for (final position in positions) {
+      var node = selectionRangeAt(path, position);
+      while (node != null && node.parent?.range != parent) {
+        node = node.parent;
+      }
+      if (node == null) {
+        return null;
+      }
+      children[node.range.start] = node.range;
+    }
+    return children.values.toList();
+  }
 
   /// The tokens from the start of [outline]'s code to its name, such as
   /// `abstract` and `class` in `abstract class Api`.
