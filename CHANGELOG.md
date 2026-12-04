@@ -5,6 +5,9 @@
   report-only and counts toward `--set-exit-if-changed`. Overrides, functions
   that code tears off, and parameters named `_` are left out.
   ([#156](https://github.com/leancodepl/ciach/pull/156))
+- `--remove` now deletes an unused parameter together with its argument at
+  every call. A parameter whose arguments it can't all delete safely stays
+  report-only. ([#188](https://github.com/leancodepl/ciach/pull/188))
 
 ## 0.7.2
 
