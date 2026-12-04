@@ -122,7 +122,7 @@ final class Candidate {
   /// Whether this is a function, method or constructor whose signature only
   /// its calls use: not an operator, and not a `call` method, which an object
   /// passed as a function also uses.
-  bool get hasCheckedParameters =>
+  bool get declaresReportableParameters =>
       const <SymbolKind>{
         .function,
         .method,

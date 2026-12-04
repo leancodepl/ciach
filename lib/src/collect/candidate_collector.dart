@@ -286,10 +286,10 @@ final class CandidateCollector {
     final symbol = candidate.symbol;
     final leadingMetadata = declaration.leadingMetadata;
     // A function, method or constructor of a kind that the options leave out
-    // is still collected when its parameters are checked.
+    // is still collected when its parameters are reported.
     if (!options.kinds.contains(candidate.reportedKind) &&
         !(options.kinds.contains(parameterKind) &&
-            candidate.hasCheckedParameters)) {
+            candidate.declaresReportableParameters)) {
       return false;
     }
     // Only the messages of a gen-l10n file are checked: removing one from the

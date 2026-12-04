@@ -1,3 +1,13 @@
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-5
+ *   harness: Claude Code
+ *   plugins:
+ *     - lean-ai-provenance
+ *   skills:
+ *     - mark-ai-provenance
+ */
+
 @Timeout(Duration(minutes: 5))
 library;
 
@@ -222,6 +232,38 @@ abstract class C {
         isFalse,
       );
       expect(await hasBodyIn('external void f(int a);\n', 'f'), isFalse);
+    });
+  });
+
+  group('isExternal', () {
+    const source = '''
+class C {
+  external factory C(int a);
+  external C.named(int a);
+  C.plain(int a);
+}
+''';
+
+    Future<bool> isExternalIn(String name) async {
+      final (:path, :sources, :function) = await index(source, name);
+      final first = sources.ownParameters(path, function).first;
+      return sources.isExternal(
+        path,
+        function,
+        sources.parameterListOf(path, function, first)!,
+      );
+    }
+
+    test(
+      'is true for an `external` factory and generative constructor',
+      () async {
+        expect(await isExternalIn('C'), isTrue);
+        expect(await isExternalIn('C.named'), isTrue);
+      },
+    );
+
+    test('is false for a constructor with no body', () {
+      return expectLater(isExternalIn('C.plain'), completion(isFalse));
     });
   });
 

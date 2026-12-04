@@ -1,3 +1,13 @@
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-5
+ *   harness: Claude Code
+ *   plugins:
+ *     - lean-ai-provenance
+ *   skills:
+ *     - mark-ai-provenance
+ */
+
 /// The parameters of a function, method or constructor, whether its body reads
 /// them, and whether a reference to it calls it, read from the server's
 /// semantic tokens and selection ranges cached in [SourceIndex].
@@ -121,12 +131,18 @@ extension Parameters on SourceIndex {
     final end = offsetOf(path, function.codeRange.end);
     return tokens != null &&
         end != null &&
-        tokens
-            .between(function.codeRange.start, parameterList.start)
-            .none((t) => t.isKeyword && t.text == 'external') &&
+        !isExternal(path, function, parameterList) &&
         (tokens.between(parameterList.end, function.codeRange.end).isNotEmpty ||
             content(path)[end - 1] == '}');
   }
+
+  /// Whether [function] in [path], whose own parameter list is at
+  /// [parameterList], is `external`.
+  bool isExternal(String path, Outline function, Range parameterList) =>
+      semanticTokens(path)
+          ?.between(function.codeRange.start, parameterList.start)
+          .any((t) => t.isKeyword && t.text == 'external') ??
+      false;
 
   /// Whether the reference [loc] calls what it names, as in `f(1)`, `c.m(1)`
   /// or `C.named(1)`, rather than tearing it off, as in `list.forEach(f)`,
