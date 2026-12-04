@@ -70,14 +70,15 @@ A parameter that the body of its function, method or constructor never reads is 
 lib/scenarios/unused_parameters.dart
   16:28  parameter  _sum.unused  (private)
   61:31  parameter  _Cache._store.stamp  (private)
+  67:33  parameter  _Ledger._post.memo  (private)  (unsafe to auto-remove — remove manually)  (also remove its argument at every call)
 
-Found 2 unused declarations in 1 file (scanned 1 file, 5 declarations, 0.7s)
+Found 3 unused declarations in 1 file (scanned 1 file, 7 declarations, 0.6s)
 ```
 
 `--remove` deletes such a parameter together with its argument at every call. The finding is report-only, with the hint `also remove its argument at every call`, when ciach can't delete every argument safely:
 
-- in a public instance method, because a call through `dynamic` has no reference that ciach can find;
-- when a call passes something other than a literal, such as `1`, `-1`, `'a'`, `true` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`, because deleting the argument could drop a side effect;
+- in an instance method that code can call through `dynamic`, which leaves no reference: a public one, a private one that its library calls that way, and a private one in a library with parts;
+- when a call passes an argument other than a literal, such as `-1`, `'a'` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`. Deleting any other argument could drop a side effect;
 - when the doc comment links to the parameter, as `[level]` does;
 - when a call is in a file that the run doesn't scan.
 

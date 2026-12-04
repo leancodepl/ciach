@@ -61,6 +61,12 @@ class _Cache {
   void _store(String key, int stamp) => print(key);
 }
 
+class _Ledger {
+  /// `memo` -> UNUSED, report-only: a call below goes through `dynamic`, which
+  /// has no reference.
+  void _post(int amount, String memo) => print(amount);
+}
+
 /// `delay` -> UNUSED; the call passes a constant expression.
 void schedule(String task, {Duration delay = Duration.zero}) => print(task);
 
@@ -229,6 +235,11 @@ void useParameters() {
   print(Level.values);
   Greeter()('a');
   _Cache()._store('a', 1);
+  _Ledger()._post(1, 'a');
+  final dynamic ledger = _Ledger();
+  // The call goes through `dynamic` on purpose.
+  // ignore: avoid_dynamic_calls
+  ledger._post(2, 'b');
   schedule('a', delay: const Duration(seconds: 1));
   notify('a', _nextCode(), urgent: true);
   final level = _nextCode();

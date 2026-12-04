@@ -41,7 +41,7 @@ typedef ParameterCut = ({DeclarationRange cut, List<CoupledRemoval> arguments});
 /// A parameter is deleted with its argument at every call, so every call must
 /// be known. A reference search never shows a call through `dynamic`, which
 /// only an instance method can get, so an instance method needs a private
-/// name, and its calls then stand in its own library. An argument is deleted
+/// name, and its own library must hold no such call. An argument is deleted
 /// only when it has no side effect, which deleting it would drop.
 final class ParameterRemoval {
   ParameterRemoval({
@@ -169,21 +169,39 @@ final class ParameterRemoval {
   bool _hasOnlyKnownCalls(Candidate owner) => switch (owner.symbol.kind) {
     .function || .constructor => true,
     .method =>
-      isPrivateName(owner.symbol.name) ||
-          (_sources
-                  .semanticTokens(owner.path)
-                  ?.startingAt(owner.symbol.selectionRange.start)
-                  ?.modifiers
-                  .contains('static') ??
-              false) ||
+      _isStatic(owner) ||
           // A member of an extension or an extension type is called by the
           // static type of its receiver, never through `dynamic`.
           const {
             OutlineKind.extension,
             OutlineKind.extensionType,
-          }.contains(owner.containerOutline?.element.kind),
+          }.contains(owner.containerOutline?.element.kind) ||
+          (isPrivateName(owner.symbol.name) && _hasNoDynamicCallInFile(owner)),
     _ => false,
   };
+
+  bool _isStatic(Candidate owner) =>
+      _sources
+          .semanticTokens(owner.path)
+          ?.startingAt(owner.symbol.selectionRange.start)
+          ?.modifiers
+          .contains('static') ??
+      false;
+
+  /// Whether the file of [owner], a private method, holds no call of it
+  /// through `dynamic`. Only its library can call it, and the server marks
+  /// the name in such a call as a `source` token, as `_store` in
+  /// `d._store(1)`. A library with parts fails, because a part can hold such
+  /// a call too.
+  bool _hasNoDynamicCallInFile(Candidate owner) =>
+      _sources
+          .semanticTokens(owner.path)
+          ?.none(
+            (t) =>
+                (t.isKeyword && t.text == 'part') ||
+                (t.type == 'source' && t.text == owner.symbol.name),
+          ) ??
+      false;
 
   Range? _parameterListOf(Candidate owner, List<SemanticToken> parameters) =>
       parameters.firstOrNull?.let(

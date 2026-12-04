@@ -20,12 +20,13 @@ void main() {
 
   Future<FinderResult> run({
     String? rootPath,
+    List<String> include = const [fixture],
     Set<SymbolKind> kinds = FinderOptions.defaultKinds,
     bool includePublic = true,
   }) => Ciach(
     .new(
       rootPath: rootPath ?? examplePath,
-      includeGlobs: const [fixture],
+      includeGlobs: include,
       kinds: kinds,
       includePublic: includePublic,
     ),
@@ -51,6 +52,7 @@ void main() {
         'Account.new.currency',
         'Dog.new.nickname',
         '_Cache._store.stamp',
+        '_Ledger._post.memo',
         'schedule.delay',
         'notify.code',
         'notify.urgent',
@@ -100,6 +102,7 @@ void main() {
         {
           for (final name in [
             'Printer.write.prefix',
+            '_Ledger._post.memo',
             'notify.code',
             'record.level',
             'send.priority',
@@ -144,6 +147,7 @@ void main() {
       expect(parameters(await run(includePublic: false)), {
         '_sum.unused',
         '_Cache._store.stamp',
+        '_Ledger._post.memo',
       });
     },
   );
@@ -185,6 +189,7 @@ void main() {
       // argument.
       expect(parameters(await run(rootPath: copy.path, kinds: kinds)), {
         'Printer.write.prefix',
+        '_Ledger._post.memo',
         'notify.code',
         'record.level',
         'send.priority',
@@ -192,6 +197,27 @@ void main() {
         'ping.unused',
         'relay.value',
       });
+    },
+  );
+
+  test(
+    'keeps the parameter of a private method in a library with a part as report-only',
+    () async {
+      final result = await run(
+        include: const [
+          'lib/scenarios/unused_parameters_parts.dart',
+          'lib/scenarios/unused_parameters_part.dart',
+        ],
+        kinds: const {parameterKind},
+      );
+
+      expect(
+        {
+          for (final finding in result.unused)
+            (finding.qualifiedName, finding.removalBlocked),
+        },
+        {('_Tally._add.step', true)},
+      );
     },
   );
 }
