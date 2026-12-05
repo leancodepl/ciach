@@ -16,6 +16,12 @@
 - `--no-public` now also reports the unused members of a private type,
   unless other packages can reach the type through a public declaration.
   ([#135](https://github.com/leancodepl/ciach/pull/135))
+- `exported-packages` now reports the unused members of a type that only the
+  `on` clause of an extension, a private declaration or a library that the
+  package doesn't export names. `--no-public` now keeps the members of a
+  private type that a public function can return through `dynamic`, a missing
+  return type or a type parameter, as `exported-packages` does.
+  ([#190](https://github.com/leancodepl/ciach/pull/190))
 
 ## 0.7.2
 
