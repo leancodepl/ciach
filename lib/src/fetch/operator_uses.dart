@@ -6,11 +6,10 @@
 
 /// Finds the uses of operators, such as `a + b`, `a[i]` and `case < 0`.
 ///
-/// On a server with [ServerBug.missedOperatorUses], the reference search
-/// misses most of them, so each operator is renamed in unsaved copies of the
-/// files, together with the operators that it overrides and that override it.
-/// Every compile error that this causes is a use. On other servers, the uses
-/// come from the reference search.
+/// The uses come from the reference search, unless the server needs
+/// [VersionedWorkaround.operatorRenaming]. Then each operator is renamed in
+/// unsaved copies of the files, together with the operators that it overrides
+/// and that override it, and every compile error that this causes is a use.
 library;
 
 import 'dart:io';
@@ -22,7 +21,7 @@ import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/lsp/server_bugs.dart';
+import 'package:ciach/src/lsp/versioned_workarounds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
@@ -63,7 +62,7 @@ Future<Map<Candidate, List<Location>>?> findOperatorUses({
       analysisRoot: analysisRoot,
       concurrency: concurrency,
     );
-    return ServerBug.missedOperatorUses.affects(client.serverVersion)
+    return VersionedWorkaround.operatorRenaming.isNeededBy(client.serverVersion)
         ? await _usesFromErrors(client, sources, hierarchies)
         : await _usesFromReferences(client, hierarchies, concurrency);
   } on LspRequestException catch (e) {

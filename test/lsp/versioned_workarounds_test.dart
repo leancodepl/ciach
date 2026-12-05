@@ -4,23 +4,26 @@
  *   harness: Claude Code
  */
 
-import 'package:ciach/src/lsp/server_bugs.dart';
+import 'package:ciach/src/lsp/versioned_workarounds.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 
 void main() {
-  /// Whether [bug] affects a server of each of [versions].
-  Map<String?, bool> affected(ServerBug bug, List<String?> versions) => {
+  /// Whether a server of each of [versions] needs [workaround].
+  Map<String?, bool> neededBy(
+    VersionedWorkaround workaround,
+    List<String?> versions,
+  ) => {
     for (final version in versions)
-      version: bug.affects(version?.let(Version.parse)),
+      version: workaround.isNeededBy(version?.let(Version.parse)),
   };
 
   test(
-    '`missedOperatorUses` affects a server before 3.15.0-125.0.dev, one that reports no version and a build of the `main` branch',
+    '`operatorRenaming` is needed by a server before 3.15.0-125.0.dev, one that reports no version and a build of the `main` branch',
     () {
       expect(
-        affected(.missedOperatorUses, [
+        neededBy(.operatorRenaming, [
           null,
           '3.14.2',
           '3.15.0-124.0.dev',
