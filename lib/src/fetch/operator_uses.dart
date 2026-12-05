@@ -6,9 +6,10 @@
 
 /// Finds the uses of operators, such as `a + b`, `a[i]` and `case < 0`.
 ///
-/// The reference search misses most of them. So each operator is renamed in
+/// The uses come from the reference search, unless the server needs
+/// [VersionedWorkaround.operatorRenaming]. Then each operator is renamed in
 /// unsaved copies of the files, together with the operators that it overrides
-/// and that override it. Every compile error that this causes is a use.
+/// and that override it, and every compile error that this causes is a use.
 library;
 
 import 'dart:io';
@@ -20,7 +21,9 @@ import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/lsp/versioned_workarounds.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
@@ -59,34 +62,70 @@ Future<Map<Candidate, List<Location>>?> findOperatorUses({
       analysisRoot: analysisRoot,
       concurrency: concurrency,
     );
-    final renamedContentOf = {
-      for (final hierarchy in hierarchies)
-        hierarchy: ?await _renamedContent(client, sources, hierarchy.members),
-    };
-    // Each hierarchy gets its own round: once `a + b` is an error, the server
-    // reports no error at the `*` of `(a + b) * c`.
-    return await withUnsavedChanges(client, sources, (changes) async {
-      final usesOf = <Candidate, List<Location>>{};
-      for (final (i, MapEntry(key: hierarchy, value: renamed))
-          in renamedContentOf.entries.indexed) {
-        _log.fine('[${i + 1}/${renamedContentOf.length}] `${hierarchy.name}`');
-        changes.send(renamed);
-        final uses = [
-          for (final MapEntry(key: path, value: ranges)
-              in (await changes.newErrorRanges()).entries)
-            for (final range in ranges)
-              Location(uri: File(path).uri.toString(), range: range),
-        ];
-        for (final operator in hierarchy.candidates) {
-          usesOf[operator] = uses;
-        }
-      }
-      return usesOf;
-    });
+    return VersionedWorkaround.operatorRenaming.isNeededBy(client.serverVersion)
+        ? await _usesFromErrors(client, sources, hierarchies)
+        : await _usesFromReferences(client, hierarchies, concurrency);
   } on LspRequestException catch (e) {
     recordProblem(_lookupFailed, e, path: operators.first.path);
     return null;
   }
+}
+
+/// Returns the uses of the operators in [hierarchies] that the reference
+/// search finds.
+Future<Map<Candidate, List<Location>>> _usesFromReferences(
+  LspClient client,
+  List<OperatorHierarchy> hierarchies,
+  int concurrency,
+) async {
+  final usesByHierarchy = await mapPooled(
+    hierarchies,
+    concurrency,
+    (hierarchy) async => (
+      hierarchy: hierarchy,
+      uses: [
+        for (final member in hierarchy.members)
+          ...await client.references(.parse(member.uri), member.range.start),
+      ],
+    ),
+  );
+  return {
+    for (final (:hierarchy, :uses) in usesByHierarchy)
+      for (final operator in hierarchy.candidates) operator: uses,
+  };
+}
+
+/// Returns the uses of the operators in [hierarchies], read from the compile
+/// errors that renaming each hierarchy causes.
+Future<Map<Candidate, List<Location>>> _usesFromErrors(
+  LspClient client,
+  SourceIndex sources,
+  List<OperatorHierarchy> hierarchies,
+) async {
+  final renamedContentOf = {
+    for (final hierarchy in hierarchies)
+      hierarchy: ?await _renamedContent(client, sources, hierarchy.members),
+  };
+  // Each hierarchy gets its own round: once `a + b` is an error, the server
+  // reports no error at the `*` of `(a + b) * c`.
+  return await withUnsavedChanges(client, sources, (changes) async {
+    final usesOf = <Candidate, List<Location>>{};
+    for (final (i, MapEntry(key: hierarchy, value: renamed))
+        in renamedContentOf.entries.indexed) {
+      _log.fine('[${i + 1}/${renamedContentOf.length}] `${hierarchy.name}`');
+      changes.send(renamed);
+      final uses = [
+        for (final MapEntry(key: path, value: ranges)
+            in (await changes.newErrorRanges()).entries)
+          for (final range in ranges)
+            Location(uri: File(path).uri.toString(), range: range),
+      ];
+      for (final operator in hierarchy.candidates) {
+        usesOf[operator] = uses;
+      }
+    }
+    return usesOf;
+  });
 }
 
 /// Returns the content of the files that declare [members], with each

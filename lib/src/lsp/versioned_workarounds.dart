@@ -1,0 +1,34 @@
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-5
+ *   harness: Claude Code
+ */
+
+/// The workarounds for bugs of the analysis server that a known Dart SDK
+/// version fixes, each with that version. `doc/upstream_bugs.md` links the
+/// issues and the fixes.
+library;
+
+import 'package:pub_semver/pub_semver.dart';
+
+enum VersionedWorkaround {
+  /// Renames each operator and reads the compile errors that this causes,
+  /// because the reference search misses the uses of an operator in another
+  /// file and in a relational pattern (`case < const A()`):
+  /// dart-lang/sdk#64629 and dart-lang/sdk#64630.
+  operatorRenaming('3.15.0-125.0.dev');
+
+  const VersionedWorkaround(this._fixedIn);
+
+  /// The first Dart SDK version that fixes the bug.
+  final String _fixedIn;
+
+  /// Whether a server of [version] needs this workaround. A server that
+  /// doesn't report its version needs it. So does a build of the SDK's `main`
+  /// branch, whose version ends in `-edge` or `-edge.<hash>` and can come from
+  /// any commit.
+  bool isNeededBy(Version? version) => switch (version) {
+    null || Version(preRelease: [String(), ...]) => true,
+    final version => version < Version.parse(_fixedIn),
+  };
+}
