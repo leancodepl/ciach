@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'package:ciach/src/collect/declaration_signatures.dart';
+import 'package:ciach/src/collect/top_level_name.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
@@ -33,25 +34,6 @@ enum ExposedMembers {
   all,
 }
 
-/// The name of a type as a declaration names it. A private name belongs to
-/// the library that declares it, so two libraries can each declare `_State`.
-final class TypeName {
-  const TypeName(this.name, {this.library});
-
-  final String name;
-
-  /// The path of the library that declares a private [name]; `null` for a
-  /// public one.
-  final String? library;
-
-  @override
-  bool operator ==(Object other) =>
-      other is TypeName && other.name == name && other.library == library;
-
-  @override
-  int get hashCode => Object.hash(name, library);
-}
-
 /// Which types code outside a group of files can reach through the
 /// declarations that it can name: other libraries through the public
 /// declarations of a library, or other packages through the API of the
@@ -60,10 +42,11 @@ final class TypeName {
 /// A declaration that outside code can name exposes each type that its
 /// signature or header names, such as the return type of a public function.
 /// When its signature leaves the type of a value open, through `dynamic`, a
-/// bare `Function` or a type parameter, the types that its body names count
-/// too, since a caller may receive any of them. A type that outside code
-/// reaches in turn exposes the types that the signatures of its public
-/// members name.
+/// bare `Function` or a type parameter, the declarations that its body names
+/// count too, since a caller may receive any of them or a value that one of
+/// them returns. A type that outside code reaches in turn exposes the types
+/// that the signatures of its public members name, and a function or a
+/// variable the types in its own signature.
 final class ExposedTypes {
   ExposedTypes(this._client, this._sources);
 
@@ -78,19 +61,15 @@ final class ExposedTypes {
       'Could not read the API of the packages in `exported-packages`; the members of every type in them count as reachable.';
 
   late final _outlines = CachedMap<String, Future<Outline>>(
-    (path) => _client.outline(File(path).uri),
+    (path) => _reading(path, () => _client.outline(File(path).uri)),
   );
 
   /// The private types that each library exposes, by the path of the
   /// library; `null` when a file of it can't be read.
   late final _exposedIn =
-      CachedMap<String, Future<Map<TypeName, ExposedMembers>?>>(_readLibrary);
-
-  late final _tokens = CachedMap<String, Future<List<SemanticToken>>>(
-    (path) async =>
-        _sources.semanticTokens(path) ??
-        await _client.semanticTokens(File(path).uri, _sources.lines(path)),
-  );
+      CachedMap<String, Future<Map<TopLevelName, ExposedMembers>?>>(
+        _readLibrary,
+      );
 
   late final _signatures = DeclarationSignatures(_client);
 
@@ -114,24 +93,26 @@ final class ExposedTypes {
     };
   }
 
-  /// Returns the types declared in [files] that code outside them can't name
+  /// Returns the declarations in [files] that code outside them can't name
   /// but can reach, where [isVisible] tells whether outside code can name a
-  /// top-level declaration of a file. Returns `null` when a file can't be
+  /// top-level declaration of a file, and [roots] are declarations that
+  /// outside code reaches in another way. Returns `null` when a file can't be
   /// read.
-  Future<Set<TypeName>?> reachableIn(
+  Future<Set<TopLevelName>?> reachableIn(
     Set<String> files, {
     required bool Function(String path, String name) isVisible,
+    Set<TopLevelName> roots = const {},
   }) async {
     try {
-      return (await _reachedIn(files, isVisible)).keys.toSet();
-    } on LspRequestException catch (e) {
-      recordProblem(_unreadApi, e, path: files.first);
+      return (await _reachedIn(files, isVisible, roots: roots)).keys.toSet();
+    } on _UnreadFile catch (e) {
+      recordProblem(_unreadApi, e.cause, path: e.path);
       return null;
     }
   }
 
   /// Returns the name [name] as a declaration in [path] names it.
-  TypeName nameIn(String path, String name) => .new(
+  TopLevelName nameIn(String path, String name) => .new(
     name,
     library: isPrivateName(name) ? libraryOf(path, _packages) ?? path : null,
   );
@@ -147,38 +128,31 @@ final class ExposedTypes {
       }.contains(element.kind) &&
       isPrivateName(element.name);
 
-  /// Whether [element] declares a type that a signature can name.
-  static bool _isTypeLike(OutlineElement element) => const <OutlineKind>{
-    .class$,
-    .mixin,
-    .enum$,
-    .extensionType,
-    .typeAlias,
-    .functionTypeAlias,
-    .classTypeAlias,
-  }.contains(element.kind);
-
-  Future<Map<TypeName, ExposedMembers>?> _readLibrary(String library) async {
+  Future<Map<TopLevelName, ExposedMembers>?> _readLibrary(
+    String library,
+  ) async {
     try {
       return await _reachedIn(
         filesOfLibrary(library, _packages).toSet(),
         (_, name) => !isPrivateName(name),
       );
-    } on LspRequestException catch (e) {
-      recordProblem(_unreadLibrary, e, path: library);
+    } on _UnreadFile catch (e) {
+      recordProblem(_unreadLibrary, e.cause, path: library);
       return null;
     }
   }
 
-  /// Returns the types declared in [files] that outside code can't name but
-  /// can reach, and which of their members it reaches.
+  /// Returns the declarations in [files] that outside code can't name but
+  /// can reach, and which members of each it reaches. Outside code reaches
+  /// [roots] in another way.
   ///
-  /// Starts from the declarations that outside code can name, and reads the
-  /// members of a type only once outside code reaches it.
-  Future<Map<TypeName, ExposedMembers>> _reachedIn(
+  /// Starts from the declarations that outside code can name, and reads a
+  /// declaration only once outside code reaches it.
+  Future<Map<TopLevelName, ExposedMembers>> _reachedIn(
     Set<String> files,
-    bool Function(String path, String name) isVisible,
-  ) async {
+    bool Function(String path, String name) isVisible, {
+    Set<TopLevelName> roots = const {},
+  }) async {
     final declarations = [
       for (final path in files)
         for (final node in (await _outlines[path]).children)
@@ -189,7 +163,7 @@ final class ExposedTypes {
     final visible = declarations.where(isVisibleDeclaration);
     final hidden = declarations
         .whereNot(isVisibleDeclaration)
-        .where((declaration) => _isTypeLike(declaration.node.element))
+        .whereNot((declaration) => declaration.node.element.isUnnamedExtension)
         .groupListsBy(
           (declaration) =>
               nameIn(declaration.path, declaration.node.element.name),
@@ -198,12 +172,15 @@ final class ExposedTypes {
       return const {};
     }
     final scope = _Scope(isVisible, hidden.keys.toSet());
-    final reached = <TypeName, ExposedMembers>{};
+    final reached = <TopLevelName, ExposedMembers>{};
     for (
-      var mentions = await _mentionsByAll(visible, scope);
+      Iterable<_Mention> mentions = [
+        ...await _mentionsByAll(visible, scope),
+        for (final root in roots) ?scope.lookUp(root)?.let(_Mention.new),
+      ];
       mentions.isNotEmpty;
     ) {
-      final newlyReached = <TypeName>{};
+      final newlyReached = <TopLevelName>{};
       for (final _Mention(:name, :members) in mentions) {
         switch (reached[name]) {
           case null:
@@ -235,7 +212,10 @@ final class ExposedTypes {
     _Scope scope,
   ) async {
     final _Declaration(:path, :node) = declaration;
-    final tokens = await _tokens[path];
+    final tokens = await _reading(
+      path,
+      () => _sources.semanticTokensOf(_client, path),
+    );
     return switch (node.element) {
       OutlineElement(isUnnamedExtension: true) => const [],
       OutlineElement(
@@ -248,9 +228,7 @@ final class ExposedTypes {
         _aliasMentions(path, node, tokens, scope),
       OutlineElement(
         kind: .function || .getter || .setter || .topLevelVariable,
-        :final name,
-      )
-          when scope.isVisible(path, name) =>
+      ) =>
         [
           for (final type in await _exposedNames(
             path,
@@ -323,7 +301,7 @@ final class ExposedTypes {
   /// its type parameters, and the `on` type of an extension never does. A
   /// type that a concrete class implements counts too: removing one of its
   /// members also removes the override.
-  Set<TypeName> _headerNames(
+  Set<TopLevelName> _headerNames(
     String path,
     Outline node,
     List<SemanticToken> tokens,
@@ -374,7 +352,7 @@ final class ExposedTypes {
   /// Returns the types that the function, variable or member [node], declared
   /// in [owner] when it is a member, exposes: those that its signature names,
   /// and those that its body names when the signature leaves a type open.
-  Future<Set<TypeName>> _exposedNames(
+  Future<Set<TopLevelName>> _exposedNames(
     String path,
     Outline node,
     Outline? owner,
@@ -382,7 +360,12 @@ final class ExposedTypes {
     _Scope scope,
   ) async {
     final signature = await _signatures.of(path, node.element);
-    final names = _namesIn(path, signature ?? '', scope);
+    final names = _namesIn(
+      path,
+      signature ?? '',
+      scope,
+      anyLibrary: _isInferred(node.element),
+    );
     final inBody = _namesAmong(
       path,
       tokens.between(node.codeRange.start, node.codeRange.end),
@@ -407,7 +390,7 @@ final class ExposedTypes {
       });
 
   /// Returns the types of [scope] that [tokens] name.
-  Set<TypeName> _namesAmong(
+  Set<TopLevelName> _namesAmong(
     String path,
     Iterable<SemanticToken> tokens,
     _Scope scope,
@@ -416,16 +399,43 @@ final class ExposedTypes {
       if (!token.isComment) ?scope.lookUp(nameIn(path, token.text)),
   };
 
-  /// Returns the types of [scope] that [text], such as a signature that the
-  /// outline or a hover gives, names.
-  Set<TypeName> _namesIn(String path, String text, _Scope scope) => {
-    for (final match in _identifier.allMatches(text))
-      ?scope.lookUp(nameIn(path, match[0]!)),
+  /// Returns the declarations of [scope] that [text], such as a signature
+  /// that the outline or a hover gives, names. With [anyLibrary], a private
+  /// name matches the declarations of that name in every library, as in a
+  /// type that the server infers from a function of another library.
+  Set<TopLevelName> _namesIn(
+    String path,
+    String text,
+    _Scope scope, {
+    required bool anyLibrary,
+  }) => {
+    for (final name in _identifier.allMatches(text).map((match) => match[0]!))
+      if (anyLibrary && isPrivateName(name))
+        ...scope.named(name)
+      else
+        ?scope.lookUp(nameIn(path, name)),
   };
+
+  /// Whether the server infers the type of [element], a variable without a
+  /// declared type.
+  static bool _isInferred(OutlineElement element) => switch (element) {
+    OutlineElement(kind: .field || .topLevelVariable, returnType: '') => true,
+    _ => false,
+  };
+
+  /// Returns what [read] returns for [path], and throws an [_UnreadFile] when
+  /// the server can't answer.
+  static Future<T> _reading<T>(String path, Future<T> Function() read) async {
+    try {
+      return await read();
+    } on LspRequestException catch (e) {
+      throw _UnreadFile(path, e);
+    }
+  }
 }
 
-/// The types that a scan looks for, and which declarations outside code can
-/// name.
+/// The declarations that a scan looks for, and which declarations outside
+/// code can name.
 final class _Scope {
   _Scope(this.isVisible, this.hidden);
 
@@ -433,11 +443,17 @@ final class _Scope {
   /// name.
   final bool Function(String path, String name) isVisible;
 
-  /// The types declared in the scanned files that outside code can't name.
-  final Set<TypeName> hidden;
+  /// The declarations in the scanned files that outside code can't name.
+  final Set<TopLevelName> hidden;
+
+  late final _byName = hidden.groupSetsBy((name) => name.name);
 
   /// Returns [name] when it is one of [hidden].
-  TypeName? lookUp(TypeName name) => hidden.contains(name) ? name : null;
+  TopLevelName? lookUp(TopLevelName name) =>
+      hidden.contains(name) ? name : null;
+
+  /// Returns the declarations of [hidden] named [name] in any library.
+  Iterable<TopLevelName> named(String name) => _byName[name] ?? const {};
 }
 
 /// A type that a declaration names where outside code can reach it, once
@@ -445,7 +461,7 @@ final class _Scope {
 final class _Mention {
   const _Mention(this.name, [this.members = .instance]);
 
-  final TypeName name;
+  final TopLevelName name;
 
   /// The members of [name] that the declaration exposes.
   final ExposedMembers members;
@@ -462,3 +478,11 @@ final class _Declaration {
 /// An identifier in a signature, which the outline and a hover give only as
 /// text.
 final _identifier = RegExp(r'(?<![\w$])[A-Za-z_$][\w$]*');
+
+/// A file that the server can't give the outline or the semantic tokens of.
+final class _UnreadFile implements Exception {
+  const _UnreadFile(this.path, this.cause);
+
+  final String path;
+  final LspRequestException cause;
+}
