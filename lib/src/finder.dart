@@ -280,12 +280,15 @@ class Ciach {
       );
       final collected = [for (final list in perFile) ...list];
       _collector.reportSkipped();
+      final scannedPaths = files.where(opened.contains).toSet();
 
       // Phase 2: check references for every candidate through a single global
       // pool, so the server stays saturated instead of stalling between files.
       final fetched = await _references(
         client,
+        exposedTypes,
         collected,
+        scannedPaths: scannedPaths,
         totalFiles: files.length,
         rootPath: rootPath,
       );
@@ -310,7 +313,7 @@ class Ciach {
         client,
         candidates,
         refsByCandidate,
-        scannedPaths: files.where(opened.contains).toSet(),
+        scannedPaths: scannedPaths,
         rootPath: rootPath,
         analysisRoot: analysisRoot,
         probed: fetched.probed,
@@ -377,7 +380,9 @@ class Ciach {
   >
   _references(
     LspClient client,
+    ExposedTypes exposedTypes,
     List<Candidate> collected, {
+    required Set<String> scannedPaths,
     required int totalFiles,
     required String rootPath,
   }) async {
@@ -411,9 +416,9 @@ class Ciach {
       );
     }
     final types = await ReachableTypes.find(
-      client: client,
+      exposedTypes: exposedTypes,
       sources: _sources,
-      fetch: _fetch,
+      scannedPaths: scannedPaths,
       api: api,
       candidates: candidates,
       refs: refsByCandidate,

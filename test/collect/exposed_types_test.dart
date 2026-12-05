@@ -185,6 +185,74 @@ class _Private {}
     );
   });
 
+  test(
+    'a public declaration whose signature leaves a type open exposes the types that its body names',
+    () async {
+      expect(
+        await exposedIn({
+          'a.dart': '''
+untyped() => _Untyped();
+void callBack(cb) => cb(_Argument());
+Function closure() => () => _Closure();
+T generic<T>() => _Generic() as T;
+dynamic variable = _Variable();
+class Box<T> {
+  T get held => _Held() as T;
+}
+class Pub {
+  get untypedGetter => _Getter();
+}
+class _Untyped {}
+class _Argument {}
+class _Closure {}
+class _Generic {}
+class _Variable {}
+class _Held {}
+class _Getter {}
+''',
+        }),
+        {
+          for (final type in [
+            '_Untyped',
+            '_Argument',
+            '_Closure',
+            '_Generic',
+            '_Variable',
+            '_Held',
+            '_Getter',
+          ])
+            type: ExposedMembers.instance,
+        },
+      );
+    },
+  );
+
+  test(
+    'a typed body, an `Object` return type and the arguments of an enum value expose nothing',
+    () async {
+      expect(
+        await exposedIn({
+          'a.dart': '''
+int typed() => _InTypedBody().hashCode;
+Object object() => _AsObject();
+enum Level {
+  low(_InArgument());
+
+  const Level(this.value);
+  final Object value;
+}
+class _InTypedBody {}
+class _AsObject {}
+class _InArgument {
+  const _InArgument();
+}
+''',
+        }),
+        isEmpty,
+      );
+    },
+  );
+
   test('a subtype in a part file exposes a type of the library', () async {
     expect(
       await exposedIn({
