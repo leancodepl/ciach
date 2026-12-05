@@ -373,7 +373,7 @@ void main() {
   );
 
   test(
-    'with `--no-public`, reports no operator, because the name of an operator is public, as it reports no public method of a private class',
+    'with `--no-public`, reports the operators of a private class that no public declaration exposes, as it reports its methods',
     () async {
       expect(
         await findUnusedIn(
@@ -382,7 +382,7 @@ void main() {
           files: visibilityFiles,
           includePublic: false,
         ),
-        isEmpty,
+        {'_Private.+', '_Private.method'},
       );
     },
   );
