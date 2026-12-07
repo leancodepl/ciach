@@ -24,7 +24,7 @@ void main() {
 
   setUpAll(() async {
     tempDir = .systemTemp.createTempSync('ciach_signatures_');
-    client = await LspClient.start();
+    client = await .start();
     await client.initialize(tempDir.uri);
     await client.waitForAnalysisComplete();
     path = p.join(tempDir.path, 'a.dart');
