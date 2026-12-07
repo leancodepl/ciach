@@ -15,7 +15,10 @@ enum VersionedWorkaround {
   /// Renames each operator and reads the compile errors that this causes,
   /// because the reference search misses the uses of an operator in another
   /// file and in a relational pattern (`case < const A()`):
-  /// dart-lang/sdk#64629 and dart-lang/sdk#64630.
+  /// [dart-lang/sdk#64629] and [dart-lang/sdk#64630].
+  ///
+  /// [dart-lang/sdk#64629]: https://github.com/dart-lang/sdk/issues/64629
+  /// [dart-lang/sdk#64630]: https://github.com/dart-lang/sdk/issues/64630
   operatorRenaming('3.15.0-125.0.dev');
 
   const VersionedWorkaround(this._fixedIn);

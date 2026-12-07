@@ -25,17 +25,19 @@ import 'package:ciach/src/util/log.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
 
 import '../support/copy_tree.dart';
 import '../support/sdk_version.dart';
 
 /// Whether the analysis server of the SDK that runs the tests misses the
-/// references that the recovery finds. Dart 3.14.0 fixes dart-lang/sdk#63903
-/// and dart-lang/sdk#63944, so its server finds these references itself, and
-/// the recovery reports nothing.
-final _serverMissesReferences = sdkVersion < Version(3, 14, 0);
+/// references that the recovery finds. Dart 3.14.0 fixes
+/// [dart-lang/sdk#63903] and [dart-lang/sdk#63944], so its server finds these
+/// references itself, and the recovery reports nothing.
+///
+/// [dart-lang/sdk#63903]: https://github.com/dart-lang/sdk/issues/63903
+/// [dart-lang/sdk#63944]: https://github.com/dart-lang/sdk/issues/63944
+final _serverMissesReferences = sdkVersion < .new(3, 14, 0);
 
 void main() {
   // The example package doubles as the test fixture: a real `sample_pkg`
