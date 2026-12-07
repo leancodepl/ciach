@@ -54,8 +54,8 @@ final class DeclarationSignatures {
     final element = node.element;
     if (signature == null ||
         _anyType.hasMatch(signature) ||
-        (element.typeParameters ?? '').isNotEmpty ||
-        (owner?.element.typeParameters ?? '').isNotEmpty) {
+        (element.typeParameters?.isNotEmpty ?? false) ||
+        (owner?.element.typeParameters?.isNotEmpty ?? false)) {
       return true;
     }
     if (element.kind case .field || .topLevelVariable || .enumConstant) {

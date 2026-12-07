@@ -255,7 +255,8 @@ variable, a parameter or a private final field. Otherwise, unwrap the value
 with `if (a.x case final x?)`. `avoid_empty_collection_fallback` flags a loop,
 a spread or a call on `x ?? const []`. Write `x!` only where the code already
 guarantees the value. Put the fallback of a null-aware chain last, as in
-`xs?.map(f) ?? const []`, and in an expression, use `?.` rather than an
+`xs?.map(f) ?? const []` and `x?.isNotEmpty ?? false`, not
+`(x ?? '').isNotEmpty`, and in an expression, use `?.` rather than an
 explicit null check.
 
 # Patterns
