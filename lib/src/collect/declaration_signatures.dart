@@ -45,7 +45,7 @@ final class DeclarationSignatures {
   /// `dynamic` or a bare `Function`, [node] or [owner] has type parameters,
   /// or the signature that the server resolves for a function does, such as
   /// `void f(dynamic cb)` for `void f(cb)`.
-  Future<bool> leavesTypeOpen(
+  Future<bool> letsCallerReceiveAnyType(
     String path,
     Outline node,
     Outline? owner,
@@ -53,7 +53,7 @@ final class DeclarationSignatures {
   ) async {
     final element = node.element;
     if (signature == null ||
-        _dynamic.hasMatch(signature) ||
+        _anyType.hasMatch(signature) ||
         (element.typeParameters ?? '').isNotEmpty ||
         (owner?.element.typeParameters ?? '').isNotEmpty) {
       return true;
@@ -63,7 +63,7 @@ final class DeclarationSignatures {
     }
     final resolved =
         await _resolved[(path, element.range?.start ?? node.codeRange.start)];
-    return resolved == null || _dynamic.hasMatch(resolved);
+    return resolved == null || _anyType.hasMatch(resolved);
   }
 
   /// Returns the signature that the hover at [at] in [path] shows, such as
@@ -78,9 +78,9 @@ final class DeclarationSignatures {
   }
 }
 
-/// Types through which a caller can invoke any member: `dynamic`, and a bare
-/// `Function`.
-final _dynamic = RegExp(r'\bdynamic\b|\bFunction\b(?!\s*[(<])');
+/// Types that let a caller receive a value of any type: `dynamic`, and a bare
+/// `Function`, whose call returns `dynamic`.
+final _anyType = RegExp(r'\bdynamic\b|\bFunction\b(?!\s*[(<])');
 
 /// The first fenced code block of a hover: the signature.
 final _fencedCode = RegExp(r'```dart\n(?<signature>[^`]*?)\n```');

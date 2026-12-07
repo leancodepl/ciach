@@ -17,11 +17,9 @@
   unless other packages can reach the type through a public declaration.
   ([#135](https://github.com/leancodepl/ciach/pull/135))
 - `exported-packages` now reports the unused members of a type that other
-  packages can get only as a value of another type, or that only a private
-  declaration, a library that the package doesn't export or the `on` clause of
-  an extension names. `--no-public` now keeps the members of a private type
-  that a public declaration can return through `dynamic`, a missing type or a
-  type parameter, as `exported-packages` does.
+  packages can't get an instance of. `--no-public` now keeps the members of a
+  private type that a public declaration can return as `dynamic` or through a
+  type parameter.
   ([#190](https://github.com/leancodepl/ciach/pull/190))
 
 ## 0.7.2

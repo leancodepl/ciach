@@ -374,7 +374,12 @@ final class ExposedTypes {
     if (inBody.difference(names).isEmpty) {
       return names;
     }
-    return await _signatures.leavesTypeOpen(path, node, owner, signature)
+    return await _signatures.letsCallerReceiveAnyType(
+          path,
+          node,
+          owner,
+          signature,
+        )
         ? names.union(inBody)
         : names;
   }

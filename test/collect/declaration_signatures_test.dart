@@ -79,7 +79,7 @@ class Box<T> {
   );
 
   test(
-    '`leavesTypeOpen` holds for `dynamic`, a bare `Function`, a type parameter, a member of a generic class and an untyped function or parameter',
+    '`letsCallerReceiveAnyType` holds for `dynamic`, a bare `Function`, a type parameter, a member of a generic class and an untyped function or parameter',
     () async {
       final signatures = DeclarationSignatures(client);
       expect(
@@ -96,7 +96,7 @@ class Box<T> {
             'typedVariable',
             'size',
           ])
-            name: await signatures.leavesTypeOpen(
+            name: await signatures.letsCallerReceiveAnyType(
               path,
               declaration(name),
               ownerOf(name),
