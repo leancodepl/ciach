@@ -124,15 +124,8 @@ extension SymbolChecks on DocumentSymbol {
   /// [container] already carries the class, so strip that prefix and report the
   /// unnamed constructor as `new` — yielding `Foo.named` / `Foo.new` once
   /// combined with the container, rather than `Foo.Foo.named` / `Foo.Foo`.
-  String declarationName(String? container) {
-    if (kind != .constructor) {
-      return name;
-    }
-    if (container != null && name.startsWith('$container.')) {
-      return name.substring(container.length + 1);
-    }
-    return name.isEmpty || name == container ? 'new' : name;
-  }
+  String declarationName(String? container) =>
+      kind == .constructor ? constructorName(name, container) : name;
 
   /// The name of this symbol as the report prints it: `name` at the top
   /// level, and `Container.member` inside [container].
@@ -148,13 +141,23 @@ extension SymbolChecks on DocumentSymbol {
 
 extension OutlineChildren on Outline {
   /// The child covering [position].
-  Outline? childAt(Position position) {
-    final child = lastStartingAtOrBefore(
-      children,
-      position,
-      (child) => child.range.start,
-    );
-    return child != null && position.atOrBefore(child.range.end) ? child : null;
+  Outline? childAt(Position position) =>
+      lastCovering(children, position, (child) => child.range);
+
+  /// The node whose name starts at [position], with the node it is declared
+  /// in. A name is inside every range around it, so this descends.
+  ({Outline node, Outline parent})? namedAt(Position position) {
+    var parent = this;
+    while (true) {
+      final child = parent.childAt(position);
+      if (child == null) {
+        return null;
+      }
+      if (child.element.range?.start == position) {
+        return (node: child, parent: parent);
+      }
+      parent = child;
+    }
   }
 }
 
@@ -193,6 +196,42 @@ T? lastStartingAtOrBefore<T>(
   return lo == 0 ? null : items[lo - 1];
 }
 
+/// Returns the last of [items] whose range covers [position]. [items] must be
+/// in source order and must not overlap, like the declarations at one level of
+/// a file.
+T? lastCovering<T>(
+  List<T> items,
+  Position position,
+  Range Function(T item) rangeOf,
+) => switch (lastStartingAtOrBefore(
+  items,
+  position,
+  (item) => rangeOf(item).start,
+)) {
+  final item? when position.atOrBefore(rangeOf(item).end) => item,
+  _ => null,
+};
+
+/// Returns the symbol among [symbols] whose range covers [position].
+DocumentSymbol? symbolCovering(
+  List<DocumentSymbol> symbols,
+  Position position,
+) => lastCovering(symbols, position, (symbol) => symbol.range);
+
+/// The symbol among [symbols] and their children whose name starts at
+/// [position]: the enclosing symbol at each level is the last one starting at
+/// or before it.
+DocumentSymbol? symbolNamedAt(
+  List<DocumentSymbol> symbols,
+  Position position,
+) => switch (symbolCovering(symbols, position)) {
+  null => null,
+  final symbol when symbol.selectionRange.start == position => symbol,
+  final symbol => symbol.children?.let(
+    (children) => symbolNamedAt(children, position),
+  ),
+};
+
 /// Position geometry against a symbol's source range.
 extension PositionGeometry on Position {
   /// Whether this position is at or before [end].
@@ -217,3 +256,13 @@ extension PositionGeometry on Position {
 /// its simple segment starts with `_`.
 bool isPrivateName(String name) =>
     (name.contains('.') ? name.split('.').last : name).startsWith('_');
+
+/// The name of the constructor that the analysis server names [name] in the
+/// class [container]: `named` for `Foo.named`, and `new` for `Foo`, the
+/// unnamed constructor.
+String constructorName(String name, String? container) {
+  if (container != null && name.startsWith('$container.')) {
+    return name.substring(container.length + 1);
+  }
+  return name.isEmpty || name == container ? 'new' : name;
+}

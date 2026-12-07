@@ -219,6 +219,8 @@ void main(List<String> args) {
           Future.delayed(const Duration(milliseconds: 100), () => status(false));
           Future.delayed(const Duration(milliseconds: 300), () => status(true));
           Future.delayed(const Duration(milliseconds: 600), () => status(false));
+        case 'textDocument/documentSymbol':
+          send({'id': id, 'result': <Object?>[]});
         case 'shutdown':
           send({'id': id, 'result': null});
         case 'exit':
@@ -286,6 +288,74 @@ void main(List<String> args) {
           {'uri': tmp.uri.toString(), 'name': 'root'},
         ],
       );
+    },
+  );
+
+  test(
+    '`closeAll` closes every open document and returns its URI, and `ensureOpen` opens a closed one again',
+    () async {
+      final log = File(p.join(tmp.path, 'received.jsonl'));
+      final client = await LspClient.start(
+        dartExecutable: recordingServer(log),
+      );
+      await client.initialize(tmp.uri);
+      final a = tmp.uri.resolve('a.dart');
+      final b = tmp.uri.resolve('b.dart');
+      client
+        ..didOpen(a, 'a')
+        ..didOpen(b, 'b');
+      final closed = client.closeAll();
+      client.ensureOpen(a, 'a');
+      await client.dispose();
+
+      expect(closed, [a, b]);
+      final documentMessages = [
+        for (final line in log.readAsLinesSync())
+          if (jsonDecode(line) case {
+            'method': final String method,
+            'params': {'textDocument': {'uri': final String uri}},
+          } when method.startsWith('textDocument/'))
+            (method, uri),
+      ];
+      expect(documentMessages, [
+        ('textDocument/didOpen', a.toString()),
+        ('textDocument/didOpen', b.toString()),
+        ('textDocument/didClose', a.toString()),
+        ('textDocument/didClose', b.toString()),
+        ('textDocument/didOpen', a.toString()),
+      ]);
+    },
+  );
+
+  test(
+    '`documentSymbol` sends one request for a document until `didChange` changes it',
+    () async {
+      final log = File(p.join(tmp.path, 'received.jsonl'));
+      final client = await LspClient.start(
+        dartExecutable: recordingServer(log),
+      );
+      await client.initialize(tmp.uri);
+      final a = tmp.uri.resolve('a.dart');
+      client.didOpen(a, 'a');
+      await client.documentSymbol(a);
+      await client.documentSymbol(a);
+      client.didChange(a, 'b');
+      await client.documentSymbol(a);
+      await client.dispose();
+
+      final methods = [
+        for (final line in log.readAsLinesSync())
+          if (jsonDecode(line) case {
+            'method': final String method,
+          } when method.startsWith('textDocument/'))
+            method,
+      ];
+      expect(methods, [
+        'textDocument/didOpen',
+        'textDocument/documentSymbol',
+        'textDocument/didChange',
+        'textDocument/documentSymbol',
+      ]);
     },
   );
 }

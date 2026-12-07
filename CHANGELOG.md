@@ -1,5 +1,21 @@
 ## Unreleased
 
+- **Breaking:** Unused operators are reported by default, and
+  `--also operators` is removed. `==`, and any operator that overrides one
+  from the SDK or another package, is never reported. See
+  [MIGRATION.md](MIGRATION.md).
+  ([#157](https://github.com/leancodepl/ciach/pull/157))
+- Add `annotation` rules to `entry-points`. The rule
+  `{annotation: Story, package: stories}` keeps every declaration annotated
+  with `Story`, with a subtype of it, or with a constant that holds one.
+  ([#180](https://github.com/leancodepl/ciach/pull/180))
+- Stop reporting a declaration annotated with a constant that holds a Flutter
+  `Preview` or `MultiPreview`, such as `@preview` for
+  `const preview = Preview();`.
+  ([#180](https://github.com/leancodepl/ciach/pull/180))
+- `--no-public` now also reports the unused members of a private type,
+  unless other packages can reach the type through a public declaration.
+  ([#135](https://github.com/leancodepl/ciach/pull/135))
 - ciach now reports a parameter that the body of its function, method or
   constructor never reads, with the kind `parameter`. Such a finding is
   report-only and counts toward `--set-exit-if-changed`.
