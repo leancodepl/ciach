@@ -29,6 +29,6 @@ enum VersionedWorkaround {
   /// any commit.
   bool isNeededBy(Version? version) => switch (version) {
     null || Version(preRelease: [String(), ...]) => true,
-    final version => version < Version.parse(_fixedIn),
+    final version => version < .parse(_fixedIn),
   };
 }
