@@ -31,12 +31,11 @@ import '../support/copy_tree.dart';
 import '../support/sdk_version.dart';
 
 /// Whether the analysis server of the SDK that runs the tests misses the
-/// references that the recovery finds. Dart 3.14.0 fixes
-/// [dart-lang/sdk#63903] and [dart-lang/sdk#63944], so its server finds these
-/// references itself, and the recovery reports nothing.
+/// references that the recovery finds. Dart 3.14.0 fixes the bugs below, so
+/// its server finds the references itself, and the recovery reports nothing:
 ///
-/// [dart-lang/sdk#63903]: https://github.com/dart-lang/sdk/issues/63903
-/// [dart-lang/sdk#63944]: https://github.com/dart-lang/sdk/issues/63944
+/// - [dart-lang/sdk#63903](https://github.com/dart-lang/sdk/issues/63903)
+/// - [dart-lang/sdk#63944](https://github.com/dart-lang/sdk/issues/63944)
 final _serverMissesReferences = sdkVersion < .new(3, 14, 0);
 
 void main() {

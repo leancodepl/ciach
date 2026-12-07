@@ -62,7 +62,7 @@ Future<Map<Candidate, List<Location>>?> findOperatorUses({
       analysisRoot: analysisRoot,
       concurrency: concurrency,
     );
-    return VersionedWorkaround.operatorRenaming.isNeededBy(client.serverVersion)
+    return client.needsWorkaround(.operatorRenaming)
         ? await _usesFromErrors(client, sources, hierarchies)
         : await _usesFromReferences(client, hierarchies, concurrency);
   } on LspRequestException catch (e) {

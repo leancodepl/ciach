@@ -4,10 +4,15 @@
  *   harness: Claude Code
  */
 
+import 'dart:io';
+
+import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/versioned_workarounds.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
+
+import '../support/sdk_version.dart';
 
 void main() {
   /// Whether a server of each of [versions] needs [workaround].
@@ -43,6 +48,22 @@ void main() {
           '3.16.0-edge': true,
           '3.16.0-edge.0123abc': true,
         },
+      );
+    },
+  );
+
+  test(
+    '`needsWorkaround` judges a workaround by the version that the server reports',
+    () async {
+      final tmp = Directory.systemTemp.createTempSync('ciach_workarounds_test');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      final client = await LspClient.start();
+      addTearDown(client.dispose);
+      await client.initialize(tmp.uri);
+
+      expect(
+        client.needsWorkaround(.operatorRenaming),
+        VersionedWorkaround.operatorRenaming.isNeededBy(sdkVersion),
       );
     },
   );
