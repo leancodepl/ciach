@@ -40,11 +40,11 @@ final class DeclarationSignatures {
           [?typeParameters, ?parameters, ?returnType].join(' '),
       };
 
-  /// Whether a caller of [node], declared in [owner] when it is a member, may
-  /// receive a value of any type: its [signature] is unknown or names
-  /// `dynamic` or a bare `Function`, [node] or [owner] has type parameters,
-  /// or the signature that the server resolves for a function does, such as
-  /// `void f(dynamic cb)` for `void f(cb)`.
+  /// Whether a caller of [node], a member of [owner] or a top-level
+  /// declaration, may receive a value of any type. That holds when
+  /// [signature] is unknown or names `dynamic` or a bare `Function`, when
+  /// [node] or [owner] has type parameters, and for an untyped parameter,
+  /// such as `cb` in `void f(cb)`.
   Future<bool> letsCallerReceiveAnyType(
     String path,
     Outline node,

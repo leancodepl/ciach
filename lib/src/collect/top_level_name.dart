@@ -5,8 +5,8 @@
  */
 
 /// The name of a top-level declaration, such as a type, a function or a
-/// variable, as code names it. A private name belongs to the library that
-/// declares it, so two libraries can each declare `_State`.
+/// variable. Two private names are equal only when the same library declares
+/// both; two public names are equal whenever their text is.
 final class TopLevelName {
   const TopLevelName(this.name, {this.library});
 

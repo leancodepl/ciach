@@ -186,7 +186,7 @@ class _Private {}
   });
 
   test(
-    'a public declaration whose signature leaves a type open exposes the types that its body names',
+    'a public declaration whose signature lets a caller receive any type exposes the types that its body names',
     () async {
       expect(
         await exposedIn({

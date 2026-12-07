@@ -12,7 +12,7 @@
 
 ### Library packages
 
-By default, ciach checks the API of every package, which suits an app. But it can't see importers outside the analysis. So list in `exported-packages` the packages that code outside the analysis imports, such as one published to pub.dev or used as a git dependency. ciach then doesn't report what other packages can import from them: the libraries under `lib/` outside `lib/src/`, what they export (`show`/`hide` respected), and the members of each type that their declarations expose, such as in a return type, a field or a supertype. A declaration whose signature doesn't say which type a caller gets, because it uses `dynamic`, a bare `Function` or a type parameter or leaves a type out, also exposes the types that its body uses.
+By default, ciach checks the API of every package, which suits an app. But it can't see importers outside the analysis. So list in `exported-packages` the packages that code outside the analysis imports, such as one published to pub.dev or used as a git dependency. ciach then doesn't report what other packages can import from them: the libraries under `lib/` outside `lib/src/`, what they export (`show`/`hide` respected), and the members of each type that their declarations expose, such as in a return type, a field or a supertype. When a signature doesn't name the type that a caller gets, such as with `dynamic`, a bare `Function`, a type parameter or no type, the types in the body count too.
 
 Each entry is a glob of a package directory, relative to the scanned path. `'**'` matches every package:
 

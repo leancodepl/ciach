@@ -41,12 +41,10 @@ enum ExposedMembers {
 ///
 /// A declaration that outside code can name exposes each type that its
 /// signature or header names, such as the return type of a public function.
-/// When its signature leaves the type of a value open, through `dynamic`, a
-/// bare `Function` or a type parameter, the declarations that its body names
-/// count too, since a caller may receive any of them or a value that one of
-/// them returns. A type that outside code reaches in turn exposes the types
-/// that the signatures of its public members name, and a function or a
-/// variable the types in its own signature.
+/// When its signature lets a caller receive a value of any type, such as
+/// through `dynamic`, the types that its body names count too. Each
+/// declaration that outside code reaches exposes types the same way, and a
+/// type does so through its public members.
 final class ExposedTypes {
   ExposedTypes(this._client, this._sources);
 
@@ -351,7 +349,7 @@ final class ExposedTypes {
 
   /// Returns the types that the function, variable or member [node], declared
   /// in [owner] when it is a member, exposes: those that its signature names,
-  /// and those that its body names when the signature leaves a type open.
+  /// and those that its body names when a caller may receive any type.
   Future<Set<TopLevelName>> _exposedNames(
     String path,
     Outline node,
