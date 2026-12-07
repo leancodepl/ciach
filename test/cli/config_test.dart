@@ -10,6 +10,8 @@ import 'package:config/config.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/format_exception.dart';
+
 void main() {
   final parser = buildParser();
 
@@ -45,7 +47,7 @@ exported-packages: [packages/shared]
 generated: true
 project-config: false
 unused-translations: false
-also: [overrides, operators, union-members, tojson]
+also: [overrides, union-members, tojson]
 transitive: false
 set-exit-if-changed: true
 remove: true
@@ -63,6 +65,9 @@ entry-points:
   - name: bootstrap
   - name: Harness.start
     glob: [test/a.dart, test/b.dart]
+  - annotation: Story
+    package: stories
+    glob: 'lib/stories/**'
 kinds: [class, function]
 format: github
 color: true
@@ -79,7 +84,6 @@ dart: /sdk/bin/dart
       expect(resolved.projectConfig, isFalse);
       expect(resolved.unusedTranslations, isFalse);
       expect(resolved.overrides, isTrue);
-      expect(resolved.operators, isTrue);
       expect(resolved.unusedUnionMembers, isTrue);
       expect(resolved.reportToJson, isTrue);
       expect(resolved.transitive, isFalse);
@@ -92,6 +96,7 @@ dart: /sdk/bin/dart
         'registerWith in lib/**_plugin.dart',
         'bootstrap',
         'Harness.start in test/a.dart or test/b.dart',
+        'declarations annotated with `@Story` from `package:stories` or a subtype of it in lib/stories/**',
       ]);
       expect(resolved.additionalGeneratedGlobs, ['lib/l10n/**']);
       expect(resolved.kinds, <SymbolKind>{.class$, .function});
@@ -168,9 +173,8 @@ concurrency: 4
     });
 
     test('names what replaced a removed option', () {
-      Matcher removed(String message) => throwsA(
-        isA<FormatException>().having((e) => e.message, 'message', message),
-      );
+      Matcher removed(String message) =>
+          throwsA(formatExceptionWith(equals(message)));
 
       expect(
         () => ConfigFile.parse('overrides: true', origin: 'ciach.yaml'),
@@ -196,9 +200,7 @@ concurrency: 4
       expect(
         () => ConfigFile.parse('fail-public: false', origin: 'ciach.yaml'),
         throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
+          formatExceptionWith(
             startsWith('ciach.yaml: `fail-public` was removed: '),
           ),
         ),
@@ -207,12 +209,43 @@ concurrency: 4
 
     test('says to drop a removed option set to what is the default now', () {
       expect(
+        () => ConfigFile.parse('overrides: false', origin: 'ciach.yaml'),
+        throwsA(
+          formatExceptionWith(
+            equals(
+              'ciach.yaml: `overrides` was removed: that is the default now, so drop it.',
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('says that operators are reported now for `operators: false`', () {
+      expect(
         () => ConfigFile.parse('operators: false', origin: 'ciach.yaml'),
         throwsA(
-          isA<FormatException>().having(
+          formatExceptionWith(
+            equals(
+              'ciach.yaml: `operators` was removed: operators are reported by default now; to keep one, mark it with `// ciach:ignore`.',
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('rejects `operators` under also, which is the default now', () {
+      expect(
+        () => resolve(
+          const [],
+          .parse('also: [overrides, operators]', origin: 'ciach.yaml'),
+        ),
+        throwsA(
+          isA<UsageException>().having(
             (e) => e.message,
             'message',
-            'ciach.yaml: `operators` was removed: that is the default now, so drop it.',
+            contains(
+              '`operators` under `also` was removed: operators are reported by default now, so drop it.',
+            ),
           ),
         ),
       );
@@ -242,8 +275,28 @@ concurrency: 4
         '`--report-tojson` was removed: use `--also tojson`.',
       );
       expect(
+        removedOptionMessage(['--no-overrides']),
+        '`--no-overrides` was removed: that is the default now, so drop it.',
+      );
+      expect(
+        removedOptionMessage(['--operators']),
+        '`--operators` was removed: that is the default now, so drop it.',
+      );
+      expect(
         removedOptionMessage(['--no-operators']),
-        '`--no-operators` was removed: that is the default now, so drop it.',
+        '`--no-operators` was removed: operators are reported by default now; to keep one, mark it with `// ciach:ignore`.',
+      );
+      expect(
+        removedOptionMessage(['--also', 'operators']),
+        '`--also operators` was removed: operators are reported by default now, so drop it.',
+      );
+      expect(
+        removedOptionMessage(['--also=overrides,operators']),
+        '`--also operators` was removed: operators are reported by default now, so drop it.',
+      );
+      expect(
+        removedOptionMessage(['--also', 'overrides, operators']),
+        '`--also operators` was removed: operators are reported by default now, so drop it.',
       );
       expect(
         removedOptionMessage(['--exported']),
@@ -331,7 +384,8 @@ concurrency: 4
 
     test('rejects a malformed entry point, naming the key', () {
       final cases = {
-        'entry-points: {name: a}': 'a list of `{name, glob}` rules',
+        'entry-points: {name: a}':
+            'a list of `{name, glob}` or `{annotation, glob}` rules',
         'entry-points: [a]': "'entry-points[0]' must be `{name:",
         'entry-points: [{glob: lib/**}]': "'entry-points[0]' must be `{name:",
         'entry-points: [{name: 1}]': "'entry-points[0]' must be `{name:",
@@ -341,6 +395,26 @@ concurrency: 4
         'entry-points: [{name: a, glob: [1]}]':
             "'entry-points[0].glob' must be",
         "entry-points: [{name: a, glob: 'lib/['}]": "glob 'lib/[': expected",
+        'entry-points: [{annotation: 1}]': "'entry-points[0]' must be `{name:",
+        'entry-points: [{annotation: A}]':
+            "'entry-points[0]' needs `package:`, the package that declares `A`",
+        'entry-points: [{annotation: A.b, package: a}]': 'not a class name',
+        "entry-points: [{annotation: '@Story', package: a}]":
+            'without `@`, such as `Story`',
+        'entry-points: [{annotation: A, package: a, glob: 1}]':
+            "'entry-points[0].glob' must be",
+        'entry-points: [{annotation: A, package: 1}]':
+            "'entry-points[0].package' must be a string",
+        'entry-points: [{annotation: A, package: "package:a"}]':
+            'not a package name',
+        // A config rule always counts subtypes and constants.
+        'entry-points: [{annotation: A, package: a, subtypes: false}]':
+            "'entry-points[0]' must be `{name:",
+        'entry-points: [{annotation: A, package: a, constants: false}]':
+            "'entry-points[0]' must be `{name:",
+        // A rule has a name or an annotation, not both.
+        'entry-points: [{name: a, annotation: A}]':
+            "'entry-points[0]' must be `{name:",
         // An unknown field shows the whole rule back.
         'entry-points: [{name: a}, {name: b, file: x}]':
             "'entry-points[1]' must be `{name:",
@@ -494,13 +568,7 @@ concurrency: 4
           projectDir: tempDir.path,
           explicitPath: p.join(tempDir.path, 'nope.yaml'),
         ),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            contains('Config file does not exist'),
-          ),
-        ),
+        throwsA(formatExceptionWith(contains('Config file does not exist'))),
       );
     });
 
@@ -544,7 +612,6 @@ concurrency: 4
       expect(resolved.projectConfig, isTrue);
       expect(resolved.unusedTranslations, isTrue);
       expect(resolved.overrides, isFalse);
-      expect(resolved.operators, isFalse);
       expect(resolved.unusedUnionMembers, isFalse);
       expect(resolved.reportToJson, isFalse);
       expect(resolved.transitive, isTrue);
@@ -887,7 +954,6 @@ format: text''', origin: 'c.yaml'),
       expect(options.includePublic, isFalse);
       // Inverted for the finder.
       expect(options.skipOverrides, isFalse);
-      expect(options.skipOperators, isTrue);
       expect(options.excludeGlobs, ['test/**']);
       expect(options.entryPoints.map((e) => '$e'), ['bootstrap']);
       expect(options.concurrency, 4);
@@ -945,6 +1011,4 @@ Matcher isUsageException(Matcher message) =>
 
 /// A [FormatException] whose message names [origin] and matches [message].
 Matcher isFormatException(String origin, Matcher message) =>
-    isA<FormatException>()
-        .having((e) => e.message, 'message', startsWith('$origin:'))
-        .having((e) => e.message, 'message', message);
+    formatExceptionWith(allOf(startsWith('$origin:'), message));

@@ -183,4 +183,26 @@ class SourceIndex {
     }
     return offset;
   }
+
+  /// The offsets of [range] in [path]'s content, or `null` if it is out of
+  /// range.
+  ({int start, int end})? offsetsOf(String path, Range range) =>
+      switch ((offsetOf(path, range.start), offsetOf(path, range.end))) {
+        (final start?, final end?) => (start: start, end: end),
+        _ => null,
+      };
+
+  /// Returns [path]'s content with each of [replacements] written over the
+  /// text at its offset, so that no position moves.
+  String contentWith(
+    String path,
+    Iterable<({int offset, String text})> replacements,
+  ) => replacements.fold(
+    content(path),
+    (text, replacement) => text.replaceRange(
+      replacement.offset,
+      replacement.offset + replacement.text.length,
+      replacement.text,
+    ),
+  );
 }

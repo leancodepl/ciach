@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ciach/src/collect/annotation_packages.dart';
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/collect/kept_declarations.dart';
 import 'package:ciach/src/collect/resolved_classes.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
@@ -76,9 +77,11 @@ final class CandidateCollector {
   /// `--verbose`.
   void reportSkipped() => _kept.report();
 
-  /// The declarations of the open file [path] worth checking.
+  /// The declarations of the open file [path] worth checking. [exposedTypes]
+  /// tells which private types of its library a public declaration exposes.
   Future<List<Candidate>> collect(
     LspClient client,
+    ExposedTypes exposedTypes,
     String path,
     String rootPath,
   ) async {
@@ -110,6 +113,7 @@ final class CandidateCollector {
     if (_conditionalImports.contains(path)) {
       declaredInVariants[path] = ConditionalImports.pairingNames(symbols);
     }
+    final exposed = await exposedTypes.of(path, outline);
     final markers = _Markers(.parse(_sources.content(path)));
     // The whole walk has to run before the filter: it records the entry-point
     // containers the filter drops, and a container comes before its members.
@@ -124,6 +128,7 @@ final class CandidateCollector {
       false,
       .new(outline),
       markers,
+      exposed,
     ).toList();
     markers.warnAbout(relativePath);
     return _kept.withoutContainers(candidates, relativePath).toList();
@@ -145,6 +150,7 @@ final class CandidateCollector {
     bool parentIsEnum,
     _OutlineIndex outlines,
     _Markers markers,
+    Map<String, ExposedMembers> exposedTypes,
   ) sync* {
     final statement = _Statement();
     for (final (symbol, outline) in _declarations(
@@ -169,6 +175,11 @@ final class CandidateCollector {
         isPreventInstantiationCtor: symbol.isPreventInstantiationMarker(
           symbols,
         ),
+        isInExposedType: switch (exposedTypes[container]) {
+          .all => true,
+          .instance => symbol.kind != .constructor && !_isStatic(path, symbol),
+          null => false,
+        },
       );
       final declaration = _kept.declarationOf(
         relativePath,
@@ -202,9 +213,21 @@ final class CandidateCollector {
         symbol.kind == .enum$,
         outlines,
         markers,
+        exposedTypes,
       );
     }
   }
+
+  /// Whether [symbol] in [path] is a static member. A value of a type or of
+  /// its subtype reaches no constructors or static members, so those of a
+  /// private type stay private unless a type alias names the type.
+  bool _isStatic(String path, DocumentSymbol symbol) =>
+      _sources
+          .semanticTokens(path)
+          ?.startingAt(symbol.selectionRange.start)
+          ?.modifiers
+          .contains('static') ??
+      false;
 
   /// Pairs each of [symbols] with its outline entry, and skips a symbol the
   /// outline doesn't list.
@@ -237,13 +260,14 @@ final class CandidateCollector {
   }
 
   /// Whether [candidate] is public and left out: by `--no-public`, or as part
-  /// of an API that `exported-packages` leaves out. An unnamed extension and
-  /// its members are private, since no other library can use them.
+  /// of an API that `exported-packages` leaves out. A private declaration is
+  /// never left out, nor is an unnamed extension, its members or a member of
+  /// a private type.
   bool _skipsPublic(Candidate candidate) {
-    final symbol = candidate.symbol;
-    if (isPrivateName(symbol.name) || candidate.belongsToUnnamedExtension) {
+    if (candidate.isPrivate) {
       return false;
     }
+    final symbol = candidate.symbol;
     return !options.includePublic ||
         (_publicApi?.exposes(
               candidate.path,
@@ -308,9 +332,6 @@ final class CandidateCollector {
       return false;
     }
     if (_skipsPublic(candidate)) {
-      return false;
-    }
-    if (options.skipOperators && symbol.isOperator) {
       return false;
     }
     // Already represented by the header's constructor symbol.

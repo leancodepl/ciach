@@ -5,8 +5,8 @@
  */
 
 /// Resolves the classes that the entry-point rules read: the class of each
-/// annotation that calls a constructor, such as `@DarkPreview()`, and the
-/// supertypes of each class. A rule can then match a subtype of the
+/// annotation that creates an object, such as `@DarkPreview()` or `@preview`,
+/// and the supertypes of each class. A rule can then match a subtype of the
 /// class that it names.
 library;
 
@@ -49,7 +49,7 @@ final class ResolvedClasses {
 
   /// The classes that the annotations create, by the file and the position
   /// of the name that the annotation's `@` is followed by: `Preview` in
-  /// `@Preview()`.
+  /// `@Preview()`, `preview` in `@preview`.
   final _annotationClasses = <(String, Position), List<AnnotationClass>>{};
 
   /// The supertypes of each class, by the file and the position of the
@@ -60,9 +60,9 @@ final class ResolvedClasses {
   /// same annotation in many places has the same definition.
   final _byDefinition = <(String, Position), Future<List<_Hierarchy>>>{};
 
-  /// A class and all its supertypes, by the file and the position of the
-  /// class's name in its declaration.
-  final _byClass = <(String, Position), Future<Set<ResolvedClass>>>{};
+  /// The classes of the objects that a constant holds, by the position of
+  /// its definition.
+  final _byConstant = <(String, Position), Future<List<AnnotationClass>>>{};
 
   /// Resolves the annotations among [tokens] and the classes among [symbols],
   /// the semantic tokens and the document symbols of the open file [path] at
@@ -91,11 +91,13 @@ final class ResolvedClasses {
             client,
             config,
             path,
-            name.token,
-            constructorDefinitions[name.written] ??= client.definition(
-              File(path).uri,
-              name.token.start,
-            ),
+            name,
+            name.readsConstant
+                ? client.definition(File(path).uri, name.token.start)
+                : constructorDefinitions[name.written] ??= client.definition(
+                    File(path).uri,
+                    name.token.start,
+                  ),
           ),
       if (lookups.contains(ServerLookup.supertypes))
         for (final symbol in symbols.where(
@@ -133,24 +135,26 @@ final class ResolvedClasses {
   Set<ResolvedClass> supertypesOf(String path, DocumentSymbol symbol) =>
       _byClassName[(path, symbol.selectionRange.start)] ?? const {};
 
-  /// Records the annotation whose name is [token] and whose [definitions]
-  /// are those of its name. Records nothing when its class can't be resolved.
+  /// Records the class of the annotation called [name]. [definitions] are the
+  /// definitions of the name. Records nothing when the class can't be
+  /// resolved.
   Future<void> _resolveAnnotation(
     LspClient client,
     PackageConfig? config,
     String path,
-    SemanticToken token,
+    AnnotationName name,
     Future<List<Location>> definitions,
   ) async {
+    final (:token, :readsConstant, :argument, written: _) = name;
     try {
-      final hierarchies = await Future.wait([
+      final classes = await Future.wait([
         for (final definition in await definitions)
-          _declaredAt(client, config, definition),
+          if (readsConstant)
+            _heldBy(client, config, definition)
+          else
+            _createdBy(client, config, definition, argument),
       ]);
-      _annotationClasses[(path, token.start)] = [
-        for (final (:type, :supertypes) in hierarchies.flattened)
-          .new(type, supertypes),
-      ];
+      _annotationClasses[(path, token.start)] = classes.flattened.toList();
     } on LspRequestException catch (e) {
       recordProblem(
         _unresolvedAnnotation,
@@ -204,41 +208,91 @@ final class ResolvedClasses {
       definition.range.start,
     );
     return items.isEmpty
-        ? await _namedBy(client, config, definition)
+        ? [
+            for (final AnnotationClass(:type, :supertypes) in await _heldBy(
+              client,
+              config,
+              definition,
+            ))
+              (type: type, supertypes: supertypes),
+          ]
         : await Future.wait([
             for (final item in items) _hierarchyOf(client, config, item),
           ]);
   }
 
-  /// Returns the classes of the type that the typedef declared at
-  /// [definition] names, with their supertypes: `DarkPreview` for
-  /// `typedef AliasPreview = DarkPreview;`. It follows a typedef of a
-  /// typedef.
-  Future<List<_Hierarchy>> _namedBy(
+  /// Returns the classes of the objects that the constant declared at
+  /// [definition] holds, with their supertypes: `Preview` for
+  /// `const preview = Preview();`. It follows a constant that holds another
+  /// one, and a typedef, whose value is the type that it names. Returns
+  /// nothing for a value that no constructor call creates, such as a list.
+  Future<List<AnnotationClass>> _heldBy(
+    LspClient client,
+    PackageConfig? config,
+    Location definition,
+  ) => _byConstant[(definition.uri, definition.range.start)] ??= _requestHeldBy(
+    client,
+    config,
+    definition,
+  );
+
+  /// Requests the classes of the objects that the constant declared at
+  /// [definition] holds, with their supertypes, from [client].
+  Future<List<AnnotationClass>> _requestHeldBy(
     LspClient client,
     PackageConfig? config,
     Location definition,
   ) async {
     final path = SourceIndex.pathOf(definition.uri);
-    final type = typeNamedBy(
+    final tokens = await _sources.semanticTokensOf(client, path);
+    final value = valueNameAfter(
       _sources,
       path,
-      await _sources.semanticTokensOf(client, path),
+      tokens,
       definition.range.start,
     );
-    if (type == null) {
-      return const <_Hierarchy>[];
+    final readsConstant = switch (value?.type) {
+      'class' || 'type' => false,
+      'property' || 'variable' => true,
+      _ => null,
+    };
+    if (value == null || readsConstant == null) {
+      return const [];
     }
     final definitions = await client.definition(
       .parse(definition.uri),
-      type.start,
+      value.start,
     );
     final classes = await Future.wait([
       for (final definition in definitions)
-        _declaredAt(client, config, definition),
+        if (readsConstant)
+          _heldBy(client, config, definition)
+        else
+          _createdBy(
+            client,
+            config,
+            definition,
+            callArgumentAfter(_sources, path, tokens, value),
+          ),
     ]);
     return classes.flattened.toList();
   }
+
+  /// Returns the classes declared at [definition], as [_declaredAt] does, for
+  /// a constructor call whose first argument is [argument].
+  Future<List<AnnotationClass>> _createdBy(
+    LspClient client,
+    PackageConfig? config,
+    Location definition,
+    String? argument,
+  ) async => [
+    for (final (:type, :supertypes) in await _declaredAt(
+      client,
+      config,
+      definition,
+    ))
+      .new(type, supertypes, argument: argument),
+  ];
 
   /// Returns the class of [item] with all its supertypes. Their packages are
   /// those that [config] gives the files that declare them.
@@ -248,30 +302,13 @@ final class ResolvedClasses {
     TypeHierarchyItem item,
   ) async {
     final type = _classOf(config, item);
-    final all = await _withSupertypes(client, config, item);
-    return (type: type, supertypes: {...all}..remove(type));
-  }
-
-  /// Returns the class of [item] and all its supertypes.
-  Future<Set<ResolvedClass>> _withSupertypes(
-    LspClient client,
-    PackageConfig? config,
-    TypeHierarchyItem item,
-  ) => _byClass[(item.uri, item.selectionRange.start)] ??=
-      _requestWithSupertypes(client, config, item);
-
-  /// Requests the class of [item] and all its supertypes from [client].
-  Future<Set<ResolvedClass>> _requestWithSupertypes(
-    LspClient client,
-    PackageConfig? config,
-    TypeHierarchyItem item,
-  ) async {
-    final supertypes = await client.supertypes(item);
-    final classes = await Future.wait([
-      for (final supertype in supertypes)
-        _withSupertypes(client, config, supertype),
-    ]);
-    return {_classOf(config, item), for (final set in classes) ...set};
+    final supertypes = await client.allSupertypes(item);
+    return (
+      type: type,
+      supertypes: {
+        for (final supertype in supertypes) _classOf(config, supertype),
+      }..remove(type),
+    );
   }
 
   /// Returns the class that [item] names. The server names a generic class
