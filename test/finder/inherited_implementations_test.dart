@@ -218,13 +218,14 @@ void main() {
   })).result.unused.map((d) => d.qualifiedName).toSet();
 
   test(
-    'keeps it when the interface member is in a file that is not scanned',
+    'keeps it, also when it is an operator, when the interface member is in a file that is not scanned',
     () async {
       final (:result, root: _) = await scan(
         const {
           'lib/src/left.dart': '''
 abstract class Left {
   void method();
+  Left operator +(Left other);
 }
 ''',
           'lib/ops.dart': '''
@@ -232,6 +233,7 @@ import 'src/left.dart';
 
 class Right {
   void method() {}
+  Left operator +(Left other) => other;
 }
 
 class Both extends Right implements Left {}

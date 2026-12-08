@@ -14,7 +14,6 @@ import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/source/symbols.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// The uses of the members of classes and mixins through the members of other
@@ -43,9 +42,7 @@ final class InheritedUses {
        _concurrency = concurrency,
        _pending = {
          for (final (i, candidate) in candidates.indexed)
-           // Operators have a lookup of their own, `findOperatorUses`.
-           if (candidate.isClassOrMixinMember && !candidate.symbol.isOperator)
-             i,
+           if (candidate.isClassOrMixinMember) i,
        };
 
   final LspClient _client;
