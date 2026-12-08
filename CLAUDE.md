@@ -61,7 +61,10 @@ about the code. Leave the details of a rule, such as which kinds of
 declaration it keeps, to the docs page: "Stop reporting the declarations in
 Pigeon input files that Pigeon generates code from." Show a new config form by
 an example, such as `{annotation: Story, package: stories}`, rather than by
-describing its keys.
+describing its keys. Describe a case of code in words that make sense without
+the code: "a member that a class inherits from a mixin", not classes such as
+`Right.method` in `class Both extends Right implements Left {}`, which the
+reader has never seen.
 
 Every pull request that changes what users see adds its entry under
 `## Unreleased`, without being asked. Write one entry per change and name every
