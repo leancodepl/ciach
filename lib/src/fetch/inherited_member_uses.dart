@@ -16,6 +16,7 @@ import 'package:ciach/src/fetch/hierarchy_lookup.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
+import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
@@ -41,9 +42,6 @@ Future<Map<Candidate, List<Location>>> findInheritedMemberUses({
   required bool Function(Location member) isChecked,
   required int concurrency,
 }) async {
-  if (members.isEmpty) {
-    return const {};
-  }
   _log.info(
     'Looking up the subtypes that inherit ${plural(members.length, 'member', 'members')}…',
   );
@@ -88,7 +86,7 @@ Future<List<Location>?> _usesOf(
       e,
       path: member.path,
       position: member.symbol.selectionRange.start,
-      name: [?member.container, member.symbol.name].join('.'),
+      name: member.symbol.qualifiedName(member.container),
     );
     return null;
   }

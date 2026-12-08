@@ -14,6 +14,7 @@ import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// The uses of the members of classes and mixins through the members of other
@@ -78,28 +79,28 @@ final class InheritedUses {
     DeadSpans spans,
   ) async {
     final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, spans);
-    final unsure = [
-      for (final i in _pending)
-        if (_classifier.classify(_candidates[i], liveRefs[i], .empty) != .used)
-          i,
-    ];
+    final unsure = _pending
+        .where(
+          (i) =>
+              _classifier.classify(_candidates[i], liveRefs[i], .empty) !=
+              .used,
+        )
+        .toList();
     if (unsure.isEmpty) {
       return refsByCandidate;
     }
     _pending.removeAll(unsure);
+    final members = [for (final i in unsure) _candidates[i]];
     final usesOf = await findInheritedMemberUses(
       client: _client,
       lookup: _lookup,
-      members: [for (final i in unsure) _candidates[i]],
+      members: members,
       isChecked: (member) =>
           Uri.parse(member.uri).isScheme('file') &&
           _names.contains((SourceIndex.pathOf(member.uri), member.range.start)),
       concurrency: _concurrency,
     );
-    _kept.addAll([
-      for (final i in unsure)
-        if (!usesOf.containsKey(_candidates[i])) _candidates[i],
-    ]);
+    _kept.addAll(members.whereNot(usesOf.containsKey));
     await _fetch.semanticTokensFor(_client, usesOf.values.toList());
     return _late.withAdded(refsByCandidate, {
       for (final i in unsure) i: ?usesOf[_candidates[i]],

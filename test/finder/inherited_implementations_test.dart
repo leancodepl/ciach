@@ -218,7 +218,7 @@ void main() {
   })).result.unused.map((d) => d.qualifiedName).toSet();
 
   test(
-    'keeps it, also when it is an operator, when the interface member is in a file that is not scanned',
+    'keeps an inherited implementation, also an operator, when the interface member is in a file that is not scanned',
     () async {
       final (:result, root: _) = await scan(
         const {
@@ -252,7 +252,7 @@ void main() => print([Right(), Both()]);
   );
 
   test(
-    'keeps it when only an override that is removed with a dead member uses it directly',
+    'keeps an inherited implementation when the only direct use is in an override that is removed with a dead member',
     () async {
       // `--remove` takes `Sub.run` with the unused `Base.run`, so after round
       // 1 nothing uses `SdkSuperclass.message` directly. `SdkSubclass` still
@@ -298,7 +298,7 @@ void main() => print([Sub(), SdkSubclass('message')]);
   );
 
   test(
-    'reports it with the interface member when only dead code calls it through the interface, and `--remove` leaves code that compiles',
+    'reports an inherited implementation with its interface member when only dead code calls it through the interface, and `--remove` leaves code that compiles',
     () async {
       final (:root, :result) = await scan(const {
         'lib/ops.dart': '''

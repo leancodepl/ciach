@@ -41,10 +41,6 @@ final class MemberName {
       const [];
 }
 
-extension on DocumentSymbol {
-  bool get isUnaryOperator => isOperator && hasNoParameters;
-}
-
 /// Finds the members of hierarchies, and caches the server's answers, which
 /// several hierarchies need.
 final class HierarchyLookup {
