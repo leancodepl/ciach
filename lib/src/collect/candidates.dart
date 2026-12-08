@@ -93,6 +93,15 @@ final class Candidate {
 
   bool get isExtensionMember => containerSymbol?.kind == .namespace;
 
+  /// Whether this is a member of a class or a mixin. A constructor isn't a
+  /// member.
+  bool get isClassOrMixinMember =>
+      const <OutlineKind>{
+        .class$,
+        .mixin,
+      }.contains(containerOutline?.element.kind) &&
+      symbol.kind != .constructor;
+
   /// Whether this is a member of a private type that a public declaration
   /// of its library exposes, so other libraries can reach it: a value of the
   /// type lets them call its instance members, and a type alias names all of
