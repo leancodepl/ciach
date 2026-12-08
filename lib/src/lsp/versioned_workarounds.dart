@@ -25,20 +25,16 @@ enum VersionedWorkaround {
 
   /// The first Dart SDK version that fixes the bug.
   final String _fixedIn;
-
-  /// Whether a server of [version] needs this workaround. A server that
-  /// doesn't report its version needs it. So does a build of the SDK's `main`
-  /// branch, whose version ends in `-edge` or `-edge.<hash>` and can come from
-  /// any commit.
-  bool isNeededBy(Version? version) => switch (version) {
-    null || Version(preRelease: [String(), ...]) => true,
-    final version => version < .parse(_fixedIn),
-  };
 }
 
 extension VersionedWorkarounds on LspClient {
   /// Whether this server needs [workaround], judged by the version that it
-  /// reports.
+  /// reports. A server that doesn't report its version needs it. So does a
+  /// build of the SDK's `main` branch, whose version ends in `-edge` or
+  /// `-edge.<hash>` and can come from any commit.
   bool needsWorkaround(VersionedWorkaround workaround) =>
-      workaround.isNeededBy(serverVersion);
+      switch (serverVersion) {
+        null || Version(preRelease: [String(), ...]) => true,
+        final version => version < .parse(workaround._fixedIn),
+      };
 }
