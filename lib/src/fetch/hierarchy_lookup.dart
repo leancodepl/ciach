@@ -9,11 +9,9 @@
 library;
 
 import 'package:ciach/src/lsp/lsp_client.dart';
-import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:ciach/src/util/paths.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Location, TypeHierarchyItem;
 
@@ -44,10 +42,9 @@ final class MemberName {
 /// Finds the members of hierarchies, and caches the server's answers, which
 /// several hierarchies need.
 final class HierarchyLookup {
-  HierarchyLookup(this._client, this._analysisRoot);
+  HierarchyLookup(this._client);
 
   final LspClient _client;
-  final String _analysisRoot;
 
   /// The subtypes of each type, the direct and the indirect ones.
   late final _subtypes = CachedMap<Location, Future<List<Location>>>(
@@ -133,9 +130,4 @@ final class HierarchyLookup {
     MemberName name,
   ) async =>
       name.declaredBy(type, await _client.documentSymbol(.parse(type.uri)));
-
-  /// Whether [declaration] is in a file under the analysis root.
-  bool isInsideAnalysisRoot(Location declaration) =>
-      Uri.parse(declaration.uri).isScheme('file') &&
-      analysisRootContains(_analysisRoot, SourceIndex.pathOf(declaration.uri));
 }

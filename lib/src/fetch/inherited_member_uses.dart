@@ -21,7 +21,7 @@ import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
-import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Location;
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 final _log = Logger('ciach.inherited_member_uses');
 
@@ -51,29 +51,25 @@ Future<Map<Candidate, List<Location>>> findInheritedMemberUses({
   final usesOf = await mapPooled(
     members,
     concurrency,
-    (member) => _usesOf(
-      member,
-      member.containerSymbol!,
-      lookup,
-      isChecked,
-      referencesOf,
-    ),
+    (member) => _usesOf(member, lookup, isChecked, referencesOf),
   );
   return {for (final (i, uses) in usesOf.indexed) members[i]: ?uses};
 }
 
-/// Returns the uses of the members that a subtype of [type] inherits along
-/// with [member], or `null` when [member] has to be kept.
+/// Returns the uses of the members that a subtype inherits along with
+/// [member], or `null` when [member] has to be kept.
 Future<List<Location>?> _usesOf(
   Candidate member,
-  DocumentSymbol type,
   HierarchyLookup lookup,
   bool Function(Location member) isChecked,
   CachedMap<Location, Future<List<Location>>> referencesOf,
 ) async {
   try {
     final inherited = await lookup.inheritedAlongWith(
-      .new(uri: member.uri.toString(), range: type.selectionRange),
+      .new(
+        uri: member.uri.toString(),
+        range: member.containerSymbol!.selectionRange,
+      ),
       .of(member.symbol),
     );
     if (!inherited.every(isChecked)) {

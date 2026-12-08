@@ -14,6 +14,7 @@ import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
@@ -32,14 +33,13 @@ final class InheritedUses {
     required LateReferences late,
     required ReferenceClassifier classifier,
     required List<Candidate> candidates,
-    required String analysisRoot,
     required int concurrency,
   }) : _client = client,
        _fetch = fetch,
        _late = late,
        _classifier = classifier,
        _candidates = candidates,
-       _lookup = .new(client, analysisRoot),
+       _lookup = .new(client),
        _concurrency = concurrency,
        _pending = {
          for (final (i, candidate) in candidates.indexed)
@@ -96,8 +96,10 @@ final class InheritedUses {
       lookup: _lookup,
       members: members,
       isChecked: (member) =>
-          Uri.parse(member.uri).isScheme('file') &&
-          _names.contains((SourceIndex.pathOf(member.uri), member.range.start)),
+          SourceIndex.filePathOf(
+            member.uri,
+          )?.let((path) => _names.contains((path, member.range.start))) ??
+          false,
       concurrency: _concurrency,
     );
     _kept.addAll(members.whereNot(usesOf.containsKey));

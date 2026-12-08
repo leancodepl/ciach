@@ -152,7 +152,6 @@ final class Settler {
       late: late,
       classifier: _classifier,
       candidates: candidates,
-      analysisRoot: analysisRoot,
       concurrency: options.concurrency,
     );
     var refs = refsByCandidate;
@@ -209,12 +208,13 @@ final class Settler {
       refs = await probedRefs.withFullReferences(refs, sweep());
       // A dead member's coupled overrides make the spans larger than those
       // of round 1, so a member can lack a live use for the first time here.
-      // When the lookup keeps one, this round reported it, so the next round
-      // has to run even if the spans stay the same.
-      final withInheritedUses = await inheritedUses.withUses(refs, sweep());
+      // When the lookup finds uses of one or keeps it, this round reported
+      // it, so the next round has to run even if the spans stay the same.
+      final spans = sweep();
+      final withInheritedUses = await inheritedUses.withUses(refs, spans);
       final lookedUp = !identical(withInheritedUses, refs);
       refs = withInheritedUses;
-      final next = sweep();
+      final next = lookedUp ? sweep() : spans;
       if (next.sameAs(deadSpans) && !lookedUp) {
         if (round > 1) {
           _log.fine('Settled after ${plural(round, 'round', 'rounds')}.');

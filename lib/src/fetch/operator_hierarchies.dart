@@ -11,7 +11,9 @@ library;
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/hierarchy_lookup.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/concurrency.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// One override hierarchy: operators that override each other.
@@ -38,13 +40,13 @@ Future<List<OperatorHierarchy>> operatorHierarchies(
   required String analysisRoot,
   required int concurrency,
 }) async {
-  final lookup = HierarchyLookup(client, analysisRoot);
+  final lookup = HierarchyLookup(client);
   // Skipping `==` here saves the requests that would only reach `Object.==`.
   final lookedUp = operators.where((o) => o.symbol.name != '==').toList();
   final membersOf = await mapPooled(
     lookedUp,
     concurrency,
-    (operator) => _membersOf(lookup, operator),
+    (operator) => _membersOf(lookup, operator, analysisRoot),
   );
   final hierarchyOf = <Location, OperatorHierarchy>{};
   for (final (i, members) in membersOf.indexed) {
@@ -73,6 +75,7 @@ Future<List<OperatorHierarchy>> operatorHierarchies(
 Future<Set<Location>?> _membersOf(
   HierarchyLookup lookup,
   Candidate operator,
+  String analysisRoot,
 ) async {
   final name = MemberName.of(operator.symbol);
   final start = Location(
@@ -84,7 +87,8 @@ Future<Set<Location>?> _membersOf(
   while (pending.isNotEmpty) {
     final member = pending.removeLast();
     for (final location in await lookup.relatedTo(member, name)) {
-      if (!lookup.isInsideAnalysisRoot(location)) {
+      final path = SourceIndex.filePathOf(location.uri);
+      if (path == null || !analysisRootContains(analysisRoot, path)) {
         return null;
       }
       if (members.add(location)) {
