@@ -1,5 +1,13 @@
 ## Unreleased
 
+- Stop reporting a member that a class inherits from a superclass or a mixin
+  as the implementation of an interface member, such as `Right.method` in
+  `class Both extends Right implements Left {}`. Before, when code used it
+  only through the interface, or when the SDK declared the interface member,
+  ciach reported it and `--remove` broke the build. A use through one
+  interface now also keeps the member of the same name in another interface
+  that a class implements with it.
+  ([#191](https://github.com/leancodepl/ciach/pull/191))
 - **Breaking:** Unused operators are reported by default, and
   `--also operators` is removed. `==`, and any operator that overrides one
   from the SDK or another package, is never reported. See
