@@ -39,8 +39,8 @@ void main() {
     ('UnrelatedSuperclass._private', null),
     ('UnrelatedSuperclass.+', null),
     ('UnrelatedMixin.viaMixin', null),
-    ('UnrelatedScopeMixin', Verdict.namedOnlyInClausesHint),
-    ('UnrelatedException.message', null),
+    ('UnrelatedClauseOnlyMixin', Verdict.namedOnlyInClausesHint),
+    ('UnrelatedSdkNamesakeClass.message', null),
   };
 
   /// Returns the name and the hint of each of [unused].
@@ -118,12 +118,12 @@ void main() {
         () {
           expect(
             findingsAmong({
-              'ScopeMixin',
-              'ScopeMixin.scope',
-              'UnrelatedScopeMixin',
-              'UnrelatedScopeMixin.scope',
+              'ClauseOnlyMixin',
+              'ClauseOnlyMixin.scope',
+              'UnrelatedClauseOnlyMixin',
+              'UnrelatedClauseOnlyMixin.scope',
             }),
-            {('UnrelatedScopeMixin', Verdict.namedOnlyInClausesHint)},
+            {('UnrelatedClauseOnlyMixin', Verdict.namedOnlyInClausesHint)},
           );
         },
       );
@@ -131,10 +131,10 @@ void main() {
       test('is kept when the SDK declares the interface member', () {
         expect(
           findingsAmong({
-            'SpanException.message',
-            'UnrelatedException.message',
+            'SdkInterfaceSuperclass.message',
+            'UnrelatedSdkNamesakeClass.message',
           }),
-          {('UnrelatedException.message', null)},
+          {('UnrelatedSdkNamesakeClass.message', null)},
         );
       });
 
@@ -143,8 +143,8 @@ void main() {
         () {
           expect(
             findingsAmong({
-              'RemoteException.message',
-              'UnrelatedRemoteException.message',
+              'InitializingFormalSuperclass.message',
+              'UnrelatedInitializingFormalClass.message',
             }),
             isEmpty,
           );
@@ -172,7 +172,7 @@ void main() {
       removeDeclarations((await run(copy.path)).unused, copy.path);
 
       final source = File(p.join(copy.path, fixture.first)).readAsStringSync();
-      expect(source, isNot(contains('UnrelatedScopeMixin')));
+      expect(source, isNot(contains('UnrelatedClauseOnlyMixin')));
       expect(source, isNot(contains("String get message => 'message';")));
       final analysis = await Process.run(Platform.resolvedExecutable, [
         'analyze',
@@ -248,6 +248,52 @@ void main() => print([Right(), Both()]);
       );
 
       expect(result.unused, isEmpty);
+    },
+  );
+
+  test(
+    'keeps it when only an override that is removed with a dead member uses it directly',
+    () async {
+      // `--remove` takes `Sub.run` with the unused `Base.run`, so after round
+      // 1 nothing uses `SdkSuperclass.message` directly. `SdkSubclass` still
+      // needs it to implement `FormatException.message`.
+      final (:result, root: _) = await scan(const {
+        'lib/ops.dart': '''
+class Base {
+  void run() {}
+}
+
+class Sub extends Base {
+  @override
+  void run() => print(SdkSuperclass('message').message);
+}
+
+class SdkSuperclass implements Exception {
+  SdkSuperclass(this._message);
+
+  final String _message;
+
+  String get message => _message;
+}
+
+class SdkSubclass extends SdkSuperclass implements FormatException {
+  SdkSubclass(super.message);
+
+  @override
+  Object? get source => null;
+
+  @override
+  int? get offset => null;
+}
+''',
+        'bin/main.dart': '''
+import 'package:ops/ops.dart';
+
+void main() => print([Sub(), SdkSubclass('message')]);
+''',
+      });
+
+      expect(result.unused.map((d) => d.qualifiedName), ['Base.run']);
     },
   );
 

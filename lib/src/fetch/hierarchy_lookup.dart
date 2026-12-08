@@ -4,8 +4,8 @@
  *   harness: Claude Code
  */
 
-/// Finds the members of other types that share a name with a member and that
-/// a subtype inherits along with it.
+/// Finds the members that share a name with a member and that override it,
+/// that it overrides, or that a subtype inherits along with it.
 library;
 
 import 'package:ciach/src/lsp/lsp_client.dart';

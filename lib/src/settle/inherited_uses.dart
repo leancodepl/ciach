@@ -71,8 +71,8 @@ final class InheritedUses {
   /// Returns [refsByCandidate] with the uses added to each member that the
   /// dead [spans] leave without a live use, and to its namesakes.
   ///
-  /// The added references can only shrink the spans, so a member is looked
-  /// up at most once.
+  /// Returns [refsByCandidate] itself when no member needs a lookup. A member
+  /// is looked up at most once.
   Future<List<List<Location>>> withUses(
     List<List<Location>> refsByCandidate,
     DeadSpans spans,
@@ -92,6 +92,7 @@ final class InheritedUses {
       lookup: _lookup,
       members: [for (final i in unsure) _candidates[i]],
       isChecked: (member) =>
+          Uri.parse(member.uri).isScheme('file') &&
           _names.contains((SourceIndex.pathOf(member.uri), member.range.start)),
       concurrency: _concurrency,
     );

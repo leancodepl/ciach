@@ -14,20 +14,21 @@ void useCalledInterface(CalledInterface called) {
   callPrivate(called);
 }
 
-void readScope(ScopedInterface scoped) => print(scoped.scope);
+void useClauseOnlyInterface(ClauseOnlyInterface scoped) => print(scoped.scope);
 
-void readFormat(FormatException exception) => print(exception.message);
+void useFormatException(FormatException exception) => print(exception.message);
 
-void readFailure(FailureInterface failure) => print(failure.message);
+void useInitializingFormalInterface(InitializingFormalInterface failure) =>
+    print(failure.message);
 
 void main() {
   useCalledInterface(InheritingClass());
   print([ImplementingSuperclass(), ImplementingMixin]);
   print([UnrelatedSubclass(), UnrelatedMixin]);
-  readScope(ScopedNode());
-  print(UnscopedNode());
-  readFormat(SpanFormatException('format'));
-  print(UnrelatedException());
-  readFailure(RemoteFailure('failure'));
-  print(UnrelatedRemoteException('remote'));
+  useClauseOnlyInterface(ClauseOnlySubclass());
+  print(UnrelatedClauseOnlySubclass());
+  useFormatException(SdkInterfaceSubclass('format'));
+  print(UnrelatedSdkNamesakeClass());
+  useInitializingFormalInterface(InitializingFormalSubclass('failure'));
+  print(UnrelatedInitializingFormalClass('remote'));
 }

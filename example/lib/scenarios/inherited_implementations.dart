@@ -2,7 +2,8 @@
 // implementation of an interface member. inherited_implementations_uses.dart
 // uses each of them only through the interface, so each is kept. Each kind
 // has a member of the same name in an unrelated class, which nothing uses and
-// which is reported. Scanned by its own test.
+// which is reported, except the field that an initializing formal sets: the
+// initializing formal counts as a use of it. Scanned by its own test.
 
 /// The interface that inherited_implementations_uses.dart calls.
 abstract class CalledInterface {
@@ -58,38 +59,39 @@ mixin UnrelatedMixin {
 class UnrelatedSubclass extends UnrelatedSuperclass with UnrelatedMixin {}
 
 /// The interface of a getter that a mixin implements.
-abstract class ScopedInterface {
+abstract class ClauseOnlyInterface {
   String get scope;
 }
 
 /// Only a `with` clause names it, and its getter implements
-/// `ScopedInterface.scope` in `ScopedNode` -> USED.
-mixin ScopeMixin {
+/// `ClauseOnlyInterface.scope` in `ClauseOnlySubclass` -> USED.
+mixin ClauseOnlyMixin {
   String get scope => 'scope';
 }
 
-class ScopedNode with ScopeMixin implements ScopedInterface {}
+class ClauseOnlySubclass with ClauseOnlyMixin implements ClauseOnlyInterface {}
 
 /// Only a `with` clause names it, and nothing uses its getter -> UNUSED, as
 /// a mixin that only clauses use.
-mixin UnrelatedScopeMixin {
+mixin UnrelatedClauseOnlyMixin {
   String get scope => 'scope';
 }
 
-class UnscopedNode with UnrelatedScopeMixin {}
+class UnrelatedClauseOnlySubclass with UnrelatedClauseOnlyMixin {}
 
 /// Its getter implements `FormatException.message`, an interface member that
-/// the SDK declares, in `SpanFormatException` -> USED.
-class SpanException implements Exception {
-  SpanException(this._message);
+/// the SDK declares, in `SdkInterfaceSubclass` -> USED.
+class SdkInterfaceSuperclass implements Exception {
+  SdkInterfaceSuperclass(this._message);
 
   final String _message;
 
   String get message => _message;
 }
 
-class SpanFormatException extends SpanException implements FormatException {
-  SpanFormatException(super.message);
+class SdkInterfaceSubclass extends SdkInterfaceSuperclass
+    implements FormatException {
+  SdkInterfaceSubclass(super.message);
 
   @override
   Object? get source => null;
@@ -99,31 +101,32 @@ class SpanFormatException extends SpanException implements FormatException {
 }
 
 /// Its getter is named like `FormatException.message` -> UNUSED.
-class UnrelatedException implements Exception {
+class UnrelatedSdkNamesakeClass implements Exception {
   String get message => 'message';
 }
 
 /// The interface of a field that an initializing formal sets.
-abstract class FailureInterface {
+abstract class InitializingFormalInterface {
   String get message;
 }
 
-/// Its field implements `FailureInterface.message` in `RemoteFailure`
-/// -> USED.
-class RemoteException implements Exception {
-  RemoteException(this.message);
+/// Its field implements `InitializingFormalInterface.message` in
+/// `InitializingFormalSubclass` -> USED.
+class InitializingFormalSuperclass implements Exception {
+  InitializingFormalSuperclass(this.message);
 
   final String message;
 }
 
-class RemoteFailure extends RemoteException implements FailureInterface {
-  RemoteFailure(super.message);
+class InitializingFormalSubclass extends InitializingFormalSuperclass
+    implements InitializingFormalInterface {
+  InitializingFormalSubclass(super.message);
 }
 
 /// Nothing reads its field, but the initializing formal `this.message`
 /// counts as a use of it -> USED.
-class UnrelatedRemoteException implements Exception {
-  UnrelatedRemoteException(this.message);
+class UnrelatedInitializingFormalClass implements Exception {
+  UnrelatedInitializingFormalClass(this.message);
 
   final String message;
 }

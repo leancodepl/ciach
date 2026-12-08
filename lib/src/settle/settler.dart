@@ -207,9 +207,15 @@ final class Settler {
         rootPath,
       );
       refs = await probedRefs.withFullReferences(refs, sweep());
-      refs = await inheritedUses.withUses(refs, sweep());
+      // A dead member's coupled overrides make the spans larger than those
+      // of round 1, so a member can lack a live use for the first time here.
+      // When the lookup keeps one, this round reported it, so the next round
+      // has to run even if the spans stay the same.
+      final withInheritedUses = await inheritedUses.withUses(refs, sweep());
+      final lookedUp = !identical(withInheritedUses, refs);
+      refs = withInheritedUses;
       final next = sweep();
-      if (next.sameAs(deadSpans)) {
+      if (next.sameAs(deadSpans) && !lookedUp) {
         if (round > 1) {
           _log.fine('Settled after ${plural(round, 'round', 'rounds')}.');
         }
