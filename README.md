@@ -105,9 +105,11 @@ Found 4 unused declarations in 1 file (scanned 1 file, 12 declarations, 1.2s)
 
 An unused class, mixin, extension, extension type or enum is reported once,
 without its members. A declaration that only a dartdoc `[Xxx]` link mentions
-is listed separately as doc-only: it never counts toward
-`--set-exit-if-changed`, and `--remove` never touches it. A declaration used
-only by other dead code is reported in the same run, naming what uses it.
+is listed separately as doc-only, and one that only tests use as test-only,
+unless `@visibleForTesting` marks it. Neither counts toward
+`--set-exit-if-changed`, and `--remove` never touches them. A declaration
+used only by other dead code is reported in the same run, naming what uses
+it.
 
 Empty files, the declarations that the analysis server could not analyze and
 the JSON keys are described in [Reading the report][docs-report].

@@ -31,6 +31,7 @@ enum Check {
   unused('unused-declaration', 'Unused declaration'),
   emptyFile('empty-file', 'Empty file'),
   docOnly('doc-only', 'Referenced only from a doc comment', notice: true),
+  testOnly('test-only', 'Used only in tests', notice: true),
   recovered(
     'recovered-reference',
     'Recovered reference (possible analyzer bug)',
@@ -55,7 +56,7 @@ typedef Annotation = ({
 
 /// Every finding of [result] as an annotation, its path prefixed with
 /// [pathPrefix]: unused declarations, empty files, doc-only findings,
-/// recovered references and problems, in that order.
+/// test-only findings, recovered references and problems, in that order.
 Iterable<Annotation> annotationsOf(
   FinderResult result,
   String pathPrefix,
@@ -95,6 +96,16 @@ Iterable<Annotation> annotationsOf(
       column: decl.column,
       message:
           "${decl.kind.label} '${decl.qualifiedName}' has no code references, only a dartdoc link",
+    );
+  }
+  for (final decl in result.testOnly) {
+    yield (
+      check: .testOnly,
+      file: file(decl.filePath),
+      line: decl.line,
+      column: decl.column,
+      message:
+          "${decl.kind.label} '${decl.qualifiedName}' is used only in tests",
     );
   }
   for (final w in result.recoveredReferences) {

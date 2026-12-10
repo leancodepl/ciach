@@ -323,6 +323,7 @@ class Ciach {
     return .new(
       unused: settled.unused,
       docOnly: settled.docOnly,
+      testOnly: settled.testOnly,
       filesScanned: files.length,
       declarationsChecked: declarationsChecked,
       elapsed: stopwatch.elapsed,

@@ -60,6 +60,17 @@ String textReport(
     _writeDeclarations(buffer, result.docOnly, style);
   }
 
+  if (result.testOnly.isNotEmpty) {
+    _writeHeading(
+      buffer,
+      'Used only in tests',
+      result.testOnly.length,
+      'not counted, never removed',
+      style,
+    );
+    _writeDeclarations(buffer, result.testOnly, style);
+  }
+
   if (result.recoveredReferences.isNotEmpty) {
     _writeHeading(
       buffer,
@@ -307,6 +318,7 @@ String _summary(FinderResult result, Style style) {
         plural(result.allEmptyFiles.length, 'empty file', 'empty files'),
       ),
     if (result.docOnly.isNotEmpty) '${result.docOnly.length} doc-only',
+    if (result.testOnly.isNotEmpty) '${result.testOnly.length} test-only',
     if (result.recoveredReferences.isNotEmpty)
       style.caution('${result.recoveredReferences.length} recovered'),
     if (result.problems.isNotEmpty)

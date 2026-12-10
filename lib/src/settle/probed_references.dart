@@ -22,7 +22,8 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 /// keep it alive. Before the transitive sweep calls such a member dead, the
 /// server's full references of the member are added to the probed uses, and
 /// to the references of its namesakes in other conditional-import variants,
-/// which share them.
+/// which share them. The same is done before such a member is reported as
+/// used only in tests.
 final class ProbedReferences {
   ProbedReferences({
     required ReferenceFetch fetch,
@@ -65,11 +66,23 @@ final class ProbedReferences {
   Future<List<List<Location>>> withFullReferences(
     List<List<Location>> refsByCandidate,
     DeadSpans spans,
-  ) async {
+  ) {
     final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, spans);
+    return withFullReferencesOf(refsByCandidate, [
+      for (final (i, refs) in liveRefs.indexed)
+        if (refs.isEmpty) i,
+    ]);
+  }
+
+  /// Returns [refsByCandidate] with its full references added to each
+  /// probed candidate among [indices], and to its namesakes.
+  Future<List<List<Location>>> withFullReferencesOf(
+    List<List<Location>> refsByCandidate,
+    List<int> indices,
+  ) async {
     final unsure = <Candidate, int>{
-      for (final (i, candidate) in _candidates.indexed)
-        if (liveRefs[i].isEmpty && _probed.contains(candidate)) candidate: i,
+      for (final i in indices)
+        if (_probed.contains(_candidates[i])) _candidates[i]: i,
     };
     if (unsure.isEmpty) {
       return refsByCandidate;

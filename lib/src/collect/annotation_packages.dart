@@ -15,11 +15,14 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position;
 
+const _visibleForTesting = 'visibleForTesting';
+
 const _unresolvedAnnotation =
     'Could not find the package that declares this annotation; the declaration that it annotates may be reported.';
 
 /// The packages that declare the annotations that the entry-point rules name,
-/// such as `dart:core` for `pragma` in `@pragma('vm:entry-point')`.
+/// such as `dart:core` for `pragma` in `@pragma('vm:entry-point')`, and the
+/// package that declares each `@visibleForTesting`.
 final class AnnotationPackages {
   AnnotationPackages(this._entryPoints);
 
@@ -30,15 +33,19 @@ final class AnnotationPackages {
   final _byName = <(String, Position), String>{};
 
   /// Resolves the annotations among [tokens], the semantic tokens of the open
-  /// file [path] at [relativePath], whose name a rule that applies to the file
-  /// names, so that [packagesOf] can return their packages.
+  /// file [path] at [relativePath], that are named `visibleForTesting` or
+  /// whose name a rule that applies to the file names, so that [packagesOf]
+  /// can return their packages.
   Future<void> resolve(
     LspClient client,
     String path,
     String relativePath,
     List<SemanticToken> tokens,
   ) async {
-    final names = _entryPoints.annotationNamesIn(relativePath);
+    final names = {
+      ..._entryPoints.annotationNamesIn(relativePath),
+      _visibleForTesting,
+    };
     await Future.wait([
       for (final token in tokens)
         if (names.any(token.isAnnotationNamed)) _resolve(client, path, token),
@@ -55,6 +62,18 @@ final class AnnotationPackages {
     for (final token in leadingMetadata)
       token.start: ?_byName[(path, token.start)],
   };
+
+  /// Returns whether `@visibleForTesting` from `package:meta` is among
+  /// [leadingMetadata], the doc comment and annotation tokens of a
+  /// declaration in [path].
+  bool marksVisibleForTesting(
+    String path,
+    Iterable<SemanticToken> leadingMetadata,
+  ) => leadingMetadata.any(
+    (token) =>
+        token.isAnnotationNamed(_visibleForTesting) &&
+        _byName[(path, token.start)] == 'meta',
+  );
 
   /// Records the package of the annotation whose name is [name]. Records
   /// nothing when the server names no package.

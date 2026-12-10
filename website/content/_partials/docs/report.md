@@ -36,6 +36,22 @@ They never count toward `--set-exit-if-changed`, `--remove` never touches them, 
 
 A type that only doc comments mention, and whose members are unused, is reported once as a finding. `--remove` leaves it alone while doc comments still link to it.
 
+### Test-only findings
+
+A declaration that only tests use gets a section of its own too, such as a method whose last caller outside the tests was removed:
+
+```console wrap=false
+Used only in tests (3) · not counted, never removed
+lib/scenarios/test_only.dart
+  40:8   method       OnlyTestsConstruct.member  (public)
+  52:8   method       Mixed.onlyTestsCall  (public)
+  62:22  constructor  ConstructedInTests.named  (public)
+```
+
+The tests are the files in a package's `test/`, `integration_test/`, `test_driver/` and `patrol_test/` directories, and in the directory that `test_directory` under `patrol:` in `pubspec.yaml` names. A type that only tests use is reported once, without its members. A declaration that only test-only code uses, such as a private helper of a test-only method, is not reported; it is reported as unused once the test-only code is removed.
+
+These findings follow the same rules as doc-only ones: they never count toward `--set-exit-if-changed`, `--remove` never touches them, and `-f github` gives them a `::notice`. A declaration that `@visibleForTesting` from `package:meta` marks, or whose type it marks, is not reported, since the annotation says that only tests should use it. If such a declaration is not used at all, it is reported as unused.
+
 ### Empty files
 
 A file with nothing but comments and `library`, `import` or `part of` directives gets a section too:
