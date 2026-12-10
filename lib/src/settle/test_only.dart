@@ -13,8 +13,6 @@ import 'package:ciach/src/settle/probed_references.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/settle/verdict.dart';
-import 'package:ciach/src/source/reference_kinds.dart';
-import 'package:ciach/src/source/source_index.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
@@ -26,14 +24,11 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 /// members.
 final class TestOnlyDeclarations {
   TestOnlyDeclarations({
-    required SourceIndex sources,
     required ReferenceClassifier classifier,
     required Verdict verdict,
-  }) : _sources = sources,
-       _classifier = classifier,
+  }) : _classifier = classifier,
        _verdict = verdict;
 
-  final SourceIndex _sources;
   final ReferenceClassifier _classifier;
   final Verdict _verdict;
   final _testFiles = TestFiles();
@@ -48,35 +43,38 @@ final class TestOnlyDeclarations {
   /// reported when the server fails to find them.
   Future<List<UnusedDeclaration>> findings(
     List<Candidate> candidates,
-    Iterable<int> used,
+    List<int> used,
     List<List<Location>> refsByCandidate,
     DeadSpans deadSpans,
     CrossLibraryReferences crossLib,
     ProbedReferences probedRefs,
     String rootPath,
   ) async {
-    Iterable<int> onlyTestsUse(List<List<Location>> refs) {
-      final liveRefs = TransitiveSweep.liveRefs(refs, deadSpans);
-      return used.where(
-        (i) => _onlyTestsUse(candidates[i], liveRefs[i], crossLib),
-      );
-    }
-
+    final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, deadSpans);
+    final testOnly = used
+        .where((i) => _onlyTestsUse(candidates[i], liveRefs[i], crossLib))
+        .toList();
+    // Types are never probed, so their full references can't change this.
+    final types = {
+      for (final i in testOnly)
+        if (candidates[i].isType) candidates[i].key,
+    };
+    final reported = testOnly
+        .whereNot((i) => types.contains(candidates[i].containerKey))
+        .toList();
     final fullRefs = await probedRefs.withFullReferencesOf(
       refsByCandidate,
-      onlyTestsUse(refsByCandidate).toList(),
+      reported,
     );
-    final testOnly = onlyTestsUse(
-      fullRefs,
-    ).map((i) => candidates[i]).whereNot(probedRefs.hasOnlyProbedUses).toList();
-    final types = {
-      for (final candidate in testOnly)
-        if (candidate.isType) candidate.key,
-    };
     return [
-      for (final candidate in testOnly)
-        if (!types.contains(candidate.containerKey))
-          _verdict.finding(candidate, rootPath),
+      for (final i in reported)
+        if (!probedRefs.fullReferencesFailed(candidates[i]) &&
+            _onlyTestsUse(
+              candidates[i],
+              TransitiveSweep.liveRefsOf(fullRefs[i], deadSpans),
+              crossLib,
+            ))
+          _verdict.finding(candidates[i], rootPath),
     ]..sort(compareByLocation);
   }
 
@@ -93,7 +91,7 @@ final class TestOnlyDeclarations {
 
   /// Whether [candidate] is outside the test files, `@visibleForTesting`
   /// doesn't mark it, and each of its uses among [refs] and the uses that
-  /// [crossLib] recovered is in a test file. Doc comments don't count.
+  /// [crossLib] recovered is in a test file.
   bool _onlyTestsUse(
     Candidate candidate,
     List<Location> refs,
@@ -102,11 +100,9 @@ final class TestOnlyDeclarations {
     if (candidate.isVisibleForTesting || _testFiles.contains(candidate.path)) {
       return false;
     }
-    final paths = [
-      for (final loc in _classifier.externalRefs(candidate, refs))
-        if (!_sources.isDocReference(loc)) SourceIndex.pathOf(loc.uri),
-      for (final usage in crossLib.recoveredUsages(candidate)) usage.path,
-    ];
+    final paths = _classifier
+        .usesOf(candidate, refs, crossLib)
+        .map((use) => use.path);
     return paths.isNotEmpty && paths.every(_testFiles.contains);
   }
 }

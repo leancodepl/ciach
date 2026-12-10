@@ -15,7 +15,7 @@ import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 /// Decides whether a declaration is used, unused, or referenced only from doc
 /// comments, from the references the analysis server reported for it.
@@ -53,6 +53,26 @@ class ReferenceClassifier {
       return crossLib.isRecovered(candidate) ? .used : .unused;
     }
     return external.every(_sources.isDocReference) ? .docOnly : .used;
+  }
+
+  /// Returns where [candidate] is used: each of [refs] that [classify] counts
+  /// as a use on its own, and each use that [crossLib] recovered.
+  Iterable<({String path, Position position})> usesOf(
+    Candidate candidate,
+    List<Location> refs,
+    CrossLibraryReferences crossLib,
+  ) sync* {
+    for (final loc in refs) {
+      if (classify(candidate, [loc], .empty) == .used) {
+        yield (path: SourceIndex.pathOf(loc.uri), position: loc.range.start);
+      }
+    }
+    for (final usage in crossLib.recoveredUsages(candidate)) {
+      yield (
+        path: usage.path,
+        position: .new(line: usage.line, character: usage.character),
+      );
+    }
   }
 
   /// [refs] less the ones inside [candidate]'s own span.

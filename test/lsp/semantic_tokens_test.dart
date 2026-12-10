@@ -274,6 +274,42 @@ void f() {}
     );
   });
 
+  test(
+    '`annotationsNamed` returns the index of each annotation name that the package of its position declares, and no other name',
+    () {
+      SemanticToken at(int character, String text) => .new(
+        line: 0,
+        character: character,
+        length: text.length,
+        type: text == '@' ? 'annotation' : 'variable',
+        modifiers: text == '@' ? const {} : const {'annotation'},
+        text: text,
+      );
+      final tokens = [
+        at(0, '@'),
+        at(1, 'visibleForTesting'),
+        at(20, '@'),
+        at(21, 'visibleForTesting'),
+        at(40, '@'),
+        at(41, 'override'),
+        at(50, 'visibleForTesting'),
+      ];
+
+      expect(
+        tokens.annotationsNamed(
+          'visibleForTesting',
+          const {'meta'},
+          {
+            const .new(line: 0, character: 1): 'meta',
+            const .new(line: 0, character: 21): 'local',
+            const .new(line: 0, character: 41): 'meta',
+          },
+        ),
+        [1],
+      );
+    },
+  );
+
   group('SemanticTokenLookup.annotationArgumentAfter', () {
     // The tokens that the server gives annotations: their punctuation has
     // the type `annotation`.

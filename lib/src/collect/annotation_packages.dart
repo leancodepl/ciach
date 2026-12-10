@@ -69,11 +69,9 @@ final class AnnotationPackages {
   bool marksVisibleForTesting(
     String path,
     Iterable<SemanticToken> leadingMetadata,
-  ) => leadingMetadata.any(
-    (token) =>
-        token.isAnnotationNamed(_visibleForTesting) &&
-        _byName[(path, token.start)] == 'meta',
-  );
+  ) => leadingMetadata.toList().annotationsNamed(_visibleForTesting, const {
+    'meta',
+  }, packagesOf(path, leadingMetadata)).isNotEmpty;
 
   /// Records the package of the annotation whose name is [name]. Records
   /// nothing when the server names no package.

@@ -105,7 +105,6 @@ final class Settler {
   late final _wholeTypes = WholeTypes(verdict: _verdict);
 
   late final _testOnly = TestOnlyDeclarations(
-    sources: _sources,
     classifier: _classifier,
     verdict: _verdict,
   );

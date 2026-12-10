@@ -77,17 +77,16 @@ final class ProbedReferences {
     ]);
   }
 
-  /// Whether the references of [candidate] are only the uses that the probe
-  /// found: its full references weren't fetched, or the server failed to find
-  /// them.
-  bool hasOnlyProbedUses(Candidate candidate) =>
-      _probed.contains(candidate) || _unfetched.contains(candidate);
+  /// Whether the server failed to find the full references of the probed
+  /// [candidate], which leaves it with the uses that the probe found.
+  bool fullReferencesFailed(Candidate candidate) =>
+      _unfetched.contains(candidate);
 
   /// Returns [refsByCandidate] with its full references added to each
   /// probed candidate among [indices], and to its namesakes.
   Future<List<List<Location>>> withFullReferencesOf(
     List<List<Location>> refsByCandidate,
-    List<int> indices,
+    Iterable<int> indices,
   ) async {
     final unsure = <Candidate, int>{
       for (final i in indices)

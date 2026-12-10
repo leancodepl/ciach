@@ -74,25 +74,13 @@ final class TransitiveSweep {
       for (final owner in spans.ownersOf(path, position)) candidateOf[owner]!,
     ];
     final uses = [
-      for (final i in removable) ...[
-        for (final loc in refsByCandidate[i])
-          if (_classifier.classify(candidates[i], [loc], .empty) == .used)
-            (
-              target: i,
-              containers: containers(
-                SourceIndex.pathOf(loc.uri),
-                loc.range.start,
-              ),
-            ),
-        for (final usage in crossLib.recoveredUsages(candidates[i]))
-          (
-            target: i,
-            containers: containers(
-              usage.path,
-              .new(line: usage.line, character: usage.character),
-            ),
-          ),
-      ],
+      for (final i in removable)
+        for (final (:path, :position) in _classifier.usesOf(
+          candidates[i],
+          refsByCandidate[i],
+          crossLib,
+        ))
+          (target: i, containers: containers(path, position)),
     ];
     final dead = unreached(removable, uses);
     return .of([
@@ -107,15 +95,14 @@ final class TransitiveSweep {
     DeadSpans deadSpans,
   ) => deadSpans.isEmpty
       ? refsByCandidate
-      : [
-          for (final refs in refsByCandidate)
-            [
-              for (final loc in refs)
-                if (!deadSpans.covers(
-                  SourceIndex.pathOf(loc.uri),
-                  loc.range.start,
-                ))
-                  loc,
-            ],
-        ];
+      : [for (final refs in refsByCandidate) liveRefsOf(refs, deadSpans)];
+
+  /// [refs] less the references inside [deadSpans].
+  static List<Location> liveRefsOf(
+    List<Location> refs,
+    DeadSpans deadSpans,
+  ) => [
+    for (final loc in refs)
+      if (!deadSpans.covers(SourceIndex.pathOf(loc.uri), loc.range.start)) loc,
+  ];
 }
