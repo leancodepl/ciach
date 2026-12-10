@@ -403,7 +403,7 @@ final class Settler {
         unused: cut,
         docOnly: docOnly,
         recovered: recovered,
-        used: _usedUnreported(
+        used: TestOnlyDeclarations.usedUnreported(
           statuses,
           isSuppressed,
           candidateOfCut.values.toSet(),
@@ -412,17 +412,6 @@ final class Settler {
       candidateOf: candidateOfCut,
     );
   }
-
-  /// The used candidates, by index, that are neither suppressed nor
-  /// [reported].
-  static List<int> _usedUnreported(
-    List<RefStatus> statuses,
-    bool Function(int index) isSuppressed,
-    Set<int> reported,
-  ) => [
-    for (final (i, status) in statuses.indexed)
-      if (status == .used && !isSuppressed(i) && !reported.contains(i)) i,
-  ];
 
   /// Removes from [unused] each member reported only because its class is
   /// unused. Removing the class removes the member, so the member is not

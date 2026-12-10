@@ -51,6 +51,9 @@ final class ProbedReferences {
   /// The probed candidates whose full references haven't been fetched yet.
   final Set<Candidate> _probed;
 
+  /// The probed candidates whose full references the server failed to find.
+  final _unfetched = <Candidate>{};
+
   late final _namesakes = _conditionalImports.namesakesIn(_candidates);
 
   /// Returns [refsByCandidate] with its full references added to each
@@ -74,6 +77,12 @@ final class ProbedReferences {
     ]);
   }
 
+  /// Whether the references of [candidate] are only the uses that the probe
+  /// found: its full references weren't fetched, or the server failed to find
+  /// them.
+  bool hasOnlyProbedUses(Candidate candidate) =>
+      _probed.contains(candidate) || _unfetched.contains(candidate);
+
   /// Returns [refsByCandidate] with its full references added to each
   /// probed candidate among [indices], and to its namesakes.
   Future<List<List<Location>>> withFullReferencesOf(
@@ -94,6 +103,7 @@ final class ProbedReferences {
       totalFiles: unsure.keys.map((c) => c.path).toSet().length,
       rootPath: _rootPath,
     );
+    _unfetched.addAll(unsure.keys.whereNot(fetched.checked.contains));
     final added =
         [
           for (final (j, candidate) in fetched.checked.indexed) ...[

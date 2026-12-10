@@ -15,6 +15,7 @@ import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// Finds the declarations that only tests use: declarations outside the test
@@ -43,7 +44,8 @@ final class TestOnlyDeclarations {
   /// A use is a reference in [refsByCandidate] outside [deadSpans], or a
   /// use that [crossLib] recovered. The uses of a candidate that
   /// [probedRefs] holds are only the ones in the files that name its type, so
-  /// its full references are fetched before it is reported.
+  /// its full references are fetched before it is reported, and it is not
+  /// reported when the server fails to find them.
   Future<List<UnusedDeclaration>> findings(
     List<Candidate> candidates,
     Iterable<int> used,
@@ -64,7 +66,9 @@ final class TestOnlyDeclarations {
       refsByCandidate,
       onlyTestsUse(refsByCandidate).toList(),
     );
-    final testOnly = onlyTestsUse(fullRefs).map((i) => candidates[i]).toList();
+    final testOnly = onlyTestsUse(
+      fullRefs,
+    ).map((i) => candidates[i]).whereNot(probedRefs.hasOnlyProbedUses).toList();
     final types = {
       for (final candidate in testOnly)
         if (candidate.isType) candidate.key,
@@ -75,6 +79,17 @@ final class TestOnlyDeclarations {
           _verdict.finding(candidate, rootPath),
     ]..sort(compareByLocation);
   }
+
+  /// The used candidates, by index, among [statuses] that are neither
+  /// suppressed nor [reported]: the ones that [findings] checks.
+  static List<int> usedUnreported(
+    List<RefStatus> statuses,
+    bool Function(int index) isSuppressed,
+    Set<int> reported,
+  ) => [
+    for (final (i, status) in statuses.indexed)
+      if (status == .used && !isSuppressed(i) && !reported.contains(i)) i,
+  ];
 
   /// Whether [candidate] is outside the test files, `@visibleForTesting`
   /// doesn't mark it, and each of its uses among [refs] and the uses that
