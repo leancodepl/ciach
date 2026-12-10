@@ -13,6 +13,12 @@
   `Preview` or `MultiPreview`, such as `@preview` for
   `const preview = Preview();`.
   ([#180](https://github.com/leancodepl/ciach/pull/180))
+- Report the declarations that only tests use, such as a method whose last
+  caller outside the tests was removed, in a section of their own, under
+  `testOnly` in JSON, and as notices in the CI formats. They don't count
+  toward `--set-exit-if-changed`, `--remove` keeps them, and a declaration
+  that `@visibleForTesting` marks is not reported.
+  ([#193](https://github.com/leancodepl/ciach/pull/193))
 - `--no-public` now also reports the unused members of a private type,
   unless other packages can reach the type through a public declaration.
   ([#135](https://github.com/leancodepl/ciach/pull/135))
