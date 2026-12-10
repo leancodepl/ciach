@@ -20,7 +20,7 @@
 | `-k, --kinds <list>` | Restrict to declaration kinds, e.g. `class,function,method`. |
 | `-i, --include <glob>`, `-e, --exclude <glob>` | Include or exclude file globs. References are still counted from everywhere. |
 | `--analysis-root <path>` | Count references from a whole monorepo, not just the scanned package. What is scanned and removed is unchanged. |
-| `--no-transitive` | Report only declarations that nothing uses. By default, a declaration used only by other dead code is reported too, naming what uses it. |
+| `--no-transitive` | Report only declarations that nothing uses, and as test-only only those that tests use directly. By default, a declaration used only by other dead code is reported too, naming what uses it, and so is one used only by test-only code. |
 | `--also overrides,tojson,union-members` | Opt back into a category skipped by default. |
 | `--generated` | Scan generated files too. |
 | `-v, --verbose` | Narrate the run on stderr with timings. |

@@ -43,13 +43,15 @@ A declaration that only tests use gets a section of its own too, such as a metho
 ```console wrap=false
 Used only in tests (2) · not counted, never removed
 lib/scenarios/test_only.dart
-  39:7  class   OnlyTestsConstruct  (public)
-  52:8  method  Mixed.onlyTestsCall  (public)
+  41:7  class   OnlyTestsConstruct  (public)
+  54:8  method  Mixed.onlyTestsCall  (public)
 ```
 
-The tests are the files in a package's `test/`, `integration_test/`, `test_driver/` and `patrol_test/` directories, and in the directory that `test_directory` under `patrol:` in `pubspec.yaml` names. A package that holds code for the tests of other packages, such as fakes in the `lib/` of a `test_utils` package, has that code outside its test directories, so it is reported; leave its files out with `--exclude`. A type that only tests use is reported once, without its members. A declaration that only test-only code uses, such as a private helper of a test-only method, is not reported; it is reported as unused once the test-only code is removed.
+The tests are the files in a package's `test/`, `integration_test/`, `test_driver/` and `patrol_test/` directories, and in the directory that `test_directory` under `patrol:` in `pubspec.yaml` names. A package that holds code for the tests of other packages, such as fakes in the `lib/` of a `test_utils` package, has that code outside its test directories, so it is reported; leave its files out with `--exclude`. A type that only tests use is reported once, without its members.
 
-These findings follow the same rules as doc-only ones: they never count toward `--set-exit-if-changed`, `--remove` never touches them, and `-f github` gives them a `::notice`. A declaration that `@visibleForTesting` from `package:meta` marks, or whose type it marks, is not reported, since the annotation says that only tests should use it. If such a declaration is not used at all, it is reported as unused.
+A declaration that only test-only code uses, such as a private helper of a test-only method, is test-only too, and its finding names what it is only referenced from: `(only referenced from test-only startsChain (lib/scenarios/test_only.dart:75))`. `--no-transitive` reports only the declarations that tests use directly.
+
+These findings follow the same rules as doc-only ones: they never count toward `--set-exit-if-changed`, `--remove` never touches them, and `-f github` gives them a `::notice`. A declaration that `@visibleForTesting` from `package:meta` marks, or whose type it marks, is not reported, and neither is what it uses, since the annotation says that only tests should use it. If such a declaration is not used at all, it is reported as unused.
 
 ### Empty files
 

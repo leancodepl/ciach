@@ -165,9 +165,28 @@ void main() {
     test('emits a lower-severity ::notice for test-only findings', () {
       expect(
         githubReport(
-          resultWith(const [], testOnly: [decl(name: 'testOnlyThing')]),
+          resultWith(
+            const [],
+            testOnly: [
+              decl(name: 'testOnlyThing'),
+              decl(
+                name: 'helper',
+                line: 9,
+                onlyReferencedFrom: [
+                  (
+                    qualifiedName: 'testOnlyThing',
+                    filePath: 'lib/a.dart',
+                    line: 3,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        "::notice file=lib/a.dart,line=3,col=5,title=Used only in tests::function 'testOnlyThing' is used only in tests\n",
+        '''
+::notice file=lib/a.dart,line=3,col=5,title=Used only in tests::function 'testOnlyThing' is used only in tests
+::notice file=lib/a.dart,line=9,col=5,title=Used only in tests::function 'helper' is used only in tests — only referenced from test-only testOnlyThing (lib/a.dart:3)
+''',
       );
     });
 
@@ -729,7 +748,16 @@ lib/c.dart
             decl(name: '_private', line: 18, isPrivate: true),
           ],
           docOnly: [decl(name: 'docOnly', line: 41)],
-          testOnly: [decl(name: 'testOnly', line: 52)],
+          testOnly: [
+            decl(name: 'testOnly', line: 52),
+            decl(
+              name: 'onlyTestOnlyCodeCalls',
+              line: 60,
+              onlyReferencedFrom: [
+                (qualifiedName: 'testOnly', filePath: 'lib/a.dart', line: 52),
+              ],
+            ),
+          ],
           emptyFiles: ['lib/blank.dart', 'lib/zero.dart'],
           emptyVariants: ['lib/web.dart'],
           recoveredReferences: [warning()],
@@ -763,9 +791,10 @@ Referenced only from doc comments (1) · not counted, never removed
 lib/a.dart
   41:5  function  docOnly  (public)
 
-Used only in tests (1) · not counted, never removed
+Used only in tests (2) · not counted, never removed
 lib/a.dart
   52:5  function  testOnly  (public)
+  60:5  function  onlyTestOnlyCodeCalls  (public)  (only referenced from test-only testOnly (lib/a.dart:52))
 
 Recovered references (1) · missed by find-references; kept
 lib/a.dart
@@ -781,7 +810,7 @@ Not analyzed (2) · the analysis failed here
     lib/secret.dart
   Likely a Dart SDK bug; -v shows the stack traces.
 
-Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) · 3 empty files · 1 doc-only · 1 test-only · 1 recovered · 2 not analyzed''',
+Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) · 3 empty files · 1 doc-only · 2 test-only · 1 recovered · 2 not analyzed''',
       );
     });
 

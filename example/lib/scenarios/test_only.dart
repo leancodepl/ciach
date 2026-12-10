@@ -8,10 +8,12 @@
 // `calledOnlyFromTests`, `calledFromIntegrationTest`, `calledFromPatrolTest`,
 // `mentionedInDocsAndTests`, `OnlyTestsConstruct` (once, without its
 // members), `Mixed.onlyTestsCall`, `Channel.tests`,
-// `ConstructedInTests.named` and `TestOnlyGetter.doubledInTests`, and unless
-// `--no-transitive` is given, `calledFromTestsAndDeadCode`. Expected unused:
-// `markedButUnused` and `deadCaller`. The `_uses.dart` file holds the uses
-// outside the tests.
+// `ConstructedInTests.named`, `TestOnlyGetter.doubledInTests` and
+// `startsChain`. Unless `--no-transitive` is given, also
+// `calledFromTestsAndDeadCode`, and what only test-only code uses:
+// `_continuesChain`, `endsChain`, `cycleStart` and `cycleEnd`. Expected
+// unused: `markedButUnused` and `deadCaller`. The `_uses.dart` file holds the
+// uses outside the tests.
 
 import 'package:meta/meta.dart';
 
@@ -68,3 +70,27 @@ void accept(ConstructedInTests? value) {}
 extension TestOnlyGetter on int {
   int get doubledInTests => this * 2;
 }
+
+// A test calls `startsChain`, and only the chain calls the rest of it.
+void startsChain() {
+  _continuesChain();
+  sharedWithApp();
+}
+
+void _continuesChain() => endsChain();
+
+void endsChain() {}
+
+// The app calls it too.
+void sharedWithApp() {}
+
+// What a declaration that `@visibleForTesting` marks uses is not test-only.
+@visibleForTesting
+void markedWithHelper() => helperOfMarked();
+
+void helperOfMarked() {}
+
+// A test calls `cycleStart`, and the two call each other.
+void cycleStart() => cycleEnd();
+
+void cycleEnd() => cycleStart();

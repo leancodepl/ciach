@@ -107,6 +107,7 @@ final class Settler {
   late final _testOnly = TestOnlyDeclarations(
     classifier: _classifier,
     verdict: _verdict,
+    transitive: options.transitive,
   );
 
   /// Candidates an earlier round found removable. A group guard (every value

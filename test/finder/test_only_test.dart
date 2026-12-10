@@ -10,6 +10,7 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -17,11 +18,17 @@ import '../support/temp_package.dart';
 
 void main() {
   const fixture = ['lib/scenarios/test_only*.dart'];
+  const localAnnotationFile = 'lib/scenarios/test_only_local_annotation.dart';
+  DeadReferrer referrer(
+    String qualifiedName,
+    int line, [
+    String filePath = 'lib/scenarios/test_only.dart',
+  ]) => (qualifiedName: qualifiedName, filePath: filePath, line: line);
   final examplePath = p.join(Directory.current.path, 'example');
 
   for (final transitive in [true, false]) {
     test(
-      'reports the declarations that only tests use apart from the unused ones, and leaves out those that `@visibleForTesting` from `package:meta` marks (transitive: $transitive)',
+      'reports the declarations that only tests use apart from the unused ones, with `transitive` also what only they use, naming it, and leaves out what `@visibleForTesting` from `package:meta` marks (transitive: $transitive)',
       () async {
         final result = await Ciach(
           .new(
@@ -35,22 +42,47 @@ void main() {
           'deadCaller',
           'markedButUnused',
         ]);
-        expect(result.testOnly.map((d) => d.qualifiedName), [
-          'calledOnlyFromTests',
-          'calledFromIntegrationTest',
-          'calledFromPatrolTest',
-          'mentionedInDocsAndTests',
-          // Only dead code calls it outside the tests.
-          if (transitive) 'calledFromTestsAndDeadCode',
-          // Reported once, without its member.
-          'OnlyTestsConstruct',
-          'Mixed.onlyTestsCall',
-          'Channel.tests',
-          'ConstructedInTests.named',
-          'TestOnlyGetter.doubledInTests',
-          // Its `visibleForTesting` is not the one from `package:meta`.
-          'markedByLocalAnnotation',
+        // Each finding names at most one referrer, so `singleOrNull` shows
+        // them all.
+        expect(result.testOnly.map((d) => d.onlyReferencedFrom.length), [
+          for (final _ in result.testOnly) lessThanOrEqualTo(1),
         ]);
+        expect(
+          result.testOnly.map(
+            (d) => (d.qualifiedName, d.onlyReferencedFrom.singleOrNull),
+          ),
+          [
+            ('calledOnlyFromTests', null),
+            ('calledFromIntegrationTest', null),
+            ('calledFromPatrolTest', null),
+            ('mentionedInDocsAndTests', null),
+            // Only dead code calls it outside the tests.
+            if (transitive) ('calledFromTestsAndDeadCode', null),
+            // Reported once, without its member.
+            ('OnlyTestsConstruct', null),
+            ('Mixed.onlyTestsCall', null),
+            ('Channel.tests', null),
+            ('ConstructedInTests.named', null),
+            ('TestOnlyGetter.doubledInTests', null),
+            ('startsChain', null),
+            if (transitive) ...[
+              ('_continuesChain', referrer('startsChain', 75)),
+              ('endsChain', referrer('_continuesChain', 80)),
+              ('cycleStart', null),
+              ('cycleEnd', referrer('cycleStart', 94)),
+              (
+                '_Local',
+                referrer('visibleForTesting', 16, localAnnotationFile),
+              ),
+              (
+                'visibleForTesting',
+                referrer('markedByLocalAnnotation', 19, localAnnotationFile),
+              ),
+            ],
+            // Its `visibleForTesting` is not the one from `package:meta`.
+            ('markedByLocalAnnotation', null),
+          ],
+        );
       },
     );
   }

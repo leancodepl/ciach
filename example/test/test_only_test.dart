@@ -24,5 +24,8 @@ void main() {
   print(Channel.tests);
   print(ConstructedInTests.named());
   print(1.doubledInTests);
+  startsChain();
+  markedWithHelper();
+  cycleStart();
   markedByLocalAnnotation();
 }

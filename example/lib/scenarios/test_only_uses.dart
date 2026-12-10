@@ -13,4 +13,5 @@ void main() {
   Mixed().calledFromApp();
   print(Channel.app);
   accept(null);
+  sharedWithApp();
 }
