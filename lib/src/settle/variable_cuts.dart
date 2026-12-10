@@ -62,7 +62,7 @@ final class VariableCuts {
       for (final declarator in declarators)
         (path: declarator.path, position: declarator.name),
     ]);
-    await _fetch.fetchSelectionRanges(
+    await _fetch.fetchSelectionRangesAt(
       client,
       _sources.otherDeclaratorNames(declarators),
     );
