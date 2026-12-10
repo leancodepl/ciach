@@ -124,6 +124,25 @@ final class DeadSpans {
     );
   }
 
+  /// Removes from [unused] each member reported only because its class is
+  /// unused. Removing the class removes the member, so the member is not
+  /// reported separately.
+  static void dropEnclosedInDead(
+    List<UnusedDeclaration> unused,
+    DeadSpans deadSpans,
+    String rootPath,
+  ) {
+    if (deadSpans.isEmpty) {
+      return;
+    }
+    final removable = DeadSpans.of(unused, rootPath);
+    unused.removeWhere(
+      (finding) =>
+          finding.onlyReferencedFrom.isNotEmpty &&
+          removable.enclosesInAnother(finding, rootPath),
+    );
+  }
+
   /// Whether [other] deletes the same source.
   bool sameAs(DeadSpans other) => _sameSource.equals(_byPath, other._byPath);
 

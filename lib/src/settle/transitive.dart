@@ -12,12 +12,8 @@ import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/removable.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/util/log.dart';
-import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
-
-final _log = Logger('ciach.finder');
 
 /// With `transitive`, which candidates no live code reaches: every removable
 /// finding starts dead, and only a reference from live code revives it (see
@@ -43,17 +39,7 @@ final class TransitiveSweep {
       for (final (i, candidate) in candidates.indexed)
         _verdict.finding(candidate, rootPath): i,
     };
-    final unreached = sweep(
-      candidates,
-      refsByCandidate,
-      .empty,
-      allDead,
-      rootPath,
-    );
-    _log.info(
-      'Round 1: checking the ${plural(unreached.length, 'declaration', 'declarations')} no live code reaches…',
-    );
-    return unreached;
+    return sweep(candidates, refsByCandidate, .empty, allDead, rootPath);
   }
 
   /// The removable findings no live reference reaches. [candidateOf] maps

@@ -5,11 +5,10 @@
  */
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
-import 'package:ciach/src/settle/reference_classifier.dart';
+import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/transitive.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
@@ -27,23 +26,20 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 final class ProbedReferences {
   ProbedReferences({
     required ReferenceFetch fetch,
-    required ReferenceClassifier classifier,
-    required ConditionalImports conditionalImports,
+    required LateReferences late,
     required LspClient client,
     required List<Candidate> candidates,
     required String rootPath,
     required Set<Candidate> probed,
   }) : _fetch = fetch,
-       _classifier = classifier,
-       _conditionalImports = conditionalImports,
+       _late = late,
        _client = client,
        _candidates = candidates,
        _rootPath = rootPath,
        _probed = {...probed};
 
   final ReferenceFetch _fetch;
-  final ReferenceClassifier _classifier;
-  final ConditionalImports _conditionalImports;
+  final LateReferences _late;
   final LspClient _client;
   final List<Candidate> _candidates;
   final String _rootPath;
@@ -53,8 +49,6 @@ final class ProbedReferences {
 
   /// The probed candidates whose full references the server failed to find.
   final _unfetched = <Candidate>{};
-
-  late final _namesakes = _conditionalImports.namesakesIn(_candidates);
 
   /// Returns [refsByCandidate] with its full references added to each
   /// probed candidate that the dead [spans] leave without a live use, and to
@@ -103,25 +97,9 @@ final class ProbedReferences {
       rootPath: _rootPath,
     );
     _unfetched.addAll(unsure.keys.whereNot(fetched.checked.contains));
-    final added =
-        [
-          for (final (j, candidate) in fetched.checked.indexed) ...[
-            (index: unsure[candidate]!, refs: fetched.refs[j]),
-            // A namesake in another variant shares the references, as
-            // `ConditionalImports.share` does with the first ones.
-            for (final namesake in _namesakes[unsure[candidate]!])
-              (
-                index: namesake,
-                refs: _classifier.externalRefs(candidate, fetched.refs[j]),
-              ),
-          ],
-        ].groupFoldBy<int, Set<Location>>(
-          (addition) => addition.index,
-          (refs, addition) => (refs ?? {})..addAll(addition.refs),
-        );
-    return [
-      for (final (i, refs) in refsByCandidate.indexed)
-        {...refs, ...?added[i]}.toList(),
-    ];
+    return _late.withAdded(refsByCandidate, {
+      for (final (j, candidate) in fetched.checked.indexed)
+        unsure[candidate]!: fetched.refs[j],
+    });
   }
 }

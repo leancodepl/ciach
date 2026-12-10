@@ -62,6 +62,24 @@ final class Verdict {
   static const docOnlyTypeHint =
       'only doc comments mention it; remove those mentions and `--remove` deletes it';
 
+  /// Names of classes flagged unused, per file. A whole dead class is removed
+  /// as one node, taking its own constructor(s) with it, so those constructors
+  /// must not also be reported (or removed) on their own.
+  static Map<String, Set<String>> deadClassNames(
+    List<Candidate> candidates,
+    List<RefStatus> statuses,
+  ) {
+    final deadClassNames = <String, Set<String>>{};
+    for (final (i, candidate) in candidates.indexed) {
+      if (statuses[i] == .unused && candidate.symbol.kind == .class$) {
+        deadClassNames
+            .putIfAbsent(candidate.path, () => <String>{})
+            .add(candidate.symbol.name);
+      }
+    }
+    return deadClassNames;
+  }
+
   /// Whether an unused [candidate] should be silently suppressed (never
   /// reported): a live freezed-union arm, an exempt `toJson` hook, a
   /// constructor removed with its already-dead class, an extension or its

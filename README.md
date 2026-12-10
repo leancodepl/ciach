@@ -126,6 +126,7 @@ opts back in at that cost.
 | Entry points from the [project config][docs-skips] | a framework or a tool calls them | `--no-project-config` |
 | `@override` members | often reached polymorphically or by a framework (`build`, `initState`, `==`, …), which a name-based search misses. One that overrides a dead member is dead too, and `--remove` [takes both](#removing-dead-code) | `--also overrides` |
 | Operators that override one from the SDK or another package, such as `==` | the SDK calls `==` with no code that names it, and the uses through the other package's type can't be found | — |
+| Members that a subclass inherits as the implementation of a member that ciach doesn't check, such as `message` in `class E extends Base implements FormatException` | the subclass needs them to implement that member | — |
 | Declarations and files marked [`// ciach:ignore`][docs-skips] | they are kept on purpose | — |
 | `@pragma('vm:entry-point')`, and the class of a member that has it | reachable from native code or reflection | — |
 | `@JSExport`, and the public members of a `@JSExport` class | JavaScript can call them | — |

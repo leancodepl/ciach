@@ -11,6 +11,8 @@ import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/clause_only_types.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/emptied_containers.dart';
+import 'package:ciach/src/settle/inherited_uses.dart';
+import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/overrides.dart';
 import 'package:ciach/src/settle/probed_references.dart';
 import 'package:ciach/src/settle/recovery.dart';
@@ -142,21 +144,40 @@ final class Settler {
       rootPath: rootPath,
     );
 
-    final probedRefs = ProbedReferences(
-      fetch: _fetch,
+    final late = LateReferences(
+      candidates: candidates,
       classifier: _classifier,
       conditionalImports: _conditionalImports,
+    );
+    final probedRefs = ProbedReferences(
+      fetch: _fetch,
+      late: late,
       client: client,
       candidates: candidates,
       rootPath: rootPath,
       probed: probed,
     );
+    final inheritedUses = InheritedUses(
+      client: client,
+      fetch: _fetch,
+      late: late,
+      classifier: _classifier,
+      candidates: candidates,
+      concurrency: options.concurrency,
+    );
     var refs = refsByCandidate;
 
     var crossLib = CrossLibraryReferences.empty;
-    var deadSpans = options.transitive
+    DeadSpans firstSpans() => options.transitive
         ? _transitive.allUnreached(candidates, refs, rootPath)
-        : DeadSpans.empty;
+        : .empty;
+    refs = await inheritedUses.withUses(refs, firstSpans());
+    var deadSpans = firstSpans();
+    if (options.transitive) {
+      _log.info(
+        'Round 1: checking the ${plural(deadSpans.length, 'declaration', 'declarations')} no live code reaches…',
+      );
+    }
     _Verdicts settled;
     Map<UnusedDeclaration, int> candidateOf;
     for (var round = 1; ; round++) {
@@ -173,6 +194,7 @@ final class Settler {
         deadSpans,
         superclasses,
         overrides,
+        inheritedUses,
         scannedPaths,
         rootPath,
         analysisRoot,
@@ -195,8 +217,16 @@ final class Settler {
         rootPath,
       );
       refs = await probedRefs.withFullReferences(refs, sweep());
-      final next = sweep();
-      if (next.sameAs(deadSpans)) {
+      // A dead member's coupled overrides make the spans larger than those
+      // of round 1, so a member can lack a live use for the first time here.
+      // When the lookup finds uses of one or keeps it, this round reported
+      // it, so the next round has to run even if the spans stay the same.
+      final spans = sweep();
+      final withInheritedUses = await inheritedUses.withUses(refs, spans);
+      final lookedUp = !identical(withInheritedUses, refs);
+      refs = withInheritedUses;
+      final next = lookedUp ? sweep() : spans;
+      if (next.sameAs(deadSpans) && !lookedUp) {
         if (round > 1) {
           _log.fine('Settled after ${plural(round, 'round', 'rounds')}.');
         }
@@ -249,13 +279,17 @@ final class Settler {
     DeadSpans deadSpans,
     SuperclassChecks superclasses,
     OverrideRemovals overrides,
+    InheritedUses inheritedUses,
     Set<String> scannedPaths,
     String rootPath,
     String analysisRoot,
   ) async {
     final statuses = [
       for (final (i, candidate) in candidates.indexed)
-        _classifier.classify(candidate, liveRefs[i], crossLib),
+        if (inheritedUses.keeps(candidate))
+          RefStatus.used
+        else
+          _classifier.classify(candidate, liveRefs[i], crossLib),
     ];
 
     final recovered = _recovery.warnings(
@@ -274,7 +308,7 @@ final class Settler {
       _sources,
     );
 
-    final deadClassNames = _deadClassNames(candidates, statuses);
+    final deadClassNames = Verdict.deadClassNames(candidates, statuses);
 
     final safety = await RemoveSafety.analyze(
       _sources,
@@ -393,7 +427,7 @@ final class Settler {
       rootPath,
     );
 
-    _dropEnclosedInDead(cut, deadSpans, rootPath);
+    DeadSpans.dropEnclosedInDead(cut, deadSpans, rootPath);
 
     final candidateOfCut = {
       for (final finding in cut) finding: cutCandidateOf[finding]!,
@@ -411,43 +445,6 @@ final class Settler {
       ),
       candidateOf: candidateOfCut,
     );
-  }
-
-  /// Removes from [unused] each member reported only because its class is
-  /// unused. Removing the class removes the member, so the member is not
-  /// reported separately.
-  static void _dropEnclosedInDead(
-    List<UnusedDeclaration> unused,
-    DeadSpans deadSpans,
-    String rootPath,
-  ) {
-    if (deadSpans.isEmpty) {
-      return;
-    }
-    final removable = DeadSpans.of(unused, rootPath);
-    unused.removeWhere(
-      (finding) =>
-          finding.onlyReferencedFrom.isNotEmpty &&
-          removable.enclosesInAnother(finding, rootPath),
-    );
-  }
-
-  /// Names of classes flagged unused, per file. A whole dead class is removed
-  /// as one node, taking its own constructor(s) with it, so those constructors
-  /// must not also be reported (or removed) on their own.
-  static Map<String, Set<String>> _deadClassNames(
-    List<Candidate> candidates,
-    List<RefStatus> statuses,
-  ) {
-    final deadClassNames = <String, Set<String>>{};
-    for (final (i, candidate) in candidates.indexed) {
-      if (statuses[i] == .unused && candidate.symbol.kind == .class$) {
-        deadClassNames
-            .putIfAbsent(candidate.path, () => <String>{})
-            .add(candidate.symbol.name);
-      }
-    }
-    return deadClassNames;
   }
 
   UnusedDeclaration _unusedFinding(
