@@ -47,6 +47,12 @@ class SourceIndex {
   /// The absolute file path a reference [uri] points at.
   static String pathOf(String uri) => Uri.parse(uri).toFilePath();
 
+  /// The absolute file path that [uri] points at, or `null` when [uri] isn't
+  /// a `file:` URI, such as `dart:core`.
+  static String? filePathOf(String uri) => Uri.parse(
+    uri,
+  ).let((uri) => uri.isScheme('file') ? uri.toFilePath() : null);
+
   /// The files opened for this run — every path passed to [cacheLines].
   Iterable<String> get scannedPaths => _scanned;
 

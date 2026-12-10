@@ -9,6 +9,9 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/failing_references_server.dart';
+import '../support/sdk_version.dart';
+
 void main() {
   late Directory tmp;
 
@@ -75,77 +78,11 @@ exit $exitCode
     );
   });
 
-  // Fails references like the Dart server: bare error, then a logMessage.
-  String failingReferencesServer() {
-    final server = File(p.join(tmp.path, 'server.dart'))
-      ..writeAsStringSync(r'''
-import 'dart:convert';
-import 'dart:io';
-
-void send(Map<String, Object?> message) {
-  final body = utf8.encode(jsonEncode({'jsonrpc': '2.0', ...message}));
-  stdout.add(utf8.encode('Content-Length: ${body.length}\r\n\r\n'));
-  stdout.add(body);
-}
-
-void main() {
-  var buffer = <int>[];
-  stdin.listen((chunk) {
-    buffer.addAll(chunk);
-    while (true) {
-      final text = latin1.decode(buffer);
-      final headerEnd = text.indexOf('\r\n\r\n');
-      if (headerEnd < 0) return;
-      final length = int.parse(
-        RegExp(r'Content-Length: (\d+)').firstMatch(text)!.group(1)!,
-      );
-      final start = headerEnd + 4;
-      if (buffer.length < start + length) return;
-      final message = jsonDecode(
-        utf8.decode(buffer.sublist(start, start + length)),
-      ) as Map<String, Object?>;
-      buffer = buffer.sublist(start + length);
-      final id = message['id'];
-      switch (message['method']) {
-        case 'initialize':
-          send({'id': id, 'result': {'capabilities': <String, Object?>{}}});
-        case 'textDocument/references':
-          const error = 'An error occurred while handling '
-              'textDocument/references request';
-          send({
-            'id': id,
-            'error': {'code': -32001, 'message': error},
-          });
-          send({
-            'method': 'window/logMessage',
-            'params': {
-              'type': 1,
-              'message': '$error: Null check operator used on a null value\n'
-                  '#0      ElementReferencesComputer.compute',
-            },
-          });
-        case 'shutdown':
-          send({'id': id, 'result': null});
-        case 'exit':
-          exit(0);
-      }
-    }
-  });
-}
-''');
-    final script = File(p.join(tmp.path, 'dart'))
-      ..writeAsStringSync(
-        '#!/bin/sh\nexec "${Platform.resolvedExecutable}" "${server.path}"\n',
-      );
-    Process.runSync('chmod', ['+x', script.path]);
-    return script.path;
-  }
-
   test(
     'a request the server threw on carries the exception it logged',
     () async {
       final client = await LspClient.start(
-        dartExecutable: failingReferencesServer(),
+        dartExecutable: failingReferencesServer(tmp),
       );
       addTearDown(client.dispose);
       await client.initialize(tmp.uri);
@@ -356,6 +293,43 @@ void main(List<String> args) {
         'textDocument/didChange',
         'textDocument/documentSymbol',
       ]);
+    },
+  );
+
+  test(
+    '`serverVersion` is the SDK version that the server reports in `initialize`',
+    () async {
+      final client = await LspClient.start();
+      addTearDown(client.dispose);
+      await client.initialize(tmp.uri);
+
+      expect(client.serverVersion, sdkVersion);
+    },
+  );
+
+  test(
+    '`serverVersion` is `null` when the server reports a version that is not a semantic version',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: failingReferencesServer(tmp, version: '3.14'),
+      );
+      addTearDown(client.dispose);
+      await client.initialize(tmp.uri);
+
+      expect(client.serverVersion, isNull);
+    },
+  );
+
+  test(
+    '`serverVersion` is `null` when the server reports no version',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: failingReferencesServer(tmp),
+      );
+      addTearDown(client.dispose);
+      await client.initialize(tmp.uri);
+
+      expect(client.serverVersion, isNull);
     },
   );
 }
