@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Stop reporting a member that a class inherits from a superclass or a mixin
+  to implement an interface. `--remove` deleted it and broke the build. A
+  call through one interface of a class now also keeps the members of the
+  same name in its other interfaces.
+  ([#191](https://github.com/leancodepl/ciach/pull/191))
 - **Breaking:** Unused operators are reported by default, and
   `--also operators` is removed. `==`, and any operator that overrides one
   from the SDK or another package, is never reported. See
