@@ -79,21 +79,19 @@ final class UnusedParameters {
               reported.covers(owner.path, owner.symbol.selectionRange.start),
         )
         .toList();
-    await _fetch.fetchSelectionRanges(client, {
-      for (final MapEntry(key: path, value: inFile)
-          in live.groupListsBy((owner) => owner.path).entries)
-        path: {
-          for (final owner in inFile) ...[
-            owner.symbol.selectionRange.start,
-            ?_sources.redirectProbePosition(owner),
-            for (final parameter in _sources.parameterDeclarations(
-              path,
-              owner.outline,
-            ))
-              parameter.start,
-          ],
-        },
-    });
+    await _fetch.fetchSelectionRangesAt(client, [
+      for (final owner in live)
+        for (final position in [
+          owner.symbol.selectionRange.start,
+          ?_sources.redirectProbePosition(owner),
+          for (final parameter in _sources.parameterDeclarations(
+            owner.path,
+            owner.outline,
+          ))
+            parameter.start,
+        ])
+          (path: owner.path, position: position),
+    ]);
     final unread = [
       for (final owner in live)
         if (_unreadParameters(owner) case final parameters
@@ -188,11 +186,10 @@ final class UnusedParameters {
         return null;
       }
       final refs = await client.references(owner.uri, name);
-      await _fetch.fetchSelectionRanges(client, {
-        for (final MapEntry(key: path, value: inFile)
-            in refs.groupListsBy((ref) => SourceIndex.pathOf(ref.uri)).entries)
-          path: {for (final ref in inFile) ref.range.start},
-      });
+      await _fetch.fetchSelectionRangesAt(client, [
+        for (final ref in refs)
+          (path: SourceIndex.pathOf(ref.uri), position: ref.range.start),
+      ]);
       return refs.any(_tearsOff)
           ? null
           : refs.whereNot(_sources.isDocReference).toList();

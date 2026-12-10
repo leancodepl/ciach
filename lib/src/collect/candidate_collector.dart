@@ -20,6 +20,7 @@ import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/public_api.dart';
@@ -177,7 +178,11 @@ final class CandidateCollector {
         ),
         isInExposedType: switch (exposedTypes[container]) {
           .all => true,
-          .instance => symbol.kind != .constructor && !_isStatic(path, symbol),
+          // A value of a type or of its subtype reaches no constructors or
+          // static members, so those of a private type stay private unless a
+          // type alias names the type.
+          .instance =>
+            symbol.kind != .constructor && !_sources.isStatic(path, symbol),
           null => false,
         },
       );
@@ -217,17 +222,6 @@ final class CandidateCollector {
       );
     }
   }
-
-  /// Whether [symbol] in [path] is a static member. A value of a type or of
-  /// its subtype reaches no constructors or static members, so those of a
-  /// private type stay private unless a type alias names the type.
-  bool _isStatic(String path, DocumentSymbol symbol) =>
-      _sources
-          .semanticTokens(path)
-          ?.startingAt(symbol.selectionRange.start)
-          ?.modifiers
-          .contains('static') ??
-      false;
 
   /// Pairs each of [symbols] with its outline entry, and skips a symbol the
   /// outline doesn't list.

@@ -12,7 +12,7 @@ import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Position, SymbolKind;
+import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 
 /// The text `--remove` deletes for a round's removable fields and top-level
 /// variables, worked out from the analysis server's selection ranges.
@@ -58,13 +58,10 @@ final class VariableCuts {
           if (isDeclarator(coupled.kind)) ofCoupled(coupled),
       ],
     ];
-    await _fetch.fetchSelectionRanges(
-      client,
-      declarators.groupFoldBy(
-        (declarator) => declarator.path,
-        (names, declarator) => (names ?? <Position>{})..add(declarator.name),
-      ),
-    );
+    await _fetch.fetchSelectionRangesAt(client, [
+      for (final declarator in declarators)
+        (path: declarator.path, position: declarator.name),
+    ]);
     await _fetch.fetchSelectionRanges(
       client,
       _sources.otherDeclaratorNames(declarators),

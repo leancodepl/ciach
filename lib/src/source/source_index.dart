@@ -120,7 +120,9 @@ class SourceIndex {
     Range parent,
     Iterable<Position> positions,
   ) {
-    final children = <Position, Range>{};
+    // Several of [positions] can lie in one child, as the tokens `int` and
+    // `a` do in the parameter `int a`.
+    final children = <Range>{};
     for (final position in positions) {
       var node = selectionRangeAt(path, position);
       while (node != null && node.parent?.range != parent) {
@@ -129,9 +131,9 @@ class SourceIndex {
       if (node == null) {
         return null;
       }
-      children[node.range.start] = node.range;
+      children.add(node.range);
     }
-    return children.values.toList();
+    return children.toList();
   }
 
   /// The tokens from the start of [outline]'s code to its name, such as

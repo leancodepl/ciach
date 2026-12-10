@@ -18,6 +18,7 @@ import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
@@ -61,27 +62,21 @@ final class ParameterRemoval {
   ) async {
     final removable = functions.where((f) => _hasOnlyKnownCalls(f.owner));
     // The `)` of each call tells where its arguments are.
-    await _fetch.fetchSelectionRanges(
-      client,
-      _byPath([
-        for (final function in removable)
-          for (final call in function.calls)
-            if (_sources.closingParenthesisOf(call) case final position?)
-              (path: SourceIndex.pathOf(call.uri), position: position),
-      ]),
-    );
-    await _fetch.fetchSelectionRanges(
-      client,
-      _byPath([
-        for (final (:owner, :parameters, :calls) in removable) ...[
-          if (_parameterListOf(owner, parameters) case final list?)
-            ..._tokenStarts(owner.path, list),
-          for (final call in calls)
-            if (_sources.argumentListOf(call) case final arguments?)
-              ..._tokenStarts(SourceIndex.pathOf(call.uri), arguments),
-        ],
-      ]),
-    );
+    await _fetch.fetchSelectionRangesAt(client, [
+      for (final function in removable)
+        for (final call in function.calls)
+          if (_sources.closingParenthesisOf(call) case final position?)
+            (path: SourceIndex.pathOf(call.uri), position: position),
+    ]);
+    await _fetch.fetchSelectionRangesAt(client, [
+      for (final (:owner, :parameters, :calls) in removable) ...[
+        if (_parameterListOf(owner, parameters) case final list?)
+          ..._tokenStarts(owner.path, list),
+        for (final call in calls)
+          if (_sources.argumentListOf(call) case final arguments?)
+            ..._tokenStarts(SourceIndex.pathOf(call.uri), arguments),
+      ],
+    ]);
   }
 
   /// Returns the text to delete for each of the parameters of [function] that
@@ -199,7 +194,7 @@ final class ParameterRemoval {
   bool _hasOnlyKnownCalls(Candidate owner) => switch (owner.symbol.kind) {
     .function || .constructor => true,
     .method =>
-      _isStatic(owner) ||
+      _sources.isStatic(owner.path, owner.symbol) ||
           // A member of an extension or an extension type is called by the
           // static type of its receiver, never through `dynamic`.
           const {
@@ -209,14 +204,6 @@ final class ParameterRemoval {
           (isPrivateName(owner.symbol.name) && _hasNoDynamicCallInFile(owner)),
     _ => false,
   };
-
-  bool _isStatic(Candidate owner) =>
-      _sources
-          .semanticTokens(owner.path)
-          ?.startingAt(owner.symbol.selectionRange.start)
-          ?.modifiers
-          .contains('static') ??
-      false;
 
   /// Whether the file of [owner], a private method, holds no call of it
   /// through `dynamic`. Only its library can call it, and the server marks
@@ -228,7 +215,7 @@ final class ParameterRemoval {
           .semanticTokens(owner.path)
           ?.none(
             (t) =>
-                (t.isKeyword && t.text == 'part') ||
+                t.isKeywordNamed('part') ||
                 (t.type == 'source' && t.text == owner.symbol.name),
           ) ??
       false;
@@ -364,14 +351,6 @@ final class ParameterRemoval {
       for (final token in tokens.between(range.start, range.end))
         (path: path, position: token.start),
   ];
-
-  static Map<String, Set<Position>> _byPath(
-    Iterable<({String path, Position position})> positions,
-  ) => {
-    for (final MapEntry(key: path, value: atPath)
-        in positions.groupListsBy((p) => p.path).entries)
-      path: {for (final p in atPath) p.position},
-  };
 }
 
 /// The arguments of a call in `path`, in `list`: the index of each named one

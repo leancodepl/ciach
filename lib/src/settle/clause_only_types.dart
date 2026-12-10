@@ -17,7 +17,7 @@ import 'package:ciach/src/source/clause_entries.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// Reports the used classes and mixins whose members are all removable
 /// findings and that only `with` and `implements` clauses in scanned files
@@ -84,15 +84,11 @@ final class ClauseOnlyTypes {
         entriesOf[i] = entries;
       }
     }
-    await _fetch.fetchSelectionRanges(
-      client,
-      entriesOf.values.flattened.groupFoldBy(
-        (entry) => entry.path,
-        (names, entry) =>
-            (names ?? <Position>{})
-              ..addAll(_sources.namesInClause(entry.path, entry.clause)),
-      ),
-    );
+    await _fetch.fetchSelectionRangesAt(client, [
+      for (final entry in entriesOf.values.flattened)
+        for (final name in _sources.namesInClause(entry.path, entry.clause))
+          (path: entry.path, position: name),
+    ]);
     // Drop a type if any of its clause entries gets no removal: the clause's
     // selection ranges aren't cached, or the entry would take every mixin of
     // a mixin application class. Dropping a type keeps its entries, which

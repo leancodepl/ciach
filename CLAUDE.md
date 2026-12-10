@@ -355,7 +355,9 @@ explicit null check.
   give it a helper and replace every copy; share a function, not a regex
   constant. This covers a filter on a general helper's result, too:
   `directive.keyword == 'import'` became `Directive.importsIn` and
-  `isImport`.
+  `isImport`. After merging the base branch, search it again for copies of
+  the helpers that the pull request adds: `main` brought a `_isStatic` that
+  `parameter_removal.dart` had written a second time.
 - Read Dart source through the analysis server (outline, selection ranges,
   semantic tokens, hover), not with regexes, text matching or a hand-written
   tokenizer. Text matching mistakes a parameter named `required` for the
