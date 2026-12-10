@@ -53,14 +53,18 @@ entry, run `dart run tool/check_changelog.dart --pr N`; CI runs the same check.
 Write an entry for the people who use ciach. In one to three short, plain
 sentences, say what was added, fixed or changed, as they will see it, and keep
 it about as long as the entries around it, also after a later commit adds an
-effect to it. For a fix, say what went wrong before. For a new or changed
+effect to it: an entry that wraps to more lines than its neighbors is too
+long. For a fix, say what went wrong before. For a new or changed
 behavior, say only what it is now, not how ciach behaved before. Leave out how
 it was implemented: no class or method names, internal terms or reasoning
 about the code. Leave the details of a rule, such as which kinds of
 declaration it keeps, to the docs page: "Stop reporting the declarations in
 Pigeon input files that Pigeon generates code from." Show a new config form by
 an example, such as `{annotation: Story, package: stories}`, rather than by
-describing its keys.
+describing its keys. Describe a case of code in words that make sense without
+the code: "a member that a class inherits from a mixin", not classes such as
+`Right.method` in `class Both extends Right implements Left {}`, which the
+reader has never seen.
 
 Every pull request that changes what users see adds its entry under
 `## Unreleased`, without being asked. Write one entry per change and name every

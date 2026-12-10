@@ -51,6 +51,9 @@ extension SymbolChecks on DocumentSymbol {
   /// Whether this is an operator overload (`operator +`, `operator ==`, …).
   bool get isOperator => kind == .method && _operatorNames.contains(name);
 
+  /// Whether this is an operator without parameters, such as `-()` or `~()`.
+  bool get isUnaryOperator => isOperator && hasNoParameters;
+
   /// Whether this is a `call` method, which an object invoked like a function
   /// (`obj(...)`) uses without a reference that the server reports.
   bool get isCallMethod => kind == .method && name == 'call';
