@@ -73,7 +73,7 @@ lib/scenarios/unused_parameters.dart
 Found 1 unused declaration in 1 file (scanned 1 file, 7 declarations, 0.6s)
 ```
 
-Such a finding is report-only, because every call passes an argument for the parameter, and it counts toward `--set-exit-if-changed`. After you remove the parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime. A parameter is not reported when something other than the calls fixes the signature, or when it is unused on purpose:
+Such a finding is report-only, because every call passes an argument for the parameter, and it counts toward `--set-exit-if-changed`. After you remove the parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime. A parameter is not reported when something other than the calls fixes the signature, such as an interface or a function type, and in a few other cases:
 
 - in a member that overrides another one, also without `@override`, a member that another one overrides, a `call` method, and an abstract or `external` member;
 - in a setter, which needs exactly one parameter;
