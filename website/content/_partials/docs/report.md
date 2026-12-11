@@ -70,12 +70,13 @@ A parameter that the body of its function, method or constructor never reads is 
 lib/scenarios/unused_parameters.dart
   25:28  parameter  _sum.unused  (private)  (unsafe to auto-remove — remove manually)  (also remove its argument at every call)
 
-Found 1 unused declaration in 1 file (scanned 1 file, 6 declarations, 0.6s)
+Found 1 unused declaration in 1 file (scanned 1 file, 7 declarations, 0.6s)
 ```
 
 Such a finding is report-only, because every call passes an argument for the parameter, and it counts toward `--set-exit-if-changed`. After you remove the parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime. A parameter is not reported when something other than the calls fixes the signature, or when it is unused on purpose:
 
 - in a member that overrides another one, also without `@override`, a member that another one overrides, a `call` method, and an abstract or `external` member;
+- in a setter, which needs exactly one parameter;
 - in a constructor of a class that a mixin application class such as `class B = A with M;` extends;
 - in a function that code tears off, as `list.forEach(log)` does, and in an entry point;
 - a parameter named `_`, `this.x`, `super.x`, and a declaring parameter of a primary constructor, which is a field;

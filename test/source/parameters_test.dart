@@ -57,10 +57,10 @@ void main() {
         .firstWhere(
           (node) =>
               node.element.name == name &&
-              const {
-                OutlineKind.function,
-                OutlineKind.method,
-                OutlineKind.constructor,
+              const <OutlineKind>{
+                .function,
+                .method,
+                .constructor,
               }.contains(node.element.kind),
         );
     await ReferenceFetch(

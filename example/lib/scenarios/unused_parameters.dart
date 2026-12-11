@@ -157,6 +157,15 @@ enum Coin(final int cents, int unchecked) {
 /// External: no body here.
 external void native(int handle);
 
+class Thermostat {
+  int _target = 20;
+
+  int get target => _target;
+
+  /// A setter needs exactly one parameter, so its `value` isn't reported.
+  set target(int value) => _target = 20;
+}
+
 class Native {
   /// External constructors: no body and no initializers here.
   external factory Native(int code);
@@ -234,6 +243,7 @@ void useParameters() {
   print(Coin.penny.cents);
   keptByMarker(1);
   native(1);
+  print((Thermostat()..target = 1).target);
   print(Native.named(1));
   print(Native(1));
   final Sink sink = ListSink()..put(1);
