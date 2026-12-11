@@ -20,28 +20,26 @@ import 'package:pro_lsp/pro_lsp.dart' show Position, Range, SelectionRange;
 typedef DeclaratorAt = ({String path, Position name});
 
 extension DeclaratorCuts on SourceIndex {
-  /// Returns, grouped by file, the positions of the other variable names
+  /// Returns the file and position of each of the other variable names
   /// declared in the same statements as [declarators].
   ///
   /// [declaratorCuts] needs the selection ranges at these positions to tell
   /// where each variable of a statement starts and ends. Names inside a
   /// variable's own initializer, like a closure's parameters, are left out.
   /// The selection range at each of [declarators] must already be cached.
-  Map<String, Set<Position>> otherDeclaratorNames(
+  Iterable<({String path, Position position})> otherDeclaratorNames(
     Iterable<DeclaratorAt> declarators,
-  ) {
-    final probes = <String, Set<Position>>{};
+  ) sync* {
     for (final (:path, :name) in declarators) {
       if (selectionRangeAt(path, name) case SelectionRange(
         :final range,
         parent: SelectionRange(range: final list),
       )) {
-        probes
-            .putIfAbsent(path, () => {})
-            .addAll(_namesIn(path, list).whereNot(range.contains));
+        for (final position in _namesIn(path, list).whereNot(range.contains)) {
+          yield (path: path, position: position);
+        }
       }
     }
-    return probes;
   }
 
   /// Returns the position of every name declared within [range] of [path],

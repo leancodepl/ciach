@@ -184,7 +184,8 @@ input comes from, in plain words: `libraryFiles`, `paths`,
 `EntryPoint.fromConfig`. A type that holds the class an annotation creates is
 `AnnotationClass`, not `ResolvedAnnotation`, which names what it came from.
 Avoid metaphors (`span` for the files a directive can
-choose between, `Spelling`), data-structure words that don't apply (`tree` for
+choose between, `Spelling`, `leavesTypeOpen` for whether a caller may receive
+a value of any type), data-structure words that don't apply (`tree` for
 a cache), vague words (`checked`, `site`, `hit`, `target`) and compiler jargon
 (`Trivia`). Read the name as a word on its own (`uncut` became `lacksCut`),
 make sure it can't be read as its opposite (`dead` for containers not yet
@@ -232,7 +233,10 @@ shorthand with the full type name. Don't add a type argument only to give a
 shorthand its context: where the return type gives it, write
 `?.let((member) => .new(…))`, not `?.let<Location>((member) => .new(…))`. When
 the expression ends an `async` function, whose return type makes `let` infer a
-`FutureOr`, move the synchronous part into a function of its own. Annotation arguments are the exception:
+`FutureOr`, move the synchronous part into a function of its own. Where nothing gives a
+collection literal its element type, give it a type argument and write the
+elements as shorthands: `const <OutlineKind>{.function, .method}`, not
+`const {OutlineKind.function, OutlineKind.method}`. Annotation arguments are the exception:
 `@Timeout(Duration(minutes: 5))` stays, since `package:test` parses it with
 an evaluator of its own that knows no shorthands. Give a top-level or static
 field a declared type when its initializer has a shorthand inside the
@@ -258,7 +262,8 @@ variable, a parameter or a private final field. Otherwise, unwrap the value
 with `if (a.x case final x?)`. `avoid_empty_collection_fallback` flags a loop,
 a spread or a call on `x ?? const []`. Write `x!` only where the code already
 guarantees the value. Put the fallback of a null-aware chain last, as in
-`xs?.map(f) ?? const []`, and in an expression, use `?.` rather than an
+`xs?.map(f) ?? const []` and `x?.isNotEmpty ?? false`, not
+`(x ?? '').isNotEmpty`, and in an expression, use `?.` rather than an
 explicit null check.
 
 # Patterns
@@ -359,7 +364,9 @@ explicit null check.
   give it a helper and replace every copy; share a function, not a regex
   constant. This covers a filter on a general helper's result, too:
   `directive.keyword == 'import'` became `Directive.importsIn` and
-  `isImport`.
+  `isImport`. After merging the base branch, search it again for copies of
+  the helpers that the pull request adds: `main` brought a `_isStatic` that
+  `parameter_removal.dart` had written a second time.
 - Read Dart source through the analysis server (outline, selection ranges,
   semantic tokens, hover), not with regexes, text matching or a hand-written
   tokenizer. Text matching mistakes a parameter named `required` for the
@@ -450,9 +457,12 @@ explicit null check.
   first, last and only element, all of them, mixed dead and live parts, an
   enhanced enum, generic classes, methods and extensions, positional and named
   parameters, each syntax that can name a declaration (`is`, `is!`, `.new()`,
-  `.named()`, `Class.new`), and the neighboring kinds that must not change. A
-  rule that matches by name gets a test with an unrelated declaration of the
-  same name. Compile each negative case to check that it really differs.
+  `.named()`, `Class.new`), and the neighboring kinds that must not change.
+  When the code handles one place where a form can appear, test it in the
+  others too: `super.x` in a constructor in the class body and in a primary
+  constructor. A rule that matches by name gets a test with an unrelated
+  declaration of the same name. Compile each negative case to check that it
+  really differs.
 - Every check that you run to answer a reviewer becomes a committed test.
 - Compare records, not strings that encode several fields, and call the code
   under test once per test.
