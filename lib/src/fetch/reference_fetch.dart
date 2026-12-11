@@ -14,6 +14,7 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
@@ -170,15 +171,21 @@ final class ReferenceFetch {
     LspClient client,
     List<Candidate> candidates,
     List<List<Location>> refsByCandidate,
-  ) async {
-    final positionsByPath = <String, Set<Position>>{};
-    for (final (i, candidate) in candidates.indexed) {
-      for (final (:path, :position) in _probes(candidate, refsByCandidate[i])) {
-        positionsByPath.putIfAbsent(path, () => {}).add(position);
-      }
-    }
-    await fetchSelectionRanges(client, positionsByPath);
-  }
+  ) => fetchSelectionRangesAt(client, [
+    for (final (i, candidate) in candidates.indexed)
+      ..._probes(candidate, refsByCandidate[i]),
+  ]);
+
+  /// Fetches and caches the selection ranges at [positions] not cached yet,
+  /// one request per file.
+  Future<void> fetchSelectionRangesAt(
+    LspClient client,
+    Iterable<({String path, Position position})> positions,
+  ) => fetchSelectionRanges(client, {
+    for (final MapEntry(key: path, value: atPath)
+        in positions.groupListsBy((p) => p.path).entries)
+      path: {for (final p in atPath) p.position},
+  });
 
   /// Fetches and caches the selection ranges at [positionsByPath] not cached
   /// yet, one request per file.

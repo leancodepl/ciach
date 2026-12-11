@@ -294,6 +294,39 @@ class Foo {
     });
   });
 
+  group('isStatic', () {
+    const source = '''
+class C {
+  static void s() {}
+  void i() {}
+}
+''';
+    final tokens = [
+      token(1, 2, 'static', 'keyword'),
+      token(1, 9, 'void', 'keyword', modifiers: {'void'}),
+      token(1, 14, 's', 'method', modifiers: {'declaration', 'static'}),
+      token(2, 2, 'void', 'keyword', modifiers: {'void'}),
+      token(2, 7, 'i', 'method', modifiers: {'declaration', 'instance'}),
+    ];
+
+    DocumentSymbol method(String name, Position start) => .new(
+      name: name,
+      kind: .method,
+      range: .new(start: start, end: at(start.line, 20)),
+      selectionRange: .new(
+        start: start,
+        end: at(start.line, start.character + 1),
+      ),
+    );
+
+    setUp(() => load(source, tokens, const {}));
+
+    test('is true for a static method and false for an instance method', () {
+      expect(sources.isStatic(path, method('s', at(1, 14))), isTrue);
+      expect(sources.isStatic(path, method('i', at(2, 7))), isFalse);
+    });
+  });
+
   group('isDeclaredInTypeHeader', () {
     const source = '''
 class Point(var int x) {

@@ -28,26 +28,21 @@ import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/test.dart';
 
 import '../support/copy_tree.dart';
+import '../support/example_package.dart';
+import '../support/sdk_version.dart';
+
+/// Whether the analysis server of the SDK that runs the tests misses the
+/// references that the recovery finds. Dart 3.14.0 fixes the bugs below, so
+/// its server finds the references itself, and the recovery reports nothing:
+///
+/// - [dart-lang/sdk#63903](https://github.com/dart-lang/sdk/issues/63903)
+/// - [dart-lang/sdk#63944](https://github.com/dart-lang/sdk/issues/63944)
+final _serverMissesReferences = sdkVersion < .new(3, 14, 0);
 
 void main() {
-  // The example package doubles as the test fixture: a real `sample_pkg`
-  // package with a known mix of used and unused declarations.
-  final fixturePath = p.join(Directory.current.path, 'example');
+  final fixturePath = examplePath;
 
-  setUpAll(() async {
-    // The fixture is a real package; the analysis server needs its
-    // package_config.json to resolve `package:sample_pkg/...` imports.
-    final config = File(
-      p.join(fixturePath, '.dart_tool', 'package_config.json'),
-    );
-    if (!config.existsSync()) {
-      final result = await Process.run(Platform.resolvedExecutable, [
-        'pub',
-        'get',
-      ], workingDirectory: fixturePath);
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    }
-  });
+  setUpAll(resolveExample);
 
   Future<FinderResult> runFinder({
     bool includePublic = true,
@@ -1582,10 +1577,12 @@ void main() {
         final names = result.unused.map((d) => d.qualifiedName).toSet();
         expect(names, isNot(contains('XrefSurface.glossy')));
         expect(names, contains('XrefSurface.matte'));
-        final glossy = result.recoveredReferences.firstWhere(
-          (w) => w.qualifiedName == 'XrefSurface.glossy',
+        expect(
+          result.recoveredReferences
+              .where((w) => w.qualifiedName == 'XrefSurface.glossy')
+              .map((w) => p.basename(w.usageFilePath)),
+          _serverMissesReferences ? ['xref_uses.dart'] : isEmpty,
         );
-        expect(glossy.usageFilePath, endsWith('xref_uses.dart'));
       },
     );
 
@@ -1631,6 +1628,9 @@ void main() {
         expect(signOut.usageFilePath, endsWith('xref_uses.dart'));
         expect(signOut.message, contains('likely a Dart SDK find-references'));
       },
+      skip: _serverMissesReferences
+          ? false
+          : 'The analysis server of this SDK finds these references.',
     );
   });
 
@@ -1665,7 +1665,10 @@ void main() {
 
     expect(unused, contains('deadUnshownGetter'));
     expect(unused, isNot(contains('liveShownGetter')));
-    expect(recovered, contains('liveShownGetter'));
+    expect(
+      recovered,
+      _serverMissesReferences ? contains('liveShownGetter') : isEmpty,
+    );
   });
 
   group('conditional imports', () {
@@ -1733,8 +1736,10 @@ void main() {
         expect(unused, contains('DeadState.status'));
         // The used-only-cross-file namesake is recovered, not reported.
         expect(unused, isNot(contains('LiveState.status')));
-        expect(warned, contains('LiveState.status'));
-        expect(warned, isNot(contains('DeadState.status')));
+        expect(
+          warned,
+          _serverMissesReferences ? {'LiveState.status'} : isEmpty,
+        );
       },
     );
   });

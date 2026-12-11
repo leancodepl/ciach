@@ -53,14 +53,18 @@ entry, run `dart run tool/check_changelog.dart --pr N`; CI runs the same check.
 Write an entry for the people who use ciach. In one to three short, plain
 sentences, say what was added, fixed or changed, as they will see it, and keep
 it about as long as the entries around it, also after a later commit adds an
-effect to it. For a fix, say what went wrong before. For a new or changed
+effect to it: an entry that wraps to more lines than its neighbors is too
+long. For a fix, say what went wrong before. For a new or changed
 behavior, say only what it is now, not how ciach behaved before. Leave out how
 it was implemented: no class or method names, internal terms or reasoning
 about the code. Leave the details of a rule, such as which kinds of
 declaration it keeps, to the docs page: "Stop reporting the declarations in
 Pigeon input files that Pigeon generates code from." Show a new config form by
 an example, such as `{annotation: Story, package: stories}`, rather than by
-describing its keys.
+describing its keys. Describe a case of code in words that make sense without
+the code: "a member that a class inherits from a mixin", not classes such as
+`Right.method` in `class Both extends Right implements Left {}`, which the
+reader has never seen.
 
 Every pull request that changes what users see adds its entry under
 `## Unreleased`, without being asked. Write one entry per change and name every
@@ -229,7 +233,10 @@ shorthand with the full type name. Don't add a type argument only to give a
 shorthand its context: where the return type gives it, write
 `?.let((member) => .new(…))`, not `?.let<Location>((member) => .new(…))`. When
 the expression ends an `async` function, whose return type makes `let` infer a
-`FutureOr`, move the synchronous part into a function of its own. Annotation arguments are the exception:
+`FutureOr`, move the synchronous part into a function of its own. Where nothing gives a
+collection literal its element type, give it a type argument and write the
+elements as shorthands: `const <OutlineKind>{.function, .method}`, not
+`const {OutlineKind.function, OutlineKind.method}`. Annotation arguments are the exception:
 `@Timeout(Duration(minutes: 5))` stays, since `package:test` parses it with
 an evaluator of its own that knows no shorthands. Give a top-level or static
 field a declared type when its initializer has a shorthand inside the
@@ -357,7 +364,9 @@ explicit null check.
   give it a helper and replace every copy; share a function, not a regex
   constant. This covers a filter on a general helper's result, too:
   `directive.keyword == 'import'` became `Directive.importsIn` and
-  `isImport`.
+  `isImport`. After merging the base branch, search it again for copies of
+  the helpers that the pull request adds: `main` brought a `_isStatic` that
+  `parameter_removal.dart` had written a second time.
 - Read Dart source through the analysis server (outline, selection ranges,
   semantic tokens, hover), not with regexes, text matching or a hand-written
   tokenizer. Text matching mistakes a parameter named `required` for the
@@ -448,9 +457,12 @@ explicit null check.
   first, last and only element, all of them, mixed dead and live parts, an
   enhanced enum, generic classes, methods and extensions, positional and named
   parameters, each syntax that can name a declaration (`is`, `is!`, `.new()`,
-  `.named()`, `Class.new`), and the neighboring kinds that must not change. A
-  rule that matches by name gets a test with an unrelated declaration of the
-  same name. Compile each negative case to check that it really differs.
+  `.named()`, `Class.new`), and the neighboring kinds that must not change.
+  When the code handles one place where a form can appear, test it in the
+  others too: `super.x` in a constructor in the class body and in a primary
+  constructor. A rule that matches by name gets a test with an unrelated
+  declaration of the same name. Compile each negative case to check that it
+  really differs.
 - Every check that you run to answer a reviewer becomes a committed test.
 - Compare records, not strings that encode several fields, and call the code
   under test once per test.

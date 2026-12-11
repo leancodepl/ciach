@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Stop reporting a member that a class inherits from a superclass or a mixin
+  to implement an interface. `--remove` deleted it and broke the build. A
+  call through one interface of a class now also keeps the members of the
+  same name in its other interfaces.
+  ([#191](https://github.com/leancodepl/ciach/pull/191))
 - **Breaking:** Unused operators are reported by default, and
   `--also operators` is removed. `==`, and any operator that overrides one
   from the SDK or another package, is never reported. See
@@ -16,6 +21,13 @@
 - `--no-public` now also reports the unused members of a private type,
   unless other packages can reach the type through a public declaration.
   ([#135](https://github.com/leancodepl/ciach/pull/135))
+- ciach now reports a parameter that the body of its function, method or
+  constructor never reads, with the kind `parameter`. Such a finding counts
+  toward `--set-exit-if-changed`.
+  ([#156](https://github.com/leancodepl/ciach/pull/156))
+- `--remove` now deletes an unused parameter together with its argument at
+  every call. A parameter whose arguments it can't all delete safely stays
+  report-only. ([#188](https://github.com/leancodepl/ciach/pull/188))
 - `exported-packages` now reports the unused members of a type that other
   packages can't get an instance of. `--no-public` now keeps the members of a
   private type that a public declaration can return as `dynamic` or through a
