@@ -232,7 +232,10 @@ shorthand with the full type name. Don't add a type argument only to give a
 shorthand its context: where the return type gives it, write
 `?.let((member) => .new(…))`, not `?.let<Location>((member) => .new(…))`. When
 the expression ends an `async` function, whose return type makes `let` infer a
-`FutureOr`, move the synchronous part into a function of its own. Annotation arguments are the exception:
+`FutureOr`, move the synchronous part into a function of its own. Where nothing gives a
+collection literal its element type, give it a type argument and write the
+elements as shorthands: `const <OutlineKind>{.function, .method}`, not
+`const {OutlineKind.function, OutlineKind.method}`. Annotation arguments are the exception:
 `@Timeout(Duration(minutes: 5))` stays, since `package:test` parses it with
 an evaluator of its own that knows no shorthands. Give a top-level or static
 field a declared type when its initializer has a shorthand inside the

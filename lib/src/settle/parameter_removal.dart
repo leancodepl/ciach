@@ -197,9 +197,9 @@ final class ParameterRemoval {
       _sources.isStatic(owner.path, owner.symbol) ||
           // A member of an extension or an extension type is called by the
           // static type of its receiver, never through `dynamic`.
-          const {
-            OutlineKind.extension,
-            OutlineKind.extensionType,
+          const <OutlineKind>{
+            .extension,
+            .extensionType,
           }.contains(owner.containerOutline?.element.kind) ||
           (isPrivateName(owner.symbol.name) && _hasNoDynamicCallInFile(owner)),
     _ => false,

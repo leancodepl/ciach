@@ -73,7 +73,7 @@ lib/scenarios/unused_parameters.dart
   81:33   parameter  _Ledger._post.memo  (private)  (unsafe to auto-remove — remove manually)  (also remove its argument at every call)
   134:15  parameter  _Shelf._put.item  (private)
 
-Found 4 unused declarations in 1 file (scanned 1 file, 13 declarations, 0.6s)
+Found 4 unused declarations in 1 file (scanned 1 file, 14 declarations, 1.1s)
 ```
 
 `--remove` deletes such a parameter together with its argument at every call. The finding is report-only, with the hint `also remove its argument at every call`, when ciach can't delete every argument safely:
@@ -89,6 +89,7 @@ After you remove a report-only parameter, the analyzer flags each call that stil
 A parameter is not reported when something other than the calls fixes the signature, or when it is unused on purpose:
 
 - in a member that overrides another one, also without `@override`, a member that another one overrides, a `call` method, and an abstract or `external` member;
+- in a setter, which needs exactly one parameter;
 - in a constructor of a class that a mixin application class such as `class B = A with M;` extends;
 - in a function that code tears off, as `list.forEach(log)` does, and in an entry point;
 - a parameter named `_`, `this.x`, `super.x`, and a declaring parameter of a primary constructor, which is a field;
