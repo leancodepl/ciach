@@ -16,9 +16,11 @@ import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/finder_options.dart';
+import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/public_api.dart';
@@ -176,7 +178,11 @@ final class CandidateCollector {
         ),
         isInExposedType: switch (exposedTypes[container]) {
           .all => true,
-          .instance => symbol.kind != .constructor && !_isStatic(path, symbol),
+          // A value of a type or of its subtype reaches no constructors or
+          // static members, so those of a private type stay private unless a
+          // type alias names the type.
+          .instance =>
+            symbol.kind != .constructor && !_sources.isStatic(path, symbol),
           null => false,
         },
       );
@@ -216,17 +222,6 @@ final class CandidateCollector {
       );
     }
   }
-
-  /// Whether [symbol] in [path] is a static member. A value of a type or of
-  /// its subtype reaches no constructors or static members, so those of a
-  /// private type stay private unless a type alias names the type.
-  bool _isStatic(String path, DocumentSymbol symbol) =>
-      _sources
-          .semanticTokens(path)
-          ?.startingAt(symbol.selectionRange.start)
-          ?.modifiers
-          .contains('static') ??
-      false;
 
   /// Pairs each of [symbols] with its outline entry, and skips a symbol the
   /// outline doesn't list.
@@ -308,14 +303,11 @@ final class CandidateCollector {
   }) {
     final symbol = candidate.symbol;
     final leadingMetadata = declaration.leadingMetadata;
-    if (!options.kinds.contains(
-      symbol.reportedKind(
-        parentIsEnum: candidate.isEnumValue,
-        isExtensionType: candidate.isExtensionType,
-        isMixin: candidate.isMixin,
-        isTypeAlias: candidate.isTypeAlias,
-      ),
-    )) {
+    // A function, method or constructor of a kind that the options leave out
+    // is still collected when its parameters are reported.
+    if (!options.kinds.contains(candidate.reportedKind) &&
+        !(options.kinds.contains(parameterKind) &&
+            candidate.declaresReportableParameters)) {
       return false;
     }
     // Only the messages of a gen-l10n file are checked: removing one from the

@@ -139,20 +139,8 @@ extension ClauseEntries on SourceIndex {
   /// Returns the range of each entry of [clause], in source order: `B` and
   /// `C<int>` for `implements B, C<int>`. Returns `null` when a selection
   /// range it needs isn't cached.
-  List<Range>? _entriesIn(String path, Range clause) {
-    final entries = <Position, Range>{};
-    for (final position in namesInClause(path, clause)) {
-      var node = selectionRangeAt(path, position);
-      while (node != null && node.parent?.range != clause) {
-        node = node.parent;
-      }
-      if (node == null) {
-        return null;
-      }
-      entries[node.range.start] = node.range;
-    }
-    return entries.values.toList();
-  }
+  List<Range>? _entriesIn(String path, Range clause) =>
+      childrenAt(path, clause, namesInClause(path, clause));
 
   /// Returns [clause] with the whitespace before it, so that removing it
   /// leaves `class A {`, not `class A  {`.

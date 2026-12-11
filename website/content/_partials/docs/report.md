@@ -62,6 +62,39 @@ lib/report.dart
 
 Each such finding names what it is only referenced from, so a chain can be judged by its root: `-f json` lists every finding a declaration depends on under the `onlyReferencedFrom` key, and the other formats show the first and a count. A report-only finding stays in the code, so what it references stays used. `--no-transitive` reports only what nothing references at all; the rest shows up after a removal and another run.
 
+### Unused parameters
+
+A parameter that the body of its function, method or constructor never reads is reported with the kind `parameter`:
+
+```console wrap=false
+lib/scenarios/unused_parameters.dart
+  26:28   parameter  _sum.unused  (private)
+  75:31   parameter  _Cache._store.stamp  (private)
+  81:33   parameter  _Ledger._post.memo  (private)  (unsafe to auto-remove — remove manually)  (also remove its argument at every call)
+  134:15  parameter  _Shelf._put.item  (private)
+
+Found 4 unused declarations in 1 file (scanned 1 file, 14 declarations, 1.1s)
+```
+
+`--remove` deletes such a parameter together with its argument at every call. The finding is report-only, with the hint `also remove its argument at every call`, when ciach can't delete every argument safely:
+
+- in an instance method that code can call through `dynamic`, which leaves no reference: a public one, a private one that its library calls that way, and a private one in a library with parts;
+- when a call passes an argument other than a literal, such as `-1`, `'a'` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`. Deleting any other argument could drop a side effect;
+- when the parameter's type names a type parameter that a call infers from the argument: one of the function, as `T` in `void add<T>(T item)`, or the class type parameter of a constructor;
+- when the doc comment links to the parameter, as `[level]` does;
+- when a call is in a file that the run doesn't scan.
+
+After you remove a report-only parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime.
+
+A parameter is not reported when something other than the calls fixes the signature, such as an interface or a function type, and in a few other cases:
+
+- in a member that overrides another one, also without `@override`, a member that another one overrides, a `call` method, and an abstract or `external` member;
+- in a setter, which needs exactly one parameter;
+- in a constructor of a class that a mixin application class such as `class B = A with M;` extends;
+- in a function that code tears off, as `list.forEach(log)` does, and in an entry point;
+- a parameter named `_`, `this.x`, `super.x`, and a declaring parameter of a primary constructor, which is a field;
+- in a function that is reported as unused, also as a member of an unused class, or that a `// ciach:ignore` marker keeps.
+
 ### Not analyzed
 
 If the analysis server fails on a declaration or a file, the run goes on. That code is kept and listed under "Not analyzed" (`problems` in JSON); `-v` adds the stack traces.

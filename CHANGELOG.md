@@ -21,6 +21,13 @@
 - `--no-public` now also reports the unused members of a private type,
   unless other packages can reach the type through a public declaration.
   ([#135](https://github.com/leancodepl/ciach/pull/135))
+- ciach now reports a parameter that the body of its function, method or
+  constructor never reads, with the kind `parameter`. Such a finding counts
+  toward `--set-exit-if-changed`.
+  ([#156](https://github.com/leancodepl/ciach/pull/156))
+- `--remove` now deletes an unused parameter together with its argument at
+  every call. A parameter whose arguments it can't all delete safely stays
+  report-only. ([#188](https://github.com/leancodepl/ciach/pull/188))
 
 ## 0.7.2
 

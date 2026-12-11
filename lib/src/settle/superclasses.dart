@@ -112,7 +112,7 @@ final class SuperclassChecks {
     }
     return tokens
         .between(ctor.range.start, ctor.range.end)
-        .any((t) => t.isKeyword && t.text == 'required');
+        .any((t) => t.isKeywordNamed('required'));
   }
 }
 

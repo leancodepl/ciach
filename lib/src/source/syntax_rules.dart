@@ -13,7 +13,8 @@ import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position, SelectionRange;
+import 'package:pro_lsp/pro_lsp.dart'
+    show DocumentSymbol, Location, Position, SelectionRange;
 
 /// Structural checks over a declaration or a reference, read from the
 /// server's semantic tokens and selection ranges cached in [SourceIndex]. When
@@ -25,19 +26,13 @@ extension StructuralChecks on SourceIndex {
   /// factory that reaches the declaration node directly; in a factory with a
   /// body it hits the body node first, which ends where the declaration ends.
   bool isRedirectingFactory(Candidate ctor) {
-    final path = ctor.path;
     final outline = ctor.outline;
     final range = outline.codeRange;
-    final tokens = semanticTokens(path)?.between(range.start, range.end);
-    if (tokens == null ||
-        tokens.none((t) => t.isKeyword && t.text == 'factory')) {
-      return false;
-    }
-    final last = tokens.lastOrNull;
+    final last = redirectProbePosition(ctor);
     if (last == null) {
       return false;
     }
-    var node = selectionRangeAt(path, last.start)?.parent;
+    var node = selectionRangeAt(ctor.path, last)?.parent;
     while (node != null) {
       if (node.range == outline.range || node.range == range) {
         return true;
@@ -50,13 +45,20 @@ extension StructuralChecks on SourceIndex {
     return false;
   }
 
+  /// Whether [symbol] in [path] is a static member.
+  bool isStatic(String path, DocumentSymbol symbol) =>
+      semanticTokens(path)
+          ?.startingAt(symbol.selectionRange.start)
+          ?.modifiers
+          .contains('static') ??
+      false;
+
   /// The last token of [ctor], where [isRedirectingFactory] needs a selection
   /// range. `null` unless [ctor] is a `factory`.
   Position? redirectProbePosition(Candidate ctor) {
     final range = ctor.outline.codeRange;
     final tokens = semanticTokens(ctor.path)?.between(range.start, range.end);
-    if (tokens == null ||
-        tokens.none((t) => t.isKeyword && t.text == 'factory')) {
+    if (tokens == null || tokens.none((t) => t.isKeywordNamed('factory'))) {
       return null;
     }
     return tokens.lastOrNull?.start;
@@ -178,8 +180,8 @@ extension StructuralChecks on SourceIndex {
       return false;
     }
     bool opensWith(SelectionRange node, String keyword) {
-      final first = tokens.startingAt(node.range.start);
-      return first != null && first.isKeyword && first.text == keyword;
+      return tokens.startingAt(node.range.start)?.isKeywordNamed(keyword) ??
+          false;
     }
 
     if (opensWith(clause, 'case')) {
