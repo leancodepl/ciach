@@ -17,7 +17,8 @@ import 'package:ciach/src/version.dart';
 
 /// A [SARIF 2.1.0][] log, which GitHub code scanning, Azure DevOps and most
 /// static-analysis dashboards import: one result per finding, a `warning`
-/// for each unused finding and empty file, a `note` for each doc-only one.
+/// for each unused finding and empty file, a `note` for each doc-only or
+/// test-only one.
 ///
 /// [pathPrefix] is prepended to each path, as in `githubReport`.
 ///

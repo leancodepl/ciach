@@ -105,9 +105,11 @@ Found 4 unused declarations in 1 file (scanned 1 file, 12 declarations, 1.2s)
 
 An unused class, mixin, extension, extension type or enum is reported once,
 without its members. A declaration that only a dartdoc `[Xxx]` link mentions
-is listed separately as doc-only: it never counts toward
-`--set-exit-if-changed`, and `--remove` never touches it. A declaration used
-only by other dead code is reported in the same run, naming what uses it.
+is listed separately as doc-only, and one that only tests use as test-only,
+unless `@visibleForTesting` marks it. Neither counts toward
+`--set-exit-if-changed`, and `--remove` never touches them. A declaration
+used only by other dead code is reported in the same run, naming what uses
+it.
 
 Empty files, the declarations that the analysis server could not analyze and
 the JSON keys are described in [Reading the report][docs-report].
@@ -176,7 +178,7 @@ that are report-only because removing them would not compile:
 | `--[no-]project-config` | on | Read [entry points][docs-skips] and [generated files][docs-skips] from `pubspec.yaml`, `build.yaml`, `l10n.yaml`, `analysis_options.yaml`, `firebase.json` and Pigeon input files. |
 | `--[no-]unused-translations` | on | Report the unused messages in the gen-l10n template file an `l10n.yaml` configures. Report-only: remove them from the ARB file yourself. |
 | `--also <list>` | — | Also report what is [skipped by default](#what-it-skips-by-default): `overrides`, `tojson`, `union-members`. |
-| `--[no-]transitive` | on | Also report declarations used only by other dead code, naming what uses them. See [Transitively dead code][docs-report]. |
+| `--[no-]transitive` | on | Also report declarations used only by other dead code, naming what uses them, and as test-only those used only by test-only code. See [Transitively dead code][docs-report]. |
 | `--[no-]set-exit-if-changed` | off; on in CI | Exit with `1` when anything is found. |
 | `--[no-]ci` | auto | Use the CI defaults, or not. See [CI](#ci). |
 | `--remove` | off | Remove the findings and delete empty files, after asking. See [Removing dead code](#removing-dead-code). |

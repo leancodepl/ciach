@@ -14,7 +14,8 @@ import 'package:ciach/src/util/extensions.dart';
 
 /// [TeamCity inspections][] — one `inspection` service message per finding,
 /// which the build's Inspections tab groups by type: a `WARNING` for each
-/// unused finding and empty file, a `WEAK WARNING` for each doc-only one.
+/// unused finding and empty file, a `WEAK WARNING` for each doc-only or
+/// test-only one.
 /// Each type is declared by an `inspectionType` message before its first
 /// use.
 ///

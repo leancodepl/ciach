@@ -173,7 +173,8 @@ class UnusedDeclaration {
 
   /// With [FinderOptions.transitive], the findings that held this
   /// declaration's only references, in source order. Empty when nothing
-  /// referenced it at all.
+  /// referenced it at all. For a finding in `FinderResult.testOnly`, these
+  /// are test-only findings, and the list is empty when a test uses it.
   final List<DeadReferrer> onlyReferencedFrom;
 
   /// This declaration with the given fields replaced.
@@ -182,6 +183,7 @@ class UnusedDeclaration {
     List<CoupledRemoval>? coupledRemovals,
     bool? removalBlocked,
     String? hint,
+    List<DeadReferrer>? onlyReferencedFrom,
   }) => .new(
     name: name,
     kind: kind,
@@ -196,7 +198,7 @@ class UnusedDeclaration {
     coupledRemovals: coupledRemovals ?? this.coupledRemovals,
     removalBlocked: removalBlocked ?? this.removalBlocked,
     hint: hint ?? this.hint,
-    onlyReferencedFrom: onlyReferencedFrom,
+    onlyReferencedFrom: onlyReferencedFrom ?? this.onlyReferencedFrom,
     cut: cut ?? this.cut,
   );
 

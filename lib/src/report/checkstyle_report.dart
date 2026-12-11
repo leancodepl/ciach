@@ -16,7 +16,7 @@ import 'package:xml/xml.dart';
 /// A [Checkstyle][] XML report, which Jenkins (Warnings Next Generation),
 /// SonarQube and most CI report plugins read: findings grouped by file, a
 /// `warning` for each unused finding and empty file, an `info` for each
-/// doc-only one.
+/// doc-only or test-only one.
 ///
 /// [pathPrefix] is prepended to each path, as in `githubReport`.
 ///

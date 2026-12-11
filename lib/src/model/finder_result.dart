@@ -129,6 +129,7 @@ class FinderResult {
     required this.filesScanned,
     required this.declarationsChecked,
     required this.elapsed,
+    this.testOnly = const [],
     this.emptyFiles = const [],
     this.emptyVariants = const [],
     this.recoveredReferences = const [],
@@ -148,6 +149,13 @@ class FinderResult {
   /// without risking deletion of something that really is pointed to, just
   /// only from documentation. Sorted by file then position.
   final List<UnusedDeclaration> docOnly;
+
+  /// Declarations that only test files use, such as a method whose last
+  /// caller outside the tests was removed. Informational, not a removal
+  /// candidate: removing one would break the tests that use it. A
+  /// declaration that `@visibleForTesting` marks is left out. Sorted by file
+  /// then position.
+  final List<UnusedDeclaration> testOnly;
 
   /// Scanned files with nothing but comments and `library`, `import` or
   /// `part of` directives, as sorted root-relative `/`-paths. One that

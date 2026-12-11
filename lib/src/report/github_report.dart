@@ -14,7 +14,8 @@ import 'package:ciach/src/util/extensions.dart';
 
 /// [GitHub Actions workflow commands][] — one `::warning` annotation per
 /// unused finding and empty file (surfacing them inline on the PR diff and
-/// Checks tab) and one lower-severity `::notice` per doc-only finding.
+/// Checks tab) and one lower-severity `::notice` per doc-only or test-only
+/// finding.
 ///
 /// Annotation paths are resolved relative to the repository root. [pathPrefix]
 /// (POSIX, `/`-separated) is prepended to each finding's path so that scans of

@@ -26,7 +26,7 @@ String textReport(
   int maxListed = 10,
 }) {
   final buffer = StringBuffer();
-  _writeDeclarations(buffer, result.unused, style);
+  _writeDeclarations(buffer, result.unused, .unused, style);
 
   final empty = result.allEmptyFiles;
   if (empty.isNotEmpty) {
@@ -57,7 +57,18 @@ String textReport(
       'not counted, never removed',
       style,
     );
-    _writeDeclarations(buffer, result.docOnly, style);
+    _writeDeclarations(buffer, result.docOnly, .docOnly, style);
+  }
+
+  if (result.testOnly.isNotEmpty) {
+    _writeHeading(
+      buffer,
+      'Used only in tests',
+      result.testOnly.length,
+      'not counted, never removed',
+      style,
+    );
+    _writeDeclarations(buffer, result.testOnly, .testOnly, style);
   }
 
   if (result.recoveredReferences.isNotEmpty) {
@@ -150,9 +161,11 @@ void _writeHeading(
 }
 
 /// Writes one file-grouped, aligned block of [decls] to [buffer].
+/// Writes [decls], the findings of the kind [check], grouped by file.
 void _writeDeclarations(
   StringBuffer buffer,
   List<UnusedDeclaration> decls,
+  Check check,
   Style style,
 ) {
   for (final MapEntry(key: file, value: fileDecls)
@@ -172,7 +185,7 @@ void _writeDeclarations(
         style.kind(kind),
         decl.qualifiedName,
         style.note('($visibility)'),
-        ..._notes(decl, style),
+        ..._notes(decl, check, style),
       ];
       buffer.writeln('  ${columns.join('  ')}');
     }
@@ -279,11 +292,11 @@ void _writeProblemRows(
 }
 
 /// What the text report adds in parentheses after a finding.
-List<String> _notes(UnusedDeclaration decl, Style style) => [
+List<String> _notes(UnusedDeclaration decl, Check check, Style style) => [
   if (decl.removalBlocked)
     style.caution('(unsafe to auto-remove — remove manually)'),
   if (decl.hint case final hint?) style.note('($hint)'),
-  if (onlyReferencedFromNote(decl) case final referrers?)
+  if (onlyReferencedFromNote(decl, check) case final referrers?)
     style.note('($referrers)'),
 ];
 
@@ -307,6 +320,7 @@ String _summary(FinderResult result, Style style) {
         plural(result.allEmptyFiles.length, 'empty file', 'empty files'),
       ),
     if (result.docOnly.isNotEmpty) '${result.docOnly.length} doc-only',
+    if (result.testOnly.isNotEmpty) '${result.testOnly.length} test-only',
     if (result.recoveredReferences.isNotEmpty)
       style.caution('${result.recoveredReferences.length} recovered'),
     if (result.problems.isNotEmpty)

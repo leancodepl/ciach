@@ -27,6 +27,7 @@ void main() {
   FinderResult resultWith(
     List<UnusedDeclaration> unused, {
     List<UnusedDeclaration> docOnly = const [],
+    List<UnusedDeclaration> testOnly = const [],
     List<String> emptyFiles = const [],
     List<String> emptyVariants = const [],
     List<RecoveredReference> recoveredReferences = const [],
@@ -34,6 +35,7 @@ void main() {
   }) => .new(
     unused: unused,
     docOnly: docOnly,
+    testOnly: testOnly,
     filesScanned: 3,
     declarationsChecked: 10,
     elapsed: const .new(seconds: 1),
@@ -158,6 +160,34 @@ void main() {
       );
       expect(out, startsWith('::notice '));
       expect(out, contains("docOnlyThing' has no code references"));
+    });
+
+    test('emits a lower-severity ::notice for test-only findings', () {
+      expect(
+        githubReport(
+          resultWith(
+            const [],
+            testOnly: [
+              decl(name: 'testOnlyThing'),
+              decl(
+                name: 'helper',
+                line: 9,
+                onlyReferencedFrom: [
+                  (
+                    qualifiedName: 'testOnlyThing',
+                    filePath: 'lib/a.dart',
+                    line: 3,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        '''
+::notice file=lib/a.dart,line=3,col=5,title=Used only in tests::function 'testOnlyThing' is used only in tests
+::notice file=lib/a.dart,line=9,col=5,title=Used only in tests::function 'helper' is used only in tests — only referenced from test-only testOnlyThing (lib/a.dart:3)
+''',
+      );
     });
 
     test(
@@ -390,6 +420,7 @@ lib/c.dart
           'unused-declaration',
           'empty-file',
           'doc-only',
+          'test-only',
           'recovered-reference',
           'not-analyzed',
         ],
@@ -592,13 +623,14 @@ lib/c.dart
   });
 
   group('jsonReport', () {
-    test('reports unused and docOnly as separate arrays', () {
+    test('reports unused, docOnly and testOnly as separate arrays', () {
       final json =
           jsonDecode(
                 jsonReport(
                   resultWith(
                     [decl(name: 'trulyDead')],
                     docOnly: [decl(name: 'onlyLinkedFromDocs')],
+                    testOnly: [decl(name: 'onlyCalledFromTests')],
                   ),
                 ),
               )
@@ -606,12 +638,18 @@ lib/c.dart
       final summary = json['summary']! as Map<String, Object?>;
       expect(summary['unusedCount'], 1);
       expect(summary['docOnlyCount'], 1);
+      expect(summary['testOnlyCount'], 1);
       final unused = json['unused']! as List<Object?>;
       final docOnly = json['docOnly']! as List<Object?>;
+      final testOnly = json['testOnly']! as List<Object?>;
       expect((unused.single! as Map<String, Object?>)['name'], 'trulyDead');
       expect(
         (docOnly.single! as Map<String, Object?>)['name'],
         'onlyLinkedFromDocs',
+      );
+      expect(
+        (testOnly.single! as Map<String, Object?>)['name'],
+        'onlyCalledFromTests',
       );
     });
 
@@ -710,6 +748,16 @@ lib/c.dart
             decl(name: '_private', line: 18, isPrivate: true),
           ],
           docOnly: [decl(name: 'docOnly', line: 41)],
+          testOnly: [
+            decl(name: 'testOnly', line: 52),
+            decl(
+              name: 'onlyTestOnlyCodeCalls',
+              line: 60,
+              onlyReferencedFrom: [
+                (qualifiedName: 'testOnly', filePath: 'lib/a.dart', line: 52),
+              ],
+            ),
+          ],
           emptyFiles: ['lib/blank.dart', 'lib/zero.dart'],
           emptyVariants: ['lib/web.dart'],
           recoveredReferences: [warning()],
@@ -743,6 +791,11 @@ Referenced only from doc comments (1) · not counted, never removed
 lib/a.dart
   41:5  function  docOnly  (public)
 
+Used only in tests (2) · not counted, never removed
+lib/a.dart
+  52:5  function  testOnly  (public)
+  60:5  function  onlyTestOnlyCodeCalls  (public)  (only referenced from test-only testOnly (lib/a.dart:52))
+
 Recovered references (1) · missed by find-references; kept
 lib/a.dart
   4:7  A.baz  used at lib/b.dart:9:2
@@ -757,7 +810,7 @@ Not analyzed (2) · the analysis failed here
     lib/secret.dart
   Likely a Dart SDK bug; -v shows the stack traces.
 
-Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) · 3 empty files · 1 doc-only · 1 recovered · 2 not analyzed''',
+Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) · 3 empty files · 1 doc-only · 2 test-only · 1 recovered · 2 not analyzed''',
       );
     });
 
