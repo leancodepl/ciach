@@ -64,7 +64,7 @@ class ConstructedInTests {
   ConstructedInTests.named();
 }
 
-void accept(ConstructedInTests? value) {}
+ConstructedInTests? accept(ConstructedInTests? value) => value;
 
 // The extension is used through its member, which only tests call.
 extension TestOnlyGetter on int {

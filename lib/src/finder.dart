@@ -350,6 +350,7 @@ class Ciach {
           ...parameters,
         ].sorted(compareByLocation),
         docOnly: declarations.docOnly,
+        testOnly: declarations.testOnly,
         recovered: declarations.recovered,
         emptied: declarations.emptied,
       );
