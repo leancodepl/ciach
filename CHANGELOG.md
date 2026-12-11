@@ -28,6 +28,11 @@
 - `--remove` now deletes an unused parameter together with its argument at
   every call. A parameter whose arguments it can't all delete safely stays
   report-only. ([#188](https://github.com/leancodepl/ciach/pull/188))
+- `exported-packages` now reports the unused members of a type that other
+  packages can't get an instance of. `--no-public` now keeps the members of a
+  private type that a public declaration can return as `dynamic` or through a
+  type parameter.
+  ([#190](https://github.com/leancodepl/ciach/pull/190))
 
 ## 0.7.2
 

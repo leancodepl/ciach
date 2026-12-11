@@ -184,7 +184,8 @@ input comes from, in plain words: `libraryFiles`, `paths`,
 `EntryPoint.fromConfig`. A type that holds the class an annotation creates is
 `AnnotationClass`, not `ResolvedAnnotation`, which names what it came from.
 Avoid metaphors (`span` for the files a directive can
-choose between, `Spelling`), data-structure words that don't apply (`tree` for
+choose between, `Spelling`, `leavesTypeOpen` for whether a caller may receive
+a value of any type), data-structure words that don't apply (`tree` for
 a cache), vague words (`checked`, `site`, `hit`, `target`) and compiler jargon
 (`Trivia`). Read the name as a word on its own (`uncut` became `lacksCut`),
 make sure it can't be read as its opposite (`dead` for containers not yet
@@ -261,7 +262,8 @@ variable, a parameter or a private final field. Otherwise, unwrap the value
 with `if (a.x case final x?)`. `avoid_empty_collection_fallback` flags a loop,
 a spread or a call on `x ?? const []`. Write `x!` only where the code already
 guarantees the value. Put the fallback of a null-aware chain last, as in
-`xs?.map(f) ?? const []`, and in an expression, use `?.` rather than an
+`xs?.map(f) ?? const []` and `x?.isNotEmpty ?? false`, not
+`(x ?? '').isNotEmpty`, and in an expression, use `?.` rather than an
 explicit null check.
 
 # Patterns
