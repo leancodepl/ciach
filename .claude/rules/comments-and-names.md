@@ -21,8 +21,7 @@ paths:
   request.
 - A class's doc comment says in a few sentences what the class decides; its
   special cases go on the members that handle them.
-- A file whose purpose isn't obvious gets a library doc comment. Keep the
-  borders of a Markdown table in a doc comment aligned.
+- A file whose purpose isn't obvious gets a library doc comment.
 
 ## Comments
 

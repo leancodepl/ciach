@@ -8,13 +8,16 @@ paths:
 
 # Layout
 
+`test/layout_test.dart` checks that code sits in the directory of its stage,
+that the tests mirror those directories, and that no file imports from a
+higher layer than its own. It holds the order of the layers and the imports
+that break it today.
+
 - `lib/src/` is organized by the stage of a scan, as the library doc of
   `lib/src/finder.dart` maps it; keep that map current when a directory is
-  added or renamed. Put new code in the directory of its stage, never at the
-  `lib/src/` root, and handle a stage's failures inside that stage.
-- Tests mirror the layout under `test/`, with the end-to-end runs that drive
-  `Ciach` against `example/` in `test/finder/` and shared helpers in
-  `test/support/`.
+  added or renamed. Handle a stage's failures inside that stage.
+- The end-to-end runs that drive `Ciach` against `example/` go in
+  `test/finder/`, and shared test helpers in `test/support/`.
 - Name a file after what it holds, one concern per file: one report format
   per `report/<format>_report.dart`. A new helper goes in a file whose name
   covers it, also when a similar helper already sits in a file about
@@ -22,9 +25,8 @@ paths:
 - A general-purpose helper goes in `lib/src/util/`, not in a private
   extension in the first file that needs it. New code that `bin/ciach.dart`
   calls goes in `lib/src/cli/`.
-- A lower layer doesn't import a higher one: a doc link to a higher-layer name
-  goes in backticks instead of an import. Some existing imports break this,
-  such as `conventions/` importing `collect/candidates.dart`; don't add more.
+- A doc link to a name in a higher layer goes in backticks instead of an
+  import.
 - Mark committed generated files as `linguist-generated` in `.gitattributes`.
 
 ## File size
