@@ -295,6 +295,7 @@ void useParameters() {
   log('a', 1);
   print(_sum(1, 2, 3));
   print(parse('a', true));
+  print(parse('b'));
   forward(1);
   onTap(1);
   enroll('a', 1);

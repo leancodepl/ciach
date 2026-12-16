@@ -27,6 +27,10 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync('');
 
+  test('`escapeGlob` escapes each glob metacharacter with a backslash', () {
+    expect(escapeGlob(r'a*b?[c]{d,e}\f.dart'), r'a\*b\?\[c\]\{d\,e\}\\f.dart');
+  });
+
   test(
     'gives each Dart file to the innermost package, and lists the packages that have none',
     () {

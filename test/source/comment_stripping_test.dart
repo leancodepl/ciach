@@ -88,4 +88,19 @@ void main() {
       expect(stripComments(src), contains('@override'));
     });
   });
+
+  group('stringLiteralEnd', () {
+    test('ends an unterminated single-line string at the newline', () {
+      expect(stringLiteralEnd("'abc\nx", 0), 4);
+    });
+
+    test('ends an unterminated string at the end of the content', () {
+      expect(stringLiteralEnd("'abc", 0), 4);
+    });
+
+    test(r'skips a map literal with a string key inside `${…}`', () {
+      const src = r"'${{'a': 1}}' // c";
+      expect(stringLiteralEnd(src, 0), src.indexOf(' //'));
+    });
+  });
 }

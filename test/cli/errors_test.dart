@@ -113,6 +113,19 @@ To skip it instead, use `--exclude`.
     );
   });
 
+  test('a program that could not start reads as one line, not a bug', () {
+    expect(
+      describeFatalError(
+        const ProcessException('dart', [
+          'language-server',
+        ], 'No such file or directory'),
+        stack,
+        verbose: false,
+      ),
+      'error: Could not start `dart`: No such file or directory\n',
+    );
+  });
+
   test('anything else is a ciach bug: asks for a report', () {
     final text = describeFatalError(
       RangeError('Index out of range'),

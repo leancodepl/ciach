@@ -141,6 +141,7 @@ post_process_builders:
         write('deps/gen/build.yaml', '''
 builders:
   dependents: {auto_apply: dependents, build_to: source, build_extensions: {.dart: [.dependents.dart]}}
+  everywhere: {auto_apply: all_packages, build_to: source, build_extensions: {.dart: [.everywhere.dart]}}
   to_cache: {auto_apply: dependents, applies_builders: [gen|combining], build_extensions: {.dart: [.cache.dart]}}
   combining: {build_to: source, build_extensions: {.dart: [.combined.dart]}}
   own_tests_only: {auto_apply: root_package, build_to: source, build_extensions: {.dart: [.internal.dart]}}
@@ -153,6 +154,7 @@ builders:
         final config = read();
         expect(config.generatedGlobs.toSet(), {
           '**.dependents.dart',
+          '**.everywhere.dart',
           '**.combined.dart',
         });
         expect(config.entryPoints, isEmpty);
@@ -173,7 +175,7 @@ targets:
       test('dependents only for a direct dependency', () {
         write('pubspec.yaml', 'name: app\ndependencies: {other: any}\n');
 
-        expect(read().generatedGlobs, isEmpty);
+        expect(read().generatedGlobs, ['**.everywhere.dart']);
       });
 
       test('or as its targets enable and disable them', () {
@@ -190,6 +192,7 @@ targets:
 ''');
 
         expect(read().generatedGlobs.toSet(), {
+          '**.everywhere.dart',
           '**.combined.dart',
           '**.opt_in.dart',
           '**.gen.x.dart',

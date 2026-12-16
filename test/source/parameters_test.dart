@@ -218,6 +218,15 @@ class D(int plain, {required final int e});
         completion(isTrue),
       );
     });
+
+    test('is true for a file without semantic tokens', () async {
+      final (:path, :sources, :function) = await index(
+        'void f(int a) {}\n',
+        'f',
+      );
+      final parameter = sources.ownParameters(path, function).first;
+      expect(SourceIndex().isRead(path, function.codeRange, parameter), isTrue);
+    });
   });
 
   group('hasBody', () {
@@ -286,6 +295,19 @@ class C {
 
     test('is false for a constructor with no body', () {
       return expectLater(isExternalIn('C.plain'), completion(isFalse));
+    });
+
+    test('is false for a file without semantic tokens', () async {
+      final (:path, :sources, :function) = await index(source, 'C.named');
+      final first = sources.ownParameters(path, function).first;
+      expect(
+        SourceIndex().isExternal(
+          path,
+          function,
+          sources.parameterListOf(path, function, first)!,
+        ),
+        isFalse,
+      );
     });
   });
 

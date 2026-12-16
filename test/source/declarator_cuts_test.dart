@@ -9,6 +9,7 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
+import 'package:pro_lsp/pro_lsp.dart' show Position;
 import 'package:test/test.dart';
 
 import '../support/removal.dart';
@@ -105,6 +106,11 @@ class C {
       );
     },
   );
+
+  test('has no cut for a declarator without a selection range', () {
+    const declarator = (path: '/a.dart', name: Position(line: 0, character: 4));
+    expect(SourceIndex().declaratorCuts([declarator]), {declarator: null});
+  });
 
   test('takes the comma after a declarator, or before the last one', () async {
     const source = 'var a = 1, b = 2, c = 3;\n';

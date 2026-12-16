@@ -71,6 +71,22 @@ void main() {
     expect(c.errStyle.enabled, isFalse);
   });
 
+  test('a console built with no options has plain styles and no terminal', () {
+    final c = Console(out: out, err: err);
+    expect(
+      (c.outStyle.enabled, c.errStyle.enabled, c.interactive, c.errIsTerminal),
+      (false, false, false, false),
+    );
+  });
+
+  test('attach sets the level the root logs at', () {
+    final c = console()..configure(progress: true);
+    Logger.root.level = .OFF;
+    final subscription = c.attach();
+    addTearDown(subscription.cancel);
+    expect(Logger.root.level, Level.INFO);
+  });
+
   test('attach routes every record the root lets through', () async {
     final c = console()..configure(verbose: true);
     final subscription = c.attach();
@@ -98,6 +114,23 @@ void main() {
       expect(out.toString(), 'findings\n');
     });
 
+    test('is cleared before a warning, and only once', () {
+      console()
+        ..configure(progress: true)
+        ..log(record('Opening'))
+        ..log(record('odd', .WARNING))
+        ..clearProgress();
+      expect(err.toString(), '\rOpening\r       \rwarning: odd\n');
+    });
+
+    test('is cleared before a question', () {
+      console(answers: ['n'])
+        ..configure(progress: true)
+        ..log(record('Opening'))
+        ..confirm('Remove?');
+      expect(err.toString(), '\rOpening\r       \rRemove? [y/N] ');
+    });
+
     test('clears with an escape where styling is on', () {
       console(ansi: true)
         ..configure(progress: true)
@@ -110,6 +143,13 @@ void main() {
       console(width: 10)
         ..configure(progress: true)
         ..log(record('0123456789abc'));
+      expect(err.toString(), '\r01234567…');
+    });
+
+    test('is cut when it is exactly as wide as the terminal', () {
+      console(width: 10)
+        ..configure(progress: true)
+        ..log(record('0123456789'));
       expect(err.toString(), '\r01234567…');
     });
 

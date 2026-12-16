@@ -142,6 +142,9 @@ class _StringsDelegate {
 }
 
 Strings lookupStrings(String locale) => throw UnsupportedError(locale);
+
+/// A getter outside the localizations class, which is not a message.
+String get unusedTopLevelGetter => '';
 ''');
     write('lib/l10n/strings_pl.dart', 'class StringsPl {}');
     write('lib/js.dart', '''

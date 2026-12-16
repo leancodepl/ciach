@@ -297,6 +297,48 @@ void main(List<String> args) {
   );
 
   test(
+    '`waitForAnalysisComplete` returns after its timeout when the server never reports idle',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: recordingServer(
+          .new(p.join(tmp.path, 'received.jsonl')),
+        ),
+      );
+      addTearDown(client.dispose);
+
+      await client.waitForAnalysisComplete(
+        timeout: const .new(milliseconds: 100),
+      );
+    },
+  );
+
+  test(
+    '`outline` throws after its timeout when the server sends no outline',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: recordingServer(
+          .new(p.join(tmp.path, 'received.jsonl')),
+        ),
+      );
+      addTearDown(client.dispose);
+
+      await expectLater(
+        client.outline(
+          tmp.uri.resolve('a.dart'),
+          timeout: const .new(milliseconds: 100),
+        ),
+        throwsA(
+          isA<LspRequestException>().having(
+            (e) => '$e',
+            'message',
+            contains('no outline arrived within 0s'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
     '`serverVersion` is the SDK version that the server reports in `initialize`',
     () async {
       final client = await LspClient.start();

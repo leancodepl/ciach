@@ -292,6 +292,13 @@ class Foo {
       expect(sources.redirectProbePosition(c), isNull);
       expect(sources.isRedirectingFactory(c), isFalse);
     });
+
+    test('a factory without nodes at its last token does not redirect', () {
+      // Ends before `.named`, so the last token is `Bar`, which has no nodes.
+      final a = ctor('Foo.a', range(2, 2, 2, 23), range(2, 14, 2, 15));
+      expect(sources.redirectProbePosition(a), at(2, 20));
+      expect(sources.isRedirectingFactory(a), isFalse);
+    });
   });
 
   group('isStatic', () {
@@ -324,6 +331,11 @@ class C {
     test('is true for a static method and false for an instance method', () {
       expect(sources.isStatic(path, method('s', at(1, 14))), isTrue);
       expect(sources.isStatic(path, method('i', at(2, 7))), isFalse);
+    });
+
+    test('is false for a file without semantic tokens', () {
+      final other = p.join(tempDir.path, 'b.dart');
+      expect(sources.isStatic(other, method('s', at(1, 14))), isFalse);
     });
   });
 
@@ -382,6 +394,10 @@ class Point(var int x) {
         ),
         isTrue,
       );
+    });
+
+    test('a name is not in the header of a missing type', () {
+      expect(sources.isNameInTypeHeader(path, at(0, 20), null), isFalse);
     });
 
     test('a body member is not, nor is one without nodes', () {

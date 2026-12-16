@@ -311,6 +311,10 @@ concurrency: 4
         "`--generated-suffix` was removed: use `--generated-glob '**/*.gc.dart'`.",
       );
       expect(
+        removedOptionMessage(['--generated-suffix=.gc.dart']),
+        "`--generated-suffix` was removed: use `--generated-glob '**/*.gc.dart'`.",
+      );
+      expect(
         removedOptionMessage(['--fail-public']),
         '`--fail-public` was removed: that is the default now, so drop it.',
       );

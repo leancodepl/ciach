@@ -12,6 +12,7 @@
 void main() {
   2.tripled();
   print([1].second);
+  print(Uri().hasNoPath);
 }
 
 extension on int {
@@ -40,4 +41,32 @@ extension<T> on List<T> {
 /// Never used -> UNUSED as a whole.
 extension on String {
   String shouted() => toUpperCase();
+}
+
+// Unnamed extensions on one type share a key, so ciach handles the extensions
+// in each pair below as one.
+
+/// Never used, like the extension after it -> both UNUSED as a whole.
+extension on Duration {
+  int get halfSeconds => inSeconds ~/ 2;
+}
+
+/// Never used -> UNUSED as a whole.
+extension on Duration {
+  int get doubleSeconds => inSeconds * 2;
+
+  int get tripleSeconds => inSeconds * 3;
+}
+
+/// Never used, but the extension after it has a live member -> its member
+/// is UNUSED, and the extension stays.
+extension on Uri {
+  bool get hasNoQuery => query.isEmpty;
+}
+
+/// `hasNoPath` is read by `main` -> only `hasNoFragment` is UNUSED.
+extension on Uri {
+  bool get hasNoPath => path.isEmpty;
+
+  bool get hasNoFragment => fragment.isEmpty;
 }
