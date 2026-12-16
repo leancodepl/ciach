@@ -8,6 +8,8 @@ import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/ciach_kernel.dart';
+
 void main() {
   late Directory tmp;
   late String packagePath;
@@ -202,10 +204,13 @@ void main() => Helper()
   });
 
   group('the CLI', () {
+    late String ciachKernel;
+
+    setUpAll(() async => ciachKernel = await compileCiachKernel());
+
     Future<ProcessResult> runCli(String dart, [List<String> args = const []]) =>
         Process.run(Platform.resolvedExecutable, [
-          'run',
-          p.join('bin', 'ciach.dart'),
+          ciachKernel,
           packagePath,
           '--no-progress',
           // A local run, whatever CI the test itself is on.

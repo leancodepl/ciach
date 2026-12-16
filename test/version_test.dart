@@ -14,16 +14,18 @@ library;
 import 'dart:io';
 
 import 'package:ciach/src/version.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'support/ciach_kernel.dart';
+
 void main() {
-  final entrypoint = p.join('bin', 'ciach.dart');
+  late String ciachKernel;
+
+  setUpAll(() async => ciachKernel = await compileCiachKernel());
 
   test('--version prints the version and exits 0', () async {
     final result = await Process.run(Platform.resolvedExecutable, [
-      'run',
-      entrypoint,
+      ciachKernel,
       '--version',
     ]);
     expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
@@ -32,8 +34,7 @@ void main() {
 
   test('--help leads with the version', () async {
     final result = await Process.run(Platform.resolvedExecutable, [
-      'run',
-      entrypoint,
+      ciachKernel,
       '--help',
     ]);
     expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
