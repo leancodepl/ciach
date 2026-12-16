@@ -1,5 +1,8 @@
 ## Unreleased
 
+- The analysis server that ciach starts sends no Dart analytics, so a run
+  on a machine with analytics on ends 2 to 3 seconds sooner.
+  ([#198](https://github.com/leancodepl/ciach/pull/198))
 - **Breaking:** The command line is stricter: `-j4`, an option that takes one
   value given twice, a second path, and `--` are errors now. See
   [MIGRATION.md](MIGRATION.md). `--help` has a new layout, usage errors are
