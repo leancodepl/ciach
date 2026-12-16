@@ -43,7 +43,7 @@ void main() {
     tempDir.deleteSync(recursive: true);
   });
 
-  /// Writes [source] to a new file, and returns it with its function, method
+  /// Opens [source] as a new file, and returns it with its function, method
   /// or constructor named [name] and the selection ranges at its parameter
   /// declarations.
   Future<({String path, SourceIndex sources, Outline function})> index(
@@ -51,7 +51,8 @@ void main() {
     String name,
   ) async {
     final path = p.join(tempDir.path, 'lib${files++}.dart');
-    File(path).writeAsStringSync(source);
+    // Not written to disk: when the whole suite ran, a later `references`
+    // request then sometimes got no answer.
     client.didOpen(File(path).uri, source);
     final sources = SourceIndex()..cacheLines(path, source.split('\n'));
     await sources.semanticTokensOf(client, path);
