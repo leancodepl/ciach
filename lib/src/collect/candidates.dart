@@ -56,7 +56,6 @@ final class Candidate {
     this.containerSymbol,
     this.containerOutline,
     this.isInExposedType = false,
-    this.isVisibleForTesting = false,
   });
 
   final Uri uri;
@@ -108,10 +107,6 @@ final class Candidate {
   /// type lets them call its instance members, and a type alias names all of
   /// them.
   final bool isInExposedType;
-
-  /// Whether `@visibleForTesting` from `package:meta` annotates this
-  /// declaration or the type that declares it.
-  final bool isVisibleForTesting;
 
   bool get isInUnnamedExtension =>
       containerOutline?.element.isUnnamedExtension ?? false;

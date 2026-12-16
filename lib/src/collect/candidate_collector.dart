@@ -185,9 +185,6 @@ final class CandidateCollector {
             symbol.kind != .constructor && !_sources.isStatic(path, symbol),
           null => false,
         },
-        isVisibleForTesting:
-            (containerCandidate?.isVisibleForTesting ?? false) ||
-            _annotationPackages.marksVisibleForTesting(path, leadingMetadata),
       );
       final declaration = _kept.declarationOf(
         relativePath,

@@ -426,8 +426,8 @@ explicit null check.
   and by the package that declares it, not by the name alone: a project can
   declare a `pragma` of its own. Make the package required, also in config
   rules, rather than letting a missing one match any package. Comments and
-  docs name the package that is matched, as in "`@visibleForTesting` from
-  `package:meta`", and don't discuss other declarations of the same name.
+  docs name the package that is matched, as in "`@pragma` from
+  `dart:core`", and don't discuss other declarations of the same name.
 - Prefer a general rule to one package's or framework's special case, and say
   in the pull request why a special case stays. Report an idiom that has a
   cleaner replacement, with a hint, instead of skipping it, and report what

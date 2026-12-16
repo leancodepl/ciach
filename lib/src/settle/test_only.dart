@@ -20,10 +20,8 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 /// files that tests reach and that no code outside the tests reaches (see
 /// [TestFiles]). With `transitive`, a declaration reaches what it uses, so a
 /// private helper of a test-only method is test-only too; without it, only
-/// the declarations that tests use directly are found.
-///
-/// A declaration marked `@visibleForTesting` is not reported, and neither is
-/// what it uses. A type is reported once, without its members.
+/// the declarations that tests use directly are found. A type is reported
+/// once, without its members.
 final class TestOnlyDeclarations {
   TestOnlyDeclarations({
     required ReferenceClassifier classifier,
@@ -166,10 +164,9 @@ final class TestOnlyDeclarations {
     ]..sort(compareByLocation);
   }
 
-  /// Whether [candidate] is outside the test files, `@visibleForTesting`
-  /// doesn't mark it, and its references are known.
+  /// Whether [candidate] is outside the test files and its references are
+  /// known.
   bool _canBeTestOnly(Candidate candidate, ProbedReferences probedRefs) =>
-      !candidate.isVisibleForTesting &&
       !_testFiles.contains(candidate.path) &&
       !probedRefs.fullReferencesFailed(candidate);
 }

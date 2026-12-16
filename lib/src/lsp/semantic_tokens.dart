@@ -211,22 +211,6 @@ extension SemanticTokenLookup on List<SemanticToken> {
     }
   }
 
-  /// Returns the index of each annotation name among these tokens that is
-  /// [name] and that one of [packages] declares. [packageAt] holds the package
-  /// of each annotation name by its position.
-  Iterable<int> annotationsNamed(
-    String name,
-    Set<String> packages,
-    Map<Position, String> packageAt,
-  ) sync* {
-    for (final (i, token) in indexed) {
-      if (token.isAnnotationNamed(name) &&
-          packages.contains(packageAt[token.start])) {
-        yield i;
-      }
-    }
-  }
-
   /// Returns the value of the string literal that is the first argument of
   /// the annotation whose `@` or name is at [index]: `vm:entry-point` in
   /// `@pragma('vm:entry-point')` and in `@core.pragma('vm:entry-point')`.

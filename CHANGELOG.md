@@ -20,8 +20,7 @@
   ([#180](https://github.com/leancodepl/ciach/pull/180))
 - Report the declarations that only tests use in a section of their own,
   under `testOnly` in JSON and with a lower severity in CI formats. They
-  don't count toward `--set-exit-if-changed`, `--remove` keeps them, and
-  declarations marked `@visibleForTesting` are not reported.
+  don't count toward `--set-exit-if-changed`, and `--remove` keeps them.
   ([#193](https://github.com/leancodepl/ciach/pull/193))
 - `--no-public` now also reports the unused members of a private type,
   unless other packages can reach the type through a public declaration.
