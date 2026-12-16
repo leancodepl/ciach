@@ -20,6 +20,7 @@ import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/removable.dart';
 import 'package:ciach/src/settle/remove_safety.dart';
 import 'package:ciach/src/settle/superclasses.dart';
+import 'package:ciach/src/settle/test_only.dart';
 import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/settle/variable_cuts.dart';
 import 'package:ciach/src/settle/verdict.dart';
@@ -36,6 +37,7 @@ final _log = Logger('ciach.finder');
 typedef Settled = ({
   List<UnusedDeclaration> unused,
   List<UnusedDeclaration> docOnly,
+  List<UnusedDeclaration> testOnly,
   List<RecoveredReference> recovered,
   List<EmptiedContainer> emptied,
 });
@@ -45,6 +47,9 @@ typedef _Verdicts = ({
   List<UnusedDeclaration> unused,
   List<UnusedDeclaration> docOnly,
   List<RecoveredReference> recovered,
+
+  /// The used candidates, by index, that are not suppressed.
+  List<int> used,
 });
 
 /// From references to findings: settles each candidate's verdict — classifies
@@ -100,6 +105,12 @@ final class Settler {
   late final _variableCuts = VariableCuts(fetch: _fetch, sources: _sources);
 
   late final _wholeTypes = WholeTypes(verdict: _verdict);
+
+  late final _testOnly = TestOnlyDeclarations(
+    classifier: _classifier,
+    verdict: _verdict,
+    transitive: options.transitive,
+  );
 
   /// Candidates an earlier round found removable. A group guard (every value
   /// of an enum, every constructor of a class) doesn't block them later: the
@@ -160,7 +171,7 @@ final class Settler {
     DeadSpans firstSpans() => options.transitive
         ? _transitive.allUnreached(candidates, refs, rootPath)
         : .empty;
-    refs = await inheritedUses.withUses(refs, firstSpans());
+    refs = await inheritedUses.withUses(refs, firstSpans()) ?? refs;
     var deadSpans = firstSpans();
     if (options.transitive) {
       _log.info(
@@ -205,15 +216,15 @@ final class Settler {
         result.candidateOf,
         rootPath,
       );
-      refs = await probedRefs.withFullReferences(refs, sweep());
+      refs = await probedRefs.withFullReferences(refs, sweep()) ?? refs;
       // A dead member's coupled overrides make the spans larger than those
       // of round 1, so a member can lack a live use for the first time here.
       // When the lookup finds uses of one or keeps it, this round reported
       // it, so the next round has to run even if the spans stay the same.
       final spans = sweep();
       final withInheritedUses = await inheritedUses.withUses(refs, spans);
-      final lookedUp = !identical(withInheritedUses, refs);
-      refs = withInheritedUses;
+      final lookedUp = withInheritedUses != null;
+      refs = withInheritedUses ?? refs;
       final next = lookedUp ? sweep() : spans;
       if (next.sameAs(deadSpans) && !lookedUp) {
         if (round > 1) {
@@ -242,6 +253,15 @@ final class Settler {
     return (
       unused: settled.unused.sorted(compareByLocation),
       docOnly: settled.docOnly.sorted(compareByLocation),
+      testOnly: await _testOnly.findings(
+        candidates,
+        settled.used,
+        refs,
+        deadSpans,
+        crossLib.whereNot(deadSpans.covers),
+        probedRefs,
+        rootPath,
+      ),
       recovered: settled.recovered,
       emptied: emptiedContainers(candidates, candidateOf, rootPath),
     );
@@ -288,7 +308,7 @@ final class Settler {
       _sources,
     );
 
-    final deadClassNames = _deadClassNames(candidates, statuses);
+    final deadClassNames = Verdict.deadClassNames(candidates, statuses);
 
     final safety = await RemoveSafety.analyze(
       _sources,
@@ -305,18 +325,20 @@ final class Settler {
         if (statuses[i] == .docOnly && candidate.isType) candidate,
     ];
 
-    final reported = <int>{
-      for (final (i, candidate) in candidates.indexed)
-        if (statuses[i] == .unused &&
-            !_verdict.isSuppressed(
-              candidate,
-              i,
-              freezedUnionArms,
-              deadClassNames,
-              safety,
-            ))
-          i,
-    };
+    bool isSuppressed(int i) => _verdict.isSuppressed(
+      candidates[i],
+      i,
+      freezedUnionArms,
+      deadClassNames,
+      safety,
+    );
+
+    Iterable<int> unsuppressed(RefStatus wanted) => [
+      for (final (i, status) in statuses.indexed)
+        if (status == wanted && !isSuppressed(i)) i,
+    ];
+
+    final reported = unsuppressed(.unused).toSet();
 
     final reportOnlyTypes = _wholeTypes.reportOnly(
       candidates,
@@ -407,51 +429,19 @@ final class Settler {
       rootPath,
     );
 
-    _dropEnclosedInDead(cut, deadSpans, rootPath);
+    DeadSpans.dropEnclosedInDead(cut, deadSpans, rootPath);
 
     return (
-      settled: (unused: cut, docOnly: docOnly, recovered: recovered),
+      settled: (
+        unused: cut,
+        docOnly: docOnly,
+        recovered: recovered,
+        used: unsuppressed(.used).toList(),
+      ),
       candidateOf: {
         for (final finding in cut) finding: cutCandidateOf[finding]!,
       },
     );
-  }
-
-  /// Removes from [unused] each member reported only because its class is
-  /// unused. Removing the class removes the member, so the member is not
-  /// reported separately.
-  static void _dropEnclosedInDead(
-    List<UnusedDeclaration> unused,
-    DeadSpans deadSpans,
-    String rootPath,
-  ) {
-    if (deadSpans.isEmpty) {
-      return;
-    }
-    final removable = DeadSpans.of(unused, rootPath);
-    unused.removeWhere(
-      (finding) =>
-          finding.onlyReferencedFrom.isNotEmpty &&
-          removable.enclosesInAnother(finding, rootPath),
-    );
-  }
-
-  /// Names of classes flagged unused, per file. A whole dead class is removed
-  /// as one node, taking its own constructor(s) with it, so those constructors
-  /// must not also be reported (or removed) on their own.
-  static Map<String, Set<String>> _deadClassNames(
-    List<Candidate> candidates,
-    List<RefStatus> statuses,
-  ) {
-    final deadClassNames = <String, Set<String>>{};
-    for (final (i, candidate) in candidates.indexed) {
-      if (statuses[i] == .unused && candidate.symbol.kind == .class$) {
-        deadClassNames
-            .putIfAbsent(candidate.path, () => <String>{})
-            .add(candidate.symbol.name);
-      }
-    }
-    return deadClassNames;
   }
 
   UnusedDeclaration _unusedFinding(

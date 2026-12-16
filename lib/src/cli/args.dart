@@ -147,7 +147,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
       configKey: '/transitive',
       defaultsTo: true,
       helpText:
-          'Also report declarations referenced only from other findings, and cycles of declarations that only reference each other, each naming what it is only referenced from. Disable to report only what nothing references at all.',
+          'Also report declarations referenced only from other findings, and cycles of declarations that only reference each other, each naming what it is only referenced from. Declarations that only test-only code uses are listed as test-only. Disable to report only what nothing references at all, and to list only what tests use directly as test-only.',
     ),
   ),
   exclude(

@@ -23,6 +23,7 @@ const _jsonOutput = '''
     "declarationsChecked": 6,
     "unusedCount": 3,
     "docOnlyCount": 0,
+    "testOnlyCount": 0,
     "emptyFileCount": 0,
     "emptyVariantCount": 0,
     "elapsedMs": 1317
@@ -58,6 +59,7 @@ const _jsonOutput = '''
     }
   ],
   "docOnly": [],
+  "testOnly": [],
   "emptyFiles": [],
   "emptyVariants": [],
   "emptiedContainers": [

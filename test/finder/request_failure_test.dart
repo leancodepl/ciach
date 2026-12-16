@@ -36,9 +36,10 @@ environment:
 
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  // The real language server, except that references at line 1 fail like the
-  // Dart server's do (or, with [die], the server exits).
-  String proxyDart({bool die = false}) {
+  // The real language server, except that references at line 1, or at the
+  // zero-based [failingLine], fail like the Dart server's do (or, with [die],
+  // the server exits).
+  String proxyDart({bool die = false, int failingLine = 0}) {
     final proxy = File(p.join(tmp.path, 'proxy.dart'))
       ..writeAsStringSync('''
 import 'dart:async';
@@ -83,7 +84,7 @@ Future<void> main(List<String> args) async {
     final params = message['params'];
     if (message['method'] == 'textDocument/references' &&
         params is Map &&
-        (params['position'] as Map)['line'] == 0) {
+        (params['position'] as Map)['line'] == $failingLine) {
       if (die) {
         stderr.writeln('Injected crash');
         exit(3);
@@ -133,6 +134,57 @@ exec ${_quoted(Platform.resolvedExecutable)} ${_quoted(proxy.path)} "\$@"
       expect(problem.summary, 'Could not find references; kept.');
       expect(problem.cause, 'Injected failure');
       expect(problem.detail, '#0      injected');
+    },
+  );
+
+  test(
+    'a probed member whose full references the server fails to find is not reported as used only in tests',
+    () async {
+      // The members are on line 2, where the proxy fails references. Only the
+      // test names `Helper`, so the probe finds only its uses of them.
+      for (final MapEntry(key: path, value: contents) in {
+        'lib/src/helper.dart': '''
+class Helper {
+  void run() {} void close() {}
+}
+''',
+        'bin/make.dart': '''
+import 'package:pkg/src/helper.dart';
+
+Object make() => Helper();
+''',
+        'bin/main.dart': '''
+import 'package:pkg/src/helper.dart';
+import 'make.dart';
+
+void main() => (make() as dynamic).close();
+''',
+        'test/helper_test.dart': '''
+import 'package:pkg/src/helper.dart';
+
+void main() => Helper()
+  ..run()
+  ..close();
+''',
+      }.entries) {
+        File(p.join(packagePath, path))
+          ..createSync(recursive: true)
+          ..writeAsStringSync(contents);
+      }
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(failingLine: 1),
+          exportedPackages: const ['**'],
+        ),
+      ).run();
+
+      expect(result.testOnly, isEmpty);
+      expect(
+        result.problems.map((problem) => problem.name),
+        containsAll(['Helper.run', 'Helper.close']),
+      );
     },
   );
 

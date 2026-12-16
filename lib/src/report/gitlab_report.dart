@@ -15,9 +15,9 @@ import 'package:ciach/src/report/annotations.dart';
 
 /// A [GitLab Code Quality][] report, for a job's `codequality` artifact,
 /// which GitLab shows on the merge request: a `minor` issue for each unused
-/// finding and empty file, an `info` one for each doc-only one. Each
-/// fingerprint hashes the finding without its line, so a finding that only
-/// moved is not reported as new.
+/// finding and empty file, an `info` one for each doc-only or test-only one.
+/// Each fingerprint hashes the finding without its line, so a finding that
+/// only moved is not reported as new.
 ///
 /// [pathPrefix] is prepended to each path, as in `githubReport`.
 ///

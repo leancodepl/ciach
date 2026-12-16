@@ -10,7 +10,7 @@
 
 ## Library API
 
-The finder behind the CLI is exported from `package:ciach/ciach.dart`. Options mirror the flags; the result carries every finding with file, line, kind and qualified name, and doc-only findings in their own list.
+The finder behind the CLI is exported from `package:ciach/ciach.dart`. Options mirror the flags; the result carries every finding with file, line, kind and qualified name, and doc-only and test-only findings in their own lists.
 
 ```dart title="tool/dead_code.dart"
 final result = await Ciach(

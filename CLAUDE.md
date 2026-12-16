@@ -30,11 +30,17 @@ changelog, pull request descriptions and review replies.
 - State what always happens as a fact. Write "may" only for what really
   varies.
 - Check what a sentence suggests that ciach does ("are generated" suggests that
-  ciach generated the files), and whether it can be read a second way ("on the
-  line before a declaration or after it").
-- Don't pad. Leave out the history of which version added what, and notes about
-  versions that every supported setup already has; the `sdk:` constraint in
-  `pubspec.yaml` says what is supported.
+  ciach generated the files, and "the package that declares each
+  `@visibleForTesting`" suggests that several packages declare it), and
+  whether it can be read a second way ("on the line before a declaration or
+  after it").
+- Don't pad. Leave out a clause or an example that the rest of the sentence
+  already covers: "the declarations that only tests use" includes a helper
+  that only a test-only method calls, so "and what only they use" and "such
+  as a helper that only a test-only method calls" both repeat it. Leave out
+  the history of which version added what, and notes about versions that
+  every supported setup already has; the `sdk:` constraint in `pubspec.yaml`
+  says what is supported.
 - Don't repeat a word a few words after you used it ("Detect CI. In CI, …").
 - Use US spelling, and a neutral tone in docs: "the marker says that they are
   kept on purpose", not "you said so".
@@ -112,6 +118,9 @@ easy-to-follow sentences, not how it works inside.
   table. Keep aligned blocks aligned, such as the trailing `#` comments of a
   code sample, and let each of those comments say plainly what its line does:
   "declarations annotated with `Story`", not "what `@Story()` annotates".
+- When a change adds a case to the description of an option, give the case
+  a sentence of its own instead of a clause at the end of the existing one,
+  in every copy of the description.
 - Check every list of defaults or effects against the code. When the docs
   describe a failure, name every effect that a user can see and where it shows
   up in the output.
@@ -172,8 +181,11 @@ comment at the code that it explains: a reason why a step is skipped goes
 where the step runs, not next to the code before it.
 
 A file whose purpose isn't obvious gets a library doc comment, and a long
-inline fixture gets a comment on each part. When a reviewer asks you to explain
-code, answer in the reply, and add a comment only when they ask for one.
+inline fixture gets a comment on each part. A comment that lists more than a
+few names, such as the expected findings of a fixture, is a `-` list with one
+item per name or group, under a lead-in line for each kind of result. When a
+reviewer asks you to explain code, answer in the reply, and add a comment only
+when they ask for one.
 Keep the borders of a Markdown table in a doc comment aligned, and leave a TODO
 at a workaround for a bug that a later pull request will fix.
 
@@ -324,6 +336,9 @@ explicit null check.
   comment describes, or as parallel lists indexed by an int.
 - Pass typed values, such as a `ClassName`, through an API, and turn them into
   strings only where they are printed. Group related constants in an enum.
+- When a function that adds to its input can have nothing to add, return
+  `null` and let the caller write `?? refs`, instead of returning the input
+  for the caller to compare with `identical`.
 - In a function type, name every parameter or none.
 - Order branches so that each one returns before any work that it doesn't
   need.
@@ -410,7 +425,9 @@ explicit null check.
 - Match a declaration that a library provides, such as `@pragma`, by its name
   and by the package that declares it, not by the name alone: a project can
   declare a `pragma` of its own. Make the package required, also in config
-  rules, rather than letting a missing one match any package.
+  rules, rather than letting a missing one match any package. Comments and
+  docs name the package that is matched, as in "`@pragma` from
+  `dart:core`", and don't discuss other declarations of the same name.
 - Prefer a general rule to one package's or framework's special case, and say
   in the pull request why a special case stays. Report an idiom that has a
   cleaner replacement, with a hint, instead of skipping it, and report what
@@ -654,6 +671,11 @@ request that you didn't open, suggest the rule instead of pushing it.
 
 # Pull requests
 
+- Before asking for review, and after each review round, reread the whole
+  diff against the base branch, not only the latest commit. Look for a helper
+  that one caller needs since a refactor, a filter that another one already
+  covers, a doc line left over from an edit, and a name that no longer says
+  what its value holds.
 - Keep a pull request to one concern: unrelated features go in their own pull
   requests. A small fix to code that the pull request already touches belongs
   in it; size it before you propose a follow-up. After splitting a pull request
