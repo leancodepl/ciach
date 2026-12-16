@@ -22,6 +22,9 @@
   under `testOnly` in JSON and with a lower severity in CI formats. They
   don't count toward `--set-exit-if-changed`, and `--remove` keeps them.
   ([#193](https://github.com/leancodepl/ciach/pull/193))
+- Leave out of the test-only findings the declarations marked
+  `@visibleForTesting`, and what only they use.
+  ([#195](https://github.com/leancodepl/ciach/pull/195))
 - `--no-public` now also reports the unused members of a private type,
   unless other packages can reach the type through a public declaration.
   ([#135](https://github.com/leancodepl/ciach/pull/135))
