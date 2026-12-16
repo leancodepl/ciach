@@ -12,18 +12,16 @@ import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/option_values.dart';
 import 'package:ciach/src/version.dart';
 
-/// The full `--help` text, wrapping the generated option list.
-String usage() =>
+/// The text at the top of `--help`.
+const usageDescription =
     '''
 ciach $ciachVersion
 
-Find unused (never-referenced) declarations in a Dart/Flutter package.
+Find unused (never-referenced) declarations in a Dart/Flutter package.''';
 
-Usage: ciach [options] [path]
-
-  path   Package root to analyze (defaults to the current directory).
-
-${optionsUsage()}
+/// The text at the end of `--help`, below the options.
+String usageFooter() =>
+    '''
 Declaration kinds (-k, --kinds):
 ${_wrapped(kindNames, indent: '  ')}
 

@@ -10,7 +10,7 @@
 
 ## Configuration file
 
-Every option except `--help`, `--version`, `--config` and `--no-config` can live in a `ciach.yaml` in the package root, keyed by its long name without the `--`, plus `path` for the positional argument:
+Every option except `--help`, `--completion`, `--version`, `--config` and `--no-config` can live in a `ciach.yaml` in the package root, keyed by its long name without the `--`, plus `path` for the positional argument:
 
 ```yaml title="ciach.yaml"
 public: false                     # --no-public

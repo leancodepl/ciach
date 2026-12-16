@@ -11,6 +11,16 @@ reports, mark it with [`// ciach:ignore`](https://ciach.leancode.co/docs#ignore-
 that uses ciach as a library drops the `skipOperators` argument of
 `FinderOptions`.
 
+### Stricter command line
+
+ciach now reads its command line with the `config` package, which rejects
+some forms that it accepted before. Change scripts and CI steps as follows:
+
+- Separate a short option from its value: `-j 4` or `-j=4`, not `-j4`.
+- Give an option that takes one value, such as `--format`, only once. A
+  repeatable option, such as `--exclude`, can still be given several times.
+- Name at most one package path, and leave out a `--` before it.
+
 ## From 0.6 to 0.7
 
 ### Removed options

@@ -8,8 +8,12 @@
  *     - mark-ai-provenance
  */
 
+import 'dart:io';
+
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/option_values.dart';
+import 'package:ciach/src/version.dart';
+import 'package:config/command.dart';
 import 'package:config/config.dart';
 
 /// The `entry-points` list of `{name, glob}` and `{annotation, glob}` rules.
@@ -41,32 +45,38 @@ const _outputGroup = OptionGroup('Output');
 const _ciGroup = OptionGroup('Exit code and removal');
 const _serverGroup = OptionGroup('Analysis server');
 
+/// Prints the ciach version, in place of a scan.
+final class VersionOption extends FlagOption with ActionOptionMixin<bool> {
+  const VersionOption()
+    : super(
+        argName: 'version',
+        negatable: false,
+        helpText: 'Print the ciach version and exit.',
+      );
+
+  @override
+  R? run<O extends OptionDefinition<dynamic>, R>(CommandContext<O, R> context) {
+    stdout.writeln('ciach $ciachVersion');
+    return null;
+  }
+}
+
+const _configFileGroup = MutuallyExclusive(
+  'Which config file',
+  mode: .allowDefaults,
+);
+
 /// Every setting ciach accepts, declared once for the command line, the config
-/// file (`configKey`) and its default.
+/// file (`configKey`) and its default. `--help` is built into the runner.
 ///
-/// [help], [version], [config] and [noConfig] have no `configKey`: a config
-/// file doesn't get to decide whether it is read, or what ciach is called.
+/// [version], [config] and [noConfig] have no `configKey`: a config file
+/// doesn't get to decide whether it is read, or what ciach is called.
 enum CiachOption<V> implements OptionDefinition<V> {
-  help(
-    FlagOption(
-      argName: 'help',
-      argAbbrev: 'h',
-      negatable: false,
-      defaultsTo: false,
-      helpText: 'Print this usage information.',
-    ),
-  ),
   // No `-v`: that is --verbose.
-  version(
-    FlagOption(
-      argName: 'version',
-      negatable: false,
-      defaultsTo: false,
-      helpText: 'Print the ciach version and exit.',
-    ),
-  ),
+  version(VersionOption()),
   config(
     StringOption(
+      group: _configFileGroup,
       argName: 'config',
       valueHelp: 'path',
       helpText:
@@ -76,6 +86,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
   // A flag of its own, not a negated `config` — that name is the option above.
   noConfig(
     FlagOption(
+      group: _configFileGroup,
       argName: 'no-config',
       negatable: false,
       defaultsTo: false,
@@ -83,11 +94,10 @@ enum CiachOption<V> implements OptionDefinition<V> {
           'Ignore any config file, including one that would be discovered automatically. Cannot be combined with --config.',
     ),
   ),
-  // Hidden: the `--help` header describes it, above the option list.
   path(
     StringOption(
       argPos: 0,
-      hide: true,
+      valueHelp: 'path',
       configKey: '/path',
       defaultsTo: '.',
       helpText: 'Package root to analyze.',
@@ -370,7 +380,3 @@ typedef CiachConfiguration = Configuration<CiachOption<dynamic>>;
 
 /// The file name config discovery looks for in the project directory.
 const configFileName = 'ciach.yaml';
-
-/// The `--help` list of [CiachOption.values], wrapped at 100 columns.
-String optionsUsage() =>
-    OptionsUsageGenerator(CiachOption.values, lineLength: 100).generate();
