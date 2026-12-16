@@ -151,8 +151,8 @@ class FinderResult {
   final List<UnusedDeclaration> docOnly;
 
   /// Declarations that only tests use. They are not removal candidates,
-  /// since removing one breaks the tests that use it. Sorted by file then
-  /// position.
+  /// since removing one breaks the tests that use it. A declaration marked
+  /// `@visibleForTesting` is left out. Sorted by file then position.
   final List<UnusedDeclaration> testOnly;
 
   /// Scanned files with nothing but comments and `library`, `import` or
