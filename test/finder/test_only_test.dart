@@ -66,17 +66,17 @@ void main() {
             ('TestOnlyGetter.doubledInTests', null),
             ('startsChain', null),
             if (transitive) ...[
-              ('_continuesChain', referrer('startsChain', 75)),
-              ('endsChain', referrer('_continuesChain', 80)),
+              ('_continuesChain', referrer('startsChain', 88)),
+              ('endsChain', referrer('_continuesChain', 93)),
               ('cycleStart', null),
-              ('cycleEnd', referrer('cycleStart', 94)),
+              ('cycleEnd', referrer('cycleStart', 107)),
               (
                 '_Local',
-                referrer('visibleForTesting', 16, localAnnotationFile),
+                referrer('visibleForTesting', 20, localAnnotationFile),
               ),
               (
                 'visibleForTesting',
-                referrer('markedByLocalAnnotation', 19, localAnnotationFile),
+                referrer('markedByLocalAnnotation', 23, localAnnotationFile),
               ),
             ],
             // Its `visibleForTesting` is not the one from `package:meta`.

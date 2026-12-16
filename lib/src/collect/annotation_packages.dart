@@ -22,7 +22,8 @@ const _unresolvedAnnotation =
 
 /// The packages that declare the annotations that the entry-point rules name,
 /// such as `dart:core` for `pragma` in `@pragma('vm:entry-point')`, and the
-/// package that declares each `@visibleForTesting`.
+/// package of each annotation named `visibleForTesting`. Only the one that
+/// `package:meta` declares keeps a declaration out of the test-only findings.
 final class AnnotationPackages {
   AnnotationPackages(this._entryPoints);
 

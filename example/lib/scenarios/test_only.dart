@@ -4,16 +4,29 @@
  *   harness: Claude Code
  */
 
-// Declarations that only tests use. Expected test-only findings:
-// `calledOnlyFromTests`, `calledFromIntegrationTest`, `calledFromPatrolTest`,
-// `mentionedInDocsAndTests`, `OnlyTestsConstruct` (once, without its
-// members), `Mixed.onlyTestsCall`, `Channel.tests`,
-// `ConstructedInTests.named`, `TestOnlyGetter.doubledInTests` and
-// `startsChain`. Unless `--no-transitive` is given, also
-// `calledFromTestsAndDeadCode`, and what only test-only code uses:
-// `_continuesChain`, `endsChain`, `cycleStart` and `cycleEnd`. Expected
-// unused: `markedButUnused` and `deadCaller`. The `_uses.dart` file holds the
-// uses outside the tests.
+// Declarations that only tests use. `test_only_uses.dart` holds the uses
+// outside the tests.
+//
+// Expected test-only findings:
+// - `calledOnlyFromTests`
+// - `calledFromIntegrationTest`
+// - `calledFromPatrolTest`
+// - `mentionedInDocsAndTests`
+// - `OnlyTestsConstruct`, once, without its members
+// - `Mixed.onlyTestsCall`
+// - `Channel.tests`
+// - `ConstructedInTests.named`
+// - `TestOnlyGetter.doubledInTests`
+// - `startsChain`
+//
+// Also expected as test-only, unless `--no-transitive` is given:
+// - `calledFromTestsAndDeadCode`
+// - `_continuesChain`, `endsChain`, `cycleStart` and `cycleEnd`, which only
+//   test-only code uses
+//
+// Expected unused:
+// - `markedButUnused`
+// - `deadCaller`
 
 import 'package:meta/meta.dart';
 

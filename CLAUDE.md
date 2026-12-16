@@ -19,8 +19,10 @@ changelog, pull request descriptions and review replies.
 - Make every reference clear. Write "too", "also", "both", "there", "these
   prefixes" or "the change" only when the same sentence names what they refer
   to. Don't leave out a predicate ("each member is a finding, but they aren't")
-  or use a pronoun that could mean two things. In a doc comment, name the
-  parameters you mean: `[rootPath]`.
+  or use a pronoun that could mean two things: "the declarations that only
+  tests use, and what only they use" read as one idea said twice, so name
+  the case instead ("such as a helper that only a test-only method calls").
+  In a doc comment, name the parameters you mean: `[rootPath]`.
 - Use the Dart spec's terms ("mixin application class"), not analysis server
   enum names (`CLASS_TYPE_ALIAS`). Don't use a term that you coined, such as
   "walk" for a recursive pass or "fact" for a kind of server request, also
@@ -30,8 +32,10 @@ changelog, pull request descriptions and review replies.
 - State what always happens as a fact. Write "may" only for what really
   varies.
 - Check what a sentence suggests that ciach does ("are generated" suggests that
-  ciach generated the files), and whether it can be read a second way ("on the
-  line before a declaration or after it").
+  ciach generated the files, and "the package that declares each
+  `@visibleForTesting`" suggests that several packages declare it), and
+  whether it can be read a second way ("on the line before a declaration or
+  after it").
 - Don't pad. Leave out the history of which version added what, and notes about
   versions that every supported setup already has; the `sdk:` constraint in
   `pubspec.yaml` says what is supported.
@@ -112,6 +116,9 @@ easy-to-follow sentences, not how it works inside.
   table. Keep aligned blocks aligned, such as the trailing `#` comments of a
   code sample, and let each of those comments say plainly what its line does:
   "declarations annotated with `Story`", not "what `@Story()` annotates".
+- When a change adds a case to the description of an option, give the case
+  a sentence of its own instead of a clause at the end of the existing one,
+  in every copy of the description.
 - Check every list of defaults or effects against the code. When the docs
   describe a failure, name every effect that a user can see and where it shows
   up in the output.
@@ -172,7 +179,9 @@ comment at the code that it explains: a reason why a step is skipped goes
 where the step runs, not next to the code before it.
 
 A file whose purpose isn't obvious gets a library doc comment, and a long
-inline fixture gets a comment on each part. When a reviewer asks you to explain
+inline fixture gets a comment on each part. A comment that lists more than a
+few names, such as the expected findings of a fixture, is a `-` list with one
+item per name or group, under a lead-in line for each kind of result. When a reviewer asks you to explain
 code, answer in the reply, and add a comment only when they ask for one.
 Keep the borders of a Markdown table in a doc comment aligned, and leave a TODO
 at a workaround for a bug that a later pull request will fix.

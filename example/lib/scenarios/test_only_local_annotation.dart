@@ -5,9 +5,13 @@
  */
 
 // A `visibleForTesting` that `package:meta` doesn't declare marks nothing.
-// Expected test-only findings: `markedByLocalAnnotation`, and unless
-// `--no-transitive` is given, `visibleForTesting` and `_Local`, which only it
-// uses.
+//
+// Expected test-only findings:
+// - `markedByLocalAnnotation`
+//
+// Also expected as test-only, unless `--no-transitive` is given:
+// - `visibleForTesting`, which only `markedByLocalAnnotation` uses
+// - `_Local`, which only `visibleForTesting` uses
 
 class _Local {
   const _Local();
