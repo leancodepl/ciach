@@ -18,16 +18,17 @@ import '../support/temp_package.dart';
 
 void main() {
   const fixture = ['lib/scenarios/test_only*.dart'];
-  DeadReferrer referrer(String qualifiedName, int line) => (
-    qualifiedName: qualifiedName,
-    filePath: 'lib/scenarios/test_only.dart',
-    line: line,
-  );
+  const localAnnotationFile = 'lib/scenarios/test_only_local_annotation.dart';
+  DeadReferrer referrer(
+    String qualifiedName,
+    int line, [
+    String filePath = 'lib/scenarios/test_only.dart',
+  ]) => (qualifiedName: qualifiedName, filePath: filePath, line: line);
   final examplePath = p.join(Directory.current.path, 'example');
 
   for (final transitive in [true, false]) {
     test(
-      'lists the declarations that only tests use apart from the unused ones (transitive: $transitive)',
+      'lists the declarations that only tests use apart from the unused ones and leaves out the ones marked `@visibleForTesting` (transitive: $transitive)',
       () async {
         final result = await Ciach(
           .new(
@@ -37,7 +38,10 @@ void main() {
           ),
         ).run();
 
-        expect(result.unused.map((d) => d.qualifiedName), ['deadCaller']);
+        expect(result.unused.map((d) => d.qualifiedName), [
+          'deadCaller',
+          'markedButUnused',
+        ]);
         // Each finding names at most one referrer, so `singleOrNull` shows
         // them all.
         expect(result.testOnly.map((d) => d.onlyReferencedFrom.length), [
@@ -54,7 +58,6 @@ void main() {
             ('mentionedInDocsAndTests', null),
             // Only dead code calls it outside the tests.
             if (transitive) ('calledFromTestsAndDeadCode', null),
-            ('markedVisibleForTesting', null),
             // Reported once, without its member.
             ('OnlyTestsConstruct', null),
             ('Mixed.onlyTestsCall', null),
@@ -63,11 +66,21 @@ void main() {
             ('TestOnlyGetter.doubledInTests', null),
             ('startsChain', null),
             if (transitive) ...[
-              ('_continuesChain', referrer('startsChain', 77)),
-              ('endsChain', referrer('_continuesChain', 82)),
+              ('_continuesChain', referrer('startsChain', 88)),
+              ('endsChain', referrer('_continuesChain', 93)),
               ('cycleStart', null),
-              ('cycleEnd', referrer('cycleStart', 90)),
+              ('cycleEnd', referrer('cycleStart', 107)),
+              (
+                '_Local',
+                referrer('visibleForTesting', 20, localAnnotationFile),
+              ),
+              (
+                'visibleForTesting',
+                referrer('markedByLocalAnnotation', 23, localAnnotationFile),
+              ),
             ],
+            // Its `visibleForTesting` is not the one from `package:meta`.
+            ('markedByLocalAnnotation', null),
           ],
         );
       },

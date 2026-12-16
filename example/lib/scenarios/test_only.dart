@@ -18,7 +18,6 @@
 // - `ConstructedInTests.named`
 // - `TestOnlyGetter.doubledInTests`
 // - `startsChain`
-// - `markedVisibleForTesting`
 //
 // Also expected as test-only, unless `--no-transitive` is given:
 // - `calledFromTestsAndDeadCode`
@@ -26,6 +25,7 @@
 //   test-only code uses
 //
 // Expected unused:
+// - `markedButUnused`
 // - `deadCaller`
 
 import 'package:meta/meta.dart';
@@ -45,11 +45,19 @@ void calledFromTestsAndDeadCode() {}
 
 void deadCaller() => calledFromTestsAndDeadCode();
 
-// Only tests use it, as the annotation says.
 @visibleForTesting
 void markedVisibleForTesting() {}
 
+@visibleForTesting
+void markedButUnused() {}
+
 class OnlyTestsConstruct {
+  void member() {}
+}
+
+// Its members are marked too.
+@visibleForTesting
+class MarkedClass {
   void member() {}
 }
 
@@ -57,6 +65,9 @@ class Mixed {
   void calledFromApp() {}
 
   void onlyTestsCall() {}
+
+  @visibleForTesting
+  void marked() {}
 }
 
 enum Channel { app, tests }
@@ -85,6 +96,12 @@ void endsChain() {}
 
 // The app calls it too.
 void sharedWithApp() {}
+
+// What a declaration that `@visibleForTesting` marks uses is not test-only.
+@visibleForTesting
+void markedWithHelper() => helperOfMarked();
+
+void helperOfMarked() {}
 
 // A test calls `cycleStart`, and the two call each other.
 void cycleStart() => cycleEnd();
