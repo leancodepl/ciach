@@ -124,6 +124,9 @@ class LspClient {
   static Future<LspClient> start({String? dartExecutable}) async {
     final executable = findDartExecutable(explicit: dartExecutable);
     final process = await Process.start(executable, [
+      // With analytics on, the server takes 2 to 3 seconds to exit, because it
+      // sends them first.
+      '--suppress-analytics',
       'language-server',
       '--protocol=lsp',
       '--client-id=ciach',
