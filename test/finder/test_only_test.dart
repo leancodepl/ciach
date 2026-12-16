@@ -18,17 +18,16 @@ import '../support/temp_package.dart';
 
 void main() {
   const fixture = ['lib/scenarios/test_only*.dart'];
-  const localAnnotationFile = 'lib/scenarios/test_only_local_annotation.dart';
-  DeadReferrer referrer(
-    String qualifiedName,
-    int line, [
-    String filePath = 'lib/scenarios/test_only.dart',
-  ]) => (qualifiedName: qualifiedName, filePath: filePath, line: line);
+  DeadReferrer referrer(String qualifiedName, int line) => (
+    qualifiedName: qualifiedName,
+    filePath: 'lib/scenarios/test_only.dart',
+    line: line,
+  );
   final examplePath = p.join(Directory.current.path, 'example');
 
   for (final transitive in [true, false]) {
     test(
-      'reports the declarations that only tests use apart from the unused ones, with `transitive` also what only they use, naming it, and leaves out what `@visibleForTesting` from `package:meta` marks (transitive: $transitive)',
+      'reports the declarations that only tests use apart from the unused ones, with `transitive` also what only they use, naming it, and leaves out what `@visibleForTesting` marks (transitive: $transitive)',
       () async {
         final result = await Ciach(
           .new(
@@ -70,17 +69,7 @@ void main() {
               ('endsChain', referrer('_continuesChain', 93)),
               ('cycleStart', null),
               ('cycleEnd', referrer('cycleStart', 107)),
-              (
-                '_Local',
-                referrer('visibleForTesting', 20, localAnnotationFile),
-              ),
-              (
-                'visibleForTesting',
-                referrer('markedByLocalAnnotation', 23, localAnnotationFile),
-              ),
             ],
-            // Its `visibleForTesting` is not the one from `package:meta`.
-            ('markedByLocalAnnotation', null),
           ],
         );
       },

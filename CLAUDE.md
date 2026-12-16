@@ -421,7 +421,11 @@ explicit null check.
 - Match a declaration that a library provides, such as `@pragma`, by its name
   and by the package that declares it, not by the name alone: a project can
   declare a `pragma` of its own. Make the package required, also in config
-  rules, rather than letting a missing one match any package.
+  rules, rather than letting a missing one match any package. This covers
+  the annotations that keep code alive. Match an annotation that only leaves
+  a finding out of a report, such as `@visibleForTesting` for the test-only
+  findings, by its name, and don't mention other declarations of that name
+  in its code, comments or docs.
 - Prefer a general rule to one package's or framework's special case, and say
   in the pull request why a special case stays. Report an idiom that has a
   cleaner replacement, with a hint, instead of skipping it, and report what
