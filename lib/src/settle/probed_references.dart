@@ -52,7 +52,7 @@ final class ProbedReferences {
 
   /// Returns [refsByCandidate] with its full references added to each
   /// probed candidate that the dead [spans] leave without a live use, and to
-  /// its namesakes.
+  /// its namesakes, or `null` when no such candidate is left to fetch.
   ///
   /// Such a candidate's probed uses all lie in dead code, but the files that
   /// the probe read may not hold all its uses: `make().close()` calls
@@ -60,7 +60,7 @@ final class ProbedReferences {
   /// server for every reference before it calls the candidate dead. The added
   /// references can only shrink the spans, so a candidate is asked for at
   /// most once.
-  Future<List<List<Location>>> withFullReferences(
+  Future<List<List<Location>>?> withFullReferences(
     List<List<Location>> refsByCandidate,
     DeadSpans spans,
   ) {
@@ -77,8 +77,10 @@ final class ProbedReferences {
       _unfetched.contains(candidate);
 
   /// Returns [refsByCandidate] with its full references added to each
-  /// probed candidate among [indices], and to its namesakes.
-  Future<List<List<Location>>> withFullReferencesOf(
+  /// probed candidate among [indices], and to its namesakes, or `null` when
+  /// none of [indices] is a probed candidate whose references haven't been
+  /// fetched yet.
+  Future<List<List<Location>>?> withFullReferencesOf(
     List<List<Location>> refsByCandidate,
     Iterable<int> indices,
   ) async {
@@ -87,7 +89,7 @@ final class ProbedReferences {
         if (_probed.contains(_candidates[i])) _candidates[i]: i,
     };
     if (unsure.isEmpty) {
-      return refsByCandidate;
+      return null;
     }
     _probed.removeAll(unsure.keys);
     final fetched = await _fetch.references(

@@ -71,7 +71,7 @@ final class TestOnlyDeclarations {
         rootPath,
       );
       final fullRefs = await probedRefs.withFullReferencesOf(refs, testOnly);
-      if (identical(fullRefs, refs)) {
+      if (fullRefs == null) {
         return _report(candidates, testOnly, liveRefs, crossLib, rootPath);
       }
       refs = fullRefs;

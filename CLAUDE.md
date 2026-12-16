@@ -335,6 +335,9 @@ explicit null check.
   comment describes, or as parallel lists indexed by an int.
 - Pass typed values, such as a `ClassName`, through an API, and turn them into
   strings only where they are printed. Group related constants in an enum.
+- When a function that adds to its input can have nothing to add, return
+  `null` and let the caller write `?? refs`, instead of returning the input
+  for the caller to compare with `identical`.
 - In a function type, name every parameter or none.
 - Order branches so that each one returns before any work that it doesn't
   need.

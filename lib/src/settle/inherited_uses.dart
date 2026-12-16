@@ -72,9 +72,9 @@ final class InheritedUses {
   /// Returns [refsByCandidate] with the uses added to each member that the
   /// dead [spans] leave without a live use, and to its namesakes.
   ///
-  /// Returns [refsByCandidate] itself when no member needs a lookup. A member
-  /// is looked up at most once.
-  Future<List<List<Location>>> withUses(
+  /// Returns `null` when no member needs a lookup. A member is looked up at
+  /// most once.
+  Future<List<List<Location>>?> withUses(
     List<List<Location>> refsByCandidate,
     DeadSpans spans,
   ) async {
@@ -87,7 +87,7 @@ final class InheritedUses {
         )
         .toList();
     if (unsure.isEmpty) {
-      return refsByCandidate;
+      return null;
     }
     _pending.removeAll(unsure);
     final members = [for (final i in unsure) _candidates[i]];

@@ -171,7 +171,7 @@ final class Settler {
     DeadSpans firstSpans() => options.transitive
         ? _transitive.allUnreached(candidates, refs, rootPath)
         : .empty;
-    refs = await inheritedUses.withUses(refs, firstSpans());
+    refs = await inheritedUses.withUses(refs, firstSpans()) ?? refs;
     var deadSpans = firstSpans();
     if (options.transitive) {
       _log.info(
@@ -216,15 +216,15 @@ final class Settler {
         result.candidateOf,
         rootPath,
       );
-      refs = await probedRefs.withFullReferences(refs, sweep());
+      refs = await probedRefs.withFullReferences(refs, sweep()) ?? refs;
       // A dead member's coupled overrides make the spans larger than those
       // of round 1, so a member can lack a live use for the first time here.
       // When the lookup finds uses of one or keeps it, this round reported
       // it, so the next round has to run even if the spans stay the same.
       final spans = sweep();
       final withInheritedUses = await inheritedUses.withUses(refs, spans);
-      final lookedUp = !identical(withInheritedUses, refs);
-      refs = withInheritedUses;
+      final lookedUp = withInheritedUses != null;
+      refs = withInheritedUses ?? refs;
       final next = lookedUp ? sweep() : spans;
       if (next.sameAs(deadSpans) && !lookedUp) {
         if (round > 1) {
