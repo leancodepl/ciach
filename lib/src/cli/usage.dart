@@ -20,7 +20,7 @@ ciach $ciachVersion
 Find unused (never-referenced) declarations in a Dart/Flutter package.''';
 
 /// The text at the end of `--help`, below the options.
-String usageFooter() =>
+final usageFooter =
     '''
 Declaration kinds (-k, --kinds):
 ${_wrapped(kindNames, indent: '  ')}

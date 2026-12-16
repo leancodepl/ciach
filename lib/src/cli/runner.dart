@@ -23,7 +23,7 @@ final class CiachRunner extends CommandRunner<CiachOption<dynamic>, int> {
         'ciach',
         usageDescription,
         invocation: 'ciach [options] [path]',
-        rootFooter: usageFooter(),
+        rootFooter: usageFooter,
         options: CiachOption.values,
         usageOutput: UsageOutputHandler(
           sinks: .new(out: out, err: err),
