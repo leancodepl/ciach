@@ -369,6 +369,73 @@ const configFileName = 'ciach.yaml';
 /// The argument parser for [CiachOption.values].
 ArgParser buildParser() {
   final parser = ArgParser(usageLineLength: 100);
-  prepareOptionsForParsing(CiachOption.values, parser);
+  addOptionsToReceiver(
+    validateOptions(CiachOption.values),
+    _ArgParserOptions(parser),
+  );
   return parser;
+}
+
+/// Declares each option that it receives on [parser], and each group as a
+/// separator in the usage.
+///
+/// `package:config` has a receiver like this one, but doesn't export it.
+final class _ArgParserOptions implements OptionReceiver {
+  const _ArgParserOptions(this.parser);
+
+  final ArgParser parser;
+
+  @override
+  void addSeparator(String separator) => parser.addSeparator(separator);
+
+  @override
+  void addOption(OptionDefinition<dynamic> definition) {
+    // `validateOptions` returns only the options that have an `argName`.
+    final option = definition.option;
+    final name = option.argName!;
+    final aliases = option.argAliases ?? const <String>[];
+    switch (option) {
+      case FlagOption():
+        parser.addFlag(
+          name,
+          abbr: option.argAbbrev,
+          help: option.helpText,
+          defaultsTo: option.defaultValue(),
+          negatable: option.negatable,
+          hideNegatedUsage: option.hideNegatedUsage,
+          hide: option.hide,
+          aliases: aliases,
+        );
+      case MultiOption(:final multiParser):
+        parser.addMultiOption(
+          name,
+          abbr: option.argAbbrev,
+          help: option.helpText,
+          valueHelp: option.valueHelpString(),
+          allowed: option.allowedElementValues?.map(
+            multiParser.elementParser.format,
+          ),
+          allowedHelp: option.allowedHelp,
+          defaultsTo: option.defaultValue()?.map(
+            multiParser.elementParser.format,
+          ),
+          hide: option.hide,
+          splitCommas: multiParser.separator == ',',
+          aliases: aliases,
+        );
+      default:
+        parser.addOption(
+          name,
+          abbr: option.argAbbrev,
+          help: option.helpText,
+          valueHelp: option.valueHelpString(),
+          allowed: option.allowedValues?.map(option.valueParser.format),
+          allowedHelp: option.allowedHelp,
+          defaultsTo: option.defaultValueString(),
+          mandatory: option.mandatory,
+          hide: option.hide,
+          aliases: aliases,
+        );
+    }
+  }
 }

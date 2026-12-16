@@ -135,7 +135,7 @@ class ResolvedOptions {
 CiachConfiguration resolveConfiguration(ArgResults args, ConfigFile config) =>
     .resolve(
       options: CiachOption.values,
-      argResults: args,
+      parsedArgs: legacyParsedArgsFromArgResults(args),
       configBroker: config,
     );
 
