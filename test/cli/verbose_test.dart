@@ -10,8 +10,6 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 void main() {
-  final parser = buildParser();
-
   group('describeConfigSource', () {
     test('names the file it read and every option it set', () {
       final lines = describeConfigSource(
@@ -93,7 +91,7 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
   group('describeCi', () {
     List<String> describe(List<String> arguments, {CiRunner? detected}) {
       final resolved = resolveOptions(
-        resolveConfiguration(parser.parse(arguments), const .empty()),
+        resolveConfiguration(arguments, const .empty()),
         progressDefault: false,
         detectedCi: detected,
       );
@@ -135,10 +133,7 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
       List<String> arguments = const [],
       CiRunner? detectedCi,
     ]) {
-      final configuration = resolveConfiguration(
-        parser.parse(arguments),
-        const .empty(),
-      );
+      final configuration = resolveConfiguration(arguments, const .empty());
       final resolved = resolveOptions(
         configuration,
         progressDefault: false,
@@ -180,7 +175,7 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
 
     test('names the layer each value came from', () {
       final configuration = resolveConfiguration(
-        parser.parse(const ['--no-public', '--no-project-config']),
+        const ['--no-public', '--no-project-config'],
         .parse('''
 format: json
 remove: true

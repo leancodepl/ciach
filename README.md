@@ -195,12 +195,13 @@ that are report-only because removing them would not compile:
 | `--dart <path>` | auto | The `dart` to run the analysis server with. |
 | `--version` | — | Print the ciach version and exit. |
 | `-h, --help` | — | Print the usage information. |
+| `--completion <shell>` | — | Print the shell completion script for `bash`, `zsh`, `fish`, `powershell` or `carapace`. |
 
 ## Configuration file
 
-Every option except `--help`, `--version`, `--config` and `--no-config` can
-live in a `ciach.yaml` in the package root, keyed by its long name without the
-`--`, plus `path` for the positional argument:
+Every option except `--help`, `--completion`, `--version`, `--config` and
+`--no-config` can live in a `ciach.yaml` in the package root, keyed by its long
+name without the `--`, plus `path` for the positional argument:
 
 ```yaml
 public: false                     # --no-public

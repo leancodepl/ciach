@@ -1,4 +1,3 @@
-import 'package:args/args.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/ci.dart';
@@ -128,16 +127,19 @@ class ResolvedOptions {
   );
 }
 
-/// Resolves every [CiachOption] from [args] and [config], the command line
-/// winning over the file and the file over the default.
+/// Resolves every [CiachOption] from the command line [arguments] and
+/// [config], the command line winning over the file and the file over the
+/// default.
 ///
-/// Throws a [UsageException] listing every malformed value, from either layer.
-CiachConfiguration resolveConfiguration(ArgResults args, ConfigFile config) =>
-    .resolve(
-      options: CiachOption.values,
-      argResults: args,
-      configBroker: config,
-    );
+/// Throws a [UsageException] listing every problem, from either layer.
+CiachConfiguration resolveConfiguration(
+  List<String> arguments,
+  ConfigFile config,
+) => .resolve(
+  options: CiachOption.values,
+  args: arguments,
+  configBroker: config,
+);
 
 /// The settings of [configuration]. [detectedCi] is the service the environment
 /// says the run is on; `--ci` and `--no-ci` overrule it. [progressDefault]

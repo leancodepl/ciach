@@ -13,8 +13,6 @@ import 'package:test/test.dart';
 import '../support/format_exception.dart';
 
 void main() {
-  final parser = buildParser();
-
   /// Resolves [arguments] against [config], the environment-probed defaults
   /// given explicitly so no test depends on the terminal or CI it runs in.
   ResolvedOptions resolveWith(
@@ -23,7 +21,7 @@ void main() {
     required bool progressDefault,
     CiRunner? detectedCi,
   }) => resolveOptions(
-    resolveConfiguration(parser.parse(arguments), config),
+    resolveConfiguration(arguments, config),
     progressDefault: progressDefault,
     detectedCi: detectedCi,
   );
@@ -114,7 +112,9 @@ dart: /sdk/bin/dart
       // other way round holds too, but for the `entry-points` list, which has
       // no command-line spelling.
       final cliOnly = {'help', 'version', 'config', 'no-config'};
-      final optionNames = parser.options.keys.toSet().difference(cliOnly);
+      final optionNames = {
+        for (final option in CiachOption.values) ?option.option.argName,
+      }.difference(cliOnly);
 
       expect(configKeys.difference({'path', 'entry-points'}), optionNames);
     });
@@ -922,15 +922,14 @@ format: text''', origin: 'c.yaml'),
     });
 
     test('reports every problem at once, not just the first', () {
-      // An out-of-range `--format` is not among them: an option's `allowed`
-      // list is the arg parser's business, so that fails before resolution.
       expect(
-        () => resolve(const ['-k', 'klass', '-j', '0']),
+        () => resolve(const ['-k', 'klass', '-j', '0', '-f', 'nope']),
         throwsA(
           isUsageException(
             allOf(
               contains("Unknown kind 'klass'"),
               contains('below the minimum (1)'),
+              contains('`nope` is not an allowed value'),
             ),
           ),
         ),

@@ -1,5 +1,11 @@
 ## Unreleased
 
+- **Breaking:** The command line is stricter: `-j4`, an option that takes one
+  value given twice, a second path, and `--` are errors now. See
+  [MIGRATION.md](MIGRATION.md). `--help` has a new layout, usage errors are
+  worded differently, and `--completion <shell>` prints a shell completion
+  script.
+  ([#197](https://github.com/leancodepl/ciach/pull/197))
 - Stop reporting a member that a class inherits from a superclass or a mixin
   to implement an interface. `--remove` deleted it and broke the build. A
   call through one interface of a class now also keeps the members of the
