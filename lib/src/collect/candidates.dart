@@ -109,8 +109,8 @@ final class Candidate {
   /// them.
   final bool isInExposedType;
 
-  /// Whether `@visibleForTesting` annotates this declaration or the type that
-  /// declares it.
+  /// Whether `@visibleForTesting` from `package:meta` annotates this
+  /// declaration or the type that declares it.
   final bool isVisibleForTesting;
 
   bool get isInUnnamedExtension =>

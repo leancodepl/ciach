@@ -70,13 +70,13 @@ final class AnnotationNamedEntryPoint extends EntryPoint {
 
   bool _annotatesByName(ResolvedDeclaration declaration) {
     final tokens = declaration.leadingMetadata.toList();
-    return tokens.indexed.any(
-      (named) =>
-          named.$2.isAnnotationNamed(annotation) &&
-          packages.contains(declaration.annotationPackages[named.$2.start]) &&
-          (argument == null ||
-              tokens.annotationArgumentAfter(named.$1) == argument),
-    );
+    return tokens
+        .annotationsNamed(annotation, packages, declaration.annotationPackages)
+        .any(
+          (index) =>
+              argument == null ||
+              tokens.annotationArgumentAfter(index) == argument,
+        );
   }
 
   @override

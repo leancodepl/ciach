@@ -187,9 +187,7 @@ final class CandidateCollector {
         },
         isVisibleForTesting:
             (containerCandidate?.isVisibleForTesting ?? false) ||
-            leadingMetadata.any(
-              (token) => token.isAnnotationNamed('visibleForTesting'),
-            ),
+            _annotationPackages.marksVisibleForTesting(path, leadingMetadata),
       );
       final declaration = _kept.declarationOf(
         relativePath,

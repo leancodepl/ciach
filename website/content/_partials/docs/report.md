@@ -51,7 +51,7 @@ The tests are the files in a package's `test/`, `integration_test/`, `test_drive
 
 A declaration that only test-only code uses, such as a private helper of a test-only method, is test-only too, and its finding names what it is only referenced from: `(only referenced from test-only startsChain (lib/scenarios/test_only.dart:88))`. `--no-transitive` reports only the declarations that tests use directly.
 
-These findings follow the same rules as doc-only ones: they never count toward `--set-exit-if-changed`, `--remove` never touches them, and `-f github` gives them a `::notice`. A declaration that `@visibleForTesting` marks, or whose type it marks, is not reported, and neither is what it uses, since the annotation says that only tests should use it. If such a declaration is not used at all, it is reported as unused.
+These findings follow the same rules as doc-only ones: they never count toward `--set-exit-if-changed`, `--remove` never touches them, and `-f github` gives them a `::notice`. A declaration that `@visibleForTesting` from `package:meta` marks, or whose type it marks, is not reported, and neither is what it uses, since the annotation says that only tests should use it. If such a declaration is not used at all, it is reported as unused.
 
 ### Empty files
 
