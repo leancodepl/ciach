@@ -8,17 +8,20 @@
  *     - mark-ai-provenance
  */
 
-import 'package:args/args.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/option_values.dart';
 import 'package:config/config.dart';
 
 /// The `entry-points` list of `{name, glob}` and `{annotation, glob}` rules.
-/// It has no command-line form; `ConfigFile` hands it over already parsed and
-/// validated.
+/// It has no command-line form, so the usage leaves it out; `ConfigFile` hands
+/// it over already parsed and validated.
 final class EntryPointsOption extends ConfigOptionBase<List<EntryPoint>> {
   const EntryPointsOption({required super.configKey, super.helpText})
-    : super(valueParser: const _EntryPointsParser(), defaultsTo: const []);
+    : super(
+        valueParser: const _EntryPointsParser(),
+        defaultsTo: const [],
+        hide: true,
+      );
 }
 
 /// Never reached: the config layer supplies the parsed list, and there is no
@@ -80,9 +83,11 @@ enum CiachOption<V> implements OptionDefinition<V> {
           'Ignore any config file, including one that would be discovered automatically. Cannot be combined with --config.',
     ),
   ),
+  // Hidden: the `--help` header describes it, above the option list.
   path(
     StringOption(
       argPos: 0,
+      hide: true,
       configKey: '/path',
       defaultsTo: '.',
       helpText: 'Package root to analyze.',
@@ -366,67 +371,6 @@ typedef CiachConfiguration = Configuration<CiachOption<dynamic>>;
 /// The file name config discovery looks for in the project directory.
 const configFileName = 'ciach.yaml';
 
-/// The argument parser for [CiachOption.values].
-ArgParser buildParser() {
-  final parser = ArgParser(usageLineLength: 100);
-  addOptionsToReceiver(
-    validateOptions(CiachOption.values),
-    _ArgParserOptions(parser),
-  );
-  return parser;
-}
-
-/// Declares each option that it receives on [parser], and each group as a
-/// separator in the usage.
-///
-/// `package:config` has a receiver like this one, but doesn't export it.
-final class _ArgParserOptions implements OptionReceiver {
-  const _ArgParserOptions(this.parser);
-
-  final ArgParser parser;
-
-  @override
-  void addSeparator(String separator) => parser.addSeparator(separator);
-
-  @override
-  void addOption(OptionDefinition<dynamic> definition) {
-    // `validateOptions` returns only the options that have an `argName`.
-    final option = definition.option;
-    final name = option.argName!;
-    switch (option) {
-      case FlagOption():
-        parser.addFlag(
-          name,
-          abbr: option.argAbbrev,
-          help: option.helpText,
-          defaultsTo: option.defaultValue(),
-          negatable: option.negatable,
-        );
-      case MultiOption(:final multiParser):
-        parser.addMultiOption(
-          name,
-          abbr: option.argAbbrev,
-          help: option.helpText,
-          valueHelp: option.valueHelpString(),
-          allowed: option.allowedElementValues?.map(
-            multiParser.elementParser.format,
-          ),
-          allowedHelp: option.allowedHelp,
-          defaultsTo: option.defaultValue()?.map(
-            multiParser.elementParser.format,
-          ),
-          splitCommas: multiParser.separator == ',',
-        );
-      default:
-        parser.addOption(
-          name,
-          abbr: option.argAbbrev,
-          help: option.helpText,
-          valueHelp: option.valueHelpString(),
-          allowed: option.allowedValues?.map(option.valueParser.format),
-          allowedHelp: option.allowedHelp,
-          defaultsTo: option.defaultValueString(),
-        );
-    }
-  }
-}
+/// The `--help` list of [CiachOption.values], wrapped at 100 columns.
+String optionsUsage() =>
+    OptionsUsageGenerator(CiachOption.values, lineLength: 100).generate();

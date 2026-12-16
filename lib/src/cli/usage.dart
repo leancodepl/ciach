@@ -8,13 +8,12 @@
  *     - mark-ai-provenance
  */
 
-import 'package:args/args.dart';
 import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/option_values.dart';
 import 'package:ciach/src/version.dart';
 
-/// The full `--help` text, wrapping [parser]'s generated option list.
-String usage(ArgParser parser) =>
+/// The full `--help` text, wrapping the generated option list.
+String usage() =>
     '''
 ciach $ciachVersion
 
@@ -24,8 +23,7 @@ Usage: ciach [options] [path]
 
   path   Package root to analyze (defaults to the current directory).
 
-${parser.usage}
-
+${optionsUsage()}
 Declaration kinds (-k, --kinds):
 ${_wrapped(kindNames, indent: '  ')}
 

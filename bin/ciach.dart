@@ -10,7 +10,6 @@
 
 import 'dart:io';
 
-import 'package:args/args.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/ci.dart';
@@ -49,45 +48,46 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
-/// [arguments] parsed by [parser], or `null` after logging why they don't
-/// parse: a removed option is named with what replaced it, anything else comes
-/// with the usage.
-ArgResults? _parse(ArgParser parser, List<String> arguments) {
+/// The options on the command line [arguments], without the config file, or
+/// `null` after logging why they don't resolve: a removed option is named with
+/// what replaced it, anything else comes with the usage.
+CiachConfiguration? _parse(List<String> arguments) {
   if (removedOptionMessage(arguments) case final message?) {
     _log.severe(message);
     return null;
   }
-  try {
-    return parser.parse(arguments);
-  } on FormatException catch (e) {
+  final CiachConfiguration commandLine = .resolveNoExcept(
+    options: CiachOption.values,
+    args: arguments,
+  );
+  if (commandLine.errors.isNotEmpty) {
     _log.severe('''
-${e.message}
+${commandLine.formattedErrors.join('\n')}
 
-${usage(parser)}''');
+${usage()}''');
     return null;
   }
+  return commandLine;
 }
 
 Future<int> _run(List<String> arguments) async {
-  final parser = buildParser();
-
-  final args = _parse(parser, arguments);
-  if (args == null) {
+  final commandLine = _parse(arguments);
+  if (commandLine == null) {
     return 2;
   }
 
-  if (args.flag('help')) {
-    _console.output(usage(parser));
+  if (commandLine.value(CiachOption.help)) {
+    _console.output(usage());
     return 0;
   }
 
-  if (args.flag('version')) {
+  if (commandLine.value(CiachOption.version)) {
     _console.output('ciach $ciachVersion');
     return 0;
   }
 
-  final ignoreConfig = args.flag('no-config');
-  final explicitConfig = args.option('config');
+  final ignoreConfig = commandLine.value(CiachOption.noConfig);
+  final explicitConfig = commandLine.optionalValue(CiachOption.config);
   if (ignoreConfig && explicitConfig != null) {
     _log.severe('--config cannot be combined with --no-config.');
     return 2;
@@ -95,10 +95,10 @@ Future<int> _run(List<String> arguments) async {
 
   // The root named on the command line: a config file's own `path` can't decide
   // where that file is read from.
-  final projectDir = args.rest.isEmpty ? '.' : args.rest.first;
+  final projectDir = commandLine.value(CiachOption.path);
 
   final loaded = _loadOptions(
-    args,
+    arguments,
     projectDir: projectDir,
     explicitConfig: explicitConfig,
     ignoreConfig: ignoreConfig,
@@ -259,15 +259,15 @@ bool _analysisRootIsValid(FinderOptions options) {
   return true;
 }
 
-/// The options [args] resolve to with the config file, or `null` once it has
-/// logged why they don't.
+/// The options that [arguments] resolve to with the config file, or `null`
+/// once it has logged why they don't.
 ({
   ConfigFile config,
   CiachConfiguration configuration,
   ResolvedOptions resolved,
 })?
 _loadOptions(
-  ArgResults args, {
+  List<String> arguments, {
   required String projectDir,
   required String? explicitConfig,
   required bool ignoreConfig,
@@ -278,7 +278,7 @@ _loadOptions(
       explicitPath: explicitConfig,
       ignore: ignoreConfig,
     );
-    final configuration = resolveConfiguration(args, config);
+    final configuration = resolveConfiguration(arguments, config);
     final resolved = resolveOptions(
       configuration,
       // Progress goes to stderr, so default it on only for a terminal.

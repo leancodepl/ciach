@@ -1,8 +1,7 @@
 import 'dart:io';
 
-import 'package:args/args.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
+import 'package:config/config.dart';
 
 /// Checks the CHANGELOG.md entries added since a base revision: each ends with
 /// a link to its pull request, `([#N](https://github.com/leancodepl/ciach/pull/N))`,
@@ -12,14 +11,10 @@ import 'package:collection/collection.dart';
 /// With `--pr`, a new entry must link that pull request, unless it rewords an
 /// entry of one the base already links.
 Future<void> main(List<String> args) async {
-  final options =
-      (ArgParser()
-            ..addOption('base', defaultsTo: 'origin/main')
-            ..addOption('pr'))
-          .parse(args);
+  final options = Configuration.resolve(options: _Option.values, args: args);
   final base = await Process.run('git', [
     'show',
-    '${options.option('base')}:CHANGELOG.md',
+    '${options.value(_Option.base)}:CHANGELOG.md',
   ]);
   if (base.exitCode != 0) {
     stderr.write(base.stderr);
@@ -28,12 +23,33 @@ Future<void> main(List<String> args) async {
   final errors = changelogErrors(
     File('CHANGELOG.md').readAsStringSync(),
     base: base.stdout as String,
-    pr: options.option('pr')?.let(int.parse),
+    pr: options.optionalValue(_Option.pr),
   );
   if (errors.isNotEmpty) {
     stderr.writeln(errors.join('\n\n'));
     exit(1);
   }
+}
+
+enum _Option<V> implements OptionDefinition<V> {
+  base(
+    StringOption(
+      argName: 'base',
+      defaultsTo: 'origin/main',
+      helpText: 'The revision to compare CHANGELOG.md with.',
+    ),
+  ),
+  pr(
+    IntOption(
+      argName: 'pr',
+      helpText: 'The pull request that the new entries link.',
+    ),
+  );
+
+  const _Option(this.option);
+
+  @override
+  final ConfigOptionBase<V> option;
 }
 
 /// What is wrong with the entries of [changelog] that [base] doesn't have.

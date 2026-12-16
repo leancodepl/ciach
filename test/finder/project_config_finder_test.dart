@@ -4,7 +4,6 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
-import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/options.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:path/path.dart' as p;
@@ -273,10 +272,10 @@ void unusedRouteHelper() {}
     'by default, the messages of the gen-l10n template are reported, report-only',
     () async {
       final resolved = resolveOptions(
-        resolveConfiguration(
-          buildParser().parse([package.path, '--exported-packages=']),
-          const .empty(),
-        ),
+        resolveConfiguration([
+          package.path,
+          '--exported-packages=',
+        ], const .empty()),
         progressDefault: false,
         detectedCi: null,
       );
