@@ -1,0 +1,40 @@
+---
+paths:
+  - "test/**"
+  - "tool/ciach_lints/test/**"
+  - "example/**"
+---
+
+# Tests
+
+- A test name states the scenario and the result in full words, with code in
+  backticks.
+- Cover the boundaries and every equivalent form: the first, last and only
+  element, all of them, mixed dead and live parts, an enhanced enum, generic
+  classes, methods and extensions, positional and named parameters, each
+  syntax that can name a declaration (`is`, `is!`, `.new()`, `.named()`,
+  `Class.new`), and the neighboring kinds that must not change.
+- When the code handles one place where a form can appear, test the others
+  too: `super.x` in a constructor in the class body and in a primary
+  constructor. A rule that matches by name gets a test with an unrelated
+  declaration of the same name. Compile each negative case to check that it
+  really differs.
+- Compare records, not strings that encode several fields, and call the code
+  under test once per test.
+- One test pins each default; other tests and group names don't restate it.
+- Put each case under the test that names it.
+- Keep a mechanism's fixtures together under `example/lib/scenarios/`, named
+  after the mechanism, so that `example/` covers every kind that ciach
+  reports. Name each fixture file and its classes after the case that they
+  cover, such as `operators_unscanned_override.dart`, not after a made-up
+  example such as `operators_ring.dart` with a class `Ring`. When a change
+  forces an edit to an unrelated fixture, add a comment there that says why.
+- Test your own code, not the behavior of a library that it calls.
+- Test a function by calling it and checking its result, in the test file
+  named after its library: `promotion_test.dart` calls `isPromotable`, not the
+  fix that uses it. Leave its callers' tests to what the callers add.
+- Before refactoring code that prints output, pin the output with a test.
+- Don't pin output that you know is invalid Dart without saying so in the
+  pull request.
+- Check hashing and bit operations against a published value.
+- A check that you run to answer a reviewer becomes a committed test.
