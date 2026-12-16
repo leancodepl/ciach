@@ -19,10 +19,8 @@ changelog, pull request descriptions and review replies.
 - Make every reference clear. Write "too", "also", "both", "there", "these
   prefixes" or "the change" only when the same sentence names what they refer
   to. Don't leave out a predicate ("each member is a finding, but they aren't")
-  or use a pronoun that could mean two things: "the declarations that only
-  tests use, and what only they use" read as one idea said twice, so name
-  the case instead ("such as a helper that only a test-only method calls").
-  In a doc comment, name the parameters you mean: `[rootPath]`.
+  or use a pronoun that could mean two things. In a doc comment, name the
+  parameters you mean: `[rootPath]`.
 - Use the Dart spec's terms ("mixin application class"), not analysis server
   enum names (`CLASS_TYPE_ALIAS`). Don't use a term that you coined, such as
   "walk" for a recursive pass or "fact" for a kind of server request, also
@@ -36,9 +34,13 @@ changelog, pull request descriptions and review replies.
   `@visibleForTesting`" suggests that several packages declare it), and
   whether it can be read a second way ("on the line before a declaration or
   after it").
-- Don't pad. Leave out the history of which version added what, and notes about
-  versions that every supported setup already has; the `sdk:` constraint in
-  `pubspec.yaml` says what is supported.
+- Don't pad. Leave out a clause or an example that the rest of the sentence
+  already covers: "the declarations that only tests use" includes a helper
+  that only a test-only method calls, so "and what only they use" and "such
+  as a helper that only a test-only method calls" both repeat it. Leave out
+  the history of which version added what, and notes about versions that
+  every supported setup already has; the `sdk:` constraint in `pubspec.yaml`
+  says what is supported.
 - Don't repeat a word a few words after you used it ("Detect CI. In CI, …").
 - Use US spelling, and a neutral tone in docs: "the marker says that they are
   kept on purpose", not "you said so".
