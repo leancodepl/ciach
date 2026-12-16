@@ -18,6 +18,7 @@ import 'package:ciach/src/settle/unused_parameters.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/dart_analyze.dart';
 import '../support/example_package.dart';
 
 /// Runs the finder on `example/lib/scenarios/unused_parameters.dart`, whose
@@ -196,10 +197,7 @@ void main() {
         copy.path,
       );
 
-      final analysis = await Process.run(Platform.resolvedExecutable, [
-        'analyze',
-        'lib/scenarios',
-      ], workingDirectory: copy.path);
+      final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
       expect(
         analysis.exitCode,
         0,
