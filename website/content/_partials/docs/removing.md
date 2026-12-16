@@ -25,6 +25,7 @@ Removal acts on whatever the finder reports, so it inherits the same false-posit
 ### What goes with a removed declaration
 
 - Its overrides, wherever they live: a call through any subclass would have referenced the member, so they are dead too.
+- For an unused parameter, its argument at every call.
 - A file left with only `library`, `import` or `part of` directives, an empty file found before removal, and the `import`s of them elsewhere. A file that still `export`s or owns a `part` stays.
 - A class or mixin whose members are all unused and that only `with` or `implements` clauses name is reported and removed whole, from those clauses too, type arguments included. If other code names it, say as a type or after `extends`, or if it is the only mixin of `class A = B with M;`, only its members go, and the summary lists the emptied declaration.
 
@@ -43,5 +44,6 @@ Findings that cannot be removed without breaking the build are report-only, mark
 | The sole constructor of a live class with `final` fields, or whose superclass needs constructor arguments | the implicit default constructor can't replace it |
 | A primary constructor or its declaring parameters | only part of the class header |
 | A member whose override is a declaring parameter, or is in a file the run didn't scan | that override can't be deleted, and would be left overriding nothing |
+| An unused parameter in one of the cases that [Unused parameters](#unused-parameters) lists | ciach can't delete every argument for it safely |
 | A gen-l10n message | gen-l10n would generate it again from the ARB file |
 | A type that only doc comments mention | the links would dangle |

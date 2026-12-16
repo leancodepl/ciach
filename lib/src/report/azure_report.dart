@@ -14,7 +14,8 @@ import 'package:ciach/src/util/extensions.dart';
 
 /// [Azure Pipelines logging commands][] — one `task.logissue` warning per
 /// finding, which the run's summary lists with its file and line. Azure has
-/// no severity below a warning, so doc-only findings are warnings too.
+/// no severity below a warning, so doc-only and test-only findings are
+/// warnings too.
 ///
 /// [pathPrefix] is prepended to each path, as in `githubReport`.
 ///

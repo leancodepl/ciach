@@ -14,10 +14,16 @@ final class DeadSpans {
   DeadSpans._(this._byPath);
 
   /// The spans of the findings `--remove` would delete, by absolute path.
-  factory DeadSpans.of(Iterable<UnusedDeclaration> findings, String rootPath) {
+  /// With [withReportOnly], the spans of the report-only findings are
+  /// included.
+  factory DeadSpans.of(
+    Iterable<UnusedDeclaration> findings,
+    String rootPath, {
+    bool withReportOnly = false,
+  }) {
     final byPath = <String, List<_Span>>{};
     for (final finding in findings) {
-      if (finding.removalBlocked) {
+      if (finding.removalBlocked && !withReportOnly) {
         continue;
       }
       byPath
@@ -121,6 +127,25 @@ final class DeadSpans {
     final start = _start(finding.fullRange);
     return spans.any(
       (span) => !identical(span.owner, finding) && _contains(span.range, start),
+    );
+  }
+
+  /// Removes from [unused] each member reported only because its class is
+  /// unused. Removing the class removes the member, so the member is not
+  /// reported separately.
+  static void dropEnclosedInDead(
+    List<UnusedDeclaration> unused,
+    DeadSpans deadSpans,
+    String rootPath,
+  ) {
+    if (deadSpans.isEmpty) {
+      return;
+    }
+    final removable = DeadSpans.of(unused, rootPath);
+    unused.removeWhere(
+      (finding) =>
+          finding.onlyReferencedFrom.isNotEmpty &&
+          removable.enclosesInAnother(finding, rootPath),
     );
   }
 

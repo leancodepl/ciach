@@ -34,7 +34,7 @@ Each finding becomes a `::warning` annotation on the PR diff, and the job fails 
 - script: dart pub get && dart run ciach
 ```
 
-On Azure Pipelines each finding becomes a warning in the run's summary (doc-only ones too: Azure has nothing below a warning). On TeamCity each one is an inspection on the build's Inspections tab, a doc-only one a weak warning. Run ciach from the checkout root on TeamCity, which names no checkout to it.
+On Azure Pipelines each finding becomes a warning in the run's summary (doc-only and test-only ones too: Azure has nothing below a warning). On TeamCity each one is an inspection on the build's Inspections tab, a doc-only or test-only one a weak warning. Run ciach from the checkout root on TeamCity, which names no checkout to it.
 
 ### Reports for other tools
 
@@ -54,4 +54,4 @@ ciach:
       codequality: gl-code-quality-report.json
 ```
 
-Unused findings and empty files are warnings (`minor` in GitLab), doc-only findings a severity lower. GitLab fingerprints leave out the line, so a finding that only moved is not reported as new.
+Unused findings and empty files are warnings (`minor` in GitLab), doc-only and test-only findings a severity lower. GitLab fingerprints leave out the line, so a finding that only moved is not reported as new.

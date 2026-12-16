@@ -17,12 +17,15 @@ import 'package:ciach/src/cli/ci.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/ciach_kernel.dart';
+
 void main() {
   // Drives the real binary and asserts its exit code.
   final fixturePath = p.join(Directory.current.path, 'example');
-  final entrypoint = p.join(Directory.current.path, 'bin', 'ciach.dart');
+  late String ciachKernel;
 
   setUpAll(() async {
+    ciachKernel = await compileCiachKernel();
     // pub get first: the analyzer needs the fixture's package_config.json.
     final config = File(
       p.join(fixturePath, '.dart_tool', 'package_config.json'),
@@ -45,7 +48,7 @@ void main() {
     String? workingDirectory,
   }) => Process.run(
     Platform.resolvedExecutable,
-    ['run', entrypoint, fixturePath, '--no-progress', ...args],
+    [ciachKernel, fixturePath, '--no-progress', ...args],
     workingDirectory: workingDirectory,
     environment: {
       for (final runner in CiRunner.values) ...{

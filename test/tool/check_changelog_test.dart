@@ -69,6 +69,34 @@ void main() {
     );
   });
 
+  test('passes an entry that links its pull request after another one', () {
+    expect(
+      _errors('''
+- New.
+  ([#6](https://github.com/leancodepl/ciach/pull/6),
+  [#7](https://github.com/leancodepl/ciach/pull/7))'''),
+      isEmpty,
+    );
+  });
+
+  test('flags several links when none is to its pull request', () {
+    expect(
+      _errors(
+        '- New. ([#6](https://github.com/leancodepl/ciach/pull/6), [#8](https://github.com/leancodepl/ciach/pull/8))',
+      ),
+      hasLength(1),
+    );
+  });
+
+  test('flags several links when one number differs from its URL', () {
+    expect(
+      _errors(
+        '- New. ([#6](https://github.com/leancodepl/ciach/pull/6), [#7](https://github.com/leancodepl/ciach/pull/8))',
+      ),
+      hasLength(1),
+    );
+  });
+
   test('passes any pull request without --pr', () {
     expect(
       _errors(

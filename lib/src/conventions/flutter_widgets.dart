@@ -52,9 +52,7 @@ extension FlutterWidgets on SourceIndex {
     return state != null &&
         state.type == 'class' &&
         state.text == 'State' &&
-        keyword != null &&
-        keyword.isKeyword &&
-        keyword.text == 'extends';
+        (keyword?.isKeywordNamed('extends') ?? false);
   }
 
   /// The extra spans to remove alongside a dead [widget] class: each

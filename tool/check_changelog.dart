@@ -1,23 +1,20 @@
 import 'dart:io';
 
-import 'package:args/args.dart';
-import 'package:ciach/src/util/extensions.dart';
+import 'package:collection/collection.dart';
+import 'package:config/config.dart';
 
 /// Checks the CHANGELOG.md entries added since a base revision: each ends with
-/// a link to its pull request, `([#N](https://github.com/leancodepl/ciach/pull/N))`.
+/// a link to its pull request, `([#N](https://github.com/leancodepl/ciach/pull/N))`,
+/// or with links to several, `([#N](…), [#M](…))`.
 ///
 /// Usage: `dart run tool/check_changelog.dart [--base origin/main] [--pr N]`.
 /// With `--pr`, a new entry must link that pull request, unless it rewords an
 /// entry of one the base already links.
 Future<void> main(List<String> args) async {
-  final options =
-      (ArgParser()
-            ..addOption('base', defaultsTo: 'origin/main')
-            ..addOption('pr'))
-          .parse(args);
+  final options = Configuration.resolve(options: _Option.values, args: args);
   final base = await Process.run('git', [
     'show',
-    '${options.option('base')}:CHANGELOG.md',
+    '${options.value(_Option.base)}:CHANGELOG.md',
   ]);
   if (base.exitCode != 0) {
     stderr.write(base.stderr);
@@ -26,12 +23,33 @@ Future<void> main(List<String> args) async {
   final errors = changelogErrors(
     File('CHANGELOG.md').readAsStringSync(),
     base: base.stdout as String,
-    pr: options.option('pr')?.let(int.parse),
+    pr: options.optionalValue(_Option.pr),
   );
   if (errors.isNotEmpty) {
     stderr.writeln(errors.join('\n\n'));
     exit(1);
   }
+}
+
+enum _Option<V> implements OptionDefinition<V> {
+  base(
+    StringOption(
+      argName: 'base',
+      defaultsTo: 'origin/main',
+      helpText: 'The revision to compare CHANGELOG.md with.',
+    ),
+  ),
+  pr(
+    IntOption(
+      argName: 'pr',
+      helpText: 'The pull request that the new entries link.',
+    ),
+  );
+
+  const _Option(this.option);
+
+  @override
+  final ConfigOptionBase<V> option;
 }
 
 /// What is wrong with the entries of [changelog] that [base] doesn't have.
@@ -41,13 +59,15 @@ List<String> changelogErrors(
   int? pr,
 }) {
   final old = _entries(base).toSet();
-  final linkedBefore = {for (final entry in old) ?_linkedPr(entry)};
-  String? error(String entry) => switch (_linkedPr(entry)) {
-    null =>
+  final linkedBefore = {for (final entry in old) ..._linkedPrs(entry)};
+  String? error(String entry) => switch (_linkedPrs(entry)) {
+    [] =>
       'Does not end with ([#N]($_pulls/N)), N being its pull request:\n$entry',
     final linked
-        when pr != null && linked != pr && !linkedBefore.contains(linked) =>
-      'Links #$linked instead of #$pr:\n$entry',
+        when pr != null &&
+            !linked.contains(pr) &&
+            linked.none(linkedBefore.contains) =>
+      'Links ${linked.map((n) => '#$n').join(', ')} instead of #$pr:\n$entry',
     _ => null,
   };
   return [
@@ -56,13 +76,30 @@ List<String> changelogErrors(
   ];
 }
 
-/// The pull request linked at the end of [entry].
-int? _linkedPr(String entry) => _link.firstMatch(entry)?[1]!.let(int.parse);
+/// The pull requests linked at the end of [entry], or none when a link's
+/// number differs from its URL.
+List<int> _linkedPrs(String entry) {
+  final links = [
+    for (final link in _link.allMatches(_links.firstMatch(entry)?[1] ?? ''))
+      (number: link[1]!, url: link[2]!),
+  ];
+  return links.every((link) => link.number == link.url)
+      ? [for (final link in links) .parse(link.number)]
+      : const [];
+}
 
 const _pulls = 'https://github.com/leancodepl/ciach/pull';
 
-/// A link to a pull request ending an entry, with the same number twice.
-final _link = RegExp(r'\(\[#(\d+)\]\(' + RegExp.escape(_pulls) + r'/\1\)\)$');
+/// A link to a pull request: `[#N](…/pull/N)`.
+final _linkPattern = r'\[#(\d+)\]\(' + RegExp.escape(_pulls) + r'/(\d+)\)';
+
+final _link = RegExp(_linkPattern);
+
+/// The links that end an entry, in parentheses and separated by commas, also
+/// across lines.
+final _links = RegExp(
+  r'\(((?:' + _linkPattern + r')(?:,\s+' + _linkPattern + r')*)\)$',
+);
 
 /// The `- ` list items, each with its continuation lines.
 Iterable<String> _entries(String changelog) sync* {

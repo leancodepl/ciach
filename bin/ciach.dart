@@ -10,7 +10,6 @@
 
 import 'dart:io';
 
-import 'package:args/args.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/ci.dart';
@@ -19,14 +18,14 @@ import 'package:ciach/src/cli/console.dart';
 import 'package:ciach/src/cli/options.dart';
 import 'package:ciach/src/cli/removed_options.dart';
 import 'package:ciach/src/cli/report.dart';
-import 'package:ciach/src/cli/usage.dart';
+import 'package:ciach/src/cli/runner.dart';
 import 'package:ciach/src/cli/verbose.dart';
 import 'package:ciach/src/report/text_report.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
-import 'package:ciach/src/version.dart';
 import 'package:collection/collection.dart';
+import 'package:config/command.dart';
 import 'package:config/config.dart';
 
 final _log = Logger('ciach.cli');
@@ -49,56 +48,32 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
-/// [arguments] parsed by [parser], or `null` after logging why they don't
-/// parse: a removed option is named with what replaced it, anything else comes
-/// with the usage.
-ArgResults? _parse(ArgParser parser, List<String> arguments) {
+Future<int> _run(List<String> arguments) async {
   if (removedOptionMessage(arguments) case final message?) {
     _log.severe(message);
-    return null;
+    return 2;
   }
   try {
-    return parser.parse(arguments);
-  } on FormatException catch (e) {
-    _log.severe('''
-${e.message}
-
-${usage(parser)}''');
-    return null;
+    return await CiachRunner(scan: _scan).run(arguments) ?? 0;
+  } on UsageException {
+    // The runner has printed the problems and the usage.
+    return 2;
   }
 }
 
-Future<int> _run(List<String> arguments) async {
-  final parser = buildParser();
-
-  final args = _parse(parser, arguments);
-  if (args == null) {
-    return 2;
-  }
-
-  if (args.flag('help')) {
-    _console.output(usage(parser));
-    return 0;
-  }
-
-  if (args.flag('version')) {
-    _console.output('ciach $ciachVersion');
-    return 0;
-  }
-
-  final ignoreConfig = args.flag('no-config');
-  final explicitConfig = args.option('config');
-  if (ignoreConfig && explicitConfig != null) {
-    _log.severe('--config cannot be combined with --no-config.');
-    return 2;
-  }
+/// Scans the package that the command line in [context] names, with the
+/// config file that it chooses, and returns the exit code.
+Future<int> _scan(CiachContext context) async {
+  final commandLine = context.config;
+  final ignoreConfig = commandLine.value(CiachOption.noConfig);
+  final explicitConfig = commandLine.optionalValue(CiachOption.config);
 
   // The root named on the command line: a config file's own `path` can't decide
   // where that file is read from.
-  final projectDir = args.rest.isEmpty ? '.' : args.rest.first;
+  final projectDir = commandLine.value(CiachOption.path);
 
   final loaded = _loadOptions(
-    args,
+    context.provider.fetch<OriginalCommandLine>().args,
     projectDir: projectDir,
     explicitConfig: explicitConfig,
     ignoreConfig: ignoreConfig,
@@ -259,15 +234,15 @@ bool _analysisRootIsValid(FinderOptions options) {
   return true;
 }
 
-/// The options [args] resolve to with the config file, or `null` once it has
-/// logged why they don't.
+/// The options that [arguments] resolve to with the config file, or `null`
+/// once it has logged why they don't.
 ({
   ConfigFile config,
   CiachConfiguration configuration,
   ResolvedOptions resolved,
 })?
 _loadOptions(
-  ArgResults args, {
+  List<String> arguments, {
   required String projectDir,
   required String? explicitConfig,
   required bool ignoreConfig,
@@ -278,7 +253,7 @@ _loadOptions(
       explicitPath: explicitConfig,
       ignore: ignoreConfig,
     );
-    final configuration = resolveConfiguration(args, config);
+    final configuration = resolveConfiguration(arguments, config);
     final resolved = resolveOptions(
       configuration,
       // Progress goes to stderr, so default it on only for a terminal.

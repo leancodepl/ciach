@@ -8,17 +8,24 @@
  *     - mark-ai-provenance
  */
 
-import 'package:args/args.dart';
+import 'dart:io';
+
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/option_values.dart';
+import 'package:ciach/src/version.dart';
+import 'package:config/command.dart';
 import 'package:config/config.dart';
 
 /// The `entry-points` list of `{name, glob}` and `{annotation, glob}` rules.
-/// It has no command-line form; `ConfigFile` hands it over already parsed and
-/// validated.
+/// It has no command-line form, so the usage leaves it out; `ConfigFile` hands
+/// it over already parsed and validated.
 final class EntryPointsOption extends ConfigOptionBase<List<EntryPoint>> {
   const EntryPointsOption({required super.configKey, super.helpText})
-    : super(valueParser: const _EntryPointsParser(), defaultsTo: const []);
+    : super(
+        valueParser: const _EntryPointsParser(),
+        defaultsTo: const [],
+        hide: true,
+      );
 }
 
 /// Never reached: the config layer supplies the parsed list, and there is no
@@ -38,32 +45,38 @@ const _outputGroup = OptionGroup('Output');
 const _ciGroup = OptionGroup('Exit code and removal');
 const _serverGroup = OptionGroup('Analysis server');
 
+/// Prints the ciach version, in place of a scan.
+final class VersionOption extends FlagOption with ActionOptionMixin<bool> {
+  const VersionOption()
+    : super(
+        argName: 'version',
+        negatable: false,
+        helpText: 'Print the ciach version and exit.',
+      );
+
+  @override
+  R? run<O extends OptionDefinition<dynamic>, R>(CommandContext<O, R> context) {
+    stdout.writeln('ciach $ciachVersion');
+    return null;
+  }
+}
+
+const _configFileGroup = MutuallyExclusive(
+  'Which config file',
+  mode: .allowDefaults,
+);
+
 /// Every setting ciach accepts, declared once for the command line, the config
-/// file (`configKey`) and its default.
+/// file (`configKey`) and its default. `--help` is built into the runner.
 ///
-/// [help], [version], [config] and [noConfig] have no `configKey`: a config
-/// file doesn't get to decide whether it is read, or what ciach is called.
+/// [version], [config] and [noConfig] have no `configKey`: a config file
+/// doesn't get to decide whether it is read, or what ciach is called.
 enum CiachOption<V> implements OptionDefinition<V> {
-  help(
-    FlagOption(
-      argName: 'help',
-      argAbbrev: 'h',
-      negatable: false,
-      defaultsTo: false,
-      helpText: 'Print this usage information.',
-    ),
-  ),
   // No `-v`: that is --verbose.
-  version(
-    FlagOption(
-      argName: 'version',
-      negatable: false,
-      defaultsTo: false,
-      helpText: 'Print the ciach version and exit.',
-    ),
-  ),
+  version(VersionOption()),
   config(
     StringOption(
+      group: _configFileGroup,
       argName: 'config',
       valueHelp: 'path',
       helpText:
@@ -73,6 +86,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
   // A flag of its own, not a negated `config` — that name is the option above.
   noConfig(
     FlagOption(
+      group: _configFileGroup,
       argName: 'no-config',
       negatable: false,
       defaultsTo: false,
@@ -83,6 +97,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
   path(
     StringOption(
       argPos: 0,
+      valueHelp: 'path',
       configKey: '/path',
       defaultsTo: '.',
       helpText: 'Package root to analyze.',
@@ -147,7 +162,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
       configKey: '/transitive',
       defaultsTo: true,
       helpText:
-          'Also report declarations referenced only from other findings, and cycles of declarations that only reference each other, each naming what it is only referenced from. Disable to report only what nothing references at all.',
+          'Also report declarations referenced only from other findings, and cycles of declarations that only reference each other, each naming what it is only referenced from. Declarations that only test-only code uses are listed as test-only. Disable to report only what nothing references at all, and to list only what tests use directly as test-only.',
     ),
   ),
   exclude(
@@ -365,10 +380,3 @@ typedef CiachConfiguration = Configuration<CiachOption<dynamic>>;
 
 /// The file name config discovery looks for in the project directory.
 const configFileName = 'ciach.yaml';
-
-/// The argument parser for [CiachOption.values].
-ArgParser buildParser() {
-  final parser = ArgParser(usageLineLength: 100);
-  prepareOptionsForParsing(CiachOption.values, parser);
-  return parser;
-}

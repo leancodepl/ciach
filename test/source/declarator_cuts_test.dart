@@ -62,7 +62,7 @@ void main() {
     await fetch.fetchSelectionRanges(client, {
       path: {for (final declarator in removed) declarator.name},
     });
-    await fetch.fetchSelectionRanges(
+    await fetch.fetchSelectionRangesAt(
       client,
       sources.otherDeclaratorNames(removed),
     );

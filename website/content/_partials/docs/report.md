@@ -36,6 +36,23 @@ They never count toward `--set-exit-if-changed`, `--remove` never touches them, 
 
 A type that only doc comments mention, and whose members are unused, is reported once as a finding. `--remove` leaves it alone while doc comments still link to it.
 
+### Test-only findings
+
+A declaration that only tests use gets a section of its own too:
+
+```console wrap=false
+Used only in tests (2) · not counted, never removed
+lib/scenarios/test_only.dart
+  54:7  class   OnlyTestsConstruct  (public)
+  67:8  method  Mixed.onlyTestsCall  (public)
+```
+
+The tests are the files in a package's `test/`, `integration_test/`, `test_driver/` and `patrol_test/` directories, and in the directory that `test_directory` under `patrol:` in `pubspec.yaml` names. A package that holds code for the tests of other packages, such as fakes in the `lib/` of a `test_utils` package, has that code outside its test directories, so it is reported; leave its files out with `--exclude`. A type that only tests use is reported once, without its members.
+
+A declaration that only test-only code uses, such as a private helper of a test-only method, is test-only too, and its finding names what it is only referenced from: `(only referenced from test-only startsChain (lib/scenarios/test_only.dart:88))`. With `--no-transitive`, only the declarations that tests use directly are test-only.
+
+These findings follow the same rules as doc-only ones: they never count toward `--set-exit-if-changed`, `--remove` never touches them, and `-f github` gives them a `::notice`. A declaration marked `@visibleForTesting` from `package:meta`, or a member of a type marked with it, is not reported, and neither is what it uses. If such a declaration is not used at all, it is reported as unused.
+
 ### Empty files
 
 A file with nothing but comments and `library`, `import` or `part of` directives gets a section too:
@@ -61,6 +78,39 @@ lib/report.dart
 ```
 
 Each such finding names what it is only referenced from, so a chain can be judged by its root: `-f json` lists every finding a declaration depends on under the `onlyReferencedFrom` key, and the other formats show the first and a count. A report-only finding stays in the code, so what it references stays used. `--no-transitive` reports only what nothing references at all; the rest shows up after a removal and another run.
+
+### Unused parameters
+
+A parameter that the body of its function, method or constructor never reads is reported with the kind `parameter`:
+
+```console wrap=false
+lib/scenarios/unused_parameters.dart
+  26:28   parameter  _sum.unused  (private)
+  75:31   parameter  _Cache._store.stamp  (private)
+  81:33   parameter  _Ledger._post.memo  (private)  (unsafe to auto-remove — remove manually)  (also remove its argument at every call)
+  134:15  parameter  _Shelf._put.item  (private)
+
+Found 4 unused declarations in 1 file (scanned 1 file, 14 declarations, 1.1s)
+```
+
+`--remove` deletes such a parameter together with its argument at every call. The finding is report-only, with the hint `also remove its argument at every call`, when ciach can't delete every argument safely:
+
+- in an instance method that code can call through `dynamic`, which leaves no reference: a public one, a private one that its library calls that way, and a private one in a library with parts;
+- when a call passes an argument other than a literal, such as `-1`, `'a'` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`. Deleting any other argument could drop a side effect;
+- when the parameter's type names a type parameter that a call infers from the argument: one of the function, as `T` in `void add<T>(T item)`, or the class type parameter of a constructor;
+- when the doc comment links to the parameter, as `[level]` does;
+- when a call is in a file that the run doesn't scan.
+
+After you remove a report-only parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime.
+
+A parameter is not reported when something other than the calls fixes the signature, such as an interface or a function type, and in a few other cases:
+
+- in a member that overrides another one, also without `@override`, a member that another one overrides, a `call` method, and an abstract or `external` member;
+- in a setter, which needs exactly one parameter;
+- in a constructor of a class that a mixin application class such as `class B = A with M;` extends;
+- in a function that code tears off, as `list.forEach(log)` does, and in an entry point;
+- a parameter named `_`, `this.x`, `super.x`, and a declaring parameter of a primary constructor, which is a field;
+- in a function that is reported as unused, also as a member of an unused class, or that a `// ciach:ignore` marker keeps.
 
 ### Not analyzed
 

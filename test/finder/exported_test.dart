@@ -73,8 +73,23 @@ Function makeFunction() => () => FunctionOnly();
 void callBack(cb) => cb(CallbackArg());
 T makeGeneric<T>() => GenericOnly() as T;
 
-// Hand out nothing: private code, a doc link, and a typed function's body.
+// A private function's return type reaches other packages through the
+// inferred type of a public variable.
+final viaPrivate = _makeViaPrivate();
+ViaPrivate _makeViaPrivate() => ViaPrivate();
+
+// Hand out nothing: private code, a doc link, a typed function's body, the
+// `on` type of an extension, and the signatures of a private function and of a
+// private member.
 void _private() => 1.privateUsed();
+
+extension OnClause on OnClauseOnly {}
+
+PrivateOnly _privateSignature() => PrivateOnly();
+
+class WithPrivateMember {
+  PrivateMemberOnly _member() => PrivateMemberOnly();
+}
 
 extension _PrivateExtension on int {
   void privateUsed() {}
@@ -87,6 +102,7 @@ void work() {
   Hidden().deep.used();
   final Shorthand s = .new();
   final Named n = .named();
+  WithPrivateMember()._member();
 }
 ''');
     // Every `…Dead` member is dead. Leaving out the exported API, only those of
@@ -192,6 +208,29 @@ class Deep {
 
 void notExported() => 1.used();
 
+// A public function that no exported library exports hands out nothing.
+UnexportedOnly unexportedMaker() => UnexportedOnly();
+
+class ViaPrivate {
+  void viaPrivateDead() {}
+}
+
+class OnClauseOnly {
+  void onClauseDead() {}
+}
+
+class PrivateOnly {
+  void privateOnlyDead() {}
+}
+
+class PrivateMemberOnly {
+  void privateMemberDead() {}
+}
+
+class UnexportedOnly {
+  void unexportedDead() {}
+}
+
 extension InternalExtension on int {
   void used() {}
   void extensionDead() {}
@@ -237,6 +276,12 @@ void main() => Helper().used();
     'notExported',
     '_private',
     'cliHelper',
+    'OnClauseOnly.onClauseDead',
+    'PrivateOnly.privateOnlyDead',
+    'PrivateMemberOnly.privateMemberDead',
+    'UnexportedOnly.unexportedDead',
+    '_privateSignature',
+    'unexportedMaker',
   };
 
   test('everything under test is dead', () async {
@@ -277,6 +322,9 @@ void main() => Helper().used();
       'Wrapper.wrapperDead',
       'AliasTarget.aliasTargetDead',
       'AliasArg.aliasArgDead',
+      'viaPrivate',
+      'ViaPrivate.viaPrivateDead',
+      'OnClause',
     });
   });
 

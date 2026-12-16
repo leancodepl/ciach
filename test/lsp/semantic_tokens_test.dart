@@ -98,6 +98,9 @@ void f() {}
       expect(tokens[4].isAnnotationNamed('override'), isTrue);
       expect(tokens[4].isAnnotationNamed('Override'), isFalse);
       expect(tokens[5].isKeyword, isTrue);
+      expect(tokens[5].isKeywordNamed('void'), isTrue);
+      expect(tokens[5].isKeywordNamed('var'), isFalse);
+      expect(tokens[1].isKeywordNamed('Foo'), isFalse);
       expect(tokens[5].modifiers, {'void'});
       expect(tokens[6].modifiers, {'declaration'});
     });

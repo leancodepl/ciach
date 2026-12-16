@@ -1,5 +1,14 @@
 ## Unreleased
 
+- The analysis server that ciach starts sends no Dart analytics, so a run
+  on a machine with analytics on ends 2 to 3 seconds sooner.
+  ([#198](https://github.com/leancodepl/ciach/pull/198))
+- **Breaking:** The command line is stricter: `-j4`, an option that takes one
+  value given twice, a second path, and `--` are errors now. See
+  [MIGRATION.md](MIGRATION.md). `--help` has a new layout, usage errors are
+  worded differently, and `--completion <shell>` prints a shell completion
+  script.
+  ([#197](https://github.com/leancodepl/ciach/pull/197))
 - Stop reporting a member that a class inherits from a superclass or a mixin
   to implement an interface. `--remove` deleted it and broke the build. A
   call through one interface of a class now also keeps the members of the
@@ -18,9 +27,27 @@
   `Preview` or `MultiPreview`, such as `@preview` for
   `const preview = Preview();`.
   ([#180](https://github.com/leancodepl/ciach/pull/180))
+- Report the declarations that only tests use in a section of their own,
+  under `testOnly` in JSON and with a lower severity in CI formats. They
+  don't count toward `--set-exit-if-changed`, `--remove` keeps them, and
+  declarations marked `@visibleForTesting` are not reported.
+  ([#193](https://github.com/leancodepl/ciach/pull/193),
+  [#195](https://github.com/leancodepl/ciach/pull/195))
 - `--no-public` now also reports the unused members of a private type,
   unless other packages can reach the type through a public declaration.
   ([#135](https://github.com/leancodepl/ciach/pull/135))
+- ciach now reports a parameter that the body of its function, method or
+  constructor never reads, with the kind `parameter`. Such a finding counts
+  toward `--set-exit-if-changed`.
+  ([#156](https://github.com/leancodepl/ciach/pull/156))
+- `--remove` now deletes an unused parameter together with its argument at
+  every call. A parameter whose arguments it can't all delete safely stays
+  report-only. ([#188](https://github.com/leancodepl/ciach/pull/188))
+- `exported-packages` now reports the unused members of a type that other
+  packages can't get an instance of. `--no-public` now keeps the members of a
+  private type that a public declaration can return as `dynamic` or through a
+  type parameter.
+  ([#190](https://github.com/leancodepl/ciach/pull/190))
 
 ## 0.7.2
 

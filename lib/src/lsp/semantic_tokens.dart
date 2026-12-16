@@ -62,6 +62,9 @@ final class SemanticToken {
 
   bool get isKeyword => type == 'keyword';
 
+  /// Whether this is the keyword [keyword].
+  bool isKeywordNamed(String keyword) => isKeyword && text == keyword;
+
   /// Whether this is the `@`, `(` or `)` of an annotation.
   bool get isAnnotationPunctuation => type == 'annotation';
 

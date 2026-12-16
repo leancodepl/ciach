@@ -118,6 +118,30 @@ class SourceIndex {
   SelectionRange? selectionRangeAt(String path, Position position) =>
       _selectionRanges[path]?[(position.line, position.character)];
 
+  /// Returns the children of the syntax node [parent] in [path] that hold
+  /// [positions], in the order of [positions], or `null` when the selection range at one
+  /// of [positions] isn't cached or doesn't reach [parent].
+  List<Range>? childrenAt(
+    String path,
+    Range parent,
+    Iterable<Position> positions,
+  ) {
+    // Several of [positions] can lie in one child, as the tokens `int` and
+    // `a` do in the parameter `int a`.
+    final children = <Range>{};
+    for (final position in positions) {
+      var node = selectionRangeAt(path, position);
+      while (node != null && node.parent?.range != parent) {
+        node = node.parent;
+      }
+      if (node == null) {
+        return null;
+      }
+      children.add(node.range);
+    }
+    return children.toList();
+  }
+
   /// The tokens from the start of [outline]'s code to its name, such as
   /// `abstract` and `class` in `abstract class Api`.
   Iterable<SemanticToken> tokensBeforeName(String path, Outline outline) =>

@@ -71,6 +71,34 @@ void main() {
       expect(out, contains("docOnlyThing' has no code references"));
     });
 
+    test('emits a lower-severity ::notice for test-only findings', () {
+      expect(
+        githubReport(
+          resultWith(
+            const [],
+            testOnly: [
+              decl(name: 'testOnlyThing'),
+              decl(
+                name: 'helper',
+                line: 9,
+                onlyReferencedFrom: [
+                  (
+                    qualifiedName: 'testOnlyThing',
+                    filePath: 'lib/a.dart',
+                    line: 3,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        '''
+::notice file=lib/a.dart,line=3,col=5,title=Used only in tests::function 'testOnlyThing' is used only in tests
+::notice file=lib/a.dart,line=9,col=5,title=Used only in tests::function 'helper' is used only in tests — only referenced from test-only testOnlyThing (lib/a.dart:3)
+''',
+      );
+    });
+
     test(
       'emits a ::warning annotation on the first line of each empty file',
       () {
@@ -224,6 +252,7 @@ void main() {
           'unused-declaration',
           'empty-file',
           'doc-only',
+          'test-only',
           'recovered-reference',
           'not-analyzed',
         ],
@@ -373,13 +402,14 @@ void main() {
   });
 
   group('jsonReport', () {
-    test('reports unused and docOnly as separate arrays', () {
+    test('reports unused, docOnly and testOnly as separate arrays', () {
       final json =
           jsonDecode(
                 jsonReport(
                   resultWith(
                     [decl(name: 'trulyDead')],
                     docOnly: [decl(name: 'onlyLinkedFromDocs')],
+                    testOnly: [decl(name: 'onlyCalledFromTests')],
                   ),
                 ),
               )
@@ -387,12 +417,18 @@ void main() {
       final summary = json['summary']! as Map<String, Object?>;
       expect(summary['unusedCount'], 1);
       expect(summary['docOnlyCount'], 1);
+      expect(summary['testOnlyCount'], 1);
       final unused = json['unused']! as List<Object?>;
       final docOnly = json['docOnly']! as List<Object?>;
+      final testOnly = json['testOnly']! as List<Object?>;
       expect((unused.single! as Map<String, Object?>)['name'], 'trulyDead');
       expect(
         (docOnly.single! as Map<String, Object?>)['name'],
         'onlyLinkedFromDocs',
+      );
+      expect(
+        (testOnly.single! as Map<String, Object?>)['name'],
+        'onlyCalledFromTests',
       );
     });
 

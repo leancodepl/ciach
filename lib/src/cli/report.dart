@@ -24,6 +24,7 @@ void logSummary(FinderResult result) {
   final counts = [
     '${result.unused.length} unused',
     '${result.docOnly.length} referenced only from doc comments',
+    '${result.testOnly.length} used only in tests',
     if (result.allEmptyFiles.isNotEmpty)
       plural(result.allEmptyFiles.length, 'empty file', 'empty files'),
     if (result.recoveredReferences.isNotEmpty)

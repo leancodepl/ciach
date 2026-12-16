@@ -31,6 +31,7 @@ enum Check {
   unused('unused-declaration', 'Unused declaration'),
   emptyFile('empty-file', 'Empty file'),
   docOnly('doc-only', 'Referenced only from a doc comment', notice: true),
+  testOnly('test-only', 'Used only in tests', notice: true),
   recovered(
     'recovered-reference',
     'Recovered reference (possible analyzer bug)',
@@ -55,7 +56,7 @@ typedef Annotation = ({
 
 /// Every finding of [result] as an annotation, its path prefixed with
 /// [pathPrefix]: unused declarations, empty files, doc-only findings,
-/// recovered references and problems, in that order.
+/// test-only findings, recovered references and problems, in that order.
 Iterable<Annotation> annotationsOf(
   FinderResult result,
   String pathPrefix,
@@ -70,7 +71,7 @@ Iterable<Annotation> annotationsOf(
       message: [
         "Unused ${decl.isPrivate ? 'private ' : ''}${decl.kind.label} '${decl.qualifiedName}'",
         ?decl.hint,
-        ?onlyReferencedFromNote(decl),
+        ?onlyReferencedFromNote(decl, .unused),
       ].join(' — '),
     );
   }
@@ -95,6 +96,18 @@ Iterable<Annotation> annotationsOf(
       column: decl.column,
       message:
           "${decl.kind.label} '${decl.qualifiedName}' has no code references, only a dartdoc link",
+    );
+  }
+  for (final decl in result.testOnly) {
+    yield (
+      check: .testOnly,
+      file: file(decl.filePath),
+      line: decl.line,
+      column: decl.column,
+      message: [
+        "${decl.kind.label} '${decl.qualifiedName}' is used only in tests",
+        ?onlyReferencedFromNote(decl, .testOnly),
+      ].join(' — '),
     );
   }
   for (final w in result.recoveredReferences) {
@@ -124,8 +137,9 @@ String _annotationFile(String filePath, String pathPrefix) =>
     : p.posix.normalize('$pathPrefix/$filePath');
 
 /// The first finding [decl] is only referenced from, and how many others
-/// there are; the JSON report lists them all.
-String? onlyReferencedFromNote(UnusedDeclaration decl) {
+/// there are; the JSON report lists them all. [check] is the kind of both
+/// findings: dead for [Check.unused], test-only for [Check.testOnly].
+String? onlyReferencedFromNote(UnusedDeclaration decl, Check check) {
   final referrers = decl.onlyReferencedFrom;
   if (referrers.isEmpty) {
     return null;
@@ -134,5 +148,6 @@ String? onlyReferencedFromNote(UnusedDeclaration decl) {
   final others = referrers.length > 1
       ? ' and ${referrers.length - 1} more'
       : '';
-  return 'only referenced from dead $qualifiedName ($filePath:$line)$others';
+  final referrer = check == .testOnly ? 'test-only' : 'dead';
+  return 'only referenced from $referrer $qualifiedName ($filePath:$line)$others';
 }

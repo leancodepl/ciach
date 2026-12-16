@@ -62,6 +62,24 @@ final class Verdict {
   static const docOnlyTypeHint =
       'only doc comments mention it; remove those mentions and `--remove` deletes it';
 
+  /// Names of classes flagged unused, per file. A whole dead class is removed
+  /// as one node, taking its own constructor(s) with it, so those constructors
+  /// must not also be reported (or removed) on their own.
+  static Map<String, Set<String>> deadClassNames(
+    List<Candidate> candidates,
+    List<RefStatus> statuses,
+  ) {
+    final deadClassNames = <String, Set<String>>{};
+    for (final (i, candidate) in candidates.indexed) {
+      if (statuses[i] == .unused && candidate.symbol.kind == .class$) {
+        deadClassNames
+            .putIfAbsent(candidate.path, () => <String>{})
+            .add(candidate.symbol.name);
+      }
+    }
+    return deadClassNames;
+  }
+
   /// Whether an unused [candidate] should be silently suppressed (never
   /// reported): a live freezed-union arm, an exempt `toJson` hook, a
   /// constructor removed with its already-dead class, an extension or its
@@ -182,12 +200,7 @@ final class Verdict {
         : candidate.container;
     return .new(
       name: name,
-      kind: symbol.reportedKind(
-        parentIsEnum: candidate.isEnumValue,
-        isExtensionType: candidate.isExtensionType,
-        isMixin: candidate.isMixin,
-        isTypeAlias: candidate.isTypeAlias,
-      ),
+      kind: candidate.reportedKind,
       filePath: relativePosix(candidate.path, rootPath),
       // LSP positions are zero-based; report them one-based for humans.
       line: start.line + 1,

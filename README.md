@@ -105,9 +105,11 @@ Found 4 unused declarations in 1 file (scanned 1 file, 12 declarations, 1.2s)
 
 An unused class, mixin, extension, extension type or enum is reported once,
 without its members. A declaration that only a dartdoc `[Xxx]` link mentions
-is listed separately as doc-only: it never counts toward
-`--set-exit-if-changed`, and `--remove` never touches it. A declaration used
-only by other dead code is reported in the same run, naming what uses it.
+is listed separately as doc-only, and one that only tests use as test-only,
+unless `@visibleForTesting` marks it. Neither counts toward
+`--set-exit-if-changed`, and `--remove` never touches them. A declaration
+used only by other dead code is reported in the same run, naming what uses
+it.
 
 Empty files, the declarations that the analysis server could not analyze and
 the JSON keys are described in [Reading the report][docs-report].
@@ -176,7 +178,7 @@ that are report-only because removing them would not compile:
 | `--[no-]project-config` | on | Read [entry points][docs-skips] and [generated files][docs-skips] from `pubspec.yaml`, `build.yaml`, `l10n.yaml`, `analysis_options.yaml`, `firebase.json` and Pigeon input files. |
 | `--[no-]unused-translations` | on | Report the unused messages in the gen-l10n template file an `l10n.yaml` configures. Report-only: remove them from the ARB file yourself. |
 | `--also <list>` | — | Also report what is [skipped by default](#what-it-skips-by-default): `overrides`, `tojson`, `union-members`. |
-| `--[no-]transitive` | on | Also report declarations used only by other dead code, naming what uses them. See [Transitively dead code][docs-report]. |
+| `--[no-]transitive` | on | Also report declarations used only by other dead code, naming what uses them. Declarations that only test-only code uses are listed as test-only. See [Transitively dead code][docs-report]. |
 | `--[no-]set-exit-if-changed` | off; on in CI | Exit with `1` when anything is found. |
 | `--[no-]ci` | auto | Use the CI defaults, or not. See [CI](#ci). |
 | `--remove` | off | Remove the findings and delete empty files, after asking. See [Removing dead code](#removing-dead-code). |
@@ -184,7 +186,7 @@ that are report-only because removing them would not compile:
 | `-e, --exclude <glob>` | — | Skip these files: nothing in them is reported, but their references still count. Repeatable. |
 | `-i, --include <glob>` | — | Scan only these files. The references in other files still count. Repeatable. |
 | `--generated-glob <glob>` | — | Treat these files as generated: their references count, but nothing in them is reported or removed. For output without a suffix or banner, or code kept as is, like a vendored copy. Repeatable. |
-| `-k, --kinds <list>` | all | Report only these kinds: `class, mixin, interface, enum, extension, extension-type, function, method, constructor, field, property, getter, setter, variable, constant, enum-value, typedef`. |
+| `-k, --kinds <list>` | all | Report only these kinds: `class, mixin, interface, enum, extension, extension-type, function, method, constructor, field, property, getter, setter, variable, constant, enum-value, typedef, parameter`. |
 | `-f, --format <fmt>` | `text`; the service's on CI | `text`, `json`, `github`, `azure`, `teamcity`, `sarif`, `checkstyle` or `gitlab`. See [CI](#ci). |
 | `-j, --concurrency <n>` | `16` | Reference queries to run at once. |
 | `--[no-]color` | auto | Colorize the output. Honors `NO_COLOR`. |
@@ -193,12 +195,13 @@ that are report-only because removing them would not compile:
 | `--dart <path>` | auto | The `dart` to run the analysis server with. |
 | `--version` | — | Print the ciach version and exit. |
 | `-h, --help` | — | Print the usage information. |
+| `--completion <shell>` | — | Print the shell completion script for `bash`, `zsh`, `fish`, `powershell` or `carapace`. |
 
 ## Configuration file
 
-Every option except `--help`, `--version`, `--config` and `--no-config` can
-live in a `ciach.yaml` in the package root, keyed by its long name without the
-`--`, plus `path` for the positional argument:
+Every option except `--help`, `--completion`, `--version`, `--config` and
+`--no-config` can live in a `ciach.yaml` in the package root, keyed by its long
+name without the `--`, plus `path` for the positional argument:
 
 ```yaml
 public: false                     # --no-public

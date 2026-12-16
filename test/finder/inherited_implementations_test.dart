@@ -16,6 +16,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/copy_tree.dart';
+import '../support/dart_analyze.dart';
 import '../support/package_config.dart';
 import '../support/temp_package.dart';
 
@@ -174,10 +175,7 @@ void main() {
       final source = File(p.join(copy.path, fixture.first)).readAsStringSync();
       expect(source, isNot(contains('UnrelatedClauseOnlyMixin')));
       expect(source, isNot(contains("String get message => 'message';")));
-      final analysis = await Process.run(Platform.resolvedExecutable, [
-        'analyze',
-        p.join(copy.path, 'lib', 'scenarios'),
-      ]);
+      final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
       expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
     },
   );
@@ -338,10 +336,7 @@ void main() => liveCaller(Both());
 
       removeDeclarations(result.unused, root.path);
 
-      final analysis = await Process.run(Platform.resolvedExecutable, [
-        'analyze',
-        root.path,
-      ]);
+      final analysis = await dartAnalyze(root.path);
       expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
     },
   );

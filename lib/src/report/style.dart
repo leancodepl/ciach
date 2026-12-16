@@ -21,7 +21,8 @@ final class Style {
     required bool supportsAnsiEscapes,
     required Map<String, String> environment,
   }) =>
-      color ?? (supportsAnsiEscapes && (environment['NO_COLOR'] ?? '').isEmpty);
+      color ??
+      (supportsAnsiEscapes && (environment['NO_COLOR']?.isEmpty ?? true));
 
   /// No styling.
   static const plain = Style(enabled: false);

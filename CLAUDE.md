@@ -30,11 +30,17 @@ changelog, pull request descriptions and review replies.
 - State what always happens as a fact. Write "may" only for what really
   varies.
 - Check what a sentence suggests that ciach does ("are generated" suggests that
-  ciach generated the files), and whether it can be read a second way ("on the
-  line before a declaration or after it").
-- Don't pad. Leave out the history of which version added what, and notes about
-  versions that every supported setup already has; the `sdk:` constraint in
-  `pubspec.yaml` says what is supported.
+  ciach generated the files, and "the package that declares each
+  `@visibleForTesting`" suggests that several packages declare it), and
+  whether it can be read a second way ("on the line before a declaration or
+  after it").
+- Don't pad. Leave out a clause or an example that the rest of the sentence
+  already covers: "the declarations that only tests use" includes a helper
+  that only a test-only method calls, so "and what only they use" and "such
+  as a helper that only a test-only method calls" both repeat it. Leave out
+  the history of which version added what, and notes about versions that
+  every supported setup already has; the `sdk:` constraint in `pubspec.yaml`
+  says what is supported.
 - Don't repeat a word a few words after you used it ("Detect CI. In CI, …").
 - Use US spelling, and a neutral tone in docs: "the marker says that they are
   kept on purpose", not "you said so".
@@ -74,8 +80,11 @@ Start with the change itself, such as "Fix …", "Stop reporting …" or
 or a list of edge cases. A fix for a bug that the same pull request introduced
 gets no entry. An entry for a breaking change says what changed and links
 MIGRATION.md, which alone holds the steps to adapt. Leave the entries of other
-pull requests alone. When you shorten an entry, cut the explanation and keep
-every change.
+pull requests alone, except that a pull request that changes another one's
+unreleased change, such as a follow-up stacked on it, edits that entry instead
+of adding one, and adds its own link after the other:
+`([#193](…), [#195](…))`. When you shorten an entry, cut the explanation and keep every
+change.
 
 # User docs
 
@@ -112,6 +121,9 @@ easy-to-follow sentences, not how it works inside.
   table. Keep aligned blocks aligned, such as the trailing `#` comments of a
   code sample, and let each of those comments say plainly what its line does:
   "declarations annotated with `Story`", not "what `@Story()` annotates".
+- When a change adds a case to the description of an option, give the case
+  a sentence of its own instead of a clause at the end of the existing one,
+  in every copy of the description.
 - Check every list of defaults or effects against the code. When the docs
   describe a failure, name every effect that a user can see and where it shows
   up in the output.
@@ -172,8 +184,11 @@ comment at the code that it explains: a reason why a step is skipped goes
 where the step runs, not next to the code before it.
 
 A file whose purpose isn't obvious gets a library doc comment, and a long
-inline fixture gets a comment on each part. When a reviewer asks you to explain
-code, answer in the reply, and add a comment only when they ask for one.
+inline fixture gets a comment on each part. A comment that lists more than a
+few names, such as the expected findings of a fixture, is a `-` list with one
+item per name or group, under a lead-in line for each kind of result. When a
+reviewer asks you to explain code, answer in the reply, and add a comment only
+when they ask for one.
 Keep the borders of a Markdown table in a doc comment aligned, and leave a TODO
 at a workaround for a bug that a later pull request will fix.
 
@@ -184,7 +199,8 @@ input comes from, in plain words: `libraryFiles`, `paths`,
 `EntryPoint.fromConfig`. A type that holds the class an annotation creates is
 `AnnotationClass`, not `ResolvedAnnotation`, which names what it came from.
 Avoid metaphors (`span` for the files a directive can
-choose between, `Spelling`), data-structure words that don't apply (`tree` for
+choose between, `Spelling`, `leavesTypeOpen` for whether a caller may receive
+a value of any type), data-structure words that don't apply (`tree` for
 a cache), vague words (`checked`, `site`, `hit`, `target`) and compiler jargon
 (`Trivia`). Read the name as a word on its own (`uncut` became `lacksCut`),
 make sure it can't be read as its opposite (`dead` for containers not yet
@@ -232,7 +248,10 @@ shorthand with the full type name. Don't add a type argument only to give a
 shorthand its context: where the return type gives it, write
 `?.let((member) => .new(…))`, not `?.let<Location>((member) => .new(…))`. When
 the expression ends an `async` function, whose return type makes `let` infer a
-`FutureOr`, move the synchronous part into a function of its own. Annotation arguments are the exception:
+`FutureOr`, move the synchronous part into a function of its own. Where nothing gives a
+collection literal its element type, give it a type argument and write the
+elements as shorthands: `const <OutlineKind>{.function, .method}`, not
+`const {OutlineKind.function, OutlineKind.method}`. Annotation arguments are the exception:
 `@Timeout(Duration(minutes: 5))` stays, since `package:test` parses it with
 an evaluator of its own that knows no shorthands. Give a top-level or static
 field a declared type when its initializer has a shorthand inside the
@@ -258,7 +277,8 @@ variable, a parameter or a private final field. Otherwise, unwrap the value
 with `if (a.x case final x?)`. `avoid_empty_collection_fallback` flags a loop,
 a spread or a call on `x ?? const []`. Write `x!` only where the code already
 guarantees the value. Put the fallback of a null-aware chain last, as in
-`xs?.map(f) ?? const []`, and in an expression, use `?.` rather than an
+`xs?.map(f) ?? const []` and `x?.isNotEmpty ?? false`, not
+`(x ?? '').isNotEmpty`, and in an expression, use `?.` rather than an
 explicit null check.
 
 # Patterns
@@ -319,6 +339,9 @@ explicit null check.
   comment describes, or as parallel lists indexed by an int.
 - Pass typed values, such as a `ClassName`, through an API, and turn them into
   strings only where they are printed. Group related constants in an enum.
+- When a function that adds to its input can have nothing to add, return
+  `null` and let the caller write `?? refs`, instead of returning the input
+  for the caller to compare with `identical`.
 - In a function type, name every parameter or none.
 - Order branches so that each one returns before any work that it doesn't
   need.
@@ -359,7 +382,9 @@ explicit null check.
   give it a helper and replace every copy; share a function, not a regex
   constant. This covers a filter on a general helper's result, too:
   `directive.keyword == 'import'` became `Directive.importsIn` and
-  `isImport`.
+  `isImport`. After merging the base branch, search it again for copies of
+  the helpers that the pull request adds: `main` brought a `_isStatic` that
+  `parameter_removal.dart` had written a second time.
 - Read Dart source through the analysis server (outline, selection ranges,
   semantic tokens, hover), not with regexes, text matching or a hand-written
   tokenizer. Text matching mistakes a parameter named `required` for the
@@ -403,7 +428,9 @@ explicit null check.
 - Match a declaration that a library provides, such as `@pragma`, by its name
   and by the package that declares it, not by the name alone: a project can
   declare a `pragma` of its own. Make the package required, also in config
-  rules, rather than letting a missing one match any package.
+  rules, rather than letting a missing one match any package. Comments and
+  docs name the package that is matched, as in "`@pragma` from
+  `dart:core`", and don't discuss other declarations of the same name.
 - Prefer a general rule to one package's or framework's special case, and say
   in the pull request why a special case stays. Report an idiom that has a
   cleaner replacement, with a hint, instead of skipping it, and report what
@@ -450,9 +477,12 @@ explicit null check.
   first, last and only element, all of them, mixed dead and live parts, an
   enhanced enum, generic classes, methods and extensions, positional and named
   parameters, each syntax that can name a declaration (`is`, `is!`, `.new()`,
-  `.named()`, `Class.new`), and the neighboring kinds that must not change. A
-  rule that matches by name gets a test with an unrelated declaration of the
-  same name. Compile each negative case to check that it really differs.
+  `.named()`, `Class.new`), and the neighboring kinds that must not change.
+  When the code handles one place where a form can appear, test it in the
+  others too: `super.x` in a constructor in the class body and in a primary
+  constructor. A rule that matches by name gets a test with an unrelated
+  declaration of the same name. Compile each negative case to check that it
+  really differs.
 - Every check that you run to answer a reviewer becomes a committed test.
 - Compare records, not strings that encode several fields, and call the code
   under test once per test.
@@ -644,6 +674,11 @@ request that you didn't open, suggest the rule instead of pushing it.
 
 # Pull requests
 
+- Before asking for review, and after each review round, reread the whole
+  diff against the base branch, not only the latest commit. Look for a helper
+  that one caller needs since a refactor, a filter that another one already
+  covers, a doc line left over from an edit, and a name that no longer says
+  what its value holds.
 - Keep a pull request to one concern: unrelated features go in their own pull
   requests. A small fix to code that the pull request already touches belongs
   in it; size it before you propose a follow-up. After splitting a pull request

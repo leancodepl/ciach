@@ -14,6 +14,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/copy_tree.dart';
+import '../support/dart_analyze.dart';
 
 void main() {
   final fixturePath = p.join(Directory.current.path, 'example');
@@ -75,10 +76,7 @@ void main() {
         File(p.join(copy.path, fixture.first)).readAsStringSync(),
         isNot(contains('Dead')),
       );
-      final analysis = await Process.run(Platform.resolvedExecutable, [
-        'analyze',
-        p.join(copy.path, 'lib', 'scenarios'),
-      ]);
+      final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
       expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
       expect((await run(copy.path)).unused, isEmpty);
     },

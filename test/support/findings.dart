@@ -28,6 +28,7 @@ const DeadReferrer other = (
 FinderResult resultWith(
   List<UnusedDeclaration> unused, {
   List<UnusedDeclaration> docOnly = const [],
+  List<UnusedDeclaration> testOnly = const [],
   List<String> emptyFiles = const [],
   List<String> emptyVariants = const [],
   List<RecoveredReference> recoveredReferences = const [],
@@ -36,6 +37,7 @@ FinderResult resultWith(
 }) => .new(
   unused: unused,
   docOnly: docOnly,
+  testOnly: testOnly,
   filesScanned: 3,
   declarationsChecked: 10,
   elapsed: elapsed,
