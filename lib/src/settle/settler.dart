@@ -48,7 +48,7 @@ typedef _Verdicts = ({
   List<UnusedDeclaration> docOnly,
   List<RecoveredReference> recovered,
 
-  /// The used candidates, by index, that are neither suppressed nor reported.
+  /// The used candidates, by index, that are not suppressed.
   List<int> used,
 });
 
@@ -333,10 +333,12 @@ final class Settler {
       safety,
     );
 
-    final reported = <int>{
+    Iterable<int> unsuppressed(RefStatus wanted) => [
       for (final (i, status) in statuses.indexed)
-        if (status == .unused && !isSuppressed(i)) i,
-    };
+        if (status == wanted && !isSuppressed(i)) i,
+    ];
+
+    final reported = unsuppressed(.unused).toSet();
 
     final reportOnlyTypes = _wholeTypes.reportOnly(
       candidates,
@@ -429,21 +431,16 @@ final class Settler {
 
     DeadSpans.dropEnclosedInDead(cut, deadSpans, rootPath);
 
-    final candidateOfCut = {
-      for (final finding in cut) finding: cutCandidateOf[finding]!,
-    };
     return (
       settled: (
         unused: cut,
         docOnly: docOnly,
         recovered: recovered,
-        used: TestOnlyDeclarations.usedUnreported(
-          statuses,
-          isSuppressed,
-          candidateOfCut.values.toSet(),
-        ),
+        used: unsuppressed(.used).toList(),
       ),
-      candidateOf: candidateOfCut,
+      candidateOf: {
+        for (final finding in cut) finding: cutCandidateOf[finding]!,
+      },
     );
   }
 

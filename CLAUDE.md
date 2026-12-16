@@ -183,8 +183,9 @@ where the step runs, not next to the code before it.
 A file whose purpose isn't obvious gets a library doc comment, and a long
 inline fixture gets a comment on each part. A comment that lists more than a
 few names, such as the expected findings of a fixture, is a `-` list with one
-item per name or group, under a lead-in line for each kind of result. When a reviewer asks you to explain
-code, answer in the reply, and add a comment only when they ask for one.
+item per name or group, under a lead-in line for each kind of result. When a
+reviewer asks you to explain code, answer in the reply, and add a comment only
+when they ask for one.
 Keep the borders of a Markdown table in a doc comment aligned, and leave a TODO
 at a workaround for a bug that a later pull request will fix.
 
@@ -670,6 +671,11 @@ request that you didn't open, suggest the rule instead of pushing it.
 
 # Pull requests
 
+- Before asking for review, and after each review round, reread the whole
+  diff against the base branch, not only the latest commit. Look for a helper
+  that one caller needs since a refactor, a filter that another one already
+  covers, a doc line left over from an edit, and a name that no longer says
+  what its value holds.
 - Keep a pull request to one concern: unrelated features go in their own pull
   requests. A small fix to code that the pull request already touches belongs
   in it; size it before you propose a follow-up. After splitting a pull request

@@ -22,9 +22,8 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 /// private helper of a test-only method is test-only too; without it, only
 /// the declarations that tests use directly are found.
 ///
-/// `@visibleForTesting` says that such uses are intended, so a declaration
-/// that it marks is not reported, and what it uses is not either. A type is
-/// reported once, without its members.
+/// A declaration marked `@visibleForTesting` is not reported, and neither is
+/// what it uses. A type is reported once, without its members.
 final class TestOnlyDeclarations {
   TestOnlyDeclarations({
     required ReferenceClassifier classifier,
@@ -78,17 +77,6 @@ final class TestOnlyDeclarations {
     }
   }
 
-  /// The used candidates, by index, among [statuses] that are neither
-  /// suppressed nor [reported]: the ones that [findings] checks.
-  static List<int> usedUnreported(
-    List<RefStatus> statuses,
-    bool Function(int index) isSuppressed,
-    Set<int> reported,
-  ) => [
-    for (final (i, status) in statuses.indexed)
-      if (status == .used && !isSuppressed(i) && !reported.contains(i)) i,
-  ];
-
   /// Returns the [used] candidates, by index, that tests reach and no code
   /// outside the tests reaches, from the uses among [liveRefs] and those that
   /// [crossLib] recovered.
@@ -134,11 +122,13 @@ final class TestOnlyDeclarations {
       }
     }
     final indices = candidateOf.values.toSet();
-    final reachedOnlyFromTests = unreached(indices, [
+    // A use inside a candidate counts for tests too, so that tests reach
+    // what a test-only candidate uses.
+    final unreachedFromTests = unreached(indices, [
       ...fromTests,
       ...fromOtherCode.where((use) => use.containers.isNotEmpty),
     ]);
-    return unreached(indices, fromOtherCode).difference(reachedOnlyFromTests);
+    return unreached(indices, fromOtherCode).difference(unreachedFromTests);
   }
 
   /// Returns a finding for each of [testOnly], except the members of a

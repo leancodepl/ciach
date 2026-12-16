@@ -28,7 +28,7 @@ void main() {
 
   for (final transitive in [true, false]) {
     test(
-      'reports the declarations that only tests use apart from the unused ones, with `transitive` also what only they use, naming it, and leaves out what `@visibleForTesting` from `package:meta` marks (transitive: $transitive)',
+      'lists the declarations that only tests use apart from the unused ones and leaves out the ones marked `@visibleForTesting` (transitive: $transitive)',
       () async {
         final result = await Ciach(
           .new(

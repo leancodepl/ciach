@@ -160,8 +160,8 @@ void _writeHeading(
   );
 }
 
-/// Writes one file-grouped, aligned block of [decls] to [buffer].
-/// Writes [decls], the findings of the kind [check], grouped by file.
+/// Writes one file-grouped, aligned block of [decls], the findings of the
+/// kind [check], to [buffer].
 void _writeDeclarations(
   StringBuffer buffer,
   List<UnusedDeclaration> decls,

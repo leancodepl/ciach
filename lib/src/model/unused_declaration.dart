@@ -173,8 +173,8 @@ class UnusedDeclaration {
 
   /// With [FinderOptions.transitive], the findings that held this
   /// declaration's only references, in source order. Empty when nothing
-  /// referenced it at all. For a finding in `FinderResult.testOnly`, these
-  /// are test-only findings, and the list is empty when a test uses it.
+  /// referenced it at all. For a finding in `FinderResult.testOnly`, the
+  /// test-only findings that use it, or empty when a test uses it directly.
   final List<DeadReferrer> onlyReferencedFrom;
 
   /// This declaration with the given fields replaced.

@@ -81,14 +81,15 @@ final class TransitiveSweep {
     DeadSpans deadSpans,
   ) => deadSpans.isEmpty
       ? refsByCandidate
-      : [for (final refs in refsByCandidate) liveRefsOf(refs, deadSpans)];
-
-  /// [refs] less the references inside [deadSpans].
-  static List<Location> liveRefsOf(
-    List<Location> refs,
-    DeadSpans deadSpans,
-  ) => [
-    for (final loc in refs)
-      if (!deadSpans.covers(SourceIndex.pathOf(loc.uri), loc.range.start)) loc,
-  ];
+      : [
+          for (final refs in refsByCandidate)
+            [
+              for (final loc in refs)
+                if (!deadSpans.covers(
+                  SourceIndex.pathOf(loc.uri),
+                  loc.range.start,
+                ))
+                  loc,
+            ],
+        ];
 }

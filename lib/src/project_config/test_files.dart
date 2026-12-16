@@ -10,9 +10,10 @@ import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
 
-/// Decides whether a file is a test file of its package. A test file is in the package's `test/`, `integration_test/`, `test_driver/` or
-/// `patrol_test/` directory, or in the directory that `test_directory` under
-/// `patrol:` in its `pubspec.yaml` names.
+/// Decides whether a file is a test file of its package. A test file is in the
+/// package's `test/`, `integration_test/`, `test_driver/` or `patrol_test/`
+/// directory, or in the directory that `test_directory` under `patrol:` in
+/// its `pubspec.yaml` names.
 final class TestFiles {
   final _packages = PackageResolver();
 
