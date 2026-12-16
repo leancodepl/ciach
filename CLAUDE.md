@@ -82,7 +82,8 @@ gets no entry. An entry for a breaking change says what changed and links
 MIGRATION.md, which alone holds the steps to adapt. Leave the entries of other
 pull requests alone, except that a pull request that changes another one's
 unreleased change, such as a follow-up stacked on it, edits that entry instead
-of adding one. When you shorten an entry, cut the explanation and keep every
+of adding one, and adds its own link after the other:
+`([#193](…), [#195](…))`. When you shorten an entry, cut the explanation and keep every
 change.
 
 # User docs
