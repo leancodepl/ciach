@@ -393,7 +393,6 @@ final class _ArgParserOptions implements OptionReceiver {
     // `validateOptions` returns only the options that have an `argName`.
     final option = definition.option;
     final name = option.argName!;
-    final aliases = option.argAliases ?? const <String>[];
     switch (option) {
       case FlagOption():
         parser.addFlag(
@@ -402,9 +401,6 @@ final class _ArgParserOptions implements OptionReceiver {
           help: option.helpText,
           defaultsTo: option.defaultValue(),
           negatable: option.negatable,
-          hideNegatedUsage: option.hideNegatedUsage,
-          hide: option.hide,
-          aliases: aliases,
         );
       case MultiOption(:final multiParser):
         parser.addMultiOption(
@@ -419,9 +415,7 @@ final class _ArgParserOptions implements OptionReceiver {
           defaultsTo: option.defaultValue()?.map(
             multiParser.elementParser.format,
           ),
-          hide: option.hide,
           splitCommas: multiParser.separator == ',',
-          aliases: aliases,
         );
       default:
         parser.addOption(
@@ -432,9 +426,6 @@ final class _ArgParserOptions implements OptionReceiver {
           allowed: option.allowedValues?.map(option.valueParser.format),
           allowedHelp: option.allowedHelp,
           defaultsTo: option.defaultValueString(),
-          mandatory: option.mandatory,
-          hide: option.hide,
-          aliases: aliases,
         );
     }
   }
