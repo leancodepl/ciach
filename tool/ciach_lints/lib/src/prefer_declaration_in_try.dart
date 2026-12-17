@@ -15,6 +15,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/error/error.dart';
+import 'package:analyzer/source/source_range.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
@@ -94,6 +95,9 @@ class MoveDeclarationIntoTry({required super.context})
             range.endEnd(move.statement.beginToken.previous!, move.statement),
           )
           ..addSimpleInsertion(move.assignment.offset, '${move.keywords} ');
+        if (move.typeNameEdit case (:final range, :final text)?) {
+          builder.addSimpleReplacement(range, text);
+        }
       });
     }
   }
@@ -118,9 +122,60 @@ class DeclarationMove._(
 
   /// Whether `final x = …` gives the variable the [type] that it was declared
   /// with: the assigned value has that type, and doesn't get it from the
-  /// declared type, as `[1]` gets `List<num>` from `final List<num> xs`.
+  /// declared type, as `[1]` gets `List<num>` from `final List<num> xs`. A
+  /// dot shorthand keeps its type when [_typeNameIn] names [type] in it.
   bool _typeIsInferred(TypeAnnotation type) =>
-      _value.staticType == type.type && _hasOwnType(_value);
+      _value.staticType == type.type &&
+      (_hasOwnType(_value) || _typeNameIn(type) != null);
+
+  /// The edit that names the declared type in the dot shorthand that the
+  /// variable is assigned, such as `int` in `int.parse(text)`, when the type
+  /// moves out of the declaration.
+  ({SourceRange range, String text})? get typeNameEdit =>
+      switch (statement.variables.type) {
+        final type? when _typeIsInferred(type) => _typeNameIn(type),
+        _ => null,
+      };
+
+  /// The edit that names [type] in the dot shorthand that the variable is
+  /// assigned, or `null` when the value isn't a dot shorthand, or would get
+  /// another type with the name: a generic static method then infers its
+  /// type arguments without [type].
+  ({SourceRange range, String text})? _typeNameIn(TypeAnnotation type) {
+    if (type is! NamedType) {
+      return null;
+    }
+    final name = '${type.importPrefix?.toSource() ?? ''}${type.name.lexeme}';
+    // A constructor of a generic class infers the type arguments that the
+    // name leaves out.
+    final constructorType = switch ((type.typeArguments, type.type)) {
+      (final arguments?, _) => '$name${arguments.toSource()}',
+      (null, InterfaceType(typeArguments: [])) => name,
+      _ => null,
+    };
+    return switch (_value) {
+      DotShorthandConstructorInvocation(:final period, :final constructorName)
+          when constructorType != null =>
+        (
+          range: constructorName.name == 'new'
+              ? range.startEnd(period, constructorName)
+              : SourceRange(period.offset, 0),
+          text: constructorType,
+        ),
+      DotShorthandInvocation(
+        :final period,
+        :final typeArguments,
+        :final typeArgumentTypes,
+      )
+          when typeArguments != null || (typeArgumentTypes?.isEmpty ?? false) =>
+        (range: SourceRange(period.offset, 0), text: name),
+      DotShorthandPropertyAccess(:final period) => (
+        range: SourceRange(period.offset, 0),
+        text: name,
+      ),
+      _ => null,
+    };
+  }
 
   /// The declaration that replaces the assignment, such as `final x = …`.
   String get replacement => '$keywords ${variable.name.lexeme} = …';
