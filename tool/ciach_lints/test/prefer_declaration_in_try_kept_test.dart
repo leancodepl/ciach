@@ -7,9 +7,9 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:ciach_lints/src/prefer_declaration_in_try.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
+
+import 'support/declaration_in_try.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -19,13 +19,7 @@ void main() {
 
 /// The declarations that `prefer_declaration_in_try` doesn't flag.
 @reflectiveTest
-class PreferDeclarationInTryKeptTest() extends AnalysisRuleTest {
-  @override
-  void setUp() {
-    rule = PreferDeclarationInTry();
-    super.setUp();
-  }
-
+class PreferDeclarationInTryKeptTest() extends DeclarationInTryTest {
   Future<void> test_variableReadAfterTheTryIsNotFlagged() async {
     await assertNoDiagnostics('''
 int f(int Function() read) {
