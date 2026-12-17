@@ -18,13 +18,13 @@ import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dar
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/let_extension.dart';
+import 'package:ciach_lints/src/type_arguments.dart';
 
-/// Flags the type argument of `x?.let<T>((v) => .new(…))`, whose function
-/// returns a dot shorthand, when the code around the `let` already expects
-/// a `T` or a `T?`: the declared return type of the function that returns
-/// it, the declared type of the variable that it initializes, or the type of
-/// the parameter that it is passed to. That context gives the shorthand the
-/// same type without the type argument.
+/// Flags the type argument of `x?.let<T>(…)` when the code around the `let`
+/// already expects a `T` or a `T?`: the declared return type of the function
+/// that returns it, the declared type of the variable that it initializes,
+/// or the type of the parameter that it is passed to. Without the type
+/// argument, `let` infers `T` from that context.
 class UnnecessaryLetTypeArgument() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
@@ -90,29 +90,14 @@ class RemoveLetTypeArgument({required super.context})
   }
 }
 
-/// The type argument list of [node] when [node] is a `let` whose function
-/// returns a dot shorthand and whose context expects the type that the list
-/// names, or that type made nullable; otherwise `null`.
+/// The type argument list of [node] when [node] is a `let` whose context
+/// expects the type that the list names, or that type made nullable;
+/// otherwise `null`.
 TypeArgumentList? unnecessaryLetTypeArgument(
   MethodInvocation node,
   TypeSystem typeSystem,
 ) {
-  if (node
-      case MethodInvocation(
-        :final typeArguments?,
-        argumentList: ArgumentList(
-          arguments: [
-            FunctionExpression(
-              body: ExpressionFunctionBody(
-                expression: DotShorthandConstructorInvocation() ||
-                    DotShorthandInvocation() ||
-                    DotShorthandPropertyAccess(),
-              ),
-            ),
-          ],
-        ),
-      )
-      when callsLet(node)) {
+  if (node case MethodInvocation(:final typeArguments?) when callsLet(node)) {
     final typeArgument = typeArguments.arguments.single.type;
     final context = _contextType(node);
     if (typeArgument != null &&
@@ -149,13 +134,13 @@ DartType? _contextType(MethodInvocation node) => switch (node.parent) {
     parent: VariableDeclarationList(type: TypeAnnotation(:final type)),
   ) =>
     type,
-  ArgumentList(:final parent) when !_infersTypeArguments(parent) =>
+  ArgumentList(:final parent) when !infersTypeArguments(parent) =>
     node.correspondingParameter?.type,
   NamedArgument(
     parent: ArgumentList(:final parent),
     :final correspondingParameter,
   )
-      when !_infersTypeArguments(parent) =>
+      when !infersTypeArguments(parent) =>
     correspondingParameter?.type,
   _ => null,
 };
@@ -169,21 +154,4 @@ DartType? _declaredReturnType(AstNode? function) => switch (function) {
   ) ||
   MethodDeclaration(returnType: TypeAnnotation(:final type)) => type,
   _ => null,
-};
-
-/// Whether [call] infers type arguments, as `f(x)` does for
-/// `T f<T>(T value)` and `Box(x)` does for a generic class `Box`.
-bool _infersTypeArguments(AstNode? call) => switch (call) {
-  InvocationExpression(typeArguments: null, :final typeArgumentTypes?) =>
-    typeArgumentTypes.isNotEmpty,
-  InstanceCreationExpression(
-    constructorName: ConstructorName(type: NamedType(typeArguments: null)),
-    staticType: InterfaceType(:final typeArguments),
-  ) =>
-    typeArguments.isNotEmpty,
-  InvocationExpression() ||
-  InstanceCreationExpression() ||
-  SuperConstructorInvocation() ||
-  RedirectingConstructorInvocation() => false,
-  _ => true,
 };
