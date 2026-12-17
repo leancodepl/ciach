@@ -28,7 +28,6 @@ it wants. These rules cover what they can't check.
 - When a function that adds to its input can have nothing to add, return
   `null` and let the caller write `?? refs`, instead of returning the input
   for the caller to compare with `identical`.
-- In a function type, name every parameter or none.
 - Order branches so that each one returns before any work that it doesn't
   need.
 - Catch the exception that the call throws (`LspRequestException`,
@@ -47,13 +46,8 @@ it wants. These rules cover what they can't check.
   Read JSON and YAML with a switch over map patterns.
 - Use the simplest pattern that does the job:
   `if (symbol.children case final children? when …)` rather than an object
-  pattern that destructures fields that are read once. A record, list or map
-  pattern never matches `null`, so it needs no `?`.
-- Bind and test in one step, the binding first: `case final count && > 0`,
-  not `case (!= unknownPackage && final path)?`. Capture a field under its own
-  name, also when the pattern gives it a type:
-  `:final ExecutableFragment? declaredFragment`. Use the promoted variable
-  rather than binding a second name for it.
+  pattern that destructures fields that are read once.
+- Use the promoted variable rather than binding a second name for it.
 - Merge nested `if`s into one if-case with a `when` guard.
 
 ## Null
