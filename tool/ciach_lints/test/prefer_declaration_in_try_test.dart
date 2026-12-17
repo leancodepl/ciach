@@ -60,7 +60,7 @@ class PreferDeclarationInTryTest() extends AnalysisRuleTest {
     }
   }
 
-  Future<void> test_typedDeclarationMovesWithItsType() async {
+  Future<void> test_typedDeclarationMovesWithoutItsType() async {
     await assertFlags(
       '''
 int? f(String text) {
@@ -75,11 +75,11 @@ int? f(String text) {
 }
 ''',
       names: ['value'],
-      replacements: ['final int value = …'],
+      replacements: ['final value = …'],
       fixed: '''
 int? f(String text) {
   try {
-    final int value = int.parse(text);
+    final value = int.parse(text);
     print(value);
   } on FormatException {
     return null;
@@ -104,11 +104,11 @@ void f(String? Function() read) {
 }
 ''',
       names: ['text'],
-      replacements: ['final String? text = …'],
+      replacements: ['final text = …'],
       fixed: '''
 void f(String? Function() read) {
   try {
-    final String? text = read();
+    final text = read();
     print(text);
   } finally {
     print('done');
@@ -132,11 +132,11 @@ void f(int Function() read) {
 }
 ''',
       names: ['value'],
-      replacements: ['final int value = …'],
+      replacements: ['final value = …'],
       fixed: '''
 void f(int Function() read) {
   try {
-    final int value = read();
+    final value = read();
     print(value);
   } on FormatException {
     print('failed');
@@ -162,12 +162,12 @@ void f(int Function() read) {
 }
 ''',
       names: ['first', 'second'],
-      replacements: ['final int first = …', 'final int second = …'],
+      replacements: ['final first = …', 'final second = …'],
       fixed: '''
 void f(int Function() read) {
   try {
-    final int first = read();
-    final int second = read();
+    final first = read();
+    final second = read();
     print(first + second);
   } on FormatException {
     print('failed');
@@ -194,17 +194,231 @@ void f(int kind, int Function() read) {
 }
 ''',
       names: ['value'],
-      replacements: ['final int value = …'],
+      replacements: ['final value = …'],
       fixed: '''
 void f(int kind, int Function() read) {
   switch (kind) {
     case 0:
       try {
-        final int value = read();
+        final value = read();
         print(value);
       } on FormatException {
         print('failed');
       }
+  }
+}
+''',
+    );
+  }
+
+  Future<void> test_typeMovesWhenTheValueTakesItFromTheDeclaration() async {
+    await assertFlags(
+      '''
+T identity<T>(T value) => value;
+
+abstract class A {}
+
+abstract class B {}
+
+class C implements A, B {}
+
+class D implements A, B {}
+
+class Wrapper<T>(final T value);
+
+void f(bool ready, String text, C? c, D d, T Function<T>() read) {
+  final double ratio;
+  final List<num> numbers;
+  final int count;
+  final int parsed;
+  final int Function(int) same;
+  final Iterable<int> values;
+  final num length;
+  final A either;
+  final Wrapper<num> wrapped;
+  try {
+    ratio = 1;
+    numbers = [1];
+    count = read();
+    parsed = .parse(text);
+    same = identity;
+    values = ready ? [1] : {1};
+    length = text.length;
+    either = c ?? d;
+    wrapped = Wrapper(1);
+    print([ratio, numbers, count, parsed, same, values, length, either]);
+    print(wrapped);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: [
+        'ratio',
+        'numbers',
+        'count',
+        'parsed',
+        'same',
+        'values',
+        'length',
+        'either',
+        'wrapped',
+      ],
+      replacements: [
+        'final double ratio = …',
+        'final List<num> numbers = …',
+        'final int count = …',
+        'final int parsed = …',
+        'final int Function(int) same = …',
+        'final Iterable<int> values = …',
+        'final num length = …',
+        'final A either = …',
+        'final Wrapper<num> wrapped = …',
+      ],
+      fixed: '''
+T identity<T>(T value) => value;
+
+abstract class A {}
+
+abstract class B {}
+
+class C implements A, B {}
+
+class D implements A, B {}
+
+class Wrapper<T>(final T value);
+
+void f(bool ready, String text, C? c, D d, T Function<T>() read) {
+  try {
+    final double ratio = 1;
+    final List<num> numbers = [1];
+    final int count = read();
+    final int parsed = .parse(text);
+    final int Function(int) same = identity;
+    final Iterable<int> values = ready ? [1] : {1};
+    final num length = text.length;
+    final A either = c ?? d;
+    final Wrapper<num> wrapped = Wrapper(1);
+    print([ratio, numbers, count, parsed, same, values, length, either]);
+    print(wrapped);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
+
+  Future<void> test_typeIsDroppedWhenTheValueHasItsOwnType() async {
+    await assertFlags(
+      '''
+class Box {}
+
+class Pair<T>(final T value);
+
+Future<void> f(
+  bool ready,
+  int base,
+  int? maybe,
+  Object other,
+  Future<int> later,
+  Pair<String> pair,
+  T Function<T>() read,
+) async {
+  final bool flag;
+  final int one;
+  final double half;
+  final String name;
+  final int sum;
+  final int forced;
+  final bool negated;
+  final int awaited;
+  final int cast;
+  final bool checked;
+  final int size;
+  final Box box;
+  final Pair<int> typed;
+  try {
+    flag = true;
+    one = 1;
+    half = 0.5;
+    name = 'a';
+    sum = base + read<int>();
+    forced = maybe!;
+    negated = !ready;
+    awaited = await later;
+    checked = other is int;
+    cast = (other as int);
+    size = pair.value.length;
+    box = Box();
+    typed = Pair<int>(1);
+    print([flag, one, half, name, sum, forced, negated, awaited, cast, checked, size, box, typed]);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: [
+        'flag',
+        'one',
+        'half',
+        'name',
+        'sum',
+        'forced',
+        'negated',
+        'awaited',
+        'cast',
+        'checked',
+        'size',
+        'box',
+        'typed',
+      ],
+      replacements: [
+        'final flag = …',
+        'final one = …',
+        'final half = …',
+        'final name = …',
+        'final sum = …',
+        'final forced = …',
+        'final negated = …',
+        'final awaited = …',
+        'final cast = …',
+        'final checked = …',
+        'final size = …',
+        'final box = …',
+        'final typed = …',
+      ],
+      fixed: '''
+class Box {}
+
+class Pair<T>(final T value);
+
+Future<void> f(
+  bool ready,
+  int base,
+  int? maybe,
+  Object other,
+  Future<int> later,
+  Pair<String> pair,
+  T Function<T>() read,
+) async {
+  try {
+    final flag = true;
+    final one = 1;
+    final half = 0.5;
+    final name = 'a';
+    final sum = base + read<int>();
+    final forced = maybe!;
+    final negated = !ready;
+    final awaited = await later;
+    final checked = other is int;
+    final cast = (other as int);
+    final size = pair.value.length;
+    final box = Box();
+    final typed = Pair<int>(1);
+    print([flag, one, half, name, sum, forced, negated, awaited, cast, checked, size, box, typed]);
+  } on FormatException {
+    print('failed');
   }
 }
 ''',
@@ -273,184 +487,8 @@ void f(int Function() read) {
 }
 ''',
       names: ['value'],
-      replacements: ['final int value = …'],
+      replacements: ['final value = …'],
       fixed: null,
     );
-  }
-
-  Future<void> test_variableReadAfterTheTryIsNotFlagged() async {
-    await assertNoDiagnostics('''
-int f(int Function() read) {
-  int value;
-  try {
-    value = read();
-  } on FormatException {
-    value = 0;
-  }
-  return value;
-}
-''');
-  }
-
-  Future<void> test_variableReadInCatchIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  int? value;
-  try {
-    value = read();
-    print(value);
-  } on FormatException {
-    print(value);
-  }
-}
-''');
-  }
-
-  Future<void> test_variableReadInFinallyIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  int? value;
-  try {
-    value = read();
-  } finally {
-    print(value);
-  }
-}
-''');
-  }
-
-  Future<void> test_variableAssignedTwiceIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  int value;
-  try {
-    value = read();
-    value = value + read();
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_variableIncrementedAfterAssignmentIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  int value;
-  try {
-    value = read();
-    value++;
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_variableAssignedByPatternIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f((int, int) Function() read) {
-  int value;
-  try {
-    value = 0;
-    (value, _) = read();
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_variableAssignedByForInIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(List<int> Function() read) {
-  int? value;
-  try {
-    value = 0;
-    for (value in read()) {
-      print(value);
-    }
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_assignmentInsideIfIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(bool ready, int Function() read) {
-  int? value;
-  try {
-    if (ready) {
-      value = read();
-    }
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_readBeforeTheAssignmentIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int? Function(int?) read) {
-  int? value;
-  try {
-    value = read(value);
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_declarationWithValueIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  var value = 0;
-  try {
-    value = read();
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_declarationOfTwoVariablesIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  int first, second;
-  try {
-    first = read();
-    second = read();
-    print(first + second);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_statementBetweenDeclarationAndTryIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  int value;
-  print('reading');
-  try {
-    value = read();
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
   }
 }

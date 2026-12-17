@@ -14,7 +14,8 @@ paths:
 - A lint's message and fix title say what the fix will do to the flagged code,
   and show the replacement.
 - The fix produces the shortest idiomatic form: `s?.length` before
-  `s?.let(…)`. It makes every rewrite that running it again would make, so
+  `s?.let(…)`, and `final x = …` without the type when the value gives `x`
+  the same type. It makes every rewrite that running it again would make, so
   that it leaves nothing for the lint to flag, and its tests check that the
   fixed code compiles with no diagnostics.
 - A fix never changes what the code does. When a new case would need a proof
