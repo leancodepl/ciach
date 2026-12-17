@@ -95,7 +95,7 @@ class MoveDeclarationIntoTry({required super.context})
             range.endEnd(move.statement.beginToken.previous!, move.statement),
           )
           ..addSimpleInsertion(move.assignment.offset, '${move.keywords} ');
-        if (move.typeNameEdit case (:final range, :final text)?) {
+        if (move.typeNameEdit case (:final range, :final text)) {
           builder.addSimpleReplacement(range, text);
         }
       });
