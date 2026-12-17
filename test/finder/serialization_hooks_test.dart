@@ -44,7 +44,7 @@ void main() {
     });
 
     test(
-      'a redirecting factory on a NON-annotated class stays flagged',
+      'a redirecting factory on a NON-annotated class stays flagged, also when its `fromJson` is used',
       () async {
         final names = await runFreezedUnions();
         // The fix only exempts `@freezed`/`@Freezed` unions.

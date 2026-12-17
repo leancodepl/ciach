@@ -4,6 +4,8 @@ import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/declarations.dart';
+
 void main() {
   late Directory package;
 
@@ -91,4 +93,17 @@ import 'plain.dart';
     );
     expect(counterpartsOf('plain.dart'), isEmpty);
   });
+
+  test(
+    'a member pairs by its type and its name, a top-level declaration by its name',
+    () {
+      expect(
+        [
+          ConditionalImports.pairingName(symbol('open', kind: .method), 'Web'),
+          ConditionalImports.pairingName(symbol('isWeb'), null),
+        ],
+        ['Web.open', 'isWeb'],
+      );
+    },
+  );
 }

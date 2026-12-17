@@ -4,14 +4,16 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
-import 'package:ciach/src/util/log.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/finder_log.dart';
 import '../support/package_config.dart';
 
 /// Two packages side by side, neither using its own API: `shared` is imported
-/// from outside the analysis, and `app` only by what is inside it.
+/// from outside the analysis, and `app` only by what is inside it. Each API
+/// holds a function, and a class with a member that it exports from `src/` by
+/// a `show`.
 void main() {
   late Directory root;
 
@@ -27,7 +29,16 @@ void main() {
 name: $name
 environment: {sdk: ^3.10.0}
 ''');
-      write('$name/lib/$name.dart', 'void ${name}Api() {}');
+      write('$name/lib/$name.dart', '''
+export 'src/box.dart' show ${name}Box;
+
+void ${name}Api() {}
+''');
+      write('$name/lib/src/box.dart', '''
+class ${name}Box {
+  void ${name}Member() {}
+}
+''');
       write('$name/lib/src/hidden.dart', 'void ${name}Internals() {}');
     }
     // A workspace root has no API, so no verdict either.
@@ -44,8 +55,10 @@ environment: {sdk: ^3.10.0}
   test("by default, every package's API is checked", () async {
     expect(await unused(.new(rootPath: root.path)), {
       'sharedApi',
+      'sharedMember',
       'sharedInternals',
       'appApi',
+      'appMember',
       'appInternals',
     });
   });
@@ -58,20 +71,11 @@ environment: {sdk: ^3.10.0}
   });
 
   test("only the listed packages' exported API is left out", () async {
-    final lines = <String>[];
-    final level = Logger.root.level;
-    Logger.root.level = .CONFIG;
-    final logging = Logger.root.onRecord
-        .where((r) => r.loggerName == 'ciach.finder')
-        .listen((r) => lines.add(r.message));
-    addTearDown(() {
-      Logger.root.level = level;
-      return logging.cancel();
-    });
+    final lines = finderLog(.CONFIG);
 
     expect(
       await unused(.new(rootPath: root.path, exportedPackages: ['shared'])),
-      {'sharedInternals', 'appApi', 'appInternals'},
+      {'sharedInternals', 'appApi', 'appMember', 'appInternals'},
     );
     expect(
       lines,
@@ -82,4 +86,20 @@ environment: {sdk: ^3.10.0}
     );
     expect(lines, isNot(contains(startsWith('The scanned package'))));
   });
+
+  test(
+    'with `--no-public`, a public declaration that the exported API leaves out is not reported',
+    () async {
+      expect(
+        await unused(
+          .new(
+            rootPath: root.path,
+            includePublic: false,
+            exportedPackages: ['**'],
+          ),
+        ),
+        isEmpty,
+      );
+    },
+  );
 }

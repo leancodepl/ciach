@@ -23,6 +23,11 @@ void main() {
       ).copyWith(coupledRemovals: const []);
       expect((kept.removalBlocked, kept.hint), (true, 'a hint'));
     });
+
+    test('replaces the cut', () {
+      const cut = (startLine: 1, startColumn: 2, endLine: 1, endColumn: 9);
+      expect(decl().copyWith(cut: cut).cut, cut);
+    });
   });
 
   test('compareByLocation orders by file, then line, then column', () {
