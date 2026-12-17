@@ -7,6 +7,7 @@
 import 'package:analysis_server_plugin/plugin.dart';
 import 'package:analysis_server_plugin/registry.dart';
 import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
+import 'package:ciach_lints/src/avoid_empty_string_fallback.dart';
 import 'package:ciach_lints/src/avoid_immediately_invoked_async_closures.dart';
 import 'package:ciach_lints/src/avoid_negated_iterable_predicates.dart';
 import 'package:ciach_lints/src/avoid_swallowing_catch_all.dart';
@@ -18,7 +19,9 @@ import 'package:ciach_lints/src/prefer_multiline_string.dart';
 import 'package:ciach_lints/src/prefer_named_record_fields.dart';
 import 'package:ciach_lints/src/prefer_named_regex_groups.dart';
 import 'package:ciach_lints/src/prefer_pattern_over_guard.dart';
+import 'package:ciach_lints/src/prefer_selectors_before_let.dart';
 import 'package:ciach_lints/src/prefer_single_string_literal.dart';
+import 'package:ciach_lints/src/unnecessary_let_type_argument.dart';
 import 'package:ciach_lints/src/version_matches_pubspec.dart';
 
 final plugin = CiachLintsPlugin();
@@ -75,6 +78,25 @@ final class CiachLintsPlugin() extends Plugin {
       ..registerFixForRule(
         PreferDeclarationInTry.code,
         MoveDeclarationIntoTry.new,
+      )
+      ..registerWarningRule(AvoidEmptyStringFallback())
+      ..registerFixForRule(
+        AvoidEmptyStringFallback.code,
+        MoveFallbackToChainEnd.new,
+      )
+      ..registerFixForRule(
+        AvoidEmptyCollectionFallback.code,
+        MoveFallbackToChainEnd.new,
+      )
+      ..registerWarningRule(PreferSelectorsBeforeLet())
+      ..registerFixForRule(
+        PreferSelectorsBeforeLet.code,
+        MoveSelectorsBeforeLet.new,
+      )
+      ..registerWarningRule(UnnecessaryLetTypeArgument())
+      ..registerFixForRule(
+        UnnecessaryLetTypeArgument.code,
+        RemoveLetTypeArgument.new,
       );
   }
 }

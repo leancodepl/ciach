@@ -61,24 +61,20 @@ it wants. These rules cover what they can't check.
 
 ## Null
 
-- Read as much as possible before a `let`, in the null-aware chain:
-  `x?.y.let(f)`, not `x?.let((it) => f(it.y))`.
 - To use a nullable value in a block or a collection literal, write
   `if (x != null)` when the check promotes `x`, and `if (a.x case final x?)`
   otherwise.
-- Put the fallback of a null-aware chain last: `x?.isNotEmpty ?? false`, not
-  `(x ?? '').isNotEmpty`. In an expression, use `?.` rather than an explicit
-  null check. Write `x!` only where the code already guarantees the value.
+- In an expression, use `?.` rather than an explicit null check. Write `x!`
+  only where the code already guarantees the value.
 
 ## Dot shorthands
 
 `prefer_dot_shorthand` asks for a shorthand wherever the context type allows
 one. Beyond it:
 
-- Don't add a type argument only to give a shorthand its context:
-  `?.let((member) => .new(…))`, not `?.let<Location>((member) => .new(…))`.
-  When the expression ends an `async` function, where `let` infers a
-  `FutureOr`, move the synchronous part into a function of its own.
+- When a `let` whose function returns a shorthand ends an `async` function,
+  where `let` infers a `FutureOr`, move the synchronous part into a function
+  of its own instead of giving `let` a type argument.
 - Annotation arguments keep the type name, as in
   `@Timeout(Duration(minutes: 5))`: `package:test` evaluates them with an
   evaluator of its own that knows no shorthands.

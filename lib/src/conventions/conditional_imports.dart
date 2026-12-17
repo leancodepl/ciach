@@ -148,11 +148,13 @@ final class ConditionalImports {
     Map<String, Set<String>> declared,
   ) {
     bool lacksNamesake(int i, String name, String file) =>
-        declared[file]?.let(
-          (inFile) =>
-              inFile.contains(name) &&
-              namesakes[i].none((j) => candidates[j].path == file),
-        ) ??
+        declared[file]
+            ?.contains(name)
+            .let(
+              (contains) =>
+                  contains &&
+                  namesakes[i].none((j) => candidates[j].path == file),
+            ) ??
         true;
 
     return reachableFrom([
