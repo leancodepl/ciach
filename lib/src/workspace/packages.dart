@@ -17,10 +17,7 @@ typedef PackageTree = ({Set<String> dartFiles, Set<String> libDirs});
 PackageTree scanPackageTree(String root) {
   final files = _filesUnder(.new(root));
   return (
-    dartFiles: {
-      for (final file in files)
-        if (file.endsWith('.dart')) file,
-    },
+    dartFiles: files.where((file) => file.endsWith('.dart')).toSet(),
     libDirs: {
       for (final file in files)
         if (p.basename(file) == 'pubspec.yaml') p.join(p.dirname(file), 'lib'),

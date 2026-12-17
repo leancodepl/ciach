@@ -15,6 +15,7 @@ import 'package:ciach/src/project_config/pigeon.dart';
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/project_config/serverpod.dart';
 import 'package:ciach/src/workspace/packages.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 
 /// The entry points and generated files that are declared in a project's
@@ -124,9 +125,6 @@ final class ProjectConfig {
 
   List<String> get generatedGlobsExceptTranslations {
     final templates = {for (final t in translations) escapeGlob(t.dartFile)};
-    return [
-      for (final glob in generatedGlobs)
-        if (!templates.contains(glob)) glob,
-    ];
+    return generatedGlobs.whereNot(templates.contains).toList();
   }
 }

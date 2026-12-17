@@ -19,6 +19,7 @@ import 'package:analyzer/error/error.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/name_chains.dart';
 import 'package:collection/collection.dart';
 
 /// Flags a loop `for (var i = 0; i < xs.length; i++)` over a `List` whose
@@ -206,7 +207,7 @@ class ForInLoopRewrite._({
       final listType = list?.staticType;
       if (list == null ||
           listType == null ||
-          !_isNameChain(list) ||
+          !isNameChain(list) ||
           !typeSystem.isSubtypeOf(
             listType,
             typeProvider.listType(typeProvider.dynamicType),
@@ -214,7 +215,7 @@ class ForInLoopRewrite._({
         return null;
       }
       final source = list.toSource();
-      final uses = _BodyUses(index, source, _rootOf(list));
+      final uses = _BodyUses(index, source, rootOf(list));
       body.accept(uses);
       if (uses.blocked || uses.reads.isEmpty) {
         return null;
@@ -266,24 +267,6 @@ Expression? _lengthTarget(Expression bound) => switch (bound) {
     propertyName: SimpleIdentifier(name: 'length'),
   ) =>
     target,
-  _ => null,
-};
-
-/// Whether [list] is a name or a chain of names, such as `this.items` or
-/// `legend.tokenModifiers`, so that reading it once gives the same list as
-/// reading it in each round of the loop.
-bool _isNameChain(Expression list) => switch (list) {
-  SimpleIdentifier() || PrefixedIdentifier() => true,
-  PropertyAccess(:final target?, operator: Token(type: .PERIOD)) =>
-    target is ThisExpression || _isNameChain(target),
-  _ => false,
-};
-
-/// The element of the first name in [list], or `null` for `this`.
-Element? _rootOf(Expression list) => switch (list) {
-  SimpleIdentifier(:final element) => element,
-  PrefixedIdentifier(:final prefix) => prefix.element,
-  PropertyAccess(:final target?) => _rootOf(target),
   _ => null,
 };
 

@@ -150,13 +150,14 @@ class CrossLibraryReferences {
     required Map<_DeclPosition, Set<_Site>> usageByDecl,
     required int concurrency,
   }) async {
-    final members = [
-      for (final candidate in candidates)
-        if (candidate.container != null &&
-            elsewhere.containsKey(_simpleName(candidate.symbol.name)) &&
-            !usageByDecl.containsKey(_positionOf(candidate)))
-          candidate,
-    ];
+    final members = candidates
+        .where(
+          (candidate) =>
+              candidate.container != null &&
+              elsewhere.containsKey(_simpleName(candidate.symbol.name)) &&
+              !usageByDecl.containsKey(_positionOf(candidate)),
+        )
+        .toList();
     if (members.isEmpty) {
       return;
     }

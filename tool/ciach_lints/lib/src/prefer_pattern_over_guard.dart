@@ -21,6 +21,7 @@ import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dar
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/guard_tests.dart';
+import 'package:ciach_lints/src/source_text.dart';
 import 'package:collection/collection.dart';
 
 /// Flags a `when` clause that tests a variable of its own pattern in a way
@@ -171,7 +172,7 @@ class GuardRewrite._({
 
   /// The moved tests, quoted, for the message: `'v is T' and 'w != null'`.
   String get movedTests =>
-      moved.map((operand) => "'${_sourceOf(operand, content)}'").join(' and ');
+      moved.map((operand) => "'${sourceOf(operand, content)}'").join(' and ');
 
   /// The source of the rewritten pattern and what remains of its `when`
   /// clause.
@@ -191,7 +192,7 @@ class GuardRewrite._({
     final source = pieces.join();
     return rest.isEmpty
         ? source
-        : '$source when ${rest.map((operand) => _sourceOf(operand, content)).join(' && ')}';
+        : '$source when ${rest.map((operand) => sourceOf(operand, content)).join(' && ')}';
   }();
 }
 
@@ -306,15 +307,15 @@ final class _Move._({
         };
     final core = switch ((replaced, type)) {
       (true, final type?) when keepsType => [
-        '${_sourceOf(type, content)}()',
+        '${sourceOf(type, content)}()',
         ...patterns,
       ].join(' && '),
       (true, _) => patterns.join(' && '),
       (false, final type?) when type != declaration.type => _typed(
         declaration,
-        _sourceOf(type, content),
+        sourceOf(type, content),
       ),
-      (false, _) => _sourceOf(declaration, content),
+      (false, _) => sourceOf(declaration, content),
     };
     // A non-nullable type already rules out `null`.
     final excludesNull =
@@ -405,10 +406,6 @@ bool _readsOutside(
   scope.accept(reads);
   return reads.found;
 }
-
-/// The source of [node] in [content], the file's text.
-String _sourceOf(AstNode node, String content) =>
-    content.substring(node.offset, node.end);
 
 /// Collects the variables that a pattern declares.
 class _PatternVariables() extends RecursiveAstVisitor<void> {

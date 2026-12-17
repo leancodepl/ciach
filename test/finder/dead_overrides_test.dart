@@ -34,10 +34,10 @@ void main() {
 
     // A type that only `implements` clauses use is reported instead of its
     // dead members, and its finding carries their overrides.
-    List<CoupledRemoval> overridesOf(UnusedDeclaration type) => [
-      for (final removal in type.coupledRemovals)
-        if (removal.kind != clauseCutKind) removal,
-    ];
+    List<CoupledRemoval> overridesOf(UnusedDeclaration type) => type
+        .coupledRemovals
+        .where((removal) => removal.kind != clauseCutKind)
+        .toList();
 
     test('couples every override of a dead member to its removal', () async {
       final result = await runOverrides();
