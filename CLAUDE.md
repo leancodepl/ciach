@@ -20,8 +20,10 @@ The lints in `analysis_options.yaml` and `tool/ciach_lints`, the tests and the
 scripts in `tool/` check whatever a program can, and the rules don't repeat
 them. When a lint fires, fix the code. Ignore it only when the problem that it
 guards against can't happen in ciach (JavaScript number precision can't, on
-the Dart VM), with one `// ignore:` that says why. A package turns a rule off
-only in its own `analysis_options.yaml`, with a comment that says why.
+the Dart VM), with one `// ignore:` that says why. An ignore of a rule from
+`tool/ciach_lints` names the plugin too: `// ignore: ciach_lints/<rule>`. A
+package turns a rule off only in its own `analysis_options.yaml`, with a
+comment that says why.
 
 ## Checks
 
