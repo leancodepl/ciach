@@ -17,8 +17,6 @@ paths:
   separator, as the finding rows do (`columns.join('  ')` in
   `lib/src/report/text_report.dart`). Don't give each optional part its own
   leading spaces and a `''` fallback.
-- Write counts with `plural(n, 'file', 'files')` from
-  `lib/src/util/plural.dart`, never "(s)".
 - An option's help text says in one or two sentences what the option is for
   and what its default is. Its placeholder looks like the other options'
   placeholders (`--kinds=<kind,kind>`), and a repeatable option is described
