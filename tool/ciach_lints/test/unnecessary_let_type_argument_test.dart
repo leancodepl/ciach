@@ -166,11 +166,27 @@ Future<Location?> g(int? n) async => n?.let<Location>((n) => .new(n));
 ''');
   }
 
-  Future<void> test_bodyThatIsNotADotShorthandIsNotFlagged() async {
-    await assertNoDiagnostics('''
-${_prelude}Location? f(int? n) => n?.let<Location>((n) => Location(n));
+  Future<void> test_eachKindOfFunction() async {
+    await assertRewrites(
+      '''
+Location? f(int? n) => n?.let<Location>((n) => Location(n));
 Location? g(int? n) => n?.let<Location>((n) => .new(n).let((l) => l));
-''');
+Location? h(int? n) => n?.let<Location>((n) {
+  return Location(n);
+});
+Location? i(int? n, Location Function(int) create) =>
+    n?.let<Location>(create);
+''',
+      fixed: '''
+Location? f(int? n) => n?.let((n) => Location(n));
+Location? g(int? n) => n?.let((n) => .new(n).let((l) => l));
+Location? h(int? n) => n?.let((n) {
+  return Location(n);
+});
+Location? i(int? n, Location Function(int) create) =>
+    n?.let(create);
+''',
+    );
   }
 
   Future<void> test_letOfAnotherExtensionIsNotFlagged() async {

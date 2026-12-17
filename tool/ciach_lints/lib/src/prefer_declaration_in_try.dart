@@ -19,6 +19,7 @@ import 'package:analyzer/source/source_range.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/type_arguments.dart';
 
 /// Flags a local variable that is declared without a value, or with `null`,
 /// before a `try` statement, when the `try` block assigns it once, in a
@@ -144,15 +145,14 @@ class DeclarationMove._(
     final name = '${type.importPrefix?.toSource() ?? ''}${type.name.lexeme}';
     return switch (_value) {
       final DotShorthandConstructorInvocation call
-          when type.typeArguments != null ||
-              _hasNoTypeArguments(call.staticType) =>
+          when type.typeArguments != null || !infersTypeArguments(call) =>
         (
           range: call.constructorName.name == 'new'
               ? range.startEnd(call.period, call.constructorName)
               : SourceRange(call.period.offset, 0),
           text: '$name${type.typeArguments?.toSource() ?? ''}',
         ),
-      final DotShorthandInvocation call when !_infersTypeArguments(call) => (
+      final DotShorthandInvocation call when !infersTypeArguments(call) => (
         range: SourceRange(call.period.offset, 0),
         text: name,
       ),
@@ -253,22 +253,10 @@ bool _hasOwnType(Expression value) => switch (value) {
   IsExpression() ||
   Identifier() ||
   PropertyAccess() => true,
-  final InvocationExpression call => !_infersTypeArguments(call),
-  InstanceCreationExpression(:final constructorName, :final staticType) =>
-    constructorName.type.typeArguments != null ||
-        _hasNoTypeArguments(staticType),
+  InvocationExpression() ||
+  InstanceCreationExpression() => !infersTypeArguments(value),
   _ => false,
 };
-
-/// Whether [call] infers type arguments, which it can take from the type that
-/// the context expects, as `read()` does for `T read<T>()`.
-bool _infersTypeArguments(InvocationExpression call) =>
-    call.typeArguments == null && (call.typeArgumentTypes?.isNotEmpty ?? true);
-
-/// Whether [type] is a class type without type arguments, such as `Box`, so
-/// that a call of its constructor infers none.
-bool _hasNoTypeArguments(DartType? type) =>
-    type is InterfaceType && type.typeArguments.isEmpty;
 
 /// Whether a comment precedes any token of [statement].
 bool _hasComments(AstNode statement) {
