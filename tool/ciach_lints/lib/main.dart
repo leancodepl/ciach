@@ -9,7 +9,9 @@ import 'package:analysis_server_plugin/registry.dart';
 import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/avoid_immediately_invoked_async_closures.dart';
 import 'package:ciach_lints/src/avoid_negated_iterable_predicates.dart';
+import 'package:ciach_lints/src/avoid_swallowing_catch_all.dart';
 import 'package:ciach_lints/src/merge_identical_switch_arms.dart';
+import 'package:ciach_lints/src/prefer_declaration_in_try.dart';
 import 'package:ciach_lints/src/prefer_for_in_loop.dart';
 import 'package:ciach_lints/src/prefer_let.dart';
 import 'package:ciach_lints/src/prefer_multiline_string.dart';
@@ -67,6 +69,12 @@ final class CiachLintsPlugin() extends Plugin {
       ..registerFixForRule(PreferForInLoop.code, LoopOverElements.new)
       ..registerWarningRule(PreferNamedRecordFields())
       ..registerWarningRule(PreferNamedRegexGroups())
-      ..registerWarningRule(AvoidImmediatelyInvokedAsyncClosures());
+      ..registerWarningRule(AvoidImmediatelyInvokedAsyncClosures())
+      ..registerWarningRule(AvoidSwallowingCatchAll())
+      ..registerWarningRule(PreferDeclarationInTry())
+      ..registerFixForRule(
+        PreferDeclarationInTry.code,
+        MoveDeclarationIntoTry.new,
+      );
   }
 }
