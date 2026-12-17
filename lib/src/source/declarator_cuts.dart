@@ -101,13 +101,13 @@ extension DeclaratorCuts on SourceIndex {
       return {for (final declarator in removed.values) declarator: null};
     }
     final cuts = <DeclaratorAt, DeclarationRange?>{};
-    for (final (i, j, cut) in listCuts(
+    for (final (:start, :end, :cut) in listCuts(
       siblings,
       (sibling) => removed.containsKey(sibling.start),
     )) {
       // When every variable goes, the whole statement goes.
       final range = (cut ?? statement).toDeclarationRange;
-      for (final sibling in siblings.sublist(i, j)) {
+      for (final sibling in siblings.sublist(start, end)) {
         cuts[removed[sibling.start]!] = range;
       }
     }

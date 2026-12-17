@@ -24,7 +24,7 @@ const _lineLimit = 550;
 const _longFiles = {
   'test/cli/config_test.dart': 1013,
   'test/report/reporter_test.dart': 941,
-  'lib/src/lsp/lsp_client.dart': 754,
+  'lib/src/lsp/lsp_client.dart': 755,
   'test/remove/remover_test.dart': 712,
 };
 

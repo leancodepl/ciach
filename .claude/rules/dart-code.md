@@ -23,9 +23,8 @@ it wants. These rules cover what they can't check.
   equalities to comparison loops. Write `map[key] ??= value` for a value that
   you already have, and memoize with `CachedMap`.
 - A type that has its own name and meaning, such as `QualifiedMember`, is a
-  class, not a record typedef. A record that a function returns or yields has
-  named fields. Never model data as a preformatted string whose format a
-  comment describes, or as parallel lists indexed by an int.
+  class, not a record typedef. Never model data as a preformatted string
+  whose format a comment describes, or as parallel lists indexed by an int.
 - Pass typed values, such as a `ClassName`, through an API, and turn them
   into strings only where they are printed. Group related constants in an
   enum.
@@ -41,11 +40,8 @@ it wants. These rules cover what they can't check.
   worse results, so use one only to wrap and rethrow, to report a crash at the
   top of `main`, or for best-effort cleanup with a comment.
 - Inline a local or a helper that is used once when its name adds nothing;
-  keep one whose name says what a step does. Give a regex named groups, and
-  return names and offsets rather than a `RegExpMatch`.
-- Give an asynchronous step a named method instead of a closure that is
-  called where it is written: `_pending[path] ??= _requestTokens(client,
-  path)`, not `_pending[path] ??= () async { … }()`.
+  keep one whose name says what a step does. Return names and offsets from a
+  regex match rather than a `RegExpMatch`.
 
 ## Patterns
 

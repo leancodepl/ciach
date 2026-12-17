@@ -113,8 +113,10 @@ final _word = RegExp(r'\S+');
 /// number differs from its URL.
 List<int> _linkedPrs(String entry) {
   final links = [
-    for (final link in _link.allMatches(_links.firstMatch(entry)?[1] ?? ''))
-      (number: link[1]!, url: link[2]!),
+    for (final link in _link.allMatches(
+      _links.firstMatch(entry)?.namedGroup('links') ?? '',
+    ))
+      (number: link.namedGroup('number')!, url: link.namedGroup('url')!),
   ];
   return links.every((link) => link.number == link.url)
       ? [for (final link in links) .parse(link.number)]
@@ -123,15 +125,19 @@ List<int> _linkedPrs(String entry) {
 
 const _pulls = 'https://github.com/leancodepl/ciach/pull';
 
-/// A link to a pull request: `[#N](…/pull/N)`.
-final _linkPattern = r'\[#(\d+)\]\(' + RegExp.escape(_pulls) + r'/(\d+)\)';
+/// A link to a pull request, `[#N](…/pull/N)`, with the pattern that
+/// [number] returns for each of its two numbers, `number` and `url`.
+String _linkPattern(String Function(String name) number) =>
+    '\\[#${number('number')}\\]\\(${RegExp.escape(_pulls)}/${number('url')}\\)';
 
-final _link = RegExp(_linkPattern);
+final _link = RegExp(_linkPattern((name) => '(?<$name>\\d+)'));
+
+final _anyLink = _linkPattern((_) => r'\d+');
 
 /// The links that end an entry, in parentheses and separated by commas, also
 /// across lines.
 final _links = RegExp(
-  r'\(((?:' + _linkPattern + r')(?:,\s+' + _linkPattern + r')*)\)$',
+  r'\((?<links>(?:' + _anyLink + r')(?:,\s+' + _anyLink + r')*)\)$',
 );
 
 /// The `- ` list items, each with its continuation lines.
