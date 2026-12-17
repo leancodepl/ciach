@@ -87,6 +87,45 @@ void main() {
       const src = r"final s = '$x // @override';";
       expect(stripComments(src), contains('@override'));
     });
+
+    test('keeps a division and a `/` at the end of the content', () {
+      expect(stripComments('a / b /'), 'a / b /');
+      expect(stripComments('a //'), 'a   ');
+    });
+
+    test('blanks a `/**/` comment and one whose text starts with `/`', () {
+      expect(stripComments('/**/x /*/ c */y'), '    x         y');
+    });
+
+    test('blanks an unterminated block comment to the end of the content', () {
+      expect(stripComments('x /* a'), 'x     ');
+      expect(stripComments('x /* /'), 'x     ');
+      expect(stripComments('x /* *'), 'x     ');
+    });
+  });
+
+  group('lineComments', () {
+    test('lists the `//` comments outside strings and block comments', () {
+      const src = '''
+a(); // one
+/* // not */ 'b // not';
+/// two''';
+      expect(lineComments(src), [
+        (offset: 5, text: '// one'),
+        (offset: src.indexOf('/// two'), text: '/// two'),
+      ]);
+    });
+  });
+
+  group('skipCommentsAndWhitespace', () {
+    test('returns the first character after comments and whitespace', () {
+      const src = ' // a\n /* b */\tx';
+      expect(skipCommentsAndWhitespace(src, 0), src.indexOf('x'));
+    });
+
+    test('returns the end of content that holds only comments', () {
+      expect(skipCommentsAndWhitespace(' // a', 0), 5);
+    });
   });
 
   group('stringLiteralEnd', () {
@@ -101,6 +140,73 @@ void main() {
     test(r'skips a map literal with a string key inside `${…}`', () {
       const src = r"'${{'a': 1}}' // c";
       expect(stringLiteralEnd(src, 0), src.indexOf(' //'));
+    });
+
+    test('is `null` where no string starts', () {
+      expect(stringLiteralEnd('x', 0), isNull);
+      expect(stringLiteralEnd('r', 0), isNull);
+      expect(stringLiteralEnd('rx', 0), isNull);
+    });
+
+    test('ends an unterminated raw string at the end of the content', () {
+      expect(stringLiteralEnd("r'", 0), 2);
+    });
+
+    test('skips an escaped quote, but not in a raw string', () {
+      expect(stringLiteralEnd(r"'a\'b' x", 0), 6);
+      expect(stringLiteralEnd(r"r'a\' x", 0), 5);
+    });
+
+    test('ends a triple-quoted string at its closing quotes', () {
+      expect(stringLiteralEnd("'''a'b''' x", 0), 9);
+    });
+
+    test(
+      r'ends `$identifier` at the first character that is not part of it',
+      () {
+        expect(stringLiteralEnd(r"'$a' x", 0), 4);
+        expect(stringLiteralEnd(r"'$' x", 0), 3);
+        expect(stringLiteralEnd(r"'$a", 0), 3);
+        expect(stringLiteralEnd(r"'$", 0), 2);
+      },
+    );
+
+    test(
+      r'skips `${…}` with a closing brace or a quote in a nested string',
+      () {
+        expect(stringLiteralEnd(r"'${a}' x", 0), 6);
+        expect(stringLiteralEnd(r"'${'}'}' x", 0), 8);
+        expect(stringLiteralEnd(r"""'${"'"}' x""", 0), 8);
+        expect(stringLiteralEnd(r"'${'\''}' x", 0), 9);
+      },
+    );
+
+    test(r'ends an unterminated `${…}` at the end of the content', () {
+      expect(stringLiteralEnd(r"'${a", 0), 4);
+    });
+
+    test('reads no interpolation in a raw string', () {
+      expect(stringLiteralEnd(r"r'${' x}'", 0), 5);
+    });
+  });
+
+  group('isNextLineDirective', () {
+    test('matches `ignore:` in any case', () {
+      expect(isNextLineDirective('// IGNORE: avoid_print'), isTrue);
+      expect(isNextLineDirective('// a note'), isFalse);
+    });
+  });
+
+  group('previousNonWhitespace and nextNonWhitespace', () {
+    test('find the first character of the content', () {
+      expect(previousNonWhitespace('a \t\n', 4), 0);
+      expect(previousNonWhitespace('ab', 2), 1);
+      expect(nextNonWhitespace(' \r a', 0), 3);
+    });
+
+    test('are `null` when only whitespace is left', () {
+      expect(previousNonWhitespace(' a', 1), isNull);
+      expect(nextNonWhitespace('a  ', 1), isNull);
     });
   });
 }

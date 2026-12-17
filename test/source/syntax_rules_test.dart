@@ -85,6 +85,7 @@ String describe(Shape s) => switch (s) {
 void f(Shape s) {
   if (s case Circle()) {}
   final c = Circle();
+  if (s case final Circle c) {}
 }
 ''';
     final tokens = [
@@ -95,6 +96,10 @@ void f(Shape s) {
       token(4, 13, 'Circle', 'class'),
       token(5, 2, 'final', 'keyword'),
       token(5, 12, 'Circle', 'class', modifiers: {'constructor'}),
+      token(6, 2, 'if', 'keyword', modifiers: {'control'}),
+      token(6, 8, 'case', 'keyword', modifiers: {'control'}),
+      token(6, 13, 'final', 'keyword'),
+      token(6, 19, 'Circle', 'class'),
     ];
     final nodes = {
       // Circle > Circle() > Circle() => 'circle' > switch (s) {…}
@@ -116,7 +121,14 @@ void f(Shape s) {
         range(5, 12, 5, 18),
         range(5, 12, 5, 20),
         range(5, 2, 5, 20),
-        range(3, 16, 6, 1),
+        range(3, 16, 7, 1),
+      ]),
+      // Circle > final Circle c > case final Circle c > if (…) {}
+      at(6, 19): chain([
+        range(6, 19, 6, 25),
+        range(6, 13, 6, 27),
+        range(6, 8, 6, 27),
+        range(6, 2, 6, 31),
       ]),
     };
 
@@ -130,6 +142,10 @@ void f(Shape s) {
     test('a construction is not, nor is a position without nodes', () {
       expect(sources.isPatternRef(ref(5, 12, 6)), isFalse);
       expect(sources.isPatternRef(ref(0, 16, 5)), isFalse);
+    });
+
+    test('the type of a variable pattern is not', () {
+      expect(sources.isPatternRef(ref(6, 19, 6)), isFalse);
     });
   });
 
