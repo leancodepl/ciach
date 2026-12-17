@@ -11,9 +11,9 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/error/error.dart';
 
-/// Flags a word that `(s)` follows in a string literal, as in `'$n file(s)'`.
-/// `plural(n, 'file', 'files')` from `lib/src/util/plural.dart` writes the
-/// form that fits the count.
+/// Flags a word that `(s)` or `(es)` follows in a string literal, as in
+/// `'$n file(s)'` or `'$n match(es)'`. `plural(n, 'file', 'files')` from
+/// `lib/src/util/plural.dart` writes the form that fits the count.
 ///
 /// Raw and multi-line strings are never flagged, because they mostly hold
 /// regular expressions and Dart code, where `print(s)` is a call.
@@ -83,10 +83,11 @@ Iterable<({int offset, int end})> _textRanges(SingleStringLiteral literal) =>
         ),
     };
 
-/// A word and the `(s)` after it, as in `file(s)`. Dart code in a string,
-/// such as `int.parse(s);`, doesn't match: the word must start the text or
-/// follow whitespace, and the `(s)` must end the text or come before
-/// whitespace, a comma, a colon, `!`, `?` or a period that ends a sentence.
+/// A word and the `(s)` or `(es)` after it, as in `file(s)` or `match(es)`.
+/// Dart code in a string, such as `int.parse(s);`, doesn't match: the word
+/// must start the text or follow whitespace, and the parentheses must end the
+/// text or come before whitespace, a comma, a colon, `!`, `?` or a period
+/// that ends a sentence.
 final _parenthesizedPlural = RegExp(
-  r'(?<!\S)[A-Za-z][a-z]+\(s\)(?=$|\s|[,:!?]|\.(?!\w))',
+  r'(?<!\S)[A-Za-z][a-z]+\(e?s\)(?=$|\s|[,:!?]|\.(?!\w))',
 );

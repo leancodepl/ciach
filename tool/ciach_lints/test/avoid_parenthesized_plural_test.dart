@@ -49,6 +49,15 @@ String f(int n) => 'Found $n file(s).';
     );
   }
 
+  Future<void> test_wordAfterInterpolationWithEs_isFlagged() async {
+    await assertFlags(
+      r'''
+String f(int n) => 'Found $n match(es).';
+''',
+      ['match(es)'],
+    );
+  }
+
   Future<void> test_wordAtTheStartOfTheString_isFlagged() async {
     await assertFlags(
       '''
@@ -93,19 +102,21 @@ const s = 'files';
 ''');
   }
 
-  Future<void> test_parenthesizedSAfterASpace_isKept() async {
+  Future<void> test_parenthesizedSOrEsAfterASpace_isKept() async {
     await assertNoDiagnostics('''
-const s = 'one or more (s) markers';
+const s = 'one or more (s) or (es) markers';
 ''');
   }
 
-  Future<void> test_callWithAnArgumentNamedS_isKept() async {
+  Future<void> test_callWithAnArgumentNamedSOrEs_isKept() async {
     await assertNoDiagnostics('''
 const a = 'int.parse(s)';
 const b = 'f(s)';
 const c = 'print(s);';
 const d = 'g(print(s))';
 const e = 'call(s).length';
+const f = 'int.parse(es)';
+const g = 'print(es);';
 ''');
   }
 
