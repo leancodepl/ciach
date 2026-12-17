@@ -58,6 +58,14 @@ plugins:
     );
   });
 
+  test('does not follow a link to a directory', () {
+    write('outside/analysis_options.yaml', 'linter: {rules: [avoid_print]}\n');
+    Directory(p.join(root.path, 'app')).createSync();
+    Link(p.join(root.path, 'app', 'shared')).createSync(path('outside'));
+
+    expect(analysisOptionsWithoutLints(path('app')), isEmpty);
+  });
+
   test('leaves out a file with nothing to drop', () {
     write('analysis_options.yaml', '''
 analyzer:

@@ -46,6 +46,22 @@ void main() {
   });
 
   test(
+    '`--help` lists `--version` without a negation, and no option for `entry-points`',
+    () async {
+      await runner.run(['--help'], env: const {});
+
+      expect(
+        out.toString(),
+        allOf(
+          contains('\n--version '),
+          isNot(contains('no-]version')),
+          isNot(contains('{/entry-points}')),
+        ),
+      );
+    },
+  );
+
+  test(
     'a valid command line runs the scan and returns its exit code',
     () async {
       final result = await runner.run(['lib', '--no-public'], env: const {});

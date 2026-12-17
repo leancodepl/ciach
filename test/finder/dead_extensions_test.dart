@@ -27,6 +27,10 @@ void main() {
       'seven',
       'third',
       'extension on String',
+      'extension on Duration',
+      'extension on Duration',
+      'hasNoQuery',
+      'hasNoFragment',
     ];
 
     test('are reported as private', () async {
@@ -45,6 +49,25 @@ void main() {
       );
       expect(result.unused.map((d) => d.qualifiedName), unused);
     });
+
+    test(
+      'unnamed extensions on one type are reported whole only when every member of each is dead',
+      () async {
+        final result = await runFinder(include: fixture, exclude: const []);
+        expect(
+          [
+            for (final d in result.unused)
+              if (d.line >= 50) (d.qualifiedName, d.line),
+          ],
+          [
+            ('extension on Duration', 50),
+            ('extension on Duration', 55),
+            ('hasNoQuery', 64),
+            ('hasNoFragment', 71),
+          ],
+        );
+      },
+    );
 
     test('are reported in a library of an exported package', () async {
       final result = await runFinder(

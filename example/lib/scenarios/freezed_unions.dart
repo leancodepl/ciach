@@ -36,15 +36,20 @@ sealed class Standalone with _$Standalone {
   const factory Standalone.right(String s) = StandaloneRight;
 }
 
-/// Control: a non-annotated class, so `Plain.make` stays flagged.
+/// Control: a non-annotated class whose `fromJson` is used, so `Plain.make`
+/// stays flagged.
 class Plain {
   const Plain();
 
   const factory Plain.make(int v) = PlainImpl;
+
+  factory Plain.fromJson(Map<String, dynamic> json) =>
+      json.isEmpty ? const Plain() : throw ArgumentError.value(json);
 }
 
 /// Uses `Base.fromJson`; referenced from bin/app.dart.
 Base decodeBase(Map<String, dynamic> json) => Base.fromJson(json);
 
-/// Keeps [Plain] alive so its dead `Plain.make` is reported on its own.
-Plain keepPlainAlive() => const Plain();
+/// Keeps [Plain] alive through its `fromJson`, so that its dead `Plain.make`
+/// is reported on its own.
+Plain keepPlainAlive() => Plain.fromJson(const {});

@@ -70,6 +70,23 @@ void main() {
     }
   });
 
+  test(
+    '`checkoutVariable` names the checkout variable of each service that sets one',
+    () {
+      expect(
+        {
+          for (final runner in CiRunner.values)
+            runner: ?runner.checkoutVariable,
+        },
+        {
+          CiRunner.githubActions: 'GITHUB_WORKSPACE',
+          CiRunner.gitlab: 'CI_PROJECT_DIR',
+          CiRunner.azurePipelines: 'BUILD_SOURCESDIRECTORY',
+        },
+      );
+    },
+  );
+
   group('checkoutRoot', () {
     late String tmp;
     setUp(() {

@@ -108,6 +108,10 @@ void kept() {}
 // ciach:ignore-end
 ''');
       expect(markers.issues.map((issue) => issue.line), [0, 2]);
+      expect(
+        markers.issues.last.message,
+        '`// ciach:ignore-start` inside the range opened on line 2',
+      );
     });
   });
 

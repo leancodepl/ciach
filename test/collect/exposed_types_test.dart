@@ -81,6 +81,22 @@ typedef Level = _Level;
   });
 
   test(
+    'a type alias exposes all the members of a type that a public function exposed first',
+    () async {
+      expect(
+        await exposedIn({
+          'a.dart': '''
+class _Shared {}
+_Shared make() => _Shared();
+typedef Shared = _Shared;
+''',
+        }),
+        {'_Shared': ExposedMembers.all},
+      );
+    },
+  );
+
+  test(
     'a type alias that names the type only as a type argument exposes its instance members',
     () async {
       expect(

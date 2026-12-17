@@ -218,6 +218,15 @@ class D(int plain, {required final int e});
         completion(isTrue),
       );
     });
+
+    test('is true for a file without semantic tokens', () async {
+      final (:path, :sources, :function) = await index(
+        'void f(int a) {}\n',
+        'f',
+      );
+      final parameter = sources.ownParameters(path, function).first;
+      expect(SourceIndex().isRead(path, function.codeRange, parameter), isTrue);
+    });
   });
 
   group('hasBody', () {
