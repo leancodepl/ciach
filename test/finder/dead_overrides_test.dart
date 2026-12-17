@@ -7,14 +7,13 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:ciach/src/model/finder_result.dart';
-import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/ciach.dart';
 import 'package:ciach/src/source/clause_entries.dart';
-import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/test.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/finder_log.dart';
 
 void main() {
   setUpAll(resolveExample);
@@ -135,5 +134,32 @@ void main() {
       expect(sound.removalBlocked, isFalse);
       expect(sound.coupledRemovals, hasLength(1));
     });
+
+    test(
+      '`-v` counts the coupled overrides, the members they belong to, the blocked members and the rounds',
+      () async {
+        final lines = finderLog(.FINE);
+
+        await Ciach(
+          .new(
+            rootPath: examplePath,
+            includeGlobs: const [
+              'lib/scenarios/overrides.dart',
+              'lib/scenarios/overrides_impl.dart',
+            ],
+          ),
+        ).run();
+
+        // `Rated.rating` is the blocked member.
+        expect(
+          lines,
+          containsAll(const [
+            'Coupling 7 overrides to 6 dead members.',
+            '1 dead member is overridden where --remove cannot follow; left in place.',
+            'Settled after 2 rounds.',
+          ]),
+        );
+      },
+    );
   });
 }

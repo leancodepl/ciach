@@ -15,6 +15,7 @@ import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/test.dart';
 
 import '../support/example_package.dart';
+import '../support/finder_log.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -35,6 +36,19 @@ void main() {
 
     UnusedDeclaration? findByName(FinderResult result, String name) =>
         result.unused.firstWhereOrNull((decl) => decl.name == name);
+
+    test(
+      'flag OFF: the scan settles in its first round, which `-v` does not count',
+      () async {
+        final lines = finderLog(.FINE);
+
+        await runUnions(flag: false);
+
+        expect(lines, contains(startsWith('Round 1: ')));
+        expect(lines, isNot(contains(startsWith('Round 2: '))));
+        expect(lines, isNot(contains(startsWith('Settled after'))));
+      },
+    );
 
     test(
       'flag ON: a member matched only by a switch-statement case is '
