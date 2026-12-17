@@ -352,10 +352,9 @@ final class Settler {
     // for example because it is in a doc-only type, keep the member too.
     final overridden = await overrides.couple(
       candidates,
-      [
-        for (final index in reported)
-          if (_verdict.canBeOverridden(candidates[index])) index,
-      ],
+      reported
+          .where((index) => _verdict.canBeOverridden(candidates[index]))
+          .toList(),
       kept: .of([
         for (final type in docOnlyTypes) _verdict.finding(type, rootPath),
       ], rootPath),

@@ -53,10 +53,9 @@ class RemoveSafety {
 
     // Conservative: if the enum-type candidate is missing we cannot prove the
     // enum is itself being removed, so assume it stays and block.
-    final emptiedEnums = {
-      for (final key in tally.enumValues.allDead)
-        if (tally.enumTypeStays[key] ?? true) key,
-    };
+    final emptiedEnums = tally.enumValues.allDead
+        .where((key) => tally.enumTypeStays[key] ?? true)
+        .toSet();
 
     final blockedCtorClasses = <DeclKey>{};
     for (final key in tally.constructors.allDead) {

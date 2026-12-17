@@ -13,15 +13,12 @@ it wants. These rules cover what they can't check.
 - Return a result; never fill a list that the caller passes in, or replace
   its elements. A function that only builds a collection is `sync*`, or an
   expression body with a collection literal that uses `for`, `if` and
-  `?key:`. A plain filter is `where(f)`, with `.toSet()` or `.toList()` when
-  needed. Never turn a collection literal into an imperative loop unless
+  `?key:`. Never turn a collection literal into an imperative loop unless
   asked; when a literal gets busy, give its predicate a named local.
 - Keep an `Iterable` lazy when it is read once or in part, and use a `Set`
   when duplicates mean nothing.
-- Prefer collection methods (`where`, `firstWhereOrNull`) to loops with early
-  returns, `min` and `max` to hand-written ternaries, and `package:collection`
-  equalities to comparison loops. Write `map[key] ??= value` for a value that
-  you already have, and memoize with `CachedMap`.
+- Prefer `package:collection` equalities to comparison loops, and memoize with
+  `CachedMap`.
 - A type that has its own name and meaning, such as `QualifiedMember`, is a
   class, not a record typedef. Never model data as a preformatted string
   whose format a comment describes, or as parallel lists indexed by an int.
