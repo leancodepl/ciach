@@ -25,8 +25,8 @@ that break it today.
 - A general-purpose helper goes in `lib/src/util/`, not in a private
   extension in the first file that needs it. New code that `bin/ciach.dart`
   calls goes in `lib/src/cli/`.
-- A doc link to a name in a higher layer goes in backticks instead of an
-  import.
+- A doc link to a name in a higher layer uses an `@docImport` in the
+  library doc, not an import.
 - Mark committed generated files as `linguist-generated` in `.gitattributes`.
 
 ## File size
