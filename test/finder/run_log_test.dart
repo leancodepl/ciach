@@ -73,6 +73,39 @@ dependencies:
   });
 
   test(
+    'counts a file as done once the references of all its declarations are in',
+    () async {
+      write('pkgs/core/lib/two.dart', '''
+void first() {}
+void second() {}
+''');
+      final lines = finderLog(.INFO);
+
+      await Ciach(.new(rootPath: core)).run();
+
+      final progress = [
+        for (final line in lines)
+          if (RegExp(
+                r'^\[(?<done>\d+)/(?<total>\d+)\] (?<path>.+)$',
+              ).firstMatch(line)
+              case final match?)
+            (
+              done: match.namedGroup('done'),
+              total: match.namedGroup('total'),
+              path: match.namedGroup('path'),
+            ),
+      ];
+      // `lib/empty.dart` declares nothing, so it is done from the start.
+      expect(progress.map((line) => line.done), ['2', '3']);
+      expect(progress.map((line) => line.total), ['3', '3']);
+      expect(progress.map((line) => line.path).toSet(), {
+        'lib/core.dart',
+        'lib/two.dart',
+      });
+    },
+  );
+
+  test(
     'with `--analysis-root`, names that root and no packages that depend on it',
     () async {
       final lines = finderLog(.FINE);
