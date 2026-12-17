@@ -10,6 +10,9 @@ import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/avoid_empty_string_fallback.dart';
 import 'package:ciach_lints/src/avoid_immediately_invoked_async_closures.dart';
 import 'package:ciach_lints/src/avoid_negated_iterable_predicates.dart';
+import 'package:ciach_lints/src/avoid_partly_named_function_type_parameters.dart';
+import 'package:ciach_lints/src/avoid_redundant_null_check_patterns.dart';
+import 'package:ciach_lints/src/avoid_redundant_pattern_field_names.dart';
 import 'package:ciach_lints/src/avoid_search_loops.dart';
 import 'package:ciach_lints/src/avoid_swallowing_catch_all.dart';
 import 'package:ciach_lints/src/merge_identical_switch_arms.dart';
@@ -25,6 +28,7 @@ import 'package:ciach_lints/src/prefer_named_regex_groups.dart';
 import 'package:ciach_lints/src/prefer_pattern_over_guard.dart';
 import 'package:ciach_lints/src/prefer_selectors_before_let.dart';
 import 'package:ciach_lints/src/prefer_single_string_literal.dart';
+import 'package:ciach_lints/src/prefer_variable_pattern_first.dart';
 import 'package:ciach_lints/src/unnecessary_let_type_argument.dart';
 import 'package:ciach_lints/src/version_matches_pubspec.dart';
 
@@ -112,6 +116,22 @@ final class CiachLintsPlugin() extends Plugin {
       ..registerFixForRule(
         PreferIfNullMapAssignment.code,
         ReplaceWithIfNullAssignment.new,
-      );
+      )
+      ..registerWarningRule(AvoidRedundantPatternFieldNames())
+      ..registerFixForRule(
+        AvoidRedundantPatternFieldNames.code,
+        RemovePatternFieldName.new,
+      )
+      ..registerWarningRule(PreferVariablePatternFirst())
+      ..registerFixForRule(
+        PreferVariablePatternFirst.code,
+        MoveVariablePatternFirst.new,
+      )
+      ..registerWarningRule(AvoidRedundantNullCheckPatterns())
+      ..registerFixForRule(
+        AvoidRedundantNullCheckPatterns.code,
+        RemoveNullCheckPattern.new,
+      )
+      ..registerWarningRule(AvoidPartlyNamedFunctionTypeParameters());
   }
 }
