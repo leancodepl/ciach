@@ -16,7 +16,7 @@ import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 
 /// Flags a single-line string literal with two or more interior `\n` escapes,
-/// which `CLAUDE.md` wants as a `'''` string.
+/// and asks for a `'''` string instead.
 ///
 /// A final `\n` is not interior, and one interior newline is fine: that is
 /// usually a reason message or a two-line fixture, which reads well inline.

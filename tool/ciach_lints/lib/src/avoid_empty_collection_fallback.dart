@@ -22,7 +22,7 @@ import 'package:ciach_lints/src/promotion.dart';
 
 /// Flags `xs ?? const []` and other empty collection fallbacks that only
 /// skip a null collection: as the iterable of a `for` loop, in a spread, or
-/// as the target of a call. `CLAUDE.md` wants `if (xs != null)` around the
+/// as the target of a call. The lint asks for `if (xs != null)` around the
 /// loop when the check promotes `xs`, `if (xs case final xs?)` when it
 /// doesn't, `...?xs`, or a null-aware call with the fallback at the end of
 /// the chain, as in `xs?.map(f) ?? const []`.
