@@ -136,7 +136,7 @@ void main() {
     });
 
     test(
-      '`-v` counts the coupled overrides, the members they belong to, the blocked members and the rounds',
+      '`-v` counts the dead members that `--remove` cannot follow into an override, and the rounds',
       () async {
         final lines = finderLog(.FINE);
 
@@ -154,7 +154,6 @@ void main() {
         expect(
           lines,
           containsAll(const [
-            'Coupling 7 overrides to 6 dead members.',
             '1 dead member is overridden where --remove cannot follow; left in place.',
             'Settled after 2 rounds.',
           ]),

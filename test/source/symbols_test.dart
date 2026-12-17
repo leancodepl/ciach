@@ -147,10 +147,17 @@ void main() {
 
     expect(
       [
-        for (final (line, character) in [(0, 9), (1, 3), (1, 4), (2, 0)])
+        for (final (line, character) in [
+          (0, 9),
+          (1, 3),
+          (1, 4),
+          (2, 0),
+          (3, 0),
+          (3, 1),
+        ])
           Position(line: line, character: character).within(symbol),
       ],
-      [false, false, true, true],
+      [false, false, true, true, true, false],
     );
   });
 

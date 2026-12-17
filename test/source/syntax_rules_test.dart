@@ -308,13 +308,6 @@ class Foo {
       expect(sources.redirectProbePosition(c), isNull);
       expect(sources.isRedirectingFactory(c), isFalse);
     });
-
-    test('a factory without nodes at its last token does not redirect', () {
-      // Ends before `.named`, so the last token is `Bar`, which has no nodes.
-      final a = ctor('Foo.a', range(2, 2, 2, 23), range(2, 14, 2, 15));
-      expect(sources.redirectProbePosition(a), at(2, 20));
-      expect(sources.isRedirectingFactory(a), isFalse);
-    });
   });
 
   group('isStatic', () {

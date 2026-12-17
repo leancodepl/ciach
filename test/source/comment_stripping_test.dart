@@ -90,6 +90,9 @@ void main() {
 
     test('keeps a division and a `/` at the end of the content', () {
       expect(stripComments('a / b /'), 'a / b /');
+    });
+
+    test('blanks a `//` at the end of the content', () {
       expect(stripComments('a //'), 'a   ');
     });
 

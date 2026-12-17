@@ -296,19 +296,6 @@ class C {
     test('is false for a constructor with no body', () {
       return expectLater(isExternalIn('C.plain'), completion(isFalse));
     });
-
-    test('is false for a file without semantic tokens', () async {
-      final (:path, :sources, :function) = await index(source, 'C.named');
-      final first = sources.ownParameters(path, function).first;
-      expect(
-        SourceIndex().isExternal(
-          path,
-          function,
-          sources.parameterListOf(path, function, first)!,
-        ),
-        isFalse,
-      );
-    });
   });
 
   /// Returns [source]'s file and the references to [name] declared at

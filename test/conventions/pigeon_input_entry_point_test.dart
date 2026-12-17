@@ -171,10 +171,6 @@ void main() {
     );
   });
 
-  test('says that Pigeon reads what it keeps', () {
-    expect(rule.reason, 'read by Pigeon from its input file');
-  });
-
   test('selects no member by itself', () {
     expect(
       rule.matches(

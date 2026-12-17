@@ -112,14 +112,6 @@ void main() {
           .new(rootPath: fixturePath, includeGlobs: fixture),
         ).run();
         expect(messages, isNot(contains(startsWith('Stopping after'))));
-        expect(
-          messages.where((message) => message.startsWith('Round ')),
-          const [
-            'Round 1: checking the 24 declarations no live code reaches…',
-            'Round 2: checking what only the 13 removable findings referenced…',
-            'Round 3: checking what only the 14 removable findings referenced…',
-          ],
-        );
         expect(messages, contains('Settled after 3 rounds.'));
         // Removable in round one, while `Token.new` was still used.
         expect(

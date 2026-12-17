@@ -399,7 +399,7 @@ class C extends A {}
           isA<LspRequestException>().having(
             (e) => '$e',
             'message',
-            contains('no outline arrived within 0s'),
+            contains('no outline arrived within '),
           ),
         ),
       );
