@@ -1,5 +1,7 @@
 /// Finds types named in `with` and `implements` clauses and builds the
 /// removals that delete them from those clauses.
+///
+/// @docImport 'package:ciach/src/settle/dead_spans.dart';
 library;
 
 import 'package:ciach/src/lsp/outline.dart';
@@ -17,7 +19,7 @@ import 'package:pro_lsp/pro_lsp.dart'
 
 /// The `kind` of a [CoupledRemoval] that removes a type from a `with` or
 /// `implements` clause, like `M` from `class A with M {}`. It borrows the kind
-/// of a type parameter, which no other removal has, so `DeadSpans` can tell
+/// of a type parameter, which no other removal has, so [DeadSpans] can tell
 /// these removals apart. Its `range` and `fullRange` cover the entry, like
 /// `M<int>`, and its `cut` is the text that `--remove` deletes, which can hold
 /// other entries too.
