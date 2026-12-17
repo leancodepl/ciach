@@ -61,7 +61,8 @@ class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
 }
 
 /// Deletes the flagged declaration and declares the variable at its
-/// assignment in the `try` block, with the declared type, if any.
+/// assignment in the `try` block, with the declared type only when the
+/// variable needs it.
 class MoveDeclarationIntoTry({required super.context})
     extends ResolvedCorrectionProducer {
   static const kind = FixKind(
@@ -105,11 +106,21 @@ class DeclarationMove._(
   final VariableDeclaration variable,
   final ExpressionStatement assignment,
 ) {
-  /// `final` and the declared type, if any, such as `final int`.
+  /// `final`, and the declared type when the variable would get another
+  /// type without it, such as `final double` for `d = 1`.
   String get keywords => switch (statement.variables.type) {
-    null => 'final',
-    final type => 'final ${type.toSource()}',
+    final type? when !_typeIsInferred(type) => 'final ${type.toSource()}',
+    _ => 'final',
   };
+
+  Expression get _value =>
+      (assignment.expression as AssignmentExpression).rightHandSide;
+
+  /// Whether `final x = …` gives the variable the [type] that it was declared
+  /// with: the assigned value has that type, and doesn't get it from the
+  /// declared type, as `[1]` gets `List<num>` from `final List<num> xs`.
+  bool _typeIsInferred(TypeAnnotation type) =>
+      _value.staticType == type.type && _hasOwnType(_value);
 
   /// The declaration that replaces the assignment, such as `final x = …`.
   String get replacement => '$keywords ${variable.name.lexeme} = …';
@@ -122,9 +133,7 @@ class DeclarationMove._(
     if (statement.variables.metadata.isNotEmpty || _hasComments(statement)) {
       return false;
     }
-    return statement.variables.type != null ||
-        (assignment.expression as AssignmentExpression).rightHandSide.staticType
-            is DynamicType;
+    return statement.variables.type != null || _value.staticType is DynamicType;
   }
 
   /// The move of [variable], or `null` when [variable] isn't declared alone,
@@ -176,6 +185,39 @@ class DeclarationMove._(
     return null;
   }
 }
+
+/// Whether the static type of [value] doesn't depend on the type that the
+/// context expects. A generic call, a collection literal, a dot shorthand and
+/// a conditional expression may take their type from the context, and an
+/// expression of a kind that isn't listed here is taken to depend on it.
+bool _hasOwnType(Expression value) => switch (value) {
+  // A dot shorthand names a member of the type that the context expects.
+  DotShorthandInvocation() ||
+  DotShorthandConstructorInvocation() ||
+  DotShorthandPropertyAccess() => false,
+  ParenthesizedExpression(:final expression) ||
+  AwaitExpression(:final expression) ||
+  PostfixExpression(operator: Token(type: .BANG), operand: final expression) ||
+  PrefixExpression(operand: final expression) => _hasOwnType(expression),
+  BinaryExpression(:final operator, :final leftOperand, :final rightOperand)
+      when operator.type != .QUESTION_QUESTION =>
+    _hasOwnType(leftOperand) && _hasOwnType(rightOperand),
+  // An integer literal is a double where a double is expected.
+  IntegerLiteral(:final staticType) => staticType?.isDartCoreInt ?? false,
+  BooleanLiteral() ||
+  DoubleLiteral() ||
+  StringLiteral() ||
+  AsExpression() ||
+  IsExpression() ||
+  Identifier() ||
+  PropertyAccess() => true,
+  InvocationExpression(:final typeArguments, :final typeArgumentTypes) =>
+    typeArguments != null || (typeArgumentTypes?.isEmpty ?? false),
+  InstanceCreationExpression(:final constructorName, :final staticType) =>
+    constructorName.type.typeArguments != null ||
+        (staticType is InterfaceType && staticType.typeArguments.isEmpty),
+  _ => false,
+};
 
 /// Whether a comment precedes any token of [statement].
 bool _hasComments(AstNode statement) {
