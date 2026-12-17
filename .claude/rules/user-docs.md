@@ -37,9 +37,9 @@ easy-to-follow sentences, not how it works inside.
 - Prefer a sentence and a short list to a long paragraph or a dense table.
   Give each kind of rule its own list item, say a detail once, and don't add
   an example that repeats the options table.
-- Keep aligned blocks aligned, such as the trailing `#` comments of a code
-  sample, and let each of those comments say plainly what its line does:
-  "declarations annotated with `Story`", not "what `@Story()` annotates".
+- Let each trailing `#` comment of a code sample say plainly what its line
+  does: "declarations annotated with `Story`", not "what `@Story()`
+  annotates".
 - Check every list of defaults or effects against the code. When the docs
   describe a failure, name every effect that a user can see and where it shows
   up in the output.

@@ -6,7 +6,8 @@ paths:
 # GitHub workflows
 
 - Reference each action by the full release tag of its current major version,
-  such as `actions/checkout@v7.0.0` rather than `@v7`.
+  such as `actions/checkout@v7.0.0`. `test/workflows_test.dart` rejects
+  `@v7` and `@v7.0`.
 - Run `gh actions-lock` after you change a `uses:` line. It pins every action,
   including the actions that a composite action uses, to a commit in
   `.github/workflows/actions.lock`, and the `lockfile` workflow fails when
