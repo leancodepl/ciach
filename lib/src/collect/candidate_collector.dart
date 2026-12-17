@@ -154,7 +154,7 @@ final class CandidateCollector {
     Map<String, ExposedMembers> exposedTypes,
   ) sync* {
     final statement = _Statement();
-    for (final (symbol, outline) in _declarations(
+    for (final (:symbol, :outline) in _declarations(
       relativePath,
       symbols,
       outlines,
@@ -232,7 +232,7 @@ final class CandidateCollector {
   /// A `test(...)` or `group(...)` call is not a declaration, and removing it
   /// would delete the test, so it is replaced by the declarations inside its
   /// closure.
-  Iterable<(DocumentSymbol, Outline)> _declarations(
+  Iterable<({DocumentSymbol symbol, Outline outline})> _declarations(
     String relativePath,
     List<DocumentSymbol> symbols,
     _OutlineIndex outlines,
@@ -245,7 +245,7 @@ final class CandidateCollector {
           "${symbol.name}: the analysis server's outline has no entry for it.",
         );
       } else if (outline.element.isDeclaration) {
-        yield (symbol, outline);
+        yield (symbol: symbol, outline: outline);
       } else {
         yield* _declarations(
           relativePath,

@@ -112,7 +112,7 @@ extension ClauseEntries on SourceIndex {
     final filePath = relativePosix(path, rootPath);
     final byName = {for (final entry in removed) entry.name: entry};
     final cuts = <ClauseEntry, CoupledRemoval>{};
-    for (final (i, j, cut) in listCuts(
+    for (final (:start, :end, :cut) in listCuts(
       all,
       (entry) => byName.containsKey(entry.start),
     )) {
@@ -122,7 +122,7 @@ extension ClauseEntries on SourceIndex {
         continue;
       }
       final deleted = (cut ?? whole).toDeclarationRange;
-      for (final entry in all.sublist(i, j)) {
+      for (final entry in all.sublist(start, end)) {
         final range = entry.toDeclarationRange;
         cuts[byName[entry.start]!] = (
           filePath: filePath,
