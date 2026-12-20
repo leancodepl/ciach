@@ -31,10 +31,10 @@ const _layers = [
   {'cli'},
 ];
 
-/// The imports from a lower layer to a higher one that existed when the
-/// check was added, as `importing file -> imported file` below `lib/src/`.
-/// Don't add more.
-const _knownUpwardImports = {
+/// The exceptions to the order of [_layers]: the imports from a lower layer
+/// to a higher one that existed when the check was added, as
+/// `importing file -> imported file` below `lib/src/`. Don't add more.
+const _allowedUpwardImports = {
   'conventions/conditional_imports.dart -> collect/candidates.dart',
   'conventions/conditional_imports.dart -> settle/reference_classifier.dart',
   'conventions/flutter_widgets.dart -> collect/candidates.dart',
@@ -103,11 +103,11 @@ void main() {
               '${_relative(file.path)} -> $imported',
     ];
 
-    expect(upward.toSet().difference(_knownUpwardImports), isEmpty);
+    expect(upward.toSet().difference(_allowedUpwardImports), isEmpty);
     expect(
-      _knownUpwardImports.difference(upward.toSet()),
+      _allowedUpwardImports.difference(upward.toSet()),
       isEmpty,
-      reason: 'Remove the imports that are gone from `_knownUpwardImports`.',
+      reason: 'Remove the imports that are gone from `_allowedUpwardImports`.',
     );
   });
 }
