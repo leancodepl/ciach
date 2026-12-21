@@ -236,4 +236,156 @@ void f(int Function() read) {
       fixed: null,
     );
   }
+
+  Future<void> test_variableWrittenAgainMovesAsVar() async {
+    await assertFlags(
+      '''
+void f(int Function() read) {
+  int value;
+  try {
+    value = read();
+    value = value + read();
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['var value = …'],
+      fixed: '''
+void f(int Function() read) {
+  try {
+    var value = read();
+    value = value + read();
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
+
+  Future<void> test_variableIncrementedMovesAsVar() async {
+    await assertFlags(
+      '''
+void f(int Function() read) {
+  int value;
+  try {
+    value = read();
+    value++;
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['var value = …'],
+      fixed: '''
+void f(int Function() read) {
+  try {
+    var value = read();
+    value++;
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
+
+  Future<void> test_variableAssignedByPatternMovesAsVar() async {
+    await assertFlags(
+      '''
+void f((int, int) Function() read) {
+  int value;
+  try {
+    value = 0;
+    (value, _) = read();
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['var value = …'],
+      fixed: '''
+void f((int, int) Function() read) {
+  try {
+    var value = 0;
+    (value, _) = read();
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
+
+  Future<void> test_variableWrittenAgainKeepsTypeThatVarWouldNotInfer() async {
+    await assertFlags(
+      '''
+void f(List<int> Function() read) {
+  int? value;
+  try {
+    value = 0;
+    for (value in read()) {
+      print(value);
+    }
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['int? value = …'],
+      fixed: '''
+void f(List<int> Function() read) {
+  try {
+    int? value = 0;
+    for (value in read()) {
+      print(value);
+    }
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
+
+  Future<void> test_declarationMovesPastStatementBeforeTheTry() async {
+    await assertFlags(
+      '''
+void f(int Function() read) {
+  int value;
+  print('reading');
+  try {
+    value = read();
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['final value = …'],
+      fixed: '''
+void f(int Function() read) {
+  print('reading');
+  try {
+    final value = read();
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
 }
