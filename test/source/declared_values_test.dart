@@ -36,26 +36,24 @@ void main() {
   }
 
   test('`valueNameAfter` skips `new` between the `=` and the class name', () {
-    expect(
-      [
-        for (final line in [
-          'const story = new Story();',
-          'const story =new Story();',
-        ])
-          valueNameAfter(
-            SourceIndex()..cacheLines(path, [line]),
-            path,
-            tokensOf(line, [
-              ('const', 'keyword'),
-              ('story', 'variable'),
-              ('new', 'keyword'),
-              ('Story', 'class'),
-            ]).toList(),
-            const .new(line: 0, character: 6),
-          )?.text,
-      ],
-      ['Story', 'Story'],
-    );
+    const expected = {
+      'const story = new Story();': 'Story',
+      'const story =new Story();': 'Story',
+    };
+    expect({
+      for (final line in expected.keys)
+        line: valueNameAfter(
+          SourceIndex()..cacheLines(path, [line]),
+          path,
+          tokensOf(line, [
+            ('const', 'keyword'),
+            ('story', 'variable'),
+            ('new', 'keyword'),
+            ('Story', 'class'),
+          ]).toList(),
+          const .new(line: 0, character: 6),
+        )?.text,
+    }, expected);
   });
 
   test('`callArgumentAfter` reads the string right after the `(`', () {

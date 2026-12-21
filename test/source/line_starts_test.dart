@@ -13,16 +13,14 @@ void main() {
     // The content `ab\nc`.
     const starts = [0, 3];
 
-    expect(
-      [
-        for (final offset in [0, 2, 3, 4]) positionIn(starts, offset),
-      ],
-      const [
-        Position(line: 0, character: 0),
-        Position(line: 0, character: 2),
-        Position(line: 1, character: 0),
-        Position(line: 1, character: 1),
-      ],
-    );
+    const expected = {
+      0: Position(line: 0, character: 0),
+      2: Position(line: 0, character: 2),
+      3: Position(line: 1, character: 0),
+      4: Position(line: 1, character: 1),
+    };
+    expect({
+      for (final offset in expected.keys) offset: positionIn(starts, offset),
+    }, expected);
   });
 }

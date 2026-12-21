@@ -55,13 +55,17 @@ void main() {
         selectionRange: _range(1, 2, 1, 7),
       );
 
-      expect(
-        [
-          for (final detail in [null, '', '()', '( )', '(int a)'])
-            withDetail(detail).hasNoParameters,
-        ],
-        [true, true, true, true, false],
-      );
+      const expected = {
+        null: true,
+        '': true,
+        '()': true,
+        '( )': true,
+        '(int a)': false,
+      };
+      expect({
+        for (final detail in expected.keys)
+          detail: withDetail(detail).hasNoParameters,
+      }, expected);
     },
   );
 
@@ -103,37 +107,38 @@ void main() {
       selectionRange: _range(0, 9, 0, 10),
     );
 
-    expect(
-      [
-        method('-', '()').isUnaryOperator,
-        method('-', '(Vector other)').isUnaryOperator,
-        method('reset', '()').isUnaryOperator,
-      ],
-      [true, false, false],
-    );
+    const expected = {
+      ('-', '()'): true,
+      ('-', '(Vector other)'): false,
+      ('reset', '()'): false,
+    };
+    expect({
+      for (final (name, detail) in expected.keys)
+        (name, detail): method(name, detail).isUnaryOperator,
+    }, expected);
   });
 
   test(
     '`isPrivateConstructor` holds for a constructor with a private name only',
     () {
-      DocumentSymbol symbol(String name, {SymbolKind kind = .constructor}) =>
-          _symbol(
-            name,
-            kind: kind,
-            range: _range(0, 0, 0, 20),
-            selectionRange: _range(0, 2, 0, 6),
-          );
-
-      expect(
-        [
-          symbol('Foo._').isPrivateConstructor,
-          symbol('Foo._named').isPrivateConstructor,
-          symbol('Foo.named').isPrivateConstructor,
-          symbol('_Foo').isPrivateConstructor,
-          symbol('_reset', kind: .method).isPrivateConstructor,
-        ],
-        [true, true, false, false, false],
+      DocumentSymbol symbol(String name, SymbolKind kind) => _symbol(
+        name,
+        kind: kind,
+        range: _range(0, 0, 0, 20),
+        selectionRange: _range(0, 2, 0, 6),
       );
+
+      const expected = {
+        ('Foo._', SymbolKind.constructor): true,
+        ('Foo._named', SymbolKind.constructor): true,
+        ('Foo.named', SymbolKind.constructor): false,
+        ('_Foo', SymbolKind.constructor): false,
+        ('_reset', SymbolKind.method): false,
+      };
+      expect({
+        for (final (name, kind) in expected.keys)
+          (name, kind): symbol(name, kind).isPrivateConstructor,
+      }, expected);
     },
   );
 
@@ -145,31 +150,32 @@ void main() {
       selectionRange: _range(1, 9, 1, 13),
     );
 
-    expect(
-      [
-        for (final (line, character) in [
-          (0, 9),
-          (1, 3),
-          (1, 4),
-          (2, 0),
-          (3, 0),
-          (3, 1),
-        ])
-          Position(line: line, character: character).within(symbol),
-      ],
-      [false, false, true, true, true, false],
-    );
+    const expected = {
+      (0, 9): false,
+      (1, 3): false,
+      (1, 4): true,
+      (2, 0): true,
+      (3, 0): true,
+      (3, 1): false,
+    };
+    expect({
+      for (final (line, character) in expected.keys)
+        (line, character): Position(
+          line: line,
+          character: character,
+        ).within(symbol),
+    }, expected);
   });
 
   test('`isPrivateName` reads the segment after the last `.`', () {
-    expect(
-      [
-        isPrivateName('_reset'),
-        isPrivateName('Foo._bar'),
-        isPrivateName('_Foo.bar'),
-        isPrivateName('Foo'),
-      ],
-      [true, true, false, false],
-    );
+    const expected = {
+      '_reset': true,
+      'Foo._bar': true,
+      '_Foo.bar': false,
+      'Foo': false,
+    };
+    expect({
+      for (final name in expected.keys) name: isPrivateName(name),
+    }, expected);
   });
 }

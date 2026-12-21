@@ -23,10 +23,10 @@ void main() {
   test(
     '`skipSameLineBlank` stops at a line break and at the end of the content',
     () {
-      expect(
-        [skipSameLineBlank('a, \nb', 2), skipSameLineBlank('a,  ', 2)],
-        [3, 4],
-      );
+      const expected = {'a, \nb': 3, 'a,  ': 4};
+      expect({
+        for (final text in expected.keys) text: skipSameLineBlank(text, 2),
+      }, expected);
     },
   );
 }

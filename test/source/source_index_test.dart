@@ -28,20 +28,21 @@ void main() {
     () {
       final sources = SourceIndex()..cacheLines(path, ['ab', 'c']);
 
-      expect(
-        [
-          for (final (line, character) in [
-            (0, 0),
-            (1, 1),
-            (1, 2),
-            (2, 0),
-            (0, -1),
-            (-1, 0),
-          ])
-            sources.offsetOf(path, .new(line: line, character: character)),
-        ],
-        [0, 4, null, null, null, null],
-      );
+      const expected = {
+        (0, 0): 0,
+        (1, 1): 4,
+        (1, 2): null,
+        (2, 0): null,
+        (0, -1): null,
+        (-1, 0): null,
+      };
+      expect({
+        for (final (line, character) in expected.keys)
+          (line, character): sources.offsetOf(
+            path,
+            .new(line: line, character: character),
+          ),
+      }, expected);
     },
   );
 }
