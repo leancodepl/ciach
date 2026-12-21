@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:path/path.dart' as p;
+import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/test.dart';
 
 import '../support/declarations.dart';
@@ -97,13 +98,17 @@ import 'plain.dart';
   test(
     'a member pairs by its type and its name, a top-level declaration by its name',
     () {
-      expect(
-        [
-          ConditionalImports.pairingName(symbol('open', kind: .method), 'Web'),
-          ConditionalImports.pairingName(symbol('isWeb'), null),
-        ],
-        ['Web.open', 'isWeb'],
-      );
+      const expected = {
+        ('open', SymbolKind.method, 'Web'): 'Web.open',
+        ('isWeb', SymbolKind.function, null): 'isWeb',
+      };
+      expect({
+        for (final (name, kind, container) in expected.keys)
+          (name, kind, container): ConditionalImports.pairingName(
+            symbol(name, kind: kind),
+            container,
+          ),
+      }, expected);
     },
   );
 }

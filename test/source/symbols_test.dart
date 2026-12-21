@@ -32,16 +32,17 @@ DocumentSymbol _symbol(
 
 void main() {
   test('`constructorName` names a constructor without its class', () {
-    expect(
-      [
-        constructorName('Foo.named', 'Foo'),
-        constructorName('Foo', 'Foo'),
-        constructorName('', 'Foo'),
-        constructorName('_Foo._internal', '_Foo'),
-        constructorName('named', null),
-      ],
-      ['named', 'new', 'new', '_internal', 'named'],
-    );
+    const expected = {
+      ('Foo.named', 'Foo'): 'named',
+      ('Foo', 'Foo'): 'new',
+      ('', 'Foo'): 'new',
+      ('_Foo._internal', '_Foo'): '_internal',
+      ('named', null): 'named',
+    };
+    expect({
+      for (final (name, container) in expected.keys)
+        (name, container): constructorName(name, container),
+    }, expected);
   });
 
   test(

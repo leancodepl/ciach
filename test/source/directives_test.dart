@@ -94,8 +94,8 @@ import "e.dart" as e;
       final packages = PackageResolver();
 
       expect(
-        [for (final path in paths.values) libraryOf(path, packages)],
-        [paths['lib.dart'], paths['lib.dart'], paths['lib.dart']],
+        {for (final path in paths.values) path: libraryOf(path, packages)},
+        {for (final path in paths.values) path: paths['lib.dart']},
       );
       expect(filesOfLibrary(paths['lib.dart']!, packages), {...paths.values});
     });
