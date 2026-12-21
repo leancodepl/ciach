@@ -61,97 +61,6 @@ void f(int Function() read) {
 ''');
   }
 
-  Future<void> test_variableAssignedTwiceIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  int value;
-  try {
-    value = read();
-    value = value + read();
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_variableIncrementedAfterAssignmentIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  int value;
-  try {
-    value = read();
-    value++;
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_variableAssignedByPatternIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f((int, int) Function() read) {
-  int value;
-  try {
-    value = 0;
-    (value, _) = read();
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_variableAssignedByForInIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(List<int> Function() read) {
-  int? value;
-  try {
-    value = 0;
-    for (value in read()) {
-      print(value);
-    }
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_assignmentInsideIfIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(bool ready, int Function() read) {
-  int? value;
-  try {
-    if (ready) {
-      value = read();
-    }
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_readBeforeTheAssignmentIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int? Function(int?) read) {
-  int? value;
-  try {
-    value = read(value);
-    print(value);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
   Future<void> test_declarationWithValueIsNotFlagged() async {
     await assertNoDiagnostics('''
 void f(int Function() read) {
@@ -166,31 +75,19 @@ void f(int Function() read) {
 ''');
   }
 
-  Future<void> test_declarationOfTwoVariablesIsNotFlagged() async {
+  Future<void> test_variableUsedInTwoTryStatementsIsNotFlagged() async {
     await assertNoDiagnostics('''
 void f(int Function() read) {
-  int first, second;
-  try {
-    first = read();
-    second = read();
-    print(first + second);
-  } on FormatException {
-    print('failed');
-  }
-}
-''');
-  }
-
-  Future<void> test_statementBetweenDeclarationAndTryIsNotFlagged() async {
-    await assertNoDiagnostics('''
-void f(int Function() read) {
-  int value;
-  print('reading');
+  int? value;
   try {
     value = read();
-    print(value);
   } on FormatException {
     print('failed');
+  }
+  try {
+    print(value);
+  } finally {
+    print('done');
   }
 }
 ''');

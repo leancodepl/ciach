@@ -12,12 +12,12 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
 
-/// Flags a record type with positional fields that a function, method or
-/// getter declares as its return type, also as the element type of an
-/// `Iterable`, `List`, `Set`, `Stream` or `Future`: `(int, int) f()` and
-/// `Iterable<(int, int)> f() sync*`. A method that overrides another one
-/// isn't flagged, because it keeps the return type of the method that it
-/// overrides.
+/// Flags each record type with positional fields in the return type of a
+/// function, method or getter: `(int, int) f()`, `List<(int, int)> f()` and
+/// `({(int, int) pair}) f()`. The parameter types of a function type aren't
+/// flagged, because the caller passes those values in. A method that
+/// overrides another one isn't flagged, because it keeps the return type of
+/// the method that it overrides.
 class PreferNamedRecordFields() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
@@ -55,30 +55,26 @@ class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
     }
   }
 
-  void _check(TypeAnnotation? returnType) {
-    if (_positionalRecord(returnType) case final record?) {
-      rule.reportAtNode(record);
-    }
-  }
+  void _check(TypeAnnotation? returnType) =>
+      returnType?.accept(_PositionalRecords(rule));
 }
 
-/// Returns [type] when it is a record type with positional fields, its
-/// element type when [type] is an `Iterable`, `List`, `Set`, `Stream` or
-/// `Future` of such a record, and `null` otherwise. For
-/// `Future<List<(int, int)>>`, it returns the `(int, int)`.
-RecordTypeAnnotation? _positionalRecord(TypeAnnotation? type) => switch (type) {
-  RecordTypeAnnotation(positionalFields: [_, ...]) => type,
-  NamedType(
-    element: ClassElement(
-      name: 'Iterable' || 'List' || 'Set' || 'Stream' || 'Future',
-      library: LibraryElement(isDartCore: true) ||
-          LibraryElement(isDartAsync: true),
-    ),
-    typeArguments: TypeArgumentList(arguments: [final elementType]),
-  ) =>
-    _positionalRecord(elementType),
-  _ => null,
-};
+/// Reports each record type with positional fields that it visits, except in
+/// the parameter types of a function type.
+class _PositionalRecords(final AnalysisRule rule)
+    extends RecursiveAstVisitor<void> {
+  @override
+  void visitRecordTypeAnnotation(RecordTypeAnnotation node) {
+    if (node.positionalFields.isNotEmpty) {
+      rule.reportAtNode(node);
+    }
+    super.visitRecordTypeAnnotation(node);
+  }
+
+  @override
+  void visitGenericFunctionType(GenericFunctionType node) =>
+      node.returnType?.accept(this);
+}
 
 /// Whether [method] overrides a member of a supertype.
 bool _overrides(MethodDeclaration method) =>
