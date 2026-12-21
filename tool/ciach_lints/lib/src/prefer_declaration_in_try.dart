@@ -20,12 +20,18 @@ import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dar
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
+import 'package:collection/collection.dart';
 
 /// Flags a local variable that is declared without a value, or with `null`,
-/// before a `try` statement, when the `try` block assigns it once, in a
-/// statement of its own, and reads it only after that statement. Only other
-/// declarations may stand between the variable and the `try`, and the variable
-/// must be the only one that its declaration declares.
+/// when all its uses are in the `try` block of a `try` statement later in the
+/// same block.
+///
+/// When the first use is a statement `x = …;` in the `try` block, and no
+/// other use is part of it, the variable is declared there: as `final x = …`
+/// when nothing else writes it, and as `var x = …` otherwise. Any other
+/// declaration moves unchanged to the statement of the `try` block that holds
+/// the first use. A declaration of several variables is flagged only when all
+/// of them can move into the same `try` block.
 class PreferDeclarationInTry() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
@@ -51,7 +57,7 @@ class PreferDeclarationInTry() extends AnalysisRule {
 class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
   @override
   void visitVariableDeclarationStatement(VariableDeclarationStatement node) {
-    if (node.variables.variables case [final variable]) {
+    for (final variable in node.variables.variables) {
       if (DeclarationMove.of(variable) case final move?) {
         rule.reportAtToken(
           variable.name,
@@ -62,9 +68,10 @@ class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
   }
 }
 
-/// Deletes the flagged declaration and declares the variable at its
+/// Deletes the flagged declaration and declares the variable at its first
 /// assignment in the `try` block, with the declared type only when the
-/// variable needs it.
+/// variable needs it, or moves the declaration unchanged to the statement of
+/// the `try` block that holds the first use.
 class MoveDeclarationIntoTry({required super.context})
     extends ResolvedCorrectionProducer {
   static const kind = FixKind(
@@ -91,35 +98,51 @@ class MoveDeclarationIntoTry({required super.context})
   Future<void> compute(ChangeBuilder builder) async {
     if (_move case final move? when move.canBeFixed) {
       await builder.addDartFileEdit(file, (builder) {
-        builder
-          ..addDeletion(
-            range.endEnd(move.statement.beginToken.previous!, move.statement),
-          )
-          ..addSimpleInsertion(move.assignment.offset, '${move.keywords} ');
-        if (move.typeNameEdit case (:final range, :final text)) {
-          builder.addSimpleReplacement(range, text);
+        builder.addDeletion(
+          range.endEnd(move.statement.beginToken.previous!, move.statement),
+        );
+        if (move.assignment case final assignment?) {
+          builder.addSimpleInsertion(assignment.offset, '${move.keywords} ');
+          if (move.typeNameEdit case (:final range, :final text)) {
+            builder.addSimpleReplacement(range, text);
+          }
+        } else {
+          final offset = move.firstUse.offset;
+          final text = utils.getNodeText(move.statement);
+          final indent = utils.getLinePrefix(offset);
+          builder.addSimpleInsertion(offset, '$text${utils.endOfLine}$indent');
         }
       });
     }
   }
 }
 
-/// A [variable], declared alone by [statement], that can be declared at its
-/// only [assignment] instead, a statement `x = …;` in the block of a `try`.
+/// The move of a [variable] that [statement] declares into the block of a
+/// `try`, before [firstUse], the statement of that block that holds the first
+/// use of the variables of [statement].
+///
+/// When [assignment] isn't `null`, it is [firstUse], a statement `x = …;`
+/// that can declare [variable] instead. Otherwise [statement] moves
+/// unchanged.
 class DeclarationMove._(
   final VariableDeclarationStatement statement,
   final VariableDeclaration variable,
-  final ExpressionStatement assignment,
-) {
-  /// `final`, and the declared type when the variable would get another
-  /// type without it, such as `final double` for `d = 1`.
+  final Statement firstUse,
+  final ExpressionStatement? assignment, {
+  required final bool isOnlyWrite,
+}) {
+  /// `final` when [assignment] is the only write of the variable, and `var`
+  /// otherwise, or the declared type instead of `var` and after `final` when
+  /// the variable would get another type without it, such as `final double`
+  /// for `d = 1`.
   String get keywords => switch (statement.variables.type) {
-    final type? when !_typeIsInferred(type) => 'final ${type.toSource()}',
-    _ => 'final',
+    final type? when !_typeIsInferred(type) =>
+      isOnlyWrite ? 'final ${type.toSource()}' : type.toSource(),
+    _ => isOnlyWrite ? 'final' : 'var',
   };
 
   Expression get _value =>
-      (assignment.expression as AssignmentExpression).rightHandSide;
+      (assignment!.expression as AssignmentExpression).rightHandSide;
 
   /// Whether `final x = …` gives the variable the [type] that it was declared
   /// with. The assigned value must have that type and must not take it from
@@ -164,8 +187,11 @@ class DeclarationMove._(
     };
   }
 
-  /// The declaration that replaces the assignment, such as `final x = …`.
-  String get replacement => '$keywords ${variable.name.lexeme} = …';
+  /// The declaration in the `try` block, such as `final x = …` or
+  /// `int? x;`.
+  String get replacement => assignment == null
+      ? statement.toSource()
+      : '$keywords ${variable.name.lexeme} = …';
 
   /// Whether the fix can move the declaration without losing a comment or an
   /// annotation, or changing the type of the variable. A variable declared
@@ -175,58 +201,89 @@ class DeclarationMove._(
     if (statement.variables.metadata.isNotEmpty || _hasComments(statement)) {
       return false;
     }
-    return statement.variables.type != null || _value.staticType is DynamicType;
+    return assignment == null ||
+        statement.variables.type != null ||
+        _value.staticType is DynamicType;
   }
 
-  /// The move of [variable], or `null` when [variable] isn't declared alone,
-  /// without a value, before a `try` that uses it as [PreferDeclarationInTry]
-  /// describes.
+  /// The move of [variable], or `null` when [variable] can't move into a
+  /// `try` block as [PreferDeclarationInTry] describes.
   static DeclarationMove? of(VariableDeclaration variable) {
-    if (variable case VariableDeclaration(
-      parent: VariableDeclarationList(
-        isConst: false,
-        variables: [_],
-        parent: final VariableDeclarationStatement statement,
-      ),
-      initializer: null || NullLiteral(),
-      declaredFragment: VariableFragment(:final element),
-    )) {
-      final statements = switch (statement.parent) {
-        Block(:final statements) ||
-        SwitchMember(:final statements) => statements,
+    if (variable
+        case VariableDeclaration(
+          parent: VariableDeclarationList(
+            isConst: false,
+            :final variables,
+            parent: final VariableDeclarationStatement statement,
+          ),
+        )
+        when variables.every(
+          (variable) => variable.initializer is NullLiteral?,
+        )) {
+      final later = switch (statement.parent) {
+        Block(:final statements) || SwitchMember(:final statements) =>
+          statements.skip(statements.indexOf(statement) + 1),
         _ => const <Statement>[],
       };
-      final later = statements.skip(statements.indexOf(statement) + 1);
-      final tryStatement = later
-          .skipWhile((next) => next is VariableDeclarationStatement)
-          .firstOrNull;
-      if (tryStatement is! TryStatement) {
-        return null;
-      }
-      final uses = _Uses(element);
-      for (final statement in later) {
-        statement.accept(uses);
-      }
-      if (uses.writes
-          case [
-            AssignmentExpression(
-              operator: Token(type: .EQ),
-              leftHandSide: SimpleIdentifier(),
-              parent: final ExpressionStatement assignment,
-            ),
-          ]
-          when assignment.parent == tryStatement.body) {
-        final readsInTry = uses.reads.every(
-          (read) =>
-              read.offset >= assignment.end &&
-              read.end <= tryStatement.body.end,
+      final uses = [
+        for (final variable in variables)
+          if (variable.declaredFragment?.element case final element?)
+            _Uses(element)..visitAll(later),
+      ];
+      final nodes = [
+        for (final use in uses) ...<AstNode>[...use.writes, ...use.reads],
+      ];
+      if (_firstUseInTry(later, nodes) case final firstUse?) {
+        return ._(
+          statement,
+          variable,
+          firstUse,
+          variables.length == 1 ? _declaringAssignment(firstUse, nodes) : null,
+          isOnlyWrite: uses.first.writes.length == 1,
         );
-        return readsInTry ? ._(statement, variable, assignment) : null;
       }
     }
     return null;
   }
 }
+
+/// The statement of a `try` block in [statements] that holds the first of
+/// [uses], or `null` when that `try` block doesn't hold all of [uses].
+Statement? _firstUseInTry(Iterable<Statement> statements, List<AstNode> uses) {
+  final first = uses.sortedBy<num>((use) => use.offset).firstOrNull;
+  if (first == null) {
+    return null;
+  }
+  if (statements.firstWhereOrNull((next) => _contains(next, first))
+      case TryStatement(:final body)
+      when uses.every((use) => _contains(body, use))) {
+    return body.statements.firstWhere((next) => _contains(next, first));
+  }
+  return null;
+}
+
+/// Returns [statement] when it is `x = …;` and none of [uses] but its
+/// assignment is part of it, so that it can declare `x`.
+ExpressionStatement? _declaringAssignment(
+  Statement statement,
+  List<AstNode> uses,
+) => switch (statement) {
+  ExpressionStatement(
+    expression: AssignmentExpression(
+      operator: Token(type: .EQ),
+      leftHandSide: SimpleIdentifier(),
+    ),
+  )
+      when uses.every(
+        (use) => use == statement.expression || use.offset >= statement.end,
+      ) =>
+    statement,
+  _ => null,
+};
+
+/// Whether [node] lies within [outer].
+bool _contains(AstNode outer, AstNode node) =>
+    node.offset >= outer.offset && node.end <= outer.end;
 
 /// Whether the static type of [value] doesn't depend on the type that the
 /// context expects. A generic call, a collection literal, a dot shorthand and
@@ -315,6 +372,13 @@ final class _Uses(final Element element) extends RecursiveAstVisitor<void> {
       } else {
         reads.add(node);
       }
+    }
+  }
+
+  /// Visits each of [statements].
+  void visitAll(Iterable<Statement> statements) {
+    for (final statement in statements) {
+      statement.accept(this);
     }
   }
 

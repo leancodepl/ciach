@@ -31,7 +31,7 @@ abstract class DeclarationInTryTest() extends AnalysisRuleTest {
     await assertDiagnostics(code, [
       for (final (index, name) in names.indexed)
         lint(
-          code.indexOf(RegExp('\\b$name;|\\b$name = null;')),
+          code.indexOf(RegExp('\\b$name(?: = null)?[,;]')),
           name.length,
           messageContainsAll: ["'${replacements[index]}'"],
         ),

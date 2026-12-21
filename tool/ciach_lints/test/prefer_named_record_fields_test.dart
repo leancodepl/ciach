@@ -191,18 +191,53 @@ mixin M on A {
     );
   }
 
-  Future<void> test_recordInOtherGenericTypeIsKept() async {
-    await assertNoDiagnostics('''
+  Future<void> test_recordInAnyGenericTypeIsFlagged() async {
+    const code = '''
+class Box<T> {}
+
 Map<String, (int, int)> f() => {};
 Iterator<(int, int)> g() => throw 0;
-''');
+Box<(int, int)> h() => Box();
+''';
+    final records = RegExp(r'\(int, int\)').allMatches(code);
+    await assertDiagnostics(code, [
+      for (final record in records)
+        lint(record.start, record.end - record.start),
+    ]);
   }
 
-  Future<void> test_unrelatedClassNamedListIsKept() async {
-    await assertNoDiagnostics('''
-class List<T> {}
+  Future<void> test_eachRecordInATypeIsFlagged() async {
+    const code = '''
+Map<(int, int), (String, String)> f() => {};
+''';
+    await assertDiagnostics(code, [
+      lint(code.indexOf('(int, int)'), 10),
+      lint(code.indexOf('(String, String)'), 16),
+    ]);
+  }
 
-List<(int, int)> f() => List();
+  Future<void> test_recordInARecordIsFlagged() async {
+    const code = '''
+({(int, int) pair}) f() => (pair: (1, 2));
+((int, int), String) g() => ((1, 2), '');
+''';
+    await assertDiagnostics(code, [
+      lint(code.indexOf('(int, int) pair'), 10),
+      lint(code.indexOf('((int, int), String)'), 20),
+      lint(code.indexOf('(int, int), String'), 10),
+    ]);
+  }
+
+  Future<void> test_returnTypeOfAFunctionTypeIsFlagged() async {
+    await assertFlags('''
+(int, int) Function() f() => () => (1, 2);
+''', '(int, int)');
+  }
+
+  Future<void> test_parameterOfAFunctionTypeIsKept() async {
+    await assertNoDiagnostics('''
+void Function((int, int) pair) f() => (pair) {};
+bool Function((int, int)) Function() g() => () => (pair) => true;
 ''');
   }
 
