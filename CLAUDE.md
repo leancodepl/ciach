@@ -491,7 +491,9 @@ explicit null check.
   from the same keys. A failure then names the input, as in
   `at location ['(1, 1)'] is <5> instead of <4>`. A list of results names
   only an index, and a loop of `expect`s stops at the first failure.
-- One test pins each default; other tests and group names don't restate it.
+- One test pins what each default does to a run; other tests and group names
+  don't restate it. Don't add a test that only reads a default back, such as
+  `expect(options.reportToJson, isFalse)`: it restates the declaration.
 - Put each case under the test that names it. Keep a mechanism's fixtures
   together under `example/lib/scenarios/`, named after the mechanism, so that
   `example/` covers every kind that ciach reports. Name each fixture file and
