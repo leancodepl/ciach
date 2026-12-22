@@ -38,6 +38,12 @@ int length<T>(T x) => 1;
 K first<K, V>(K x, V y) => x;
 List<K> keys<K, V>(Map<K, V> x) => [...x.keys];
 
+class Box<T> {
+  const Box(this.value);
+  Box.twice(this.value);
+  final T value;
+}
+
 extension Lists on int {
   List<T> times<T>(T x) => .filled(this, x);
 }
@@ -96,6 +102,26 @@ class UnnecessaryTypeArgumentTest() extends AnalysisRuleTest {
       'num i(T Function<T>(T) call) => call<num>(1);':
           'num i(T Function<T>(T) call) => call(1);',
     });
+  }
+
+  Future<void> test_constructorCalls() async {
+    await assertRewrites({
+      'Box<num> a() => Box<num>(1);': 'Box<num> a() => Box(1);',
+      'Box<num>? b() => Box<num>(1);': 'Box<num>? b() => Box(1);',
+      'Box<num?> c() => Box<num?>(1);': 'Box<num?> c() => Box(1);',
+      'Box<num> d() => Box<num>.twice(1);': 'Box<num> d() => Box.twice(1);',
+      'const Box<num> e = Box<num>(1);': 'const Box<num> e = Box(1);',
+      'Box<Box<num>> f() => Box<Box<num>>(Box<num>(1));':
+          'Box<Box<num>> f() => Box(Box(1));',
+    });
+  }
+
+  Future<void> test_otherUsesOfAClassNameAreNotFlagged() async {
+    await assertNoDiagnostics('''
+${_prelude}Box<num> Function(num) a() => Box<num>.new;
+Type b() => Box<num>;
+Object c() => Box<num>(1);
+''');
   }
 
   Future<void> test_collectionLiterals() async {
@@ -177,14 +203,6 @@ List<int> b(List<num> list) => list.cast<int>();
       'List<T> cast<T>() => [];': 'List<T> cast<T>() => [];',
       'List<num> a() => cast<num>();': 'List<num> a() => cast();',
     });
-  }
-
-  Future<void> test_constructorCallIsNotFlagged() async {
-    await assertNoDiagnostics('''
-class Box<T>(final T value);
-
-Box<num> a() => Box<num>(1);
-''');
   }
 }
 
