@@ -123,12 +123,16 @@ int f(int a, int b) => a > b ? a : b;
     );
   }
 
+  /// For `a = double.nan` and `b = 1.0`, `a < b ? a : b` is `1.0`, but
+  /// `min(a, b)` is `NaN`.
   Future<void> test_doubleOperandsAreKept() async {
     await assertNoDiagnostics(
       'double f(double a, double b) => a < b ? a : b;\n',
     );
   }
 
+  /// For `a = 1` and `b = 1.0`, `a < b ? a : b` is `1.0`, but `min(a, b)` is
+  /// `1`.
   Future<void> test_numOperandsAreKept() async {
     await assertNoDiagnostics('num f(num a, num b) => a < b ? a : b;\n');
   }
