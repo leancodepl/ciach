@@ -151,7 +151,7 @@ List<List<Component>> highlightLines(String source, Language language) {
     final parts = text.split('\n');
     for (final (index, part) in parts.indexed) {
       if (index > 0) {
-        lines.add(<Component>[]);
+        lines.add([]);
       }
       if (part.isEmpty) {
         continue;
