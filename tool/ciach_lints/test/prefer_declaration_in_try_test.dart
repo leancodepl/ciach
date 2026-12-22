@@ -198,6 +198,34 @@ void f(dynamic Function() read) {
     );
   }
 
+  Future<void> test_untypedDeclarationOfDynamicMapValueMoves() async {
+    await assertFlags(
+      '''
+void f(Map<String, dynamic> json) {
+  var value;
+  try {
+    value = json['a'];
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['final value = …'],
+      fixed: '''
+void f(Map<String, dynamic> json) {
+  try {
+    final value = json['a'];
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
+
   Future<void> test_untypedDeclarationOfTypedValueIsFlaggedWithoutFix() async {
     await assertFlags(
       '''
@@ -386,6 +414,56 @@ void f(int Function() read) {
   }
 }
 ''',
+    );
+  }
+
+  Future<void> test_declarationWithConstantMovesWithoutIt() async {
+    await assertFlags(
+      '''
+void f(int Function() read) {
+  var value = 0;
+  try {
+    value = read();
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['final value = …'],
+      fixed: '''
+void f(int Function() read) {
+  try {
+    final value = read();
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
+
+  Future<void>
+  test_valueThatTakesItsTypeFromTheConstantIsFlaggedWithoutFix() async {
+    await assertFlags(
+      '''
+T parse<T>(String text) => throw 0;
+
+void f() {
+  var value = 0;
+  try {
+    value = parse('1');
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['final value = …'],
+      fixed: null,
     );
   }
 }
