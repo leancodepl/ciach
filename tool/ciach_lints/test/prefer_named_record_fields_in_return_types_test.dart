@@ -8,20 +8,20 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:ciach_lints/src/prefer_named_record_fields.dart';
+import 'package:ciach_lints/src/prefer_named_record_fields_in_return_types.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 void main() {
   defineReflectiveSuite(() {
-    defineReflectiveTests(PreferNamedRecordFieldsTest);
+    defineReflectiveTests(PreferNamedRecordFieldsInReturnTypesTest);
   });
 }
 
 @reflectiveTest
-class PreferNamedRecordFieldsTest() extends AnalysisRuleTest {
+class PreferNamedRecordFieldsInReturnTypesTest() extends AnalysisRuleTest {
   @override
   void setUp() {
-    rule = PreferNamedRecordFields();
+    rule = PreferNamedRecordFieldsInReturnTypes();
     super.setUp();
   }
 

@@ -18,11 +18,11 @@ import 'package:analyzer/error/error.dart';
 /// flagged, because the caller passes those values in. A method that
 /// overrides another one isn't flagged, because it keeps the return type of
 /// the method that it overrides.
-class PreferNamedRecordFields() extends AnalysisRule {
+class PreferNamedRecordFieldsInReturnTypes() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
   static const code = LintCode(
-    'prefer_named_record_fields',
+    'prefer_named_record_fields_in_return_types',
     'The returned record has positional fields.',
     correctionMessage: 'Try giving each field of the record a name.',
     severity: .WARNING,
