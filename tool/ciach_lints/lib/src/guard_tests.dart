@@ -6,8 +6,8 @@
 
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
-import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
+import 'package:ciach_lints/src/constants.dart';
 
 /// The test that an [operand] of a `when` clause makes on a [variable].
 sealed class GuardTest(
@@ -69,14 +69,14 @@ GuardTest? guardTestOf(Expression operand) => switch (operand) {
     leftOperand: final SimpleIdentifier variable,
     :final rightOperand,
   )
-      when _swapped.containsKey(operator.lexeme) && _isConstant(rightOperand) =>
+      when _swapped.containsKey(operator.lexeme) && isConstant(rightOperand) =>
     _comparison(operand, variable, operator.lexeme, rightOperand),
   BinaryExpression(
     :final operator,
     :final leftOperand,
     rightOperand: final SimpleIdentifier variable,
   )
-      when _swapped.containsKey(operator.lexeme) && _isConstant(leftOperand) =>
+      when _swapped.containsKey(operator.lexeme) && isConstant(leftOperand) =>
     _comparison(operand, variable, _swapped[operator.lexeme]!, leftOperand),
   SimpleIdentifier(:final staticType) when _isBool(staticType) => ValueTest(
     operand,
@@ -112,31 +112,3 @@ ValueTest _comparison(
 /// Whether [type] is `bool`, not `bool?`.
 bool _isBool(DartType? type) =>
     type != null && type.isDartCoreBool && type.nullabilitySuffix == .none;
-
-/// Whether [expression] can be a constant pattern: a literal, a negated
-/// number, or the name of a constant.
-bool _isConstant(Expression expression) => switch (expression) {
-  BooleanLiteral() ||
-  IntegerLiteral() ||
-  DoubleLiteral() ||
-  NullLiteral() ||
-  SimpleStringLiteral() ||
-  PrefixExpression(
-    operator: Token(type: .MINUS),
-    operand: IntegerLiteral() || DoubleLiteral(),
-  ) => true,
-  SimpleIdentifier(:final element) ||
-  PrefixedIdentifier(:final element) ||
-  PropertyAccess(
-    target: Identifier(),
-    propertyName: SimpleIdentifier(:final element),
-  ) ||
-  DotShorthandPropertyAccess(
-    propertyName: SimpleIdentifier(:final element),
-  ) => switch (element) {
-    PropertyAccessorElement(:final variable) => variable.isConst,
-    VariableElement(:final isConst) => isConst,
-    _ => false,
-  },
-  _ => false,
-};

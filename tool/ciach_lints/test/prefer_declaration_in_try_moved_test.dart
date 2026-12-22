@@ -117,4 +117,37 @@ void f(int Function() read) {
 ''',
     );
   }
+
+  Future<void> test_constantReadInTheTryMovesWithTheDeclaration() async {
+    await assertFlags(
+      '''
+const start = 0;
+
+void f(int Function() read) {
+  var count = start;
+  try {
+    count += read();
+    print(count);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['count'],
+      replacements: ['var count = start;'],
+      fixed: '''
+const start = 0;
+
+void f(int Function() read) {
+  try {
+    var count = start;
+    count += read();
+    print(count);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
 }

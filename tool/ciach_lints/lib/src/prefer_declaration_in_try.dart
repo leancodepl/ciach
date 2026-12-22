@@ -19,16 +19,18 @@ import 'package:analyzer/source/source_range.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/constants.dart';
 import 'package:collection/collection.dart';
 
-/// Flags a local variable that is declared without a value, or with `null`,
-/// when all its uses are in the `try` block of a `try` statement later in the
-/// same block.
+/// Flags a local variable that is declared without a value, or with a
+/// constant such as `0` or `null`, when all its uses are in the `try` block
+/// of a `try` statement later in the same block.
 ///
 /// When the first use is a statement `x = …;` in the `try` block, and no
 /// other use is part of it, the variable is declared there: as `final x = …`
-/// when nothing else writes it, and as `var x = …` otherwise. Any other
-/// declaration moves unchanged to the statement of the `try` block that holds
+/// when nothing else writes it, and as `var x = …` otherwise. The constant is
+/// dropped then, because nothing reads it. Any other declaration moves
+/// unchanged to the statement of the `try` block that holds
 /// the first use. A declaration of several variables is flagged only when all
 /// of them can move into the same `try` block.
 class PreferDeclarationInTry() extends AnalysisRule {
@@ -195,15 +197,19 @@ class DeclarationMove._(
 
   /// Whether the fix can move the declaration without losing a comment or an
   /// annotation, or changing the type of the variable. A variable declared
-  /// without a type has the type `dynamic`, which `final x = …` keeps only
-  /// when the assigned value has that type too.
+  /// without a type gets the type of its constant, or `dynamic` without one,
+  /// which `final x = …` keeps only when the assigned value has that type and
+  /// doesn't take it from the declaration.
   bool get canBeFixed {
     if (statement.variables.metadata.isNotEmpty || _hasComments(statement)) {
       return false;
     }
-    return assignment == null ||
-        statement.variables.type != null ||
-        _value.staticType is DynamicType;
+    if (assignment == null || statement.variables.type != null) {
+      return true;
+    }
+    final type = variable.declaredFragment?.element.type;
+    return _value.staticType == type &&
+        (type is DynamicType || _hasOwnType(_value));
   }
 
   /// The move of [variable], or `null` when [variable] can't move into a
@@ -218,7 +224,10 @@ class DeclarationMove._(
           ),
         )
         when variables.every(
-          (variable) => variable.initializer is NullLiteral?,
+          (variable) => switch (variable.initializer) {
+            final value? => isConstant(value),
+            null => true,
+          },
         )) {
       final later = switch (statement.parent) {
         Block(:final statements) || SwitchMember(:final statements) =>
