@@ -157,30 +157,37 @@ extension IterableExtension<T> on Iterable<T> {
     );
   }
 
+  /// `where` only filters, so this would need a `map` as well.
   Future<void> test_literalThatMapsTheElementIsKept() async {
     await assertKeeps(
       'List<int> f(List<int> xs) => [for (final x in xs) if (x > 0) x + 1];\n',
     );
   }
 
+  /// The literal keeps every element of `xs` and replaces some of them, which
+  /// `where` can't do.
   Future<void> test_literalWithAnElseIsKept() async {
     await assertKeeps(
       'List<int> f(List<int> xs) => [for (final x in xs) if (x > 0) x else 0];\n',
     );
   }
 
+  /// The literal would have to stay, as in `[0, ...xs.where((x) => x > 0)]`.
   Future<void> test_literalWithAnotherElementIsKept() async {
     await assertKeeps(
       'List<int> f(List<int> xs) => [0, for (final x in xs) if (x > 0) x];\n',
     );
   }
 
+  /// `xs.where((x) => x > 0).toList()` would be a `List<int>`, and adding a
+  /// `double` to it would throw.
   Future<void> test_literalThatTheContextWidensIsKept() async {
     await assertKeeps(
       'List<num> f(List<int> xs) => [for (final x in xs) if (x > 0) x];\n',
     );
   }
 
+  /// `xs.where((x) => x > 0).toList()` would be a `List<int>`.
   Future<void> test_literalWithAWiderTypeArgumentIsKept() async {
     await assertKeeps(
       'List<num> f(List<int> xs) => <num>[for (final x in xs) if (x > 0) x];\n',
@@ -193,18 +200,23 @@ extension IterableExtension<T> on Iterable<T> {
     );
   }
 
+  /// The declared type makes this a `List<num>`, but
+  /// `xs.where((x) => x > 0).toList()` would be a `List<int>`.
   Future<void> test_loopVariableWithATypeIsKept() async {
     await assertKeeps(
       'List<num> f(List<int> xs) => [for (final num x in xs) if (x > 0) x];\n',
     );
   }
 
+  /// The literal has the changed `x`, but `where` would give the element of
+  /// `xs`.
   Future<void> test_loopVariableThatIsNotFinalIsKept() async {
     await assertKeeps(
       'List<int> f(List<int> xs) => [for (var x in xs) if ((x = x + 1) > 0) x];\n',
     );
   }
 
+  /// The function that `where` takes returns a `bool`, so it can't `await`.
   Future<void> test_conditionWithAnAwaitIsKept() async {
     await assertKeeps('''
 Future<bool> check(int x) async => x > 0;
@@ -213,6 +225,7 @@ Future<List<int>> f(List<int> xs) async =>
 ''');
   }
 
+  /// `xs` is a `Stream`, whose `toList` returns a `Future`.
   Future<void> test_awaitForIsKept() async {
     await assertKeeps('''
 Future<List<int>> f(Stream<int> xs) async =>
@@ -220,12 +233,14 @@ Future<List<int>> f(Stream<int> xs) async =>
 ''');
   }
 
+  /// `x case > 0` isn't an expression, so a function can't return it.
   Future<void> test_ifCaseIsKept() async {
     await assertKeeps(
       'List<int> f(List<int> xs) => [for (final x in xs) if (x case > 0) x];\n',
     );
   }
 
+  /// The fix would delete the comment.
   Future<void> test_literalWithACommentIsKept() async {
     await assertKeeps('''
 List<int> f(List<int> xs) => [
