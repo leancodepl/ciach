@@ -21,13 +21,11 @@ import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/let_extension.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
 
-/// Flags the type arguments of a call or of a collection literal when the
-/// code around it already gives the same ones: the declared return type of
+/// Flags the type arguments of a call, of a constructor call or of a
+/// collection literal when the code around it already gives the same ones: the declared return type of
 /// the function that returns it, the declared type of the variable that it
 /// initializes, or the type of the parameter that it is passed to. An
 /// example is `<int>[]` in `List<int> f() => <int>[];`.
-///
-/// `prefer_dot_shorthand` covers the type arguments of a constructor call.
 class UnnecessaryTypeArgument() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
@@ -60,7 +58,7 @@ class _Visitor(final AnalysisRule rule, final TypeSystem typeSystem)
   }
 }
 
-/// Removes the type arguments of a call or of a collection literal.
+/// Removes the type arguments that [UnnecessaryTypeArgument] flags.
 class RemoveTypeArgument({required super.context})
     extends ResolvedCorrectionProducer {
   static const kind = FixKind(
@@ -90,14 +88,22 @@ class RemoveTypeArgument({required super.context})
   }
 }
 
-/// Whether the call or the collection literal that [node] belongs to infers
-/// the same type arguments from its context without [node].
+/// Whether the call, the constructor call or the collection literal that
+/// [node] belongs to infers the same type arguments from its context without
+/// [node].
 bool _contextGivesTypeArguments(TypeArgumentList node, TypeSystem typeSystem) {
-  final parent = node.parent;
-  if (parent is! Expression) {
+  final expression = switch (node.parent) {
+    NamedType(
+      parent: ConstructorName(parent: final InstanceCreationExpression call),
+    ) =>
+      call,
+    final Expression expression => expression,
+    _ => null,
+  };
+  if (expression == null) {
     return false;
   }
-  final context = _contextType(parent);
+  final context = _contextType(expression);
   // A `dynamic` context expects nothing, so it gives no type argument.
   if (context == null || context is DynamicType) {
     return false;
@@ -105,21 +111,22 @@ bool _contextGivesTypeArguments(TypeArgumentList node, TypeSystem typeSystem) {
   bool isExpected(DartType? type) =>
       type == context || type == typeSystem.promoteToNonNull(context);
 
-  return switch (parent) {
-    TypedLiteral(:final staticType) => isExpected(staticType),
+  return switch (expression) {
+    TypedLiteral(:final staticType) ||
+    InstanceCreationExpression(:final staticType) => isExpected(staticType),
     InvocationExpression(
       function: Expression(
         staticType: FunctionType(:final typeParameters, :final returnType),
       ),
       staticInvokeType: FunctionType(returnType: final type),
     )
-        when !_namesElementType(parent) =>
+        when !_namesElementType(expression) =>
       switch (returnType) {
         // For `T f<T>()`, a context of `int?` gives `int?`, not `int`. That
         // makes no difference to `let`, which doesn't use its type argument.
         TypeParameterType(nullabilitySuffix: .none) =>
           typeParameters.length == 1 &&
-              (parent is MethodInvocation && callsLet(parent)
+              (expression is MethodInvocation && callsLet(expression)
                   ? isExpected(type)
                   : type == context),
         // For `T? f<T>()`, a context of `int?` gives `int`, not `int?`.
