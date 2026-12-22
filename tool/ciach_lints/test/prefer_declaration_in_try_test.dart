@@ -444,4 +444,26 @@ void f(int Function() read) {
 ''',
     );
   }
+
+  Future<void>
+  test_valueThatTakesItsTypeFromTheConstantIsFlaggedWithoutFix() async {
+    await assertFlags(
+      '''
+T parse<T>(String text) => throw 0;
+
+void f() {
+  var value = 0;
+  try {
+    value = parse('1');
+    print(value);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['final value = …'],
+      fixed: null,
+    );
+  }
 }
