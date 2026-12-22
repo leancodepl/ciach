@@ -61,10 +61,10 @@ void f(int Function() read) {
 ''');
   }
 
-  Future<void> test_declarationWithValueIsNotFlagged() async {
+  Future<void> test_declarationWithCallAsValueIsNotFlagged() async {
     await assertNoDiagnostics('''
 void f(int Function() read) {
-  var value = 0;
+  var value = read();
   try {
     value = read();
     print(value);
