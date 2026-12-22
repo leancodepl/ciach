@@ -98,10 +98,7 @@ final class CiachLintsPlugin() extends Plugin {
         MoveSelectorsBeforeLet.new,
       )
       ..registerWarningRule(UnnecessaryTypeArgument())
-      ..registerFixForRule(
-        UnnecessaryTypeArgument.code,
-        RemoveTypeArgument.new,
-      )
+      ..registerFixForRule(UnnecessaryTypeArgument.code, RemoveTypeArgument.new)
       ..registerWarningRule(PreferIterableWhere())
       ..registerFixForRule(PreferIterableWhere.code, ReplaceWithWhere.new)
       ..registerWarningRule(PreferMinMax())
