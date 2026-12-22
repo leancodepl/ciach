@@ -16,7 +16,7 @@ import 'package:ciach_lints/src/prefer_declaration_in_try.dart';
 import 'package:ciach_lints/src/prefer_for_in_loop.dart';
 import 'package:ciach_lints/src/prefer_let.dart';
 import 'package:ciach_lints/src/prefer_multiline_string.dart';
-import 'package:ciach_lints/src/prefer_named_record_fields.dart';
+import 'package:ciach_lints/src/prefer_named_record_fields_in_return_types.dart';
 import 'package:ciach_lints/src/prefer_named_regex_groups.dart';
 import 'package:ciach_lints/src/prefer_pattern_over_guard.dart';
 import 'package:ciach_lints/src/prefer_selectors_before_let.dart';
@@ -70,7 +70,7 @@ final class CiachLintsPlugin() extends Plugin {
       ..registerFixForRule(MergeIdenticalSwitchArms.code, MergeSwitchArms.new)
       ..registerWarningRule(PreferForInLoop())
       ..registerFixForRule(PreferForInLoop.code, LoopOverElements.new)
-      ..registerWarningRule(PreferNamedRecordFields())
+      ..registerWarningRule(PreferNamedRecordFieldsInReturnTypes())
       ..registerWarningRule(PreferNamedRegexGroups())
       ..registerWarningRule(AvoidImmediatelyInvokedAsyncClosures())
       ..registerWarningRule(AvoidSwallowingCatchAll())
