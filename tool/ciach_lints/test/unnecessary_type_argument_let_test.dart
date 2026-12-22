@@ -8,7 +8,7 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:ciach_lints/src/unnecessary_let_type_argument.dart';
+import 'package:ciach_lints/src/unnecessary_type_argument.dart';
 import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
@@ -16,7 +16,7 @@ import 'support/fixes.dart';
 
 void main() {
   defineReflectiveSuite(() {
-    defineReflectiveTests(UnnecessaryLetTypeArgumentTest);
+    defineReflectiveTests(UnnecessaryTypeArgumentLetTest);
   });
 }
 
@@ -35,10 +35,10 @@ class Location {
 ''';
 
 @reflectiveTest
-class UnnecessaryLetTypeArgumentTest() extends AnalysisRuleTest {
+class UnnecessaryTypeArgumentLetTest() extends AnalysisRuleTest {
   @override
   void setUp() {
-    rule = UnnecessaryLetTypeArgument();
+    rule = UnnecessaryTypeArgument();
     super.setUp();
     newPackage('ciach').addFile('lib/src/util/extensions.dart', '''
 extension Let<T extends Object> on T {
@@ -61,8 +61,8 @@ extension Let<T extends Object> on T {
     expect(
       await applyFixes(
         source,
-        UnnecessaryLetTypeArgument.code,
-        RemoveLetTypeArgument.new,
+        UnnecessaryTypeArgument.code,
+        RemoveTypeArgument.new,
       ),
       '$_prelude$fixed',
     );
@@ -96,7 +96,7 @@ ${_prelude}Location? f(int? n) => n?.let<Location>((n) => .new(n));
       lint(
         source.indexOf('<Location>'),
         10,
-        messageContainsAll: ["'Location'"],
+        messageContainsAll: ["'<Location>'"],
         correctionContains: "'<Location>'",
       ),
     ]);
@@ -189,6 +189,7 @@ Location? i(int? n, Location Function(int) create) =>
     );
   }
 
+  /// Another `let` may use its type argument, which would become `Location?`.
   Future<void> test_letOfAnotherExtensionIsNotFlagged() async {
     await assertNoDiagnostics('''
 extension Let<T extends Object> on T {
