@@ -103,18 +103,7 @@ class MoveDeclarationIntoTry({required super.context})
           range.endEnd(move.statement.beginToken.previous!, move.statement),
         );
         if (move.assignment case final assignment?) {
-          builder.addInsertion(assignment.offset, (builder) {
-            if (move.missingType case final type?) {
-              if (move.isOnlyWrite) {
-                builder.write('final ');
-              }
-              builder
-                ..writeType(type)
-                ..write(' ');
-            } else {
-              builder.write('${move.keywords} ');
-            }
-          });
+          builder.addSimpleInsertion(assignment.offset, '${move.keywords} ');
           if (move.typeNameEdit case (:final range, :final text)) {
             builder.addSimpleReplacement(range, text);
           }
@@ -144,39 +133,14 @@ class DeclarationMove._(
   required final bool isOnlyWrite,
 }) {
   /// `final` when [assignment] is the only write of the variable, and `var`
-  /// otherwise, or the type of the variable instead of `var` and after `final`
-  /// when the variable would get another type without it, such as
-  /// `final double` for `d = 1`.
-  String get keywords {
-    final type = switch (statement.variables.type) {
-      final type? => _typeIsInferred(type) ? null : type.toSource(),
-      null => missingType?.getDisplayString(),
-    };
-    return isOnlyWrite ? ['final', ?type].join(' ') : type ?? 'var';
-  }
-
-  /// The type of a variable that is declared without one, when `final x = …`
-  /// would give the variable another type: `int` for `var x = 0;` and
-  /// `x = parse(text)`, where `parse` takes its type argument from `x`. It is
-  /// `null` for a type that isn't a public class without type arguments.
-  InterfaceType? get missingType => switch (_variableType) {
-    final InterfaceType type &&
-            InterfaceType(
-              typeArguments: [],
-              element: InterfaceElement(isPublic: true),
-            )
-        when statement.variables.type == null && !_valueGivesType =>
-      type,
-    _ => null,
+  /// otherwise, or the declared type instead of `var` and after `final` when
+  /// the variable would get another type without it, such as `final double`
+  /// for `d = 1`.
+  String get keywords => switch (statement.variables.type) {
+    final type? when !_typeIsInferred(type) =>
+      isOnlyWrite ? 'final ${type.toSource()}' : type.toSource(),
+    _ => isOnlyWrite ? 'final' : 'var',
   };
-
-  DartType? get _variableType => variable.declaredFragment?.element.type;
-
-  /// Whether `final x = …` gives the variable the type that it has without a
-  /// declared one: the type of its constant, or `dynamic`.
-  bool get _valueGivesType =>
-      _value.staticType == _variableType &&
-      (_variableType is DynamicType || _hasOwnType(_value));
 
   Expression get _value =>
       (assignment!.expression as AssignmentExpression).rightHandSide;
@@ -232,14 +196,21 @@ class DeclarationMove._(
       : '$keywords ${variable.name.lexeme} = …';
 
   /// Whether the fix can move the declaration without losing a comment or an
-  /// annotation, or changing the type of the variable.
-  bool get canBeFixed =>
-      statement.variables.metadata.isEmpty &&
-      !_hasComments(statement) &&
-      (assignment == null ||
-          statement.variables.type != null ||
-          _valueGivesType ||
-          missingType != null);
+  /// annotation, or changing the type of the variable. A variable declared
+  /// without a type gets the type of its constant, or `dynamic` without one,
+  /// which `final x = …` keeps only when the assigned value has that type and
+  /// doesn't take it from the declaration.
+  bool get canBeFixed {
+    if (statement.variables.metadata.isNotEmpty || _hasComments(statement)) {
+      return false;
+    }
+    if (assignment == null || statement.variables.type != null) {
+      return true;
+    }
+    final type = variable.declaredFragment?.element.type;
+    return _value.staticType == type &&
+        (type is DynamicType || _hasOwnType(_value));
+  }
 
   /// The move of [variable], or `null` when [variable] can't move into a
   /// `try` block as [PreferDeclarationInTry] describes.
