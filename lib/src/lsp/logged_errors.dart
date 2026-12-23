@@ -24,14 +24,14 @@ final class LoggedErrors {
     (_) => .new(),
   );
 
-  final _logCounts = CachedMap<String, int>((_) => 0);
+  final _logs = _Counter();
 
-  final _requestCounts = CachedMap<String, int>((_) => 0);
+  final _requests = _Counter();
 
   void add(String log) {
     const separator = ': ';
     if (log.split(separator) case [final message, _, ...]) {
-      _exceptions[(message, _logCounts[message]++)].complete(
+      _exceptions[(message, _logs.add(message))].complete(
         log.substring(message.length + separator.length),
       );
     }
@@ -41,10 +41,18 @@ final class LoggedErrors {
   /// [message], or `null` when it logs none within a second.
   Future<String?> take(String message) async {
     try {
-      return await _exceptions[(message, _requestCounts[message]++)].future
+      return await _exceptions[(message, _requests.add(message))].future
           .timeout(const .new(seconds: 1));
     } on TimeoutException {
       return null;
     }
   }
+}
+
+/// Counts how often each message occurs.
+final class _Counter {
+  final _counts = CachedMap<String, int>((_) => 0);
+
+  /// Counts [message], and returns how often it occurred before.
+  int add(String message) => _counts[message]++;
 }
