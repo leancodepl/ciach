@@ -70,6 +70,28 @@ class Square extends Shape {
 /// `title` -> NEVER READ, a declaring parameter of a primary constructor.
 class Page({final String title = ''});
 
+/// `theme` -> NEVER READ, a declaring parameter of a class with a body, which
+/// reads the other ones.
+class Panel({
+  required final int width,
+  required final int height,
+  required final int depth,
+  final String theme = '',
+}) {
+  this : assert(width > 0) {
+    print(height);
+  }
+
+  final int volume = depth * 2;
+
+  Panel copyWith({String? theme}) => Panel(
+    width: volume,
+    height: volume,
+    depth: volume,
+    theme: theme ?? this.theme,
+  );
+}
+
 /// `level` -> NEVER READ: only the local variable, the parameter and the
 /// field of another class with this name are read.
 class Message {
@@ -273,6 +295,7 @@ void main() {
   Counter.from(Counter(1)).update(Counter(2));
   Square(kind: 'square');
   Page(title: 'a');
+  Panel(width: 1, height: 2, depth: 3, theme: 'a').copyWith(theme: 'b');
   Message(1);
   Log(1).write(2);
   Documented(1);

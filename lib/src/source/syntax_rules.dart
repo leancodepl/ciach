@@ -68,8 +68,12 @@ extension StructuralChecks on SourceIndex {
   /// name isn't cached.
   bool isExternalField(Candidate field) {
     final Candidate(:path, symbol: DocumentSymbol(:selectionRange)) = field;
+    final name = selectionRangeAt(path, selectionRange.start);
+    if (name != null && isDeclaredInTypeHeader(field)) {
+      return false;
+    }
     // The first node that ends with `;` holds the whole declaration.
-    var node = selectionRangeAt(path, selectionRange.start);
+    var node = name;
     while (node != null &&
         !(textOf(path, node.range)?.endsWith(';') ?? false)) {
       node = node.parent;

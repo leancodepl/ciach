@@ -70,6 +70,7 @@ void main() {
           'Counter.shared',
           'Shape.kind',
           'Page.title',
+          'Panel.theme',
           'Message.level',
           'Documented.linked',
           'Client.retries',
