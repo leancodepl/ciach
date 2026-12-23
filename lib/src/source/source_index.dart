@@ -217,6 +217,13 @@ class SourceIndex {
     null => null,
   };
 
+  /// Whether [keyword] is in [range] of [path], or `null` when the tokens of
+  /// [path] are unknown.
+  bool? hasKeywordIn(String path, Range range, String keyword) =>
+      semanticTokens(path)
+          ?.between(range.start, range.end)
+          .any((token) => token.isKeywordNamed(keyword));
+
   /// Returns [path]'s content with each of [replacements] written over the
   /// text at its offset, so that no position moves.
   String contentWith(

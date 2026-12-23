@@ -34,6 +34,15 @@ final class AnnotationTypes {
 
   late final _areInAnnotations = CachedMap<Location, Future<bool>>(_find);
 
+  /// The references to each name, which the searches for several types need.
+  late final _refs = CachedMap<Location, Future<List<Location>>>(
+    (name) => _fetch.referencesWithSyntax(
+      _client,
+      .parse(name.uri),
+      name.range.start,
+    ),
+  );
+
   /// Whether an annotation holds an instance of [type] or of a subtype, as
   /// `@Inject()` and `@Module([Inject()])` do, and `@inject` with
   /// `const inject = Inject();`.
@@ -45,12 +54,7 @@ final class AnnotationTypes {
     // searched too.
     final seen = names.toSet();
     for (var i = 0; i < names.length; i++) {
-      final Location(:uri, :range) = names[i];
-      final refs = await _fetch.referencesWithSyntax(
-        _client,
-        .parse(uri),
-        range.start,
-      );
+      final refs = await _refs[names[i]];
       if (refs.any(_sources.isInAnnotation)) {
         return true;
       }
@@ -72,25 +76,20 @@ final class AnnotationTypes {
 
   /// Returns the constructors and enum values of [type]. A dot shorthand such
   /// as `.app` uses one without naming the type.
-  Future<Iterable<Location>> _namesInside(Location type) async =>
-      symbolNamedAt(
-            await _client.documentSymbol(.parse(type.uri)),
-            type.range.start,
-          )?.children
-          ?.where(
-            (member) => const <SymbolKind>{
-              .constructor,
-              // The kind that the server gives an enum value.
-              .enum$,
-            }.contains(member.kind),
-          )
-          .map((member) => .new(uri: type.uri, range: member.selectionRange)) ??
-      const [];
+  Future<Iterable<Location>> _namesInside(Location type) async => membersOf(
+    type,
+    await _client.documentSymbol(.parse(type.uri)),
+    (member) => const <SymbolKind>{
+      .constructor,
+      // The kind that the server gives an enum value.
+      .enum$,
+    }.contains(member.kind),
+  );
 
   /// Returns the names of the declarations that hold what [ref] refers to: the
-  /// top-level variable, field or type alias around [ref], and the type whose
-  /// `const` instances get it from a default value or an initializer, as in
-  /// `const Holder([this.inject = const Inject()]);`.
+  /// top-level variable, static field or type alias around [ref], and the type
+  /// whose `const` instances get it from a default value or an initializer, as
+  /// in `const Holder([this.inject = const Inject()]);`.
   Future<List<Location>> _holdersOf(Location ref) async {
     final Location(:uri, range: Range(start: position)) = ref;
     final outer = symbolCovering(
@@ -110,18 +109,25 @@ final class AnnotationTypes {
     ];
   }
 
-  bool _isAlias(String uri, DocumentSymbol symbol) =>
-      const <SymbolKind>{.variable, .constant, .field}.contains(symbol.kind) ||
-      (_sources
-              .semanticTokens(SourceIndex.pathOf(uri))
-              ?.startingAt(symbol.range.start)
-              ?.isKeywordNamed('typedef') ??
-          false);
+  bool _isAlias(String uri, DocumentSymbol symbol) {
+    final path = SourceIndex.pathOf(uri);
+    return switch (symbol.kind) {
+      .variable || .constant => true,
+      .field => _sources.isStatic(path, symbol),
+      _ =>
+        _sources
+                .semanticTokens(path)
+                ?.startingAt(symbol.range.start)
+                ?.isKeywordNamed('typedef') ??
+            false,
+    };
+  }
 
   /// Whether [ref] is a value that the instances of [type] can get from its
   /// [member], a constructor or a field. [member] is `null` in the header of
   /// [type], where a primary constructor stands. An annotation needs a `const`
-  /// constructor, so a type without the keyword doesn't count.
+  /// constructor, so a type without the keyword doesn't count. A value comes
+  /// after a `=` or `:`, unlike the type in `final Inject inject;`.
   bool _isPartOfInstances(
     Location ref,
     DocumentSymbol type,
@@ -141,10 +147,6 @@ final class AnnotationTypes {
                 )
                 ?.contains(RegExp('[=:]')) ??
             false) &&
-        (_sources
-                .semanticTokens(path)
-                ?.between(type.range.start, type.range.end)
-                .any((token) => token.isKeywordNamed('const')) ??
-            false);
+        (_sources.hasKeywordIn(path, type.range, 'const') ?? false);
   }
 }

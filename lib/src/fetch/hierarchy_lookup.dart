@@ -28,16 +28,27 @@ final class MemberName {
   /// Returns the members with this name that [type] declares among the
   /// [symbols] of its file.
   Iterable<Location> declaredBy(Location type, List<DocumentSymbol> symbols) =>
-      symbolNamedAt(symbols, type.range.start)?.children
-          ?.where(
-            (member) =>
-                member.kind != .constructor &&
-                member.name == name &&
-                member.isUnaryOperator == _isUnaryOperator,
-          )
-          .map((member) => .new(uri: type.uri, range: member.selectionRange)) ??
-      const [];
+      membersOf(
+        type,
+        symbols,
+        (member) =>
+            member.kind != .constructor &&
+            member.name == name &&
+            member.isUnaryOperator == _isUnaryOperator,
+      );
 }
+
+/// Returns the names of the members of [type] that [test] accepts, among the
+/// [symbols] of its file.
+Iterable<Location> membersOf(
+  Location type,
+  List<DocumentSymbol> symbols,
+  bool Function(DocumentSymbol member) test,
+) =>
+    symbolNamedAt(symbols, type.range.start)?.children
+        ?.where(test)
+        .map((member) => .new(uri: type.uri, range: member.selectionRange)) ??
+    const [];
 
 /// Finds the members of hierarchies, and caches the server's answers, which
 /// several hierarchies need.
@@ -46,7 +57,6 @@ final class HierarchyLookup {
 
   final LspClient _client;
 
-  /// The subtypes of each type, the direct and the indirect ones.
   late final _subtypes = CachedMap<Location, Future<List<Location>>>(
     (type) => _client.implementations(.parse(type.uri), type.range.start),
   );

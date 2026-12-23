@@ -68,24 +68,27 @@ extension StructuralChecks on SourceIndex {
   /// code or JavaScript can read it. Also true when the selection range at its
   /// name isn't cached.
   bool isExternalField(Candidate field) {
-    final Candidate(:path, symbol: DocumentSymbol(:selectionRange)) = field;
-    var node = selectionRangeAt(path, selectionRange.start);
+    final path = field.path;
+    final name = field.symbol.selectionRange.start;
+    var node = selectionRangeAt(path, name);
     if (node == null) {
       return true;
     }
-    // The first node that ends with `;` holds the whole declaration. A
-    // declaring parameter has none in its type, and can't be `external`.
-    final type = field.containerSymbol?.selectionRange.start;
-    while (node != null &&
-        !(textOf(path, node.range)?.endsWith(';') ?? false)) {
+    // The first node that ends with `;` holds the whole declaration.
+    while (node != null && textOf(path, node.range)?.endsWith(';') != true) {
       node = node.parent;
     }
+    // A declaring parameter has no such node inside its type, and can't be
+    // `external`.
+    final type = field.containerSymbol?.selectionRange.start;
     if (node == null || (type != null && node.range.start.atOrBefore(type))) {
       return false;
     }
-    return semanticTokens(path)
-            ?.between(node.range.start, selectionRange.start)
-            .any((token) => token.isKeywordNamed('external')) ??
+    return hasKeywordIn(
+          path,
+          .new(start: node.range.start, end: name),
+          'external',
+        ) ??
         true;
   }
 
@@ -93,21 +96,19 @@ extension StructuralChecks on SourceIndex {
   /// true when the selection range at [ref] isn't cached.
   bool isInAnnotation(Location ref) {
     final path = SourceIndex.pathOf(ref.uri);
-    var node = selectionRangeAt(path, ref.range.start);
+    final node = selectionRangeAt(path, ref.range.start);
     if (node == null) {
       return true;
     }
+    var start = node.range.start;
     for (var parent = node.parent; parent != null; parent = parent.parent) {
       // The node of an annotated declaration starts with `@` too, but the text
       // before the declaration's name or body is more than the annotation's.
-      final before = textOf(
-        path,
-        .new(start: parent.range.start, end: node!.range.start),
-      );
+      final before = textOf(path, .new(start: parent.range.start, end: start));
       if (before != null && _annotationStart.hasMatch(before)) {
         return true;
       }
-      node = parent;
+      start = parent.range.start;
     }
     return false;
   }

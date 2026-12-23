@@ -518,40 +518,33 @@ class Bag({final int z});
     ];
     final file = range(0, 0, 6, 0);
 
-    bool isExternal(Range type, int typeLine, Position name) =>
-        sources.isExternalField(
-          .new(
-            uri: File(path).uri,
-            path: path,
-            symbol: .new(
-              name: 'field',
-              kind: .field,
-              range: .new(start: name, end: name),
-              selectionRange: .new(start: name, end: name),
-            ),
-            outline: .new(
-              element: const .new(kind: .field, name: 'field'),
-              range: type,
-              codeRange: type,
-              children: const [],
-            ),
-            container: 'Type',
-            containerSymbol: .new(
-              name: 'Type',
-              kind: .class$,
-              range: type,
-              selectionRange: range(typeLine, 6, typeLine, 9),
-            ),
-            containerOutline: .new(
-              element: const .new(kind: .class$, name: 'Type'),
-              range: type,
-              codeRange: type,
-              children: const [],
-            ),
-            isEnumValue: false,
-            isPreventInstantiationCtor: false,
-          ),
-        );
+    bool isExternal(Range type, Position name) => sources.isExternalField(
+      .new(
+        uri: File(path).uri,
+        path: path,
+        symbol: .new(
+          name: 'field',
+          kind: .field,
+          range: .new(start: name, end: name),
+          selectionRange: .new(start: name, end: name),
+        ),
+        outline: .new(
+          element: const .new(kind: .field, name: 'field'),
+          range: type,
+          codeRange: type,
+          children: const [],
+        ),
+        container: 'Type',
+        containerSymbol: .new(
+          name: 'Type',
+          kind: .class$,
+          range: type,
+          selectionRange: range(type.start.line, 6, type.start.line, 9),
+        ),
+        isEnumValue: false,
+        isPreventInstantiationCtor: false,
+      ),
+    );
 
     final point = range(0, 0, 3, 1);
 
@@ -566,8 +559,8 @@ class Bag({final int z});
         ]),
         at(2, 6): chain([range(2, 6, 2, 11), range(2, 2, 2, 12), point, file]),
       });
-      expect(isExternal(point, 0, at(1, 15)), isTrue);
-      expect(isExternal(point, 0, at(2, 6)), isFalse);
+      expect(isExternal(point, at(1, 15)), isTrue);
+      expect(isExternal(point, at(2, 6)), isFalse);
     });
 
     test('is false for a declaring parameter', () {
@@ -577,13 +570,13 @@ class Bag({final int z});
         at(4, 21): chain([range(4, 11, 4, 22), range(4, 9, 4, 24), box, file]),
         at(5, 21): chain([range(5, 11, 5, 22), range(5, 9, 5, 24), bag, file]),
       });
-      expect(isExternal(box, 4, at(4, 21)), isFalse);
-      expect(isExternal(bag, 5, at(5, 21)), isFalse);
+      expect(isExternal(box, at(4, 21)), isFalse);
+      expect(isExternal(bag, at(5, 21)), isFalse);
     });
 
     test('is true when the selection range is unknown', () {
       load(source, tokens, const {});
-      expect(isExternal(point, 0, at(2, 6)), isTrue);
+      expect(isExternal(point, at(2, 6)), isTrue);
     });
   });
 }
