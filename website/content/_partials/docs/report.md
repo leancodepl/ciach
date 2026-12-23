@@ -114,4 +114,6 @@ A parameter is not reported when something other than the calls fixes the signat
 
 ### Not analyzed
 
-If the analysis server fails on a declaration or a file, the run goes on. That code is kept and listed under "Not analyzed" (`problems` in JSON); `-v` adds the stack traces.
+If the analysis server fails on a declaration or a file, the run goes on. That code is kept and listed under "Not analyzed" (`problems` in JSON); `-v` adds the stack traces. When the server fails on a type, the members of the type are kept too.
+
+If the server doesn't answer a request within a minute, ciach stops with an error and removes nothing. This can happen when a file changes during the run.

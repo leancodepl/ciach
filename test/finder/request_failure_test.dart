@@ -5,6 +5,7 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/settle/verdict.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -39,9 +40,9 @@ environment:
   tearDown(() => tmp.deleteSync(recursive: true));
 
   // The real language server, except that references at line 1, or at the
-  // zero-based [failingLine], fail like the Dart server's do (or, with [die],
+  // zero-based [failingLines], fail like the Dart server's do (or, with [die],
   // the server exits).
-  String proxyDart({bool die = false, int failingLine = 0}) {
+  String proxyDart({bool die = false, Set<int> failingLines = const {0}}) {
     final proxy = File(p.join(tmp.path, 'proxy.dart'))
       ..writeAsStringSync('''
 import 'dart:async';
@@ -86,7 +87,7 @@ Future<void> main(List<String> args) async {
     final params = message['params'];
     if (message['method'] == 'textDocument/references' &&
         params is Map &&
-        (params['position'] as Map)['line'] == $failingLine) {
+        const $failingLines.contains((params['position'] as Map)['line'])) {
       if (die) {
         stderr.writeln('Injected crash');
         exit(3);
@@ -177,7 +178,7 @@ void main() => Helper()
       final result = await Ciach(
         .new(
           rootPath: packagePath,
-          dartExecutable: proxyDart(failingLine: 1),
+          dartExecutable: proxyDart(failingLines: const {1}),
           exportedPackages: const ['**'],
         ),
       ).run();
@@ -187,6 +188,85 @@ void main() => Helper()
         result.problems.map((problem) => problem.name),
         containsAll(['Helper.run', 'Helper.close']),
       );
+    },
+  );
+
+  for (final transitive in [false, true]) {
+    test(
+      'the members of a type that the server fails on are kept, and so is a member that one of them overrides (transitive: $transitive)',
+      () async {
+        // Only doc comments mention `Settings` and `Tinted`. The proxy fails
+        // the references of both types, on lines 1 and 10.
+        File(p.join(packagePath, 'lib', 'types.dart')).writeAsStringSync('''
+class Settings {
+  static void reset() {}
+}
+
+class Shade {
+  void tint() {}
+}
+
+/// Not [Settings].
+class Tinted extends Shade {
+  @override
+  void tint() {}
+}
+''');
+        File(p.join(packagePath, 'bin', 'main.dart'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('''
+import 'package:pkg/types.dart';
+
+/// Not a [Tinted].
+void main() => Shade();
+''');
+
+        final result = await Ciach(
+          .new(
+            rootPath: packagePath,
+            dartExecutable: proxyDart(failingLines: const {0, 9}),
+            transitive: transitive,
+          ),
+        ).run();
+
+        expect(
+          result.unused.map((d) => (d.qualifiedName, d.removalBlocked, d.hint)),
+          [
+            ('reallyUnused', false, null),
+            ('Shade.tint', true, Verdict.overriddenHint),
+          ],
+        );
+      },
+    );
+  }
+
+  test(
+    'the other members of a class whose unnamed constructor the server fails on are reported',
+    () async {
+      File(p.join(packagePath, 'lib', 'counter.dart')).writeAsStringSync('''
+class Counter {
+  Counter();
+  void reset() {}
+}
+''');
+      File(p.join(packagePath, 'bin', 'main.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+import 'package:pkg/counter.dart';
+
+void main() => Counter();
+''');
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          includeGlobs: const ['lib/counter.dart'],
+          dartExecutable: proxyDart(failingLines: const {1}),
+        ),
+      ).run();
+
+      expect(result.problems.single.name, 'Counter.new');
+      expect(result.unused.map((d) => d.qualifiedName), ['Counter.reset']);
     },
   );
 

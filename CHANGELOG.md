@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Fix `--remove` deleting unused members of a type that only doc comments
+  mention, when a file changed during the run. ciach now also stops with an
+  error when the analysis server doesn't answer within a minute, instead of
+  waiting forever.
+  ([#210](https://github.com/leancodepl/ciach/pull/210))
 - Fix code that is in use being reported as unused, and deleted by `--remove`,
   when ciach started before the analysis server had read the package. With
   Dart 3.14, most scans never ended.
