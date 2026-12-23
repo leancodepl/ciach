@@ -5,6 +5,10 @@
   error when the analysis server doesn't answer within a minute, instead of
   waiting forever.
   ([#210](https://github.com/leancodepl/ciach/pull/210))
+- Fix code that is in use being reported as unused, and deleted by `--remove`,
+  when ciach started before the analysis server had read the package. With
+  Dart 3.14, most scans never ended.
+  ([#213](https://github.com/leancodepl/ciach/pull/213))
 - Fix `--remove` leaving an empty file behind when the only file that named
   it, in a conditional import, was deleted in the same run. Whether that
   happened depended on the names of the files.

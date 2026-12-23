@@ -10,8 +10,10 @@ import 'package:path/path.dart' as p;
 
 /// Returns the path of a `dart` executable, written to [dir], that runs a
 /// fake analysis server. The server writes each message it gets to [log].
-/// After it gets a workspace folder, it reports idle, then analyzing, then
-/// idle. It answers `documentSymbol` for `fail.dart` with an error. For each
+/// Like the Dart server, it analyzes the folder that it starts in, and reports
+/// an error in the `marker.dart` there. After it gets another folder, it still
+/// reports on the first one, then drops the error, and analyzes the new folder.
+/// It answers `documentSymbol` for `fail.dart` with an error. For each
 /// document that it gets, it publishes an outline with one class, named the
 /// whole text of the document: at once for an opened document, and after
 /// 200 ms for a changed one.
@@ -55,7 +57,29 @@ void status(bool analyzing) => send({
 'params': {'isAnalyzing': analyzing},
 });
 
+void after(int milliseconds, void Function() action) =>
+  Future.delayed(Duration(milliseconds: milliseconds), action);
+
+void diagnostics(String uri, {required bool hasError}) => send({
+'method': 'textDocument/publishDiagnostics',
+'params': {
+  'uri': uri,
+  'diagnostics': [
+    if (hasError)
+      {
+        'range': {
+          'start': {'line': 0, 'character': 0},
+          'end': {'line': 0, 'character': 1},
+        },
+        'message': 'error',
+      },
+  ],
+},
+});
+
 void main(List<String> args) {
+late String marker;
+var reportedMarker = false;
 final log = File(args.first);
 var buffer = <int>[];
 stdin.listen((chunk) {
@@ -77,11 +101,33 @@ stdin.listen((chunk) {
     final id = message['id'];
     switch (message['method']) {
       case 'initialize':
+        marker = '${(message['params']! as Map)['rootUri']}marker.dart';
         send({'id': id, 'result': {'capabilities': <String, Object?>{}}});
+      case 'initialized':
+        after(50, () => status(true));
+        after(100, () => status(false));
+        after(150, () {
+          status(true);
+          diagnostics(marker, hasError: true);
+          reportedMarker = true;
+        });
+        after(200, () => status(false));
       case 'workspace/didChangeWorkspaceFolders':
-        Future.delayed(const Duration(milliseconds: 100), () => status(false));
-        Future.delayed(const Duration(milliseconds: 300), () => status(true));
-        Future.delayed(const Duration(milliseconds: 600), () => status(false));
+        // An error that isn't reported yet is never dropped.
+        final dropsMarker = reportedMarker;
+        after(100, () {
+          status(true);
+          diagnostics(marker, hasError: true);
+          diagnostics('file:///other.dart', hasError: false);
+        });
+        after(200, () => status(false));
+        after(300, () {
+          if (dropsMarker) {
+            diagnostics(marker, hasError: false);
+          }
+          status(true);
+        });
+        after(600, () => status(false));
       case 'textDocument/didOpen':
         final params = message['params']! as Map<String, Object?>;
         final document = params['textDocument']! as Map<String, Object?>;
