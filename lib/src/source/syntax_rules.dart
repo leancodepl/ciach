@@ -12,6 +12,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Location, Position, SelectionRange;
@@ -62,6 +63,29 @@ extension StructuralChecks on SourceIndex {
         .extension,
         .extensionType,
       }.contains(method.containerOutline?.element.kind);
+
+  /// Whether [field] is `external`, as the fields of an FFI struct are: native
+  /// code or JavaScript can read it. Needs the selection range at its name.
+  bool isExternalField(Candidate field) {
+    final name = field.symbol.selectionRange.start;
+    // The nodes end where the declarator ends until the one of the statement,
+    // which ends with `;`.
+    var node = selectionRangeAt(field.path, name);
+    while (node != null &&
+        offsetOf(
+              field.path,
+              node.range.end,
+            )?.let((end) => content(field.path)[end - 1]) !=
+            ';') {
+      node = node.parent;
+    }
+    return node?.range.start.let(
+          (start) => semanticTokens(
+            field.path,
+          )?.between(start, name).any((t) => t.isKeywordNamed('external')),
+        ) ??
+        false;
+  }
 
   /// The last token of [ctor], where [isRedirectingFactory] needs a selection
   /// range. `null` unless [ctor] is a `factory`.

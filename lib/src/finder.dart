@@ -37,6 +37,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/freezed.dart';
+import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
@@ -45,6 +46,7 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/settler.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
@@ -136,6 +138,20 @@ class Ciach {
     concurrency: options.concurrency,
   );
 
+  late final _verdict = Verdict(
+    options: options,
+    sources: _sources,
+    classifier: _classifier,
+  );
+
+  late final _neverReadFields = NeverReadFields(
+    sources: _sources,
+    fetch: _fetch,
+    verdict: _verdict,
+    conditionalImports: _conditionalImports,
+    concurrency: options.concurrency,
+  );
+
   late final _settler = Settler(
     options: options,
     fetch: _fetch,
@@ -143,7 +159,7 @@ class Ciach {
     sources: _sources,
     freezed: _freezed,
     classifier: _classifier,
-    verdict: .new(options: options, sources: _sources, classifier: _classifier),
+    verdict: _verdict,
   );
 
   /// Runs the analysis and returns the declarations that are never referenced.
@@ -337,19 +353,47 @@ class Ciach {
         probed: fetched.probed,
       );
 
-      // Phase 4: the parameters that the bodies never read, and those that no
-      // call passes.
+      // Phase 4: the fields that code sets but never reads, and the
+      // parameters that the bodies never read or that no call passes.
+      final dynamicUses = DynamicUses(
+        client: client,
+        sources: _sources,
+        analysisRoot: analysisRoot,
+        concurrency: options.concurrency,
+      );
+      final fields = await _neverReadFields.among(
+        client,
+        candidates,
+        refsByCandidate,
+        reported: [
+          ...declarations.unused,
+          ...declarations.docOnly,
+          ...declarations.testOnly,
+        ],
+        deadSpans: options.transitive
+            ? .of(declarations.unused, rootPath)
+            : .empty,
+        probed: fetched.probed,
+        dynamicUses: dynamicUses,
+        rootPath: rootPath,
+      );
       final parameters = await _unusedParameters.findings(
         client,
         parameterOwners,
-        [...declarations.unused, ...declarations.docOnly],
+        [
+          ...declarations.unused,
+          ...declarations.docOnly,
+          ...fields.map((field) => field.finding),
+        ],
         rootPath,
-        analysisRoot: analysisRoot,
+        dynamicUses: dynamicUses,
         scannedPaths: scannedPaths,
+        neverReadFieldSetters: {for (final field in fields) ...field.setters},
       );
       settled = (
         unused: [
           ...declarations.unused,
+          ...fields.map((field) => field.finding),
           ...parameters,
         ].sorted(compareByLocation),
         docOnly: declarations.docOnly,

@@ -11,6 +11,9 @@
   whose constructor has an unused parameter. ciach then left the parameter out
   of the report.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
+- Report a field that code sets but never reads, such as one that only the
+  constructor and `copyWith` use. `--remove` leaves it in place.
+  ([#0](https://github.com/leancodepl/ciach/pull/0))
 
 ## 0.8.0
 

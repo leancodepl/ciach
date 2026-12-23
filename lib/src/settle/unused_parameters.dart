@@ -10,6 +10,7 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
+import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
@@ -26,7 +27,7 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Range;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
 
 /// Reports the parameters of a function, method or constructor that its body
 /// never reads, and the optional ones that no call passes, when nothing else
@@ -65,9 +66,10 @@ final class UnusedParameters {
           .none((t) => t.isAnnotationNamed('override'));
 
   /// Returns a finding for each parameter of [owners] that is never read, and
-  /// for each optional one that no call under [analysisRoot] passes. An owner
-  /// that one of [findings] reports, alone or as part of an enclosing
-  /// declaration, is left out.
+  /// for each optional one that no analyzed call passes. An owner that one of
+  /// [findings] reports, alone or as part of an enclosing declaration, is left
+  /// out, and so is a `this.x` among [neverReadFieldSetters], because the
+  /// finding for its field covers it.
   ///
   /// `--remove` deletes the never-read parameters that [ParameterRemoval]
   /// accepts, given the files in [scannedPaths]; the others are report-only.
@@ -76,8 +78,9 @@ final class UnusedParameters {
     List<Candidate> owners,
     List<UnusedDeclaration> findings,
     String rootPath, {
-    required String analysisRoot,
+    required DynamicUses dynamicUses,
     required Set<String> scannedPaths,
+    required Set<Location> neverReadFieldSetters,
   }) async {
     final reported = DeadSpans.of(findings, rootPath, withReportOnly: true);
     final live = owners
@@ -103,6 +106,10 @@ final class UnusedParameters {
       _concurrency,
       (function) => functionCalls.of(function.owner),
     );
+    final settersOfNeverRead = {
+      for (final setter in neverReadFieldSetters)
+        (SourceIndex.pathOf(setter.uri), setter.range.start),
+    };
     final unread = [
       for (final (i, (:owner, :parameters)) in reportable.indexed)
         if (calls[i] case final calls? when parameters.unread.isNotEmpty)
@@ -119,7 +126,7 @@ final class UnusedParameters {
       sources: _sources,
       fetch: _fetch,
       conditionalImports: _conditionalImports,
-      analysisRoot: analysisRoot,
+      dynamicUses: dynamicUses,
       concurrency: _concurrency,
     ).among(optional);
     return [
@@ -133,7 +140,11 @@ final class UnusedParameters {
       for (final (i, function) in optional.indexed)
         for (final parameter in unsupplied[i])
           // The declaring parameter `final int x` can be reported as a field.
-          if (!reported.covers(function.owner.path, parameter.name.start))
+          if (!reported.covers(function.owner.path, parameter.name.start) &&
+              !settersOfNeverRead.contains((
+                function.owner.path,
+                parameter.name.start,
+              )))
             _finding(
               function.owner,
               parameter.name,
