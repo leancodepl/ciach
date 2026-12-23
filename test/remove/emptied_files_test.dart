@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -302,29 +303,40 @@ void kept() {}
     });
 
     test(
-      'an emptied file named only in the conditional import of another emptied file is deleted with it, whichever comes first by name',
+      'emptied files that name each other in a chain of conditional imports are all deleted, in whichever order their names sort',
       () {
-        /// Empties `lib/[dead].dart` and `lib/[importer].dart`, which names it
-        /// in a conditional import, and returns the paths of the files deleted.
-        Set<String> deletedFor(String dead, String importer) {
-          write('lib/$dead.dart', 'void gone() {}\n');
-          write('lib/$importer.dart', '''
-import 'stub.dart' if (dart.library.io) '$dead.dart';
+        write('lib/stub.dart', 'void stub() {}\n');
+
+        /// Empties a file for each letter of [chain], where each file names the
+        /// one before it in a conditional import, and returns the paths of the
+        /// files deleted.
+        Set<String> deletedFrom(String chain) {
+          final declarations = <UnusedDeclaration>[];
+          String? previous;
+          for (final name in chain.split('')) {
+            write('lib/$name.dart', '''
+${previous?.let((name) => "import 'stub.dart' if (dart.library.io) '$name.dart';") ?? ''}
 
 void gone() {}
 ''');
+            declarations.add(gone('lib/$name.dart'));
+            previous = name;
+          }
           return {
-            for (final file in removeDeclarations([
-              gone('lib/$dead.dart', line: 0),
-              gone('lib/$importer.dart'),
-            ], tempDir.path).deletedFiles)
+            for (final file in removeDeclarations(
+              declarations,
+              tempDir.path,
+            ).deletedFiles)
               file.filePath,
           };
         }
 
-        write('lib/stub.dart', 'void stub() {}\n');
-        expect(deletedFor('a', 'b'), {'lib/a.dart', 'lib/b.dart'});
-        expect(deletedFor('d', 'c'), {'lib/c.dart', 'lib/d.dart'});
+        const two = {'lib/a.dart', 'lib/b.dart'};
+        const five = {...two, 'lib/c.dart', 'lib/d.dart', 'lib/e.dart'};
+        const expected = {'ab': two, 'ba': two, 'abcde': five, 'edcba': five};
+        expect({
+          for (final chain in expected.keys) chain: deletedFrom(chain),
+        }, expected);
       },
     );
 
