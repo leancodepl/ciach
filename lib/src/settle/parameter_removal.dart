@@ -67,12 +67,12 @@ final class ParameterRemoval {
   final ConditionalImports _conditionalImports;
   final int _concurrency;
 
-  /// The parameters that a constructor of a subclass passes on as `super.x`.
-  final _suppliedBySubclass = <SemanticToken>{};
+  /// The parameters of constructors that no subclass passes on as `super.x`.
+  final _suppliedOnlyByCalls = <SemanticToken>{};
 
   /// Fetches what [cutsOf] needs for [functions]: the syntax nodes of their
-  /// parameter lists and of the arguments of their calls, and the `super.x`
-  /// parameters that refer to theirs, which [functionCalls] finds.
+  /// parameter lists and of the arguments of their calls, and which of their
+  /// parameters a subclass passes on as `super.x`, which [functionCalls] finds.
   Future<void> fetchSyntax(
     LspClient client,
     FunctionCalls functionCalls,
@@ -90,12 +90,9 @@ final class ParameterRemoval {
       _concurrency,
       (entry) async {
         final (owner, parameter) = entry;
-        final refs = await functionCalls.referencesToParameter(
-          owner,
-          parameter,
-        );
-        if (refs?.any(_sources.isSuperParameter) ?? true) {
-          _suppliedBySubclass.add(parameter);
+        if (await functionCalls.referencesToParameter(owner, parameter) !=
+            null) {
+          _suppliedOnlyByCalls.add(parameter);
         }
       },
     );
@@ -152,7 +149,8 @@ final class ParameterRemoval {
           .leadingMetadata(path, owner.outline)
           .any((t) => t.type == 'parameter' && t.text == parameter.text);
       return !linked &&
-          !_suppliedBySubclass.contains(parameter) &&
+          (owner.symbol.kind != .constructor ||
+              _suppliedOnlyByCalls.contains(parameter)) &&
           !_namesInferredTypeParameter(
             owner,
             list,
@@ -238,9 +236,7 @@ final class ParameterRemoval {
   /// [owner] that the same calls run. No other library can call a private
   /// function, method or named constructor.
   bool _sharesCallsWithVariants(Candidate owner) =>
-      _conditionalImports.contains(owner.path) &&
-      !(isPrivateName(owner.symbol.name) &&
-          owner.symbol.name != owner.container);
+      _conditionalImports.contains(owner.path) && !owner.hasPrivateName;
 
   /// Whether the file of [owner], a private method, holds no call of it
   /// through `dynamic`, such as `d._store(1)`. Only its library can call it. A

@@ -89,7 +89,9 @@ final class FunctionCalls {
   }
 
   /// Returns the references to [parameter] of [owner], and fetches the tokens
-  /// of their files, or `null` when the server can't tell.
+  /// of their files. Returns `null` when a constructor of a subclass passes
+  /// [parameter] on as `super.x`, which is no argument of a call, or when the
+  /// server can't tell.
   Future<List<Location>?> referencesToParameter(
     Candidate owner,
     SemanticToken parameter,
@@ -97,7 +99,7 @@ final class FunctionCalls {
     try {
       final refs = await _client.references(owner.uri, parameter.start);
       await _fetch.semanticTokensFor(_client, [refs]);
-      return refs;
+      return refs.any(_sources.isSuperParameter) ? null : refs;
     } on LspRequestException catch (e) {
       recordProblem(
         _keptParameter,

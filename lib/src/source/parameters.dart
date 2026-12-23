@@ -239,12 +239,15 @@ extension Parameters on SourceIndex {
   /// of its file are unknown. The tokens leave out punctuation, so the label
   /// `x` in `super(x: 1)` follows `super` as well.
   bool isSuperParameter(Location loc) {
+    final start = loc.range.start;
     final tokens = semanticTokens(SourceIndex.pathOf(loc.uri));
-    final previous = tokens?.lastNonCommentBefore(loc.range.start);
-    return previous == null ||
-        (previous.isKeywordNamed('super') &&
-            tokens?.startingAt(loc.range.start)?.modifiers.contains('label') !=
-                true);
+    final previous = tokens?.lastNonCommentBefore(start);
+    if (tokens == null || previous == null) {
+      return true;
+    }
+    final isLabel =
+        tokens.startingAt(start)?.modifiers.contains('label') ?? false;
+    return previous.isKeywordNamed('super') && !isLabel;
   }
 
   /// Whether [function] in [path], whose own parameter list is at

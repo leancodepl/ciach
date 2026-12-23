@@ -126,9 +126,7 @@ final class UnsuppliedParameters {
       owner,
       parameter.name,
     );
-    return refs == null ||
-        refs.any(_sources.isSuperParameter) ||
-        await _isOnlyPassedToSuper(owner, parameter, refs);
+    return refs == null || await _isOnlyPassedToSuper(owner, parameter, refs);
   }
 
   /// Whether the constructor [owner] does nothing with [parameter] but pass it
