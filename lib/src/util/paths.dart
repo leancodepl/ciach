@@ -43,12 +43,10 @@ bool analysisRootContains(String analysisRoot, String rootPath) =>
 
 /// The nearest directory that is or contains each of [dirs], absolute and
 /// normalized.
-String commonAncestor(List<String> dirs) {
-  var common = dirs.first;
-  for (final dir in dirs.skip(1)) {
-    while (!analysisRootContains(common, dir)) {
-      common = p.dirname(common);
-    }
+String commonAncestor(List<String> dirs) => dirs.reduce((common, dir) {
+  var ancestor = common;
+  while (!analysisRootContains(ancestor, dir)) {
+    ancestor = p.dirname(ancestor);
   }
-  return common;
-}
+  return ancestor;
+});
