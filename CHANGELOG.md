@@ -1,29 +1,21 @@
 ## Unreleased
 
 - Fix ciach reading only the first directive on a line, as in
-  `export 'a.dart'; export 'b.dart';`. `--remove` left the second one naming
-  a deleted file, which broke the build, and code that only the second one
-  exports from a package in `exported-packages` was reported as unused.
+  `export 'a.dart'; export 'b.dart';`.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
-- `--remove` with `--analysis-root`, or on a member of a pub workspace, no
-  longer deletes an empty file that another package imports or exports, which
-  broke the build of that package. It lists the file and what names it.
+- `--remove` with `--analysis-root`, or in a pub workspace, keeps an empty file
+  that another package imports or exports, and lists it.
   ([#215](https://github.com/leancodepl/ciach/pull/215),
   [#217](https://github.com/leancodepl/ciach/pull/217))
-- Fix `--remove` leaving annotations with nothing after them, which broke the
-  build, when it deleted the last `import` or `export` in a file. The empty
-  file that the annotated directive names stays now, as it does for every
-  annotated `export`.
+- Fix `--remove` leaving an annotation with no code after it, which broke the
+  build.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
-- Fix `import`, `export` and `part` lines inside a string, such as the
-  template of a code generator, being read as directives. `--remove` deleted
-  such a line when it named a deleted file, and a scan listed a file that
-  doesn't exist under "Not analyzed".
+- Fix `import`, `export` and `part` lines inside a string being read as
+  directives.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
-- Fix a scan of one member of a pub workspace reporting code that another
-  member uses outside its `lib/`, such as in `bin/` or `test/`, and `--remove`
-  deleting it. For a workspace member, `--analysis-root` now defaults to the
-  root of the workspace, so the scan can take longer.
+- Fix a scan of one pub workspace member reporting, and `--remove` deleting,
+  code that another member uses outside `lib/`. Such a scan can take longer
+  now.
   ([#217](https://github.com/leancodepl/ciach/pull/217))
 
 ## 0.8.0
