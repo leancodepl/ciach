@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:collection/collection.dart';
@@ -15,7 +16,7 @@ typedef PackageTree = ({Set<String> dartFiles, Set<String> libDirs});
 /// Walks [root], never entering a skipped directory. Paths are absolute and
 /// normalized.
 PackageTree scanPackageTree(String root) {
-  final files = _filesUnder(.new(root));
+  final files = filesUnder(.new(root)).toList();
   return (
     dartFiles: files.where((file) => file.endsWith('.dart')).toSet(),
     libDirs: {
@@ -24,15 +25,6 @@ PackageTree scanPackageTree(String root) {
     },
   );
 }
-
-/// Every file under [dir], never entering a skipped directory.
-List<String> _filesUnder(Directory dir) => [
-  for (final entity in dir.listSync(followLinks: false))
-    if (entity is Directory && !isInSkippedDir(p.basename(entity.path)))
-      ..._filesUnder(entity)
-    else if (entity is File)
-      p.normalize(entity.absolute.path),
-];
 
 /// The text of the file at [path]; `null` when it cannot be read.
 String? readSource(String path) {
@@ -52,7 +44,8 @@ const unknownPackage = '';
 /// Resolves URIs as Dart does: `package:` ones through the
 /// `.dart_tool/package_config.json` nearest the file that names them.
 final class PackageResolver {
-  late final _configByDir = CachedMap<String, PackageConfig?>(_findConfig);
+  late final _configByDir =
+      CachedMap<String, ({String dir, PackageConfig? config})?>(_findConfig);
   late final _packageRootByDir = CachedMap<String, String?>(_findPackageRoot);
 
   /// [uri], written in [from], as an absolute path; [unknownPackage] for a
@@ -71,15 +64,17 @@ final class PackageResolver {
 
   /// The package config of [dir]: its own, or its nearest ancestor's, as in a
   /// pub workspace.
-  PackageConfig? configOf(String dir) => _configByDir[dir];
+  PackageConfig? configOf(String dir) => _configByDir[dir]?.config;
 
-  PackageConfig? _findConfig(String dir) {
+  /// The package config of [dir] and the directory that holds it. The config is
+  /// `null` when it can't be read.
+  ({String dir, PackageConfig? config})? _findConfig(String dir) {
     final file = _configFile(dir);
     final parent = p.dirname(dir);
     return switch ((file.existsSync(), parent == dir)) {
-      (true, _) => _read(file),
+      (true, _) => (dir: dir, config: _read(file)),
       (_, true) => null,
-      _ => configOf(parent),
+      _ => _configByDir[parent],
     };
   }
 
@@ -108,14 +103,28 @@ final class PackageResolver {
   /// lists it. A parent package's config doesn't count, because it doesn't
   /// include this package's dev_dependencies.
   bool isResolved(String root) =>
-      _configFile(root).existsSync() || _isListedWorkspaceMember(root);
+      _configFile(root).existsSync() || workspaceRootOf(root) != null;
 
-  bool _isListedWorkspaceMember(String root) =>
-      readYamlMap(p.join(root, 'pubspec.yaml'))?['resolution'] == 'workspace' &&
-      (configOf(p.dirname(root))?.packages.any(
+  /// The root of the pub workspace that the package at [root] is a member of.
+  /// In nested workspaces, this is the outermost one, the only one with a
+  /// package config.
+  ///
+  /// This is `null` if the package is not a member, or if the workspace's
+  /// package config is missing or doesn't list the package.
+  String? workspaceRootOf(String root) {
+    if (readYamlMap(p.join(root, 'pubspec.yaml'))?['resolution'] !=
+        'workspace') {
+      return null;
+    }
+    return switch (_configByDir[p.dirname(root)]) {
+      (:final dir, :final config?)
+          when config.packages.any(
             (package) => p.equals(package.root.toFilePath(), root),
-          ) ??
-          false);
+          ) =>
+        dir,
+      _ => null,
+    };
+  }
 
   static File _configFile(String dir) =>
       .new(p.join(dir, '.dart_tool', 'package_config.json'));
@@ -128,6 +137,22 @@ final class PackageResolver {
       return null;
     }
   }
+}
+
+/// The directory to count references in when a scan of [rootPath] names no
+/// analysis root: the root of the pub workspace whose members [rootPath] holds
+/// or is part of, or [rootPath] itself. [rootPath] is absolute and normalized.
+String defaultAnalysisRoot(String rootPath) {
+  final packages = PackageResolver();
+  return commonAncestor([
+    rootPath,
+    for (final package in {
+      ?packages.packageRootOf(rootPath),
+      for (final file in filesUnder(.new(rootPath)))
+        if (p.basename(file) == 'pubspec.yaml') p.dirname(file),
+    })
+      ?packages.workspaceRootOf(package),
+  ]);
 }
 
 /// The roots of the packages under [root] that hold some of [files] and that

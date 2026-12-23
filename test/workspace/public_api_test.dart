@@ -46,6 +46,17 @@ environment:
       expect(api.exposes(path('bin/tool.dart'), 'd'), isFalse);
     });
 
+    test('every export on a line makes its library public', () {
+      write('lib/lib_pkg.dart', "export 'src/a.dart'; export 'src/b.dart';");
+      write('lib/src/a.dart', 'void a() {}');
+      write('lib/src/b.dart', 'void b() {}');
+
+      final api = PublicApi.scan(root.path, exportedPackages: ['**']);
+
+      expect(api.exposes(path('lib/src/a.dart'), 'a'), isTrue);
+      expect(api.exposes(path('lib/src/b.dart'), 'b'), isTrue);
+    });
+
     test('exports are followed transitively through show and hide', () {
       write('lib/a.dart', '''
 // export 'src/commented.dart';
