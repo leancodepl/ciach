@@ -11,8 +11,8 @@ final class Directive {
   Directive._({
     required this.keyword,
     required this.body,
+    required this.isAnnotated,
     required this.start,
-    required this.keywordStart,
     required this.end,
   });
 
@@ -40,10 +40,11 @@ final class Directive {
   /// Everything between the keyword and the `;`, with comments blanked.
   final String body;
 
-  /// Where the directive starts, annotations included.
-  final int start;
+  /// Whether annotations, which a tool may read, come before [start].
+  final bool isAnnotated;
 
-  final int keywordStart;
+  /// Where the keyword starts.
+  final int start;
 
   final int end;
 
@@ -117,11 +118,12 @@ Iterable<Directive> _partDirectivesIn(String path) =>
 
 /// Whether [content] has nothing but comments and `library`, `import` or
 /// `part of` directives. An `export` or `part` directive counts as content: the
-/// file passes something on. Reads only up to the first other token.
+/// file passes something on. So does an annotated directive, because a code
+/// generator may read `@GenerateMocks([A])`. Reads only up to the first other token.
 bool isDirectiveOnly(String content) {
   var end = 0;
   for (final directive in Directive.allIn(content)) {
-    if (!directive.isInert) {
+    if (directive.isAnnotated || !directive.isInert) {
       return false;
     }
     end = directive.end;
@@ -132,20 +134,17 @@ bool isDirectiveOnly(String content) {
 /// The first directive at or after [from], or `null` when another token comes
 /// first: directives stand before all other code.
 Directive? _directiveAt(String content, int from) {
-  final start = skipCommentsAndWhitespace(content, from);
-  var keywordStart = start;
-  while (content.startsWith('@', keywordStart)) {
-    final end = _annotationEnd(content, keywordStart);
+  final first = skipCommentsAndWhitespace(content, from);
+  var start = first;
+  while (content.startsWith('@', start)) {
+    final end = _annotationEnd(content, start);
     if (end == null) {
       return null;
     }
-    keywordStart = skipCommentsAndWhitespace(content, end);
+    start = skipCommentsAndWhitespace(content, end);
   }
-  final keyword = _wordAt(content, keywordStart);
-  final bodyStart = skipCommentsAndWhitespace(
-    content,
-    keywordStart + keyword.length,
-  );
+  final keyword = _wordAt(content, start);
+  final bodyStart = skipCommentsAndWhitespace(content, start + keyword.length);
   final namesFile =
       bodyStart < content.length &&
       stringLiteralEnd(content, bodyStart) != null;
@@ -160,23 +159,25 @@ Directive? _directiveAt(String content, int from) {
     (end) => ._(
       keyword: keyword,
       body: stripComments(content.substring(bodyStart, end - 1)),
+      isAnnotated: start != first,
       start: start,
-      keywordStart: keywordStart,
       end: end,
     ),
   );
 }
 
-/// The index just past the annotation at [from], such as `@A.b<int>(1)`, or
+/// The index just past the annotation at [from], such as `@A<int>.b(1)`, or
 /// `null` when a bracket in it isn't closed.
 int? _annotationEnd(String content, int from) {
   int? end = _annotationName.matchAsPrefix(content, from)?.end ?? from + 1;
-  for (final open in const ['<', '(']) {
-    if (end != null && content.startsWith(open, end)) {
-      end = _bracketsEnd(content, end);
+  if (content.startsWith('<', end)) {
+    end = _bracketsEnd(content, end);
+    if (end == null) {
+      return null;
     }
+    end = _members.matchAsPrefix(content, end)!.end;
   }
-  return end;
+  return content.startsWith('(', end) ? _bracketsEnd(content, end) : end;
 }
 
 /// The index just past the bracket that closes the one at [from], or `null`
@@ -207,7 +208,10 @@ int? _bracketsEnd(String content, int from) {
 
 const _closing = {'(': ')', '[': ']', '{': '}', '<': '>'};
 
-final _annotationName = RegExp(r'@[\w$.]+');
+final _annotationName = RegExp(r'@\s*[\w$]+(?:\s*\.\s*[\w$]+)*');
+
+/// The names after the type arguments of an annotation, such as `.named`.
+final _members = RegExp(r'(?:\s*\.\s*[\w$]+)*');
 
 /// The index just past the first `;` at or after [from] outside comments and
 /// strings, or `null` when there is none.

@@ -180,4 +180,43 @@ void main() => usedByApp();
       ]);
     },
   );
+
+  test('a kept file that names a deleted one is listed once', () async {
+    write('pkgs/core/lib/a.dart', '''
+import 'b.dart';
+void deadA() {}
+''');
+    write('pkgs/core/lib/b.dart', 'void deadB() {}\n');
+    write('pkgs/app/lib/barrel.dart', "export 'package:core/a.dart';\n");
+    final result = await run(analysisRoot: repo.path);
+
+    final removal = removeDeclarations(
+      result.unused,
+      corePath,
+      analysisRootPath: repo.path,
+    );
+
+    expect(removal.keptFiles.map((k) => k.filePath), ['lib/a.dart']);
+    expect(removal.deletedFiles.single.filePath, 'lib/b.dart');
+  });
+
+  test('--remove edits a package in a directory named build', () {
+    write('build/lib/dead.dart', '');
+    write('build/lib/barrel.dart', '''
+export 'dead.dart';
+void f() {}
+''');
+
+    removeDeclarations(
+      const [],
+      p.join(repo.path, 'build'),
+      analysisRootPath: repo.path,
+      emptyFiles: const ['lib/dead.dart'],
+    );
+
+    expect(
+      File(p.join(repo.path, 'build/lib/barrel.dart')).readAsStringSync(),
+      'void f() {}\n',
+    );
+  });
 }

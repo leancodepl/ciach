@@ -61,30 +61,28 @@ void f() {}
     }, expected);
   });
 
-  test('an export goes with its annotations', () {
+  test('an import leaves its annotations to the code after it', () {
     const expected = {
       '''
-export 'a.dart';
-@Deprecated('Use a.')
-export 'x.dart';
-''':
-          "export 'a.dart';\n",
-      '''
-@Deprecated('Use (a); not x.')
-export 'x.dart';
-export 'a.dart';
-''':
-          "export 'a.dart';\n",
-      '''
-export 'a.dart';
-@internal @Since(('1'))
-export 'x.dart';
-int i = 0;
+@TestOn('vm')
+import 'x.dart';
+import 'a.dart';
 ''': '''
-export 'a.dart';
-int i = 0;
+@TestOn('vm')
+import 'a.dart';
 ''',
-      "export 'a.dart'; @internal export 'x.dart';\n": "export 'a.dart';\n",
+      '''
+import 'a.dart';
+@GenerateMocks([A])
+import 'x.dart';
+void main() {}
+''': '''
+import 'a.dart';
+@GenerateMocks([A])
+void main() {}
+''',
+      "@internal import 'x.dart';import 'a.dart';\n":
+          "@internal import 'a.dart';\n",
     };
 
     expect({
@@ -92,66 +90,46 @@ int i = 0;
     }, expected);
   });
 
-  test('an export goes with annotations that hold brackets and strings', () {
+  test('a directive stays when its annotations have nowhere to go', () {
     const annotations = [
+      "@TestOn('vm')",
       '@Meta<int>()',
-      '@Meta<List<int> Function(int)>()',
+      '@Meta<List<int> Function(int)>.named()',
       '@Meta(1 < 2, [3], {4: (5)})',
       '''
 @Meta(
   1, // )
 )''',
       r"@Meta('it\'s )')",
-      "@Meta('''\n)''')",
       '@a.b.c',
+      '@internal @Since(("1"))',
     ];
-
-    expect(
-      {
-        for (final annotation in annotations)
-          annotation: withoutEmptyFiles('''
-export 'a.dart';
-$annotation export 'x.dart';
-'''),
-      },
-      {for (final annotation in annotations) annotation: "export 'a.dart';\n"},
-    );
-  });
-
-  test('only the first import leaves its annotations, and only to code', () {
-    const annotated = '''
-@TestOn('vm')
-import 'x.dart';
-''';
-    const expected = {
-      '''
-${annotated}import 'a.dart';
-int i = 0;
-''': '''
-@TestOn('vm')
-import 'a.dart';
+    final contents = [
+      for (final annotation in annotations) ...[
+        "import 'a.dart';\n$annotation import 'x.dart';\n",
+        '''
+$annotation
+export 'x.dart';
 int i = 0;
 ''',
-      '${annotated}int i = 0;\n': "@TestOn('vm')\nint i = 0;\n",
-      '''
-import 'a.dart';
-${annotated}int i = 0;
-''':
-          "import 'a.dart';\nint i = 0;\n",
-    };
+        '''
+$annotation
+export 'a.dart';
+@A() export 'x.dart';
+''',
+      ],
+    ];
 
-    expect({
-      for (final content in expected.keys) content: withoutEmptyFiles(content),
-    }, expected);
+    expect(contents.map(withoutEmptyFiles), contents);
+    expect(File(p.join(root.path, 'x.dart')).existsSync(), isTrue);
   });
 
-  test('a file that held only an annotated import is deleted', () {
-    File(p.join(root.path, 'x.dart')).writeAsStringSync('');
-    final user = File(p.join(root.path, 'user.dart'))
-      ..writeAsStringSync("@TestOn('vm')\nimport 'x.dart';\n");
+  test('a file that holds an annotated directive is not empty', () {
+    final file = File(p.join(root.path, 'mocks.dart'))
+      ..writeAsStringSync("@GenerateMocks([A])\nimport 'a.dart';\n");
 
-    removeDeclarations(const [], root.path, emptyFiles: const ['x.dart']);
+    removeDeclarations(const [], root.path, emptyFiles: const ['mocks.dart']);
 
-    expect(user.existsSync(), isFalse);
+    expect(file.existsSync(), isTrue);
   });
 }

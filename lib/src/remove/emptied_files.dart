@@ -16,8 +16,8 @@ final _log = Logger('ciach.remover');
 
 /// Deletes the [paths] (absolute) left with only `library`/`import`/`part of`
 /// directives, dropping the directives naming them under [rootPath]. One that
-/// `export`s, owns a `part`, or sits in a conditional import stays. So does
-/// one that a file outside [rootPath] but under [analysisRootPath] names,
+/// `export`s, owns a `part`, sits in a conditional import, or is named by a
+/// directive whose annotations would be lost stays. So does one that a file outside [rootPath] but under [analysisRootPath] names,
 /// because `--remove` changes only the scanned package; `kept` lists it.
 ({List<DeletedFile> deleted, List<KeptFile> kept}) deleteEmptiedFiles(
   Set<String> paths,
@@ -32,27 +32,24 @@ final _log = Logger('ciach.remover');
   final package = _Package(root, analysisRoot);
   final pending = paths.map(p.normalize).toSet();
   final deleted = <DeletedFile>[];
-  final kept = <KeptFile>[];
+  final kept = <String, KeptFile>{};
 
   // Dropping a `part`/`export` line can empty that file in turn, and a deleted
   // file no longer keeps the files it names in a conditional import.
   var progressed = true;
   while (progressed) {
     progressed = false;
-    for (final path in pending.sorted()) {
-      if (!package.isEmptied(path)) {
-        continue;
-      }
+    final emptied = pending.where(package.isEmptied);
+    for (final path in emptied.whereNot(kept.containsKey).sorted()) {
       final outside = package.outsideFilesNaming(path);
       if (outside.isNotEmpty) {
-        pending.remove(path);
-        kept.add((
+        kept[path] = (
           filePath: relativePosix(path, root),
           namedIn: [
             for (final path in outside)
               relativeUsagePosix(path, root, analysisRoot),
           ],
-        ));
+        );
       } else if (_deleteUnlessBlocked(package, path, pending, root)
           case final file?) {
         deleted.add(file);
@@ -60,7 +57,7 @@ final _log = Logger('ciach.remover');
       }
     }
   }
-  return (deleted: deleted, kept: kept);
+  return (deleted: deleted, kept: [...kept.values]);
 }
 
 /// Deletes the emptied file at [path], dropping the directives naming it and
@@ -102,14 +99,14 @@ enum _Link { none, droppable, blocking }
 /// The Dart files of the package at a root, contents cached across the
 /// rewrites, and the ones outside it that the analysis root holds.
 final class _Package {
-  factory _Package(String root, String analysisRoot) {
-    final files = scanPackageTree(
-      analysisRoot,
-    ).dartFiles.groupSetsBy((path) => p.isWithin(root, path));
-    return ._(files[true] ?? {}, files[false] ?? const {});
-  }
-
-  _Package._(this._files, this._outsideFiles);
+  _Package(String root, String analysisRoot)
+    : _files = scanPackageTree(root).dartFiles,
+      _outsideFiles = {
+        // Scanned on its own: the root may be in a directory that a scan of
+        // the analysis root skips, such as `build`.
+        for (final path in scanPackageTree(analysisRoot).dartFiles)
+          if (!p.isWithin(root, path)) path,
+      };
 
   final Set<String> _files;
   final Set<String> _outsideFiles;
@@ -153,8 +150,20 @@ final class _Package {
             links.putIfAbsent(path, () => []).add(directive);
         }
       }
+      if (links[path] case final named?
+          when named.any((directive) => directive.isAnnotated) &&
+              _endsAfter(named.last, path)) {
+        return null;
+      }
     }
     return links;
+  }
+
+  /// Whether nothing follows [directive] in [path] that its annotations could
+  /// move to.
+  bool _endsAfter(Directive directive, String path) {
+    final source = content(path)!;
+    return skipCommentsAndWhitespace(source, directive.end) == source.length;
   }
 
   _Link _link(Directive directive, String from, String target) {
@@ -174,7 +183,10 @@ final class _Package {
     if (link == .none) {
       return link;
     }
-    return directive.isPartOf || directive.isConditional ? .blocking : link;
+    final losesAnnotations = directive.isAnnotated && !directive.isImport;
+    return directive.isPartOf || directive.isConditional || losesAnnotations
+        ? .blocking
+        : link;
   }
 
   /// Whether an unknown package's [uri] could still mean [target].
@@ -184,30 +196,26 @@ final class _Package {
   }
 
   /// Drops [dropped], in source order, from the file at [path]. A line goes
-  /// with its last directive, and a directive with its annotations. Those of
-  /// an `import` that comes first stay when code follows it, because
-  /// `@TestOn('vm')` there applies to the whole file.
+  /// with its last directive. Annotations stay, because `@TestOn('vm')` above
+  /// the first `import` applies to the whole file.
   void drop(String path, List<Directive> dropped) {
     final source = content(path);
     if (source == null) {
       return;
     }
-    final first = directives(path).first;
     var updated = source;
     // From the last one on, so that the offsets before it stay valid.
-    for (final directive in dropped.reversed) {
-      final keepsAnnotations =
-          directive.isImport &&
-          identical(directive, first) &&
-          skipCommentsAndWhitespace(updated, directive.end) < updated.length;
-      final start = keepsAnnotations ? directive.keywordStart : directive.start;
-      final before = updated.substring(0, start).replaceFirst(_blankAtEnd, '');
-      var next = directive.end;
-      if (before.isEmpty || before.endsWith('\n')) {
-        next = consumeLineEnd(updated, directive.end);
+    for (final Directive(:start, :end, :isAnnotated) in dropped.reversed) {
+      var before = updated.substring(0, start);
+      if (!isAnnotated) {
+        before = before.replaceFirst(_blankAtEnd, '');
+      }
+      var next = end;
+      if (isAnnotated || before.isEmpty || before.endsWith('\n')) {
+        next = consumeLineEnd(updated, end);
         // Another directive follows on the same line.
-        if (next == directive.end) {
-          next = skipSameLineBlank(updated, next);
+        if (next == end) {
+          next = skipSameLineBlank(updated, end);
         }
       }
       updated = '$before${updated.substring(next)}';
