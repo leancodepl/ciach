@@ -29,7 +29,10 @@ final class DynamicUses {
   final String analysisRoot;
   final int _concurrency;
 
-  late final _analyzedFiles = dartFilesUnder(rootPath, analysisRoot);
+  late final _analyzedFiles = dartFilesUnder(
+    rootPath: rootPath,
+    analysisRoot: analysisRoot,
+  );
 
   late final _isUsed = CachedMap<String, Future<bool>>(_find);
 

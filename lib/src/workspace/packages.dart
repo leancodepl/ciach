@@ -30,7 +30,10 @@ PackageTree scanPackageTree(String root, {bool skipUnlistable = false}) {
 /// own, because [rootPath] may be in a directory that a scan of [analysisRoot]
 /// skips, such as `build`. A directory that can't be listed is left out when
 /// only [analysisRoot] holds it.
-Set<String> dartFilesUnder(String rootPath, String analysisRoot) => {
+Set<String> dartFilesUnder({
+  required String rootPath,
+  required String analysisRoot,
+}) => {
   ...scanPackageTree(rootPath).dartFiles,
   if (analysisRoot != rootPath)
     ...scanPackageTree(analysisRoot, skipUnlistable: true).dartFiles,

@@ -25,8 +25,8 @@ void main() {
 
   Set<String> counterpartsOf(String relative) => {
     for (final file in ConditionalImports.scan(
-      package.path,
-      package.path,
+      rootPath: package.path,
+      analysisRoot: package.path,
     ).counterpartFilesOf(path(relative)))
       p.relative(file, from: p.join(package.path, 'lib')),
   };
@@ -99,8 +99,8 @@ import 'plain.dart';
 
     expect(
       ConditionalImports.scan(
-        package.path,
-        package.path,
+        rootPath: package.path,
+        analysisRoot: package.path,
       ).contains(path('stub.dart')),
       isFalse,
     );
@@ -116,8 +116,8 @@ import 'io.dart' if (dart.library.js_interop) 'web.dart';
       final web = p.join(package.path, 'build', 'lib', 'web.dart');
 
       final imports = ConditionalImports.scan(
-        p.join(package.path, 'build'),
-        package.path,
+        rootPath: p.join(package.path, 'build'),
+        analysisRoot: package.path,
       );
 
       expect(imports.contains(web), isTrue);
