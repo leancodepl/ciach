@@ -105,17 +105,33 @@ void main() {
             transitive: transitive,
           ),
         ).run();
-        Set<(String, String?, String)> findings(FinderResult result) => {
+        Set<({String name, String? hint, String onlyReferencedFrom})> findings(
+          FinderResult result,
+        ) => {
           for (final d in result.unused)
             (
-              d.qualifiedName,
-              d.hint,
-              d.onlyReferencedFrom.map((r) => r.qualifiedName).join(', '),
+              name: d.qualifiedName,
+              hint: d.hint,
+              onlyReferencedFrom: d.onlyReferencedFrom
+                  .map((r) => r.qualifiedName)
+                  .join(', '),
             ),
         };
-        const painter = ('Painter', Verdict.namedOnlyInClausesHint, '');
-        const labeled = ('Labeled', Verdict.namedOnlyInClausesHint, '');
-        const bordered = ('Bordered', Verdict.namedOnlyInClausesHint, '');
+        const painter = (
+          name: 'Painter',
+          hint: Verdict.namedOnlyInClausesHint,
+          onlyReferencedFrom: '',
+        );
+        const labeled = (
+          name: 'Labeled',
+          hint: Verdict.namedOnlyInClausesHint,
+          onlyReferencedFrom: '',
+        );
+        const bordered = (
+          name: 'Bordered',
+          hint: Verdict.namedOnlyInClausesHint,
+          onlyReferencedFrom: '',
+        );
 
         expect(findings(await run(transitive: false)), {
           painter,
@@ -124,11 +140,11 @@ void main() {
         });
         final result = await run(transitive: true);
         expect(findings(result), {
-          ('Shape', null, 'Painter'),
+          (name: 'Shape', hint: null, onlyReferencedFrom: 'Painter'),
           painter,
-          ('Label', null, 'Labeled'),
+          (name: 'Label', hint: null, onlyReferencedFrom: 'Labeled'),
           labeled,
-          ('Border', null, 'Bordered'),
+          (name: 'Border', hint: null, onlyReferencedFrom: 'Bordered'),
           bordered,
         });
         expect(messages, isNot(contains(startsWith('Stopping after'))));

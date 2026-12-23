@@ -88,12 +88,12 @@ void main() {
 
     test('a constructor rule uses the name the report prints', () async {
       /// Returns the `Parked` constructors still reported with [rule] set.
-      Future<Set<String>> parked(String rule) async => {
-        for (final d in located(
-          await runEntryPoints(entryPoints: [.fromConfig(rule)]),
-        ))
-          if (d.startsWith('lib/scenarios/entry_points.dart:Parked.')) d,
-      };
+      Future<Set<String>> parked(String rule) async =>
+          located(await runEntryPoints(entryPoints: [.fromConfig(rule)]))
+              .where(
+                (d) => d.startsWith('lib/scenarios/entry_points.dart:Parked.'),
+              )
+              .toSet();
 
       // Like any member rule, a constructor rule also keeps its class.
       expect(await parked('Parked.new'), {

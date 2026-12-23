@@ -275,10 +275,9 @@ void unusedRouteHelper() {}
         detectedCi: null,
       );
       final result = await Ciach(resolved.finderOptions()).run();
-      final translations = [
-        for (final d in result.unused)
-          if (d.filePath.startsWith('lib/l10n/')) d,
-      ];
+      final translations = result.unused
+          .where((d) => d.filePath.startsWith('lib/l10n/'))
+          .toList();
 
       // The code gen-l10n writes around the messages is not reported.
       expect(translations.map((d) => d.qualifiedName), [

@@ -5,13 +5,13 @@ library;
 import 'package:pro_lsp/pro_lsp.dart' show Range;
 
 /// Returns each group of adjacent [items] that [isRemoved] accepts: its index
-/// range `[i, j)` and the range that deletes it.
+/// range `[start, end)` and the [Range] that deletes it, its `cut`.
 ///
 /// A group is cut out with the comma after it: in `a, b, c`, removing `b`
 /// deletes `b, `. A group that ends the list goes with the comma before it:
 /// removing `c` deletes `, c`. The range is `null` when the group is the whole
 /// list, because then the caller deletes the whole statement or clause instead.
-Iterable<(int, int, Range?)> listCuts(
+Iterable<({int start, int end, Range? cut})> listCuts(
   List<Range> items,
   bool Function(Range item) isRemoved,
 ) sync* {
@@ -25,7 +25,7 @@ Iterable<(int, int, Range?)> listCuts(
     while (j < items.length && isRemoved(items[j])) {
       j++;
     }
-    yield (i, j, _cutOf(items, i, j));
+    yield (start: i, end: j, cut: _cutOf(items, i, j));
     i = j;
   }
 }

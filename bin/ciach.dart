@@ -40,6 +40,7 @@ Future<void> main(List<String> arguments) async {
   try {
     exitCode = await _run(arguments);
   } on Object catch (e, st) {
+    // Any crash ends the run with a log entry and exit code 2.
     _log.severe('ciach stopped.', e, st);
     exitCode = 2;
   } finally {

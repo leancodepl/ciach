@@ -159,12 +159,13 @@ final class UnusedParameters {
     final scope = isConstructor && _sources.isDeclaredInTypeHeader(owner)
         ? owner.containerOutline?.codeRange
         : outline.codeRange;
-    return [
-      for (final parameter in own)
-        if (!_isWildcard(parameter.text) &&
-            !_sources.isRead(path, scope ?? outline.codeRange, parameter))
-          parameter,
-    ];
+    return own
+        .where(
+          (parameter) =>
+              !_isWildcard(parameter.text) &&
+              !_sources.isRead(path, scope ?? outline.codeRange, parameter),
+        )
+        .toList();
   }
 
   /// Returns the calls of [owner], or `null` when something other than its

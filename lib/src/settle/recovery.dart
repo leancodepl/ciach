@@ -155,12 +155,12 @@ final class _Siblings {
     : _byName = unsure.groupSetsBy(_nameIn),
       _containers = {for (final candidate in unsure) ?candidate.container};
 
-  final Map<(String?, String), Set<Candidate>> _byName;
+  final Map<({String? container, String name}), Set<Candidate>> _byName;
   final Set<String> _containers;
 
-  static (String?, String) _nameIn(Candidate candidate) => (
-    candidate.container,
-    ReferenceRecovery._simpleName(candidate.symbol.name),
+  static ({String? container, String name}) _nameIn(Candidate candidate) => (
+    container: candidate.container,
+    name: ReferenceRecovery._simpleName(candidate.symbol.name),
   );
 
   /// Whether a candidate other than [candidate] may use its sites.

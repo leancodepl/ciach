@@ -229,11 +229,11 @@ void main() {
     });
 
     /// The `name` of the only file and the `message` of its only error.
-    (String, String) nameAndMessage(String out) {
+    ({String name, String message}) nameAndMessage(String out) {
       final file = XmlDocument.parse(out).findAllElements('file').single;
       return (
-        file.getAttribute('name')!,
-        file.findElements('error').single.getAttribute('message')!,
+        name: file.getAttribute('name')!,
+        message: file.findElements('error').single.getAttribute('message')!,
       );
     }
 
@@ -242,15 +242,15 @@ void main() {
         resultWith([decl(name: 'a<b>&"c"', filePath: 'lib/a&b.dart')]),
       );
       expect(nameAndMessage(out), (
-        'lib/a&b.dart',
-        """Unused function 'a<b>&"c"'""",
+        name: 'lib/a&b.dart',
+        message: """Unused function 'a<b>&"c"'""",
       ));
     });
 
     test('keeps whitespace and drops what XML cannot hold', () {
       final out = checkstyleReport(resultWith([decl(hint: 'a\r\n\tb\x1Bc')]));
       expect(out, isNot(contains('&#x1B;')));
-      expect(nameAndMessage(out).$2, endsWith('a\r\n\tbc'));
+      expect(nameAndMessage(out).message, endsWith('a\r\n\tbc'));
     });
 
     test('has no files when nothing is found', () {
