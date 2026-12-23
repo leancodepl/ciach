@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:ciach/src/model/removal_result.dart';
 import 'package:ciach/src/remove/text_spans.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -15,12 +14,13 @@ import 'package:path/path.dart' as p;
 final _log = Logger('ciach.remover');
 
 /// Deletes the [paths] (absolute) left with only `library`/`import`/`part of`
-/// directives, dropping the directives naming them under [rootPath]. One that
-/// `export`s, owns a `part`, sits in a conditional import, or is named by a
-/// directive whose annotations would be lost stays. So does one that a file
-/// outside [rootPath] but under [analysisRootPath] names, because `--remove`
-/// changes only the scanned package; `kept` lists it. When [analysisRootPath]
-/// is `null`, it is the [defaultAnalysisRoot].
+/// directives, dropping the directives naming them under [rootPath]. Keeps one
+/// that `export`s, owns a `part`, sits in a conditional import, or is named by
+/// a directive whose annotations would be lost.
+///
+/// `--remove` changes only the scanned package, so a file stays when one
+/// outside [rootPath] but under [analysisRootPath] names it; `kept` lists it.
+/// When [analysisRootPath] is `null`, it is the [defaultAnalysisRoot].
 ({List<DeletedFile> deleted, List<KeptFile> kept}) deleteEmptiedFiles(
   Set<String> paths,
   String rootPath, {
@@ -123,7 +123,7 @@ final class _Package {
   /// The directives in [path], none when it can't be read.
   List<Directive> directives(String path) => _directives[path];
 
-  /// Whether nothing but inert directives is left in the file at [path].
+  /// Whether [isDirectiveOnly] holds for the file at [path].
   bool isEmptied(String path) => content(path)?.let(isDirectiveOnly) ?? false;
 
   /// The files outside the package with a directive that names [target],
@@ -152,20 +152,16 @@ final class _Package {
             links.putIfAbsent(path, () => []).add(directive);
         }
       }
-      if (links[path] case final named?
-          when named.any((directive) => directive.isAnnotated) &&
-              _endsAfter(named.last, path)) {
-        return null;
+      if (links[path] case final named?) {
+        // Only a directive may take over the annotations of an `import`: they
+        // would change what a declaration means, as `@internal` does.
+        final isLast = identical(named.last, directives(path).last);
+        if (named.any((d) => d.isAnnotated && (!d.isImport || isLast))) {
+          return null;
+        }
       }
     }
     return links;
-  }
-
-  /// Whether nothing follows [directive] in [path] that its annotations could
-  /// move to.
-  bool _endsAfter(Directive directive, String path) {
-    final source = content(path)!;
-    return skipCommentsAndWhitespace(source, directive.end) == source.length;
   }
 
   _Link _link(Directive directive, String from, String target) {
@@ -185,10 +181,7 @@ final class _Package {
     if (link == .none) {
       return link;
     }
-    final losesAnnotations = directive.isAnnotated && !directive.isImport;
-    return directive.isPartOf || directive.isConditional || losesAnnotations
-        ? .blocking
-        : link;
+    return directive.isPartOf || directive.isConditional ? .blocking : link;
   }
 
   /// Whether an unknown package's [uri] could still mean [target].

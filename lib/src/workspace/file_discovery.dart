@@ -200,19 +200,27 @@ String _read(File file) {
   }
 }
 
-/// Every file under [dir], never entering a skipped directory or one that
-/// can't be listed, such as a directory of another user. Paths are absolute and
-/// normalized.
-Iterable<String> filesUnder(Directory dir) sync* {
+/// Every file under [dir], never entering a skipped directory. Paths are
+/// absolute and normalized.
+///
+/// Throws a [FileSystemException] at a directory that can't be listed, such as
+/// one of another user, unless [skipUnlistable] leaves it out.
+Iterable<String> filesUnder(
+  Directory dir, {
+  bool skipUnlistable = false,
+}) sync* {
   final List<FileSystemEntity> entries;
   try {
     entries = dir.listSync(followLinks: false);
   } on FileSystemException {
-    return;
+    if (skipUnlistable) {
+      return;
+    }
+    rethrow;
   }
   for (final entity in entries) {
     if (entity is Directory && !isInSkippedDir(p.basename(entity.path))) {
-      yield* filesUnder(entity);
+      yield* filesUnder(entity, skipUnlistable: skipUnlistable);
     } else if (entity is File) {
       yield p.normalize(entity.absolute.path);
     }

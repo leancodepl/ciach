@@ -14,6 +14,9 @@ changelog, pull request descriptions and review replies.
   the Y", "gives way to", "is dead with", "reads as unused" or "knows a CI
   runner from a terminal", and don't let a phrase that you like spread through
   the pull request.
+- Don't add a case with "so does" or "so do". Name the cases in one sentence
+  or repeat the verb: "ciach keeps a file that `export`s or owns a `part`", not
+  "A file that `export`s stays, and so does one that owns a `part`".
 - Make every reference clear. Write "too", "also", "both", "there" or "the
   change" only when the same sentence names what they refer to. Don't leave
   out a predicate ("each member is a finding, but they aren't"), and don't use
