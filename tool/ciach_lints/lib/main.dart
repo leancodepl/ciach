@@ -8,9 +8,12 @@ import 'package:analysis_server_plugin/plugin.dart';
 import 'package:analysis_server_plugin/registry.dart';
 import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/avoid_empty_string_fallback.dart';
+import 'package:ciach_lints/src/avoid_from_ltrb.dart';
 import 'package:ciach_lints/src/avoid_immediately_invoked_async_closures.dart';
 import 'package:ciach_lints/src/avoid_negated_iterable_predicates.dart';
+import 'package:ciach_lints/src/avoid_parenthesized_plural.dart';
 import 'package:ciach_lints/src/avoid_partly_named_function_type_parameters.dart';
+import 'package:ciach_lints/src/avoid_raw_css_with_typed_parameter.dart';
 import 'package:ciach_lints/src/avoid_redundant_null_check_patterns.dart';
 import 'package:ciach_lints/src/avoid_redundant_pattern_field_names.dart';
 import 'package:ciach_lints/src/avoid_search_loops.dart';
@@ -129,6 +132,10 @@ final class CiachLintsPlugin() extends Plugin {
         AvoidRedundantNullCheckPatterns.code,
         RemoveNullCheckPattern.new,
       )
-      ..registerWarningRule(AvoidPartlyNamedFunctionTypeParameters());
+      ..registerWarningRule(AvoidPartlyNamedFunctionTypeParameters())
+      ..registerWarningRule(AvoidParenthesizedPlural())
+      ..registerWarningRule(AvoidFromLtrb())
+      ..registerFixForRule(AvoidFromLtrb.code, NameSides.new)
+      ..registerWarningRule(AvoidRawCssWithTypedParameter());
   }
 }
