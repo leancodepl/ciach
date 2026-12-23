@@ -52,11 +52,11 @@ final class Directive {
 
   bool get isPartOf => keyword == 'part' && _partOf.hasMatch(body);
 
-  /// Whether it passes nothing on, unlike an `export` or a `part`.
-  bool get isInert => switch (keyword) {
-    'library' || 'import' => true,
-    _ => isPartOf,
-  };
+  /// Whether the file that holds it is needed even when it has no
+  /// declarations: other files use code through an `export` or a `part`, and a
+  /// code generator may read annotations such as `@GenerateMocks([A])`.
+  bool get keepsFile =>
+      isAnnotated || keyword == 'export' || (keyword == 'part' && !isPartOf);
 
   /// Whether it has an `if (…)` clause.
   bool get isConditional => _condition.hasMatch(body);
@@ -117,18 +117,13 @@ Iterable<Directive> _partDirectivesIn(String path) =>
     Directive.allIn(readSource(path) ?? '').where((d) => d.keyword == 'part');
 
 /// Whether [content] has nothing but comments and `library`, `import` or
-/// `part of` directives. An `export` or `part` directive counts as content: the
-/// file passes something on. So does an annotated directive, because a code
-/// generator may read `@GenerateMocks([A])`. Reads only up to the first other token.
+/// `part of` directives without annotations. Any other directive counts as
+/// content. Reads only up to the first other token.
 bool isDirectiveOnly(String content) {
-  var end = 0;
-  for (final directive in Directive.allIn(content)) {
-    if (directive.isAnnotated || !directive.isInert) {
-      return false;
-    }
-    end = directive.end;
-  }
-  return skipCommentsAndWhitespace(content, end) == content.length;
+  final directives = Directive.allIn(content).toList();
+  final end = directives.lastOrNull?.end ?? 0;
+  return directives.none((directive) => directive.keepsFile) &&
+      skipCommentsAndWhitespace(content, end) == content.length;
 }
 
 /// The first directive at or after [from], or `null` when another token comes
@@ -154,8 +149,10 @@ Directive? _directiveAt(String content, int from) {
     'part' => namesFile || _wordAt(content, bodyStart) == 'of',
     _ => false,
   };
-  final end = isDirective ? _statementEnd(content, bodyStart) : null;
-  return end?.let(
+  if (!isDirective) {
+    return null;
+  }
+  return _statementEnd(content, bodyStart)?.let(
     (end) => ._(
       keyword: keyword,
       body: stripComments(content.substring(bodyStart, end - 1)),
@@ -169,15 +166,25 @@ Directive? _directiveAt(String content, int from) {
 /// The index just past the annotation at [from], such as `@A<int>.b(1)`, or
 /// `null` when a bracket in it isn't closed.
 int? _annotationEnd(String content, int from) {
-  int? end = _annotationName.matchAsPrefix(content, from)?.end ?? from + 1;
-  if (content.startsWith('<', end)) {
-    end = _bracketsEnd(content, end);
-    if (end == null) {
-      return null;
+  int? end = _wordEnd(content, from + 1);
+  while (end != null) {
+    final next = skipCommentsAndWhitespace(content, end);
+    if (content.startsWith('.', next)) {
+      end = _wordEnd(content, next + 1);
+    } else if (content.startsWith('<', next) || content.startsWith('(', next)) {
+      end = _bracketsEnd(content, next);
+    } else {
+      return end;
     }
-    end = _members.matchAsPrefix(content, end)!.end;
   }
-  return content.startsWith('(', end) ? _bracketsEnd(content, end) : end;
+  return null;
+}
+
+/// The index just past the first identifier at or after [from], with only
+/// comments and whitespace before it.
+int _wordEnd(String content, int from) {
+  final start = skipCommentsAndWhitespace(content, from);
+  return start + _wordAt(content, start).length;
 }
 
 /// The index just past the bracket that closes the one at [from], or `null`
@@ -207,11 +214,6 @@ int? _bracketsEnd(String content, int from) {
 }
 
 const _closing = {'(': ')', '[': ']', '{': '}', '<': '>'};
-
-final _annotationName = RegExp(r'@\s*[\w$]+(?:\s*\.\s*[\w$]+)*');
-
-/// The names after the type arguments of an annotation, such as `.named`.
-final _members = RegExp(r'(?:\s*\.\s*[\w$]+)*');
 
 /// The index just past the first `;` at or after [from] outside comments and
 /// strings, or `null` when there is none.

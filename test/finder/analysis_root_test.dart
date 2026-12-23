@@ -128,6 +128,26 @@ void main() => usedByApp();
     expect(Ciach(options).run(), throwsArgumentError);
   });
 
+  test(
+    'a directory under a given analysis root that cannot be listed stops the scan',
+    () {
+      // Not `chmod`: the superuser can list a directory without permissions.
+      final scan = IOOverrides.runZoned(
+        () => run(analysisRoot: repo.path),
+        createDirectory: (path) => path == repo.path
+            ? _UnlistableDirectory(path)
+            : IOOverrides.runWithIOOverrides(() => .new(path), _NoOverrides()),
+      );
+
+      expect(
+        scan,
+        throwsA(
+          isA<FileSystemException>().having((e) => e.path, 'path', repo.path),
+        ),
+      );
+    },
+  );
+
   test('--remove only touches the scanned package', () async {
     final before = File(appFile).readAsStringSync();
     final result = await run(analysisRoot: repo.path);
@@ -320,4 +340,23 @@ dependencies:
       },
     );
   });
+}
+
+final class _NoOverrides extends IOOverrides {}
+
+final class _UnlistableDirectory implements Directory {
+  _UnlistableDirectory(this.path);
+
+  @override
+  final String path;
+
+  @override
+  Uri get uri => .directory(path);
+
+  @override
+  Never listSync({bool recursive = false, bool followLinks = true}) =>
+      throw FileSystemException('Directory listing failed', path);
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
