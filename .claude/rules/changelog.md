@@ -11,8 +11,9 @@ pull request, never to an issue:
 `([#N](https://github.com/leancodepl/ciach/pull/N))`.
 
 - Write an entry for the people who use ciach: short, plain sentences on what
-  was added, fixed or changed, as they will see it. Keep it about as long as
-  the entries around it, also after a later commit adds an effect to it.
+  was added, fixed or changed, as they will see it. Aim for one sentence of at
+  most 20 words, also when the entries around it are longer. Add a second
+  sentence only for an effect that users must know about.
 - Start with the change itself, such as "Fix …", "Stop reporting …" or
   "`--remove` now …", not with a definition or a list of edge cases. For a
   fix, say what went wrong before. For a new or changed behavior, say only
