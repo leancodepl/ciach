@@ -41,7 +41,7 @@ void main() {
       addTearDown(() => Process.runSync('chmod', ['755', path('data')]));
 
       expect(
-        dartFilesUnder(path('pkgs/app'), root.path),
+        dartFilesUnder(rootPath: path('pkgs/app'), analysisRoot: root.path),
         contains(path('pkgs/app/lib/app.dart')),
       );
     },
