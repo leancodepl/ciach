@@ -219,10 +219,11 @@ Iterable<String> filesUnder(
     rethrow;
   }
   for (final entity in entries) {
-    if (entity is Directory && !isInSkippedDir(p.basename(entity.path))) {
-      yield* filesUnder(entity, skipUnlistable: skipUnlistable);
-    } else if (entity is File) {
-      yield p.normalize(entity.absolute.path);
+    switch (entity) {
+      case File():
+        yield p.normalize(entity.absolute.path);
+      case Directory() when !isInSkippedDir(p.basename(entity.path)):
+        yield* filesUnder(entity, skipUnlistable: skipUnlistable);
     }
   }
 }

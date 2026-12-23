@@ -103,7 +103,7 @@ enum _Link { none, droppable, blocking }
 /// rewrites, and the ones outside it that the analysis root holds.
 final class _Package {
   factory _Package(String root, String analysisRoot) {
-    final files = dartFilesUnder(root, analysisRoot);
+    final files = dartFilesUnder(rootPath: root, analysisRoot: analysisRoot);
     final inside = files.where((path) => p.isWithin(root, path)).toSet();
     return ._(inside, files.difference(inside));
   }

@@ -22,8 +22,13 @@ final class ConditionalImports {
   /// Reads the conditional directives in every Dart file under [rootPath] and
   /// [analysisRoot]. The files of each variant get the files of the other
   /// variants of the same directive as counterparts.
-  factory ConditionalImports.scan(String rootPath, String analysisRoot) {
-    final index = _DirectiveIndex(dartFilesUnder(rootPath, analysisRoot));
+  factory ConditionalImports.scan({
+    required String rootPath,
+    required String analysisRoot,
+  }) {
+    final index = _DirectiveIndex(
+      dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot),
+    );
     final counterparts = <String, Set<String>>{};
     for (final variants in index.conditionalVariants()) {
       for (final (i, files) in variants.indexed) {
