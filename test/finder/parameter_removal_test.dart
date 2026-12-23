@@ -53,6 +53,20 @@ class NamedChild extends Named {
   NamedChild({super.passed}) : super.of();
 }
 
+class LabeledChild extends Named {
+  LabeledChild() : super.of(unused: 3);
+}
+
+class Unnamed {
+  Unnamed({int unused = 1}) {
+    print('unnamed');
+  }
+}
+
+class UnnamedChild extends Unnamed {
+  UnnamedChild() : super(unused: 2);
+}
+
 class Positional {
   Positional(int passed, {int unused = 2}) {
     print('positional');
@@ -66,6 +80,8 @@ class PositionalChild extends Positional {
 void main() {
   print(NamedChild(passed: 1));
   print(Named.of(unused: 1));
+  print(LabeledChild());
+  print(UnnamedChild());
   print(PositionalChild(1));
   print(Positional(1, unused: 1));
 }
@@ -74,6 +90,7 @@ void main() {
       {
         'Named.of.passed': true,
         'Named.of.unused': false,
+        'Unnamed.new.unused': false,
         'Positional.new.passed': true,
         'Positional.new.unused': false,
       },
