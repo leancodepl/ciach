@@ -31,10 +31,8 @@
   ([#218](https://github.com/leancodepl/ciach/pull/218))
 - Fix a scan waiting two minutes for a file that it doesn't cover.
   ([#218](https://github.com/leancodepl/ciach/pull/218))
-- Fix `--remove` breaking the build by deleting an unused parameter that a
-  subclass passes on as `super.x`, or that belongs to a function in a file that
-  a conditional import chooses. ciach still reports such a parameter, but
-  leaves it in place.
+- Fix `--remove` breaking the build by deleting a parameter that `super.x` or a
+  variant of a conditional import needs.
   ([#220](https://github.com/leancodepl/ciach/pull/220))
 
 ## 0.8.0
