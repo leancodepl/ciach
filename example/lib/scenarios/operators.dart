@@ -37,6 +37,7 @@ class AllUsed {
 class NoneUsed {
   const NoneUsed(this.value);
 
+  /// Read only by the unused operators -> NEVER READ.
   final int value;
 
   NoneUsed operator +(NoneUsed other) => NoneUsed(value + other.value);

@@ -136,9 +136,9 @@ A field that code sets but never reads is reported with the kind `field`:
 
 ```console wrap=false
 lib/scenarios/never_read_fields.dart
-  18:17   field  Person.middleName  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
-  19:16   field  Person.suffix  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
-  34:13   field  Counter.initial  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
+  19:17   field  Person.middleName  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
+  20:16   field  Person.suffix  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
+  35:13   field  Counter.initial  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
 ```
 
 These uses of a field don't read it:
