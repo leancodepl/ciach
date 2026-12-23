@@ -29,6 +29,13 @@ final seen = <int>{};
 Set<int> make() => {};
 ''';
 
+/// `nonNulls` from `dart:core`, which the SDK of the tests lacks.
+const _nonNulls = '''
+extension NullableIterableExtensions<T extends Object> on Iterable<T?> {
+  Iterable<T> get nonNulls => whereType<T>();
+}
+''';
+
 @reflectiveTest
 class PreferIterableWhereTest() extends AnalysisRuleTest {
   @override
@@ -157,6 +164,105 @@ extension IterableExtension<T> on Iterable<T> {
     );
   }
 
+  Future<void> test_typeTestBecomesWhereType() async {
+    await assertReplaces(
+      'List<String> f(List<Object> xs) => [for (final x in xs) if (x is String) x];\n',
+      '[for (final x in xs) if (x is String) x]',
+      'xs.whereType<String>().toList()',
+    );
+  }
+
+  Future<void> test_typeTestInASetBecomesWhereType() async {
+    await assertReplaces(
+      'Set<List<int>> f(List<Object> xs) => {for (final x in xs) if (x is List<int>) x};\n',
+      '{for (final x in xs) if (x is List<int>) x}',
+      'xs.whereType<List<int>>().toSet()',
+    );
+  }
+
+  Future<void> test_nullTestBecomesNonNulls() async {
+    await assertReplaces(
+      '${_nonNulls}List<int> f(List<int?> xs) => [for (final x in xs) if (x != null) x];\n',
+      '[for (final x in xs) if (x != null) x]',
+      'xs.nonNulls.toList()',
+    );
+  }
+
+  Future<void> test_nullTestWithNullFirstBecomesNonNulls() async {
+    await assertReplaces(
+      '${_nonNulls}Set<int> f(List<int?> xs) => {for (final x in xs) if (null != x) x};\n',
+      '{for (final x in xs) if (null != x) x}',
+      'xs.nonNulls.toSet()',
+    );
+  }
+
+  Future<void> test_nullTestOfALooseOperatorIsParenthesized() async {
+    await assertReplaces(
+      '${_nonNulls}List<int> f(List<int?>? a, List<int?> b) => [for (final x in a ?? b) if (x != null) x];\n',
+      '[for (final x in a ?? b) if (x != null) x]',
+      '(a ?? b).nonNulls.toList()',
+    );
+  }
+
+  /// `xs.nonNulls.toList()` would be a `List<int>`, and adding `null` to it
+  /// would throw.
+  Future<void> test_nullTestInAListOfNullableElementsBecomesWhere() async {
+    await assertReplaces(
+      'List<int?> f(List<int?> xs) => [for (final x in xs) if (x != null) x];\n',
+      '[for (final x in xs) if (x != null) x]',
+      'xs.where((x) => x != null).toList()',
+    );
+  }
+
+  /// `xs.nonNulls.toList()` would be a `List<Object>`.
+  Future<void> test_nullTestOfADynamicElementBecomesWhere() async {
+    await assertReplaces(
+      'List<dynamic> f(List<dynamic> xs) => [for (final x in xs) if (x != null) x];\n',
+      '[for (final x in xs) if (x != null) x]',
+      'xs.where((x) => x != null).toList()',
+    );
+  }
+
+  /// `xs.nonNulls.toList()` would be a `List<int>`, and adding a `double` to
+  /// it would throw.
+  Future<void> test_nullTestThatTheContextWidensIsKept() async {
+    await assertKeeps(
+      'List<num> f(List<int?> xs) => [for (final x in xs) if (x != null) x];\n',
+    );
+  }
+
+  /// `nonNulls` needs elements whose type without `?` can't be `null`, and
+  /// `T` can be `int?`.
+  Future<void> test_nullTestOfATypeParameterIsKept() async {
+    await assertKeeps(
+      '${_nonNulls}List<T> f<T>(List<T?> xs) => [for (final x in xs) if (x != null) x];\n',
+    );
+  }
+
+  Future<void> test_nullTestOfAnotherVariableBecomesWhere() async {
+    await assertReplaces(
+      'List<int> f(List<int> xs, Object? y) => [for (final x in xs) if (y != null) x];\n',
+      '[for (final x in xs) if (y != null) x]',
+      'xs.where((x) => y != null).toList()',
+    );
+  }
+
+  Future<void> test_typeTestOfAnotherVariableBecomesWhere() async {
+    await assertReplaces(
+      'List<int> f(List<int> xs, Object y) => [for (final x in xs) if (y is int) x];\n',
+      '[for (final x in xs) if (y is int) x]',
+      'xs.where((x) => y is int).toList()',
+    );
+  }
+
+  Future<void> test_negatedTypeTestBecomesWhere() async {
+    await assertReplaces(
+      'List<Object> f(List<Object> xs) => [for (final x in xs) if (x is! int) x];\n',
+      '[for (final x in xs) if (x is! int) x]',
+      'xs.where((x) => x is! int).toList()',
+    );
+  }
+
   /// `where` only filters, so this would need a `map` as well.
   Future<void> test_literalThatMapsTheElementIsKept() async {
     await assertKeeps(
@@ -191,6 +297,14 @@ extension IterableExtension<T> on Iterable<T> {
   Future<void> test_literalWithAWiderTypeArgumentIsKept() async {
     await assertKeeps(
       'List<num> f(List<int> xs) => <num>[for (final x in xs) if (x > 0) x];\n',
+    );
+  }
+
+  /// `xs.whereType<String>().toList()` would be a `List<String>`, and adding
+  /// another object to it would throw.
+  Future<void> test_typeTestThatTheContextWidensIsKept() async {
+    await assertKeeps(
+      'List<Object> f(List<Object> xs) => [for (final x in xs) if (x is String) x];\n',
     );
   }
 

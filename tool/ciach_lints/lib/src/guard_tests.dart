@@ -9,7 +9,8 @@ import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:ciach_lints/src/constants.dart';
 
-/// The test that an [operand] of a `when` clause makes on a [variable].
+/// The test that an [operand] of a `when` clause, or the condition of a
+/// collection `if`, makes on a [variable].
 sealed class GuardTest(
   final Expression operand,
   final SimpleIdentifier variable,
