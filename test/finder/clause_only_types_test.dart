@@ -13,13 +13,13 @@ import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:ciach/src/settle/verdict.dart';
-import 'package:ciach/src/util/log.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/finder_log.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -94,11 +94,7 @@ void main() {
       'with --transitive, removes a type that only their headers use, without reaching the round limit',
       () async {
         const fixture = ['lib/scenarios/clause_only_transitive.dart'];
-        final messages = <String>[];
-        final logging = Logger.root.onRecord
-            .where((r) => r.loggerName == 'ciach.finder')
-            .listen((r) => messages.add(r.message));
-        addTearDown(logging.cancel);
+        final messages = finderLog(.INFO);
         final copy = Directory.systemTemp.createTempSync('ciach_clauses_');
         addTearDown(() => copy.deleteSync(recursive: true));
         copyTree(.new(fixturePath), copy);

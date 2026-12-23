@@ -147,6 +147,17 @@ mixin E {}
     );
   });
 
+  test('removes the space before the clause after a block comment', () async {
+    expect(
+      await cutFrom(
+        '${types}class A extends B /* note */ with C {}\n',
+        'with C',
+        ['C'],
+      ),
+      '${types}class A extends B /* note */ {}\n',
+    );
+  });
+
   test('removes the only entry together with the keyword', () async {
     expect(
       await cutFrom('${types}class A extends B with C {}\n', 'with C', ['C']),

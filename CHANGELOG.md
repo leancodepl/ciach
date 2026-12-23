@@ -1,5 +1,12 @@
 ## Unreleased
 
+- Fix `--remove` leaving an empty file behind when the only file that named
+  it, in a conditional import, was deleted in the same run. Whether that
+  happened depended on the names of the files.
+  ([#211](https://github.com/leancodepl/ciach/pull/211))
+- Fix scans that stalled for minutes on packages with a large file that has
+  `part` or `part of` directives and many private names.
+  ([#212](https://github.com/leancodepl/ciach/pull/212))
 - The analysis server that ciach starts sends no Dart analytics, so a run
   on a machine with analytics on ends 2 to 3 seconds sooner.
   ([#198](https://github.com/leancodepl/ciach/pull/198))

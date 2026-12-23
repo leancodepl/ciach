@@ -25,7 +25,8 @@ List<DeletedFile> deleteEmptiedFiles(Set<String> paths, String rootPath) {
   final pending = paths.map(p.normalize).toSet();
   final deleted = <DeletedFile>[];
 
-  // Dropping a `part`/`export` line can empty that file in turn.
+  // Dropping a `part`/`export` line can empty that file in turn, and a deleted
+  // file no longer keeps the files it names in a conditional import.
   var progressed = true;
   while (progressed) {
     progressed = false;
@@ -40,8 +41,7 @@ List<DeletedFile> deleteEmptiedFiles(Set<String> paths, String rootPath) {
 }
 
 /// Deletes [path] if nothing but directives is left in it, dropping the
-/// directives naming it and queueing their files in [pending]. Settles [path]
-/// unless it may yet be emptied.
+/// directives naming it and queueing their files in [pending].
 DeletedFile? _deleteIfEmptied(
   _Package package,
   String path,
@@ -58,7 +58,6 @@ DeletedFile? _deleteIfEmptied(
   }
   final links = package.linksTo(path);
   if (links == null) {
-    pending.remove(path);
     return null;
   }
   for (final MapEntry(key: importer, value: spans) in links.entries) {
@@ -150,14 +149,12 @@ final class _Package {
 
   /// Whether an unknown package's [uri] could still mean [target].
   static bool _libPathMatches(String uri, String target) {
-    final slash = uri.indexOf('/');
-    if (slash < 0) {
-      return false;
-    }
-    final libRelative = uri.substring(slash + 1);
+    final libRelative = uri.substring(uri.indexOf('/') + 1);
     return p.posix.joinAll(p.split(target)).endsWith('/lib/$libRelative');
   }
 
+  /// Drops [spans] from the file at [path]. They don't overlap, and they are in
+  /// the order in which the file holds them.
   void dropSpans(String path, List<_Span> spans) {
     final source = content(path);
     if (source == null) {
@@ -165,7 +162,7 @@ final class _Package {
     }
     final buffer = StringBuffer();
     var cursor = 0;
-    for (final span in spans.sortedBy<num>((s) => s.start)) {
+    for (final span in spans) {
       buffer.write(source.substring(cursor, span.start));
       cursor = consumeLineEnd(source, span.end);
     }

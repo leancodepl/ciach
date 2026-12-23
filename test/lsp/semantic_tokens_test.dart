@@ -118,6 +118,82 @@ void f() {}
       expect(decoded.map((t) => t.text), ['/// Doc for [']);
     });
 
+    test('drops a token on the line after the last line of the file', () {
+      final decoded = decodeSemanticTokens(
+        [...data.take(5), lines.length, 0, 0, type('keyword'), 0],
+        legend,
+        lines,
+      );
+      expect(decoded.map((t) => t.text), ['/// Doc for [']);
+    });
+
+    test('ignores the numbers after the last whole token', () {
+      final decoded = decodeSemanticTokens(
+        [...data.take(5), 0, 13, 3, type('class')],
+        legend,
+        lines,
+      );
+      expect(decoded.map((t) => t.text), ['/// Doc for [']);
+    });
+
+    test(
+      'a comment without the `documentation` modifier is not a doc comment',
+      () {
+        final decoded = decodeSemanticTokens(
+          [0, 0, 3, type('comment'), 0],
+          legend,
+          lines,
+        );
+        expect(decoded.single.isDocComment, isFalse);
+      },
+    );
+
+    test('`lastIn` is the last token that starts within the range', () {
+      expect(
+        tokens
+            .lastIn(
+              const .new(
+                start: .new(line: 0, character: 0),
+                end: .new(line: 0, character: 1),
+              ),
+            )
+            ?.text,
+        '/// Doc for [',
+      );
+      expect(
+        tokens
+            .lastIn(
+              const .new(
+                start: .new(line: 1, character: 0),
+                end: .new(line: 1, character: 9),
+              ),
+            )
+            ?.text,
+        'override',
+      );
+    });
+
+    test('`lastIn` is `null` for a range that no token starts in', () {
+      expect(
+        tokens.lastIn(
+          const .new(
+            start: .new(line: 0, character: 1),
+            end: .new(line: 0, character: 12),
+          ),
+        ),
+        isNull,
+      );
+      expect(
+        tokens.lastIn(
+          const .new(
+            start: .new(line: 0, character: 0),
+            end: .new(line: 0, character: 0),
+          ),
+        ),
+        isNull,
+      );
+    });
+
     test("lookups find a line's first token and a token by start", () {
       expect(tokens.firstOnLine(0)?.text, '/// Doc for [');
       expect(tokens.firstOnLine(1)?.text, '@');

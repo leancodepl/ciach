@@ -10,6 +10,7 @@ library;
 import 'dart:io';
 
 import 'package:ciach/src/collect/exposed_types.dart';
+import 'package:ciach/src/collect/top_level_name.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -53,6 +54,21 @@ void main() {
     return await ExposedTypes(client, .new()).of(library, unit);
   }
 
+  test('`nameIn` finds the library of a part once for all its names', () {
+    final library = p.join(tempDir.path, 'library.dart');
+    final part = File(p.join(tempDir.path, 'part.dart'))
+      ..writeAsStringSync("part of 'library.dart';");
+    final exposedTypes = ExposedTypes(client, .new());
+    final names = [exposedTypes.nameIn(part.path, '_A')];
+    part.deleteSync();
+    names.add(exposedTypes.nameIn(part.path, '_B'));
+
+    expect(names, [
+      TopLevelName('_A', library: library),
+      TopLevelName('_B', library: library),
+    ]);
+  });
+
   test('a supertype of a public class exposes its instance members', () async {
     expect(
       await exposedIn({
@@ -79,6 +95,22 @@ typedef Level = _Level;
       {'_Aliased': ExposedMembers.all, '_Level': ExposedMembers.all},
     );
   });
+
+  test(
+    'a type alias exposes all the members of a type that a public function exposed first',
+    () async {
+      expect(
+        await exposedIn({
+          'a.dart': '''
+class _Shared {}
+_Shared make() => _Shared();
+typedef Shared = _Shared;
+''',
+        }),
+        {'_Shared': ExposedMembers.all},
+      );
+    },
+  );
 
   test(
     'a type alias that names the type only as a type argument exposes its instance members',
