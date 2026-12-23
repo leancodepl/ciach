@@ -162,6 +162,26 @@ int f((int, int) r) => switch (r) {
     );
   }
 
+  Future<void> test_bodiesThatReadTheSwitchedVariableWithTheSameType() async {
+    await assertMerges(
+      '''
+int f(Object o) => switch (o) {
+  int(isOdd: true) => o.abs(),
+  int(isNegative: true) => o.abs(),
+  _ => 0,
+};
+''',
+      'int(isNegative: true) => o.abs()',
+      advice: "'int(isOdd: true) || int(isNegative: true)'",
+      fixed: '''
+int f(Object o) => switch (o) {
+  int(isOdd: true) || int(isNegative: true) => o.abs(),
+  _ => 0,
+};
+''',
+    );
+  }
+
   Future<void> test_statementCases() async {
     await assertMerges(
       '''
@@ -238,6 +258,185 @@ int f(Object o) => switch (o) {
   _ => 0,
 };
 ''');
+  }
+
+  Future<void> test_variableInAString() async {
+    await assertMerges(
+      r'''
+String f(Object o) => switch (o) {
+  int() => '<$o>',
+  double() => '<$o>',
+  _ => '',
+};
+''',
+      r"double() => '<$o>'",
+      advice: "'int() || double()'",
+      fixed: r'''
+String f(Object o) => switch (o) {
+  int() || double() => '<$o>',
+  _ => '',
+};
+''',
+    );
+  }
+
+  Future<void> test_memberCallOnEveryObject() async {
+    await assertMerges(
+      '''
+String f(Object? o) => switch (o) {
+  int() => o.toString(),
+  double() => o.toString(),
+  _ => '',
+};
+''',
+      'double() => o.toString()',
+      advice: "'int() || double()'",
+      fixed: '''
+String f(Object? o) => switch (o) {
+  int() || double() => o.toString(),
+  _ => '',
+};
+''',
+    );
+  }
+
+  Future<void> test_membersOfEveryObject() async {
+    await assertMerges(
+      '''
+void f(Object o) {
+  switch (o) {
+    case int():
+      print((o.hashCode, o.runtimeType));
+    case double():
+      print((o.hashCode, o.runtimeType));
+  }
+}
+''',
+      'case double():\n      print((o.hashCode, o.runtimeType));',
+      advice: "'int() || double()'",
+      fixed: '''
+void f(Object o) {
+  switch (o) {
+    case int() || double():
+      print((o.hashCode, o.runtimeType));
+  }
+}
+''',
+    );
+  }
+
+  Future<void> test_argumentOfTheDeclaredType() async {
+    await assertMerges(
+      '''
+void show(num value) {}
+
+void f(num o) => switch (o) {
+  int() => show(o),
+  double() => show(o),
+};
+''',
+      'double() => show(o)',
+      advice: "'int() || double()'",
+      fixed: '''
+void show(num value) {}
+
+void f(num o) => switch (o) {
+  int() || double() => show(o),
+};
+''',
+    );
+  }
+
+  Future<void> test_namedArgumentOfASupertype() async {
+    await assertMerges(
+      '''
+String show({Object? value}) => '';
+
+String f(num o) => switch (o) {
+  int() => show(value: o),
+  double() => show(value: o),
+};
+''',
+      'double() => show(value: o)',
+      advice: "'int() || double()'",
+      fixed: '''
+String show({Object? value}) => '';
+
+String f(num o) => switch (o) {
+  int() || double() => show(value: o),
+};
+''',
+    );
+  }
+
+  Future<void> test_argumentOfACallWithTypeArguments() async {
+    await assertMerges(
+      '''
+String show<T>(T value) => '';
+
+String f(Object o) => switch (o) {
+  int() => show<Object>(o),
+  double() => show<Object>(o),
+  _ => '',
+};
+''',
+      'double() => show<Object>(o)',
+      advice: "'int() || double()'",
+      fixed: '''
+String show<T>(T value) => '';
+
+String f(Object o) => switch (o) {
+  int() || double() => show<Object>(o),
+  _ => '',
+};
+''',
+    );
+  }
+
+  Future<void> test_argumentBeforeWildcard() async {
+    await assertMerges(
+      '''
+void f(Object o) => switch (o) {
+  int() => print(o),
+  _ => print(o),
+};
+''',
+      '_ => print(o)',
+      advice: 'removing the arms before the last one',
+      fixed: '''
+void f(Object o) => switch (o) {
+  _ => print(o),
+};
+''',
+    );
+  }
+
+  Future<void>
+  test_constantPatternsWhoseBodiesAssignTheSwitchedVariable() async {
+    await assertMerges(
+      '''
+void f(int n) {
+  switch (n) {
+    case 0 || 1:
+      n = 9;
+    case 2:
+      n = 9;
+  }
+  print(n);
+}
+''',
+      'case 2:\n      n = 9;',
+      advice: "'0 || 1 || 2'",
+      fixed: '''
+void f(int n) {
+  switch (n) {
+    case 0 || 1 || 2:
+      n = 9;
+  }
+  print(n);
+}
+''',
+    );
   }
 
   Future<void> test_guardedArm() async {
