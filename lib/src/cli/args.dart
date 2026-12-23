@@ -20,20 +20,22 @@ import 'package:config/config.dart';
 /// form, so the usage leaves it out; `ConfigFile` hands it over already parsed
 /// and validated.
 final class ConfigFileListOption<T> extends ConfigOptionBase<List<T>> {
-  const ConfigFileListOption({
-    required super.valueParser,
-    required super.configKey,
-    super.helpText,
-  }) : super(defaultsTo: const [], hide: true);
+  const ConfigFileListOption({required super.configKey, super.helpText})
+    : super(
+        valueParser: const _ConfigFileListParser(),
+        defaultsTo: const [],
+        hide: true,
+      );
 }
 
 /// Never reached: the config layer supplies the parsed list, and there is no
-/// string form to parse.
-final class _ConfigFileListParser<T> extends ValueParser<List<T>> {
+/// string form to parse. A `List<Never>` is a list of any type, so one
+/// constant parser serves every option.
+final class _ConfigFileListParser extends ValueParser<List<Never>> {
   const _ConfigFileListParser();
 
   @override
-  List<T> parse(String value) => throw const FormatException(
+  Never parse(String value) => throw const FormatException(
     'A list of maps can only be set in the config file.',
   );
 }
@@ -231,8 +233,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
   ),
   // Config file only: a map has no command-line spelling.
   entryPoints(
-    ConfigFileListOption(
-      valueParser: _ConfigFileListParser<EntryPoint>(),
+    ConfigFileListOption<EntryPoint>(
       configKey: '/entry-points',
       helpText:
           'Declarations a tool calls from generated code, so never reported: rules with a `name` (`bootstrap`, `MyHost.callback`) or an `annotation` class (`Story`), and an optional `glob` (one, or a list) for the files. Built in: `main`, and `testExecutable` in a flutter_test_config.dart.',
@@ -240,8 +241,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
   ),
   // Config file only, for the same reason.
   rangeComments(
-    ConfigFileListOption(
-      valueParser: _ConfigFileListParser<RangeComments>(),
+    ConfigFileListOption<RangeComments>(
       configKey: '/range-comments',
       helpText:
           'Pairs of comments that open and close a range for a tool, each with a `start` and an `end`, the texts without `//`. `--remove` deletes a pair when it removes all the code between them. Built in: the pairs of coverage, the formatter and cspell.',
