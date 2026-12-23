@@ -25,16 +25,11 @@
   deleting it. For a workspace member, `--analysis-root` now defaults to the
   root of the workspace, so the scan can take longer.
   ([#217](https://github.com/leancodepl/ciach/pull/217))
-- Report an optional parameter that the code uses but that no call passes, such
-  as `x` in `void f({int x = 1}) => print(x);` when every call is `f()`.
-  `--remove` leaves it in place.
+- Report optional parameters that no call passes. `--remove` keeps them.
   ([#218](https://github.com/leancodepl/ciach/pull/218))
-- Stop reporting an unused parameter of a method that a subclass inherits to
-  implement an interface, because the interface needs the parameter.
+- Stop reporting an unused parameter that an interface of a subclass needs.
   ([#218](https://github.com/leancodepl/ciach/pull/218))
-- Fix a wait of two minutes when a file that the run doesn't scan uses a class
-  whose constructor has an unused parameter. ciach then left the parameter out
-  of the report.
+- Fix a scan waiting two minutes for a file that it doesn't cover.
   ([#218](https://github.com/leancodepl/ciach/pull/218))
 
 ## 0.8.0
