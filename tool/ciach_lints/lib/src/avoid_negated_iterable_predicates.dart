@@ -18,6 +18,7 @@ import 'package:analyzer/error/error.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/source_text.dart';
 
 /// Flags a negated `any`, `every` or `none` on an `Iterable`, and a call of
 /// `any`, `every`, `none`, `where` or `whereNot` whose predicate negates its
@@ -164,9 +165,9 @@ class NegationRewrite._({
         return null;
       }
       final (:method, :negate) = rewritten;
-      final argumentCode = predicate?.code ?? _sourceOf(argument, content);
+      final argumentCode = predicate?.code ?? sourceOf(argument, content);
       final callCode =
-          '${_sourceOf(target, content)}${operator?.lexeme ?? '.'}$method($argumentCode)';
+          '${sourceOf(target, content)}${operator?.lexeme ?? '.'}$method($argumentCode)';
       final code = switch ((negate, negated)) {
         (true, false) when _isTarget(node) => '(!$callCode)',
         (true, _) => '!$callCode',
@@ -257,9 +258,9 @@ final class _NegatedPredicate._(final String code) {
                 _isPlainReceiver(target, argument) =>
           target == null
               ? methodName.name
-              : '${_sourceOf(target, content)}.${methodName.name}',
+              : '${sourceOf(target, content)}.${methodName.name}',
         _ =>
-          '${_sourceOf(parameters, content)} => ${_sourceOf(operand, content)}',
+          '${sourceOf(parameters, content)} => ${sourceOf(operand, content)}',
       });
     }
     return null;
@@ -278,7 +279,3 @@ bool _isPlainReceiver(Expression? target, String parameter) => switch (target) {
     _isPlainReceiver(target, parameter),
   _ => false,
 };
-
-/// The source of [node] in [content], the file's text.
-String _sourceOf(AstNode node, String content) =>
-    content.substring(node.offset, node.end);

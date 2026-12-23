@@ -26,10 +26,9 @@ void main() {
   /// a new [TestFiles] counts as test files.
   Set<String> testFilesAmong(List<String> paths) {
     final testFiles = TestFiles();
-    return {
-      for (final path in paths)
-        if (testFiles.contains(p.join(root, path))) path,
-    };
+    return paths
+        .where((path) => testFiles.contains(p.join(root, path)))
+        .toSet();
   }
 
   test(

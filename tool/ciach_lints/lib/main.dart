@@ -10,11 +10,15 @@ import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/avoid_empty_string_fallback.dart';
 import 'package:ciach_lints/src/avoid_immediately_invoked_async_closures.dart';
 import 'package:ciach_lints/src/avoid_negated_iterable_predicates.dart';
+import 'package:ciach_lints/src/avoid_search_loops.dart';
 import 'package:ciach_lints/src/avoid_swallowing_catch_all.dart';
 import 'package:ciach_lints/src/merge_identical_switch_arms.dart';
 import 'package:ciach_lints/src/prefer_declaration_in_try.dart';
 import 'package:ciach_lints/src/prefer_for_in_loop.dart';
+import 'package:ciach_lints/src/prefer_if_null_map_assignment.dart';
+import 'package:ciach_lints/src/prefer_iterable_where.dart';
 import 'package:ciach_lints/src/prefer_let.dart';
+import 'package:ciach_lints/src/prefer_min_max.dart';
 import 'package:ciach_lints/src/prefer_multiline_string.dart';
 import 'package:ciach_lints/src/prefer_named_record_fields_in_return_types.dart';
 import 'package:ciach_lints/src/prefer_named_regex_groups.dart';
@@ -94,9 +98,17 @@ final class CiachLintsPlugin() extends Plugin {
         MoveSelectorsBeforeLet.new,
       )
       ..registerWarningRule(UnnecessaryTypeArgument())
+      ..registerFixForRule(UnnecessaryTypeArgument.code, RemoveTypeArgument.new)
+      ..registerWarningRule(PreferIterableWhere())
+      ..registerFixForRule(PreferIterableWhere.code, ReplaceWithWhere.new)
+      ..registerWarningRule(PreferMinMax())
+      ..registerFixForRule(PreferMinMax.code, ReplaceWithMinMax.new)
+      ..registerWarningRule(AvoidSearchLoops())
+      ..registerFixForRule(AvoidSearchLoops.code, ReplaceSearchLoop.new)
+      ..registerWarningRule(PreferIfNullMapAssignment())
       ..registerFixForRule(
-        UnnecessaryTypeArgument.code,
-        RemoveTypeArgument.new,
+        PreferIfNullMapAssignment.code,
+        ReplaceWithIfNullAssignment.new,
       );
   }
 }
