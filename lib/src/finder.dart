@@ -517,11 +517,11 @@ class Ciach {
   /// Opens [path] in the server, noting it in [_directiveOnly] if [checkEmpty]
   /// and it has nothing but directives. `false` if the file cannot be read.
   bool _openFile(LspClient client, String path, {bool checkEmpty = false}) {
-    final String content;
-    try {
-      content = File(path).readAsStringSync();
-    } on FileSystemException catch (e) {
-      recordProblem(usesNotCounted, e, path: path);
+    final content = readSource(
+      path,
+      onUnreadable: (e) => recordProblem(usesNotCounted, e, path: path),
+    );
+    if (content == null) {
       return false;
     }
     client.didOpen(File(path).uri, content);

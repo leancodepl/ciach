@@ -22,7 +22,8 @@ final class ProblemCollector {
   /// Problem paths are relative to this.
   final String rootPath;
 
-  final _problems = <(String, String, int?, int?, String?), AnalysisProblem>{};
+  final _problems =
+      <(String, String, String, int?, int?, String?), AnalysisProblem>{};
 
   /// The problems, in order. One that is recorded several times, such as a
   /// file that can't be read at two stages of the run, is listed once.
@@ -65,6 +66,7 @@ void recordProblem(
   );
   collector?._problems.putIfAbsent((
     problem.summary,
+    problem.cause,
     problem.filePath,
     problem.line,
     problem.column,

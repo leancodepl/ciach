@@ -78,6 +78,11 @@ void main() => usedByApp();
   Future<FinderResult> run({String? analysisRoot}) =>
       Ciach(.new(rootPath: corePath, analysisRootPath: analysisRoot)).run();
 
+  List<({String summary, String path})> problemsOf(FinderResult result) => [
+    for (final problem in result.problems)
+      (summary: problem.summary, path: problem.filePath),
+  ];
+
   Set<String> namesOf(FinderResult result) => {
     for (final decl in result.unused) decl.name,
   };
@@ -326,8 +331,8 @@ dependencies:
         for (final analysisRoot in [null, workspace]) {
           final result = await runCore(analysisRoot: analysisRoot);
 
-          expect(result.problems.map((p) => (p.summary, p.filePath)), [
-            (usesNotCounted, '../app/bin/m.dart'),
+          expect(problemsOf(result), [
+            (summary: usesNotCounted, path: '../app/bin/m.dart'),
           ]);
           expect(namesOf(result), {'A', 'Dead'});
         }
@@ -341,8 +346,8 @@ dependencies:
 
       final result = await runCore();
 
-      expect(result.problems.map((p) => (p.summary, p.filePath)), [
-        (usesNotCounted, 'lib/b.dart'),
+      expect(problemsOf(result), [
+        (summary: usesNotCounted, path: 'lib/b.dart'),
       ]);
     });
 
@@ -351,9 +356,7 @@ dependencies:
       () async {
         final result = await withUnlistable(workspace, runCore);
 
-        expect(result.problems.map((p) => (p.summary, p.filePath)), [
-          (usesNotCounted, '..'),
-        ]);
+        expect(problemsOf(result), [(summary: usesNotCounted, path: '..')]);
       },
     );
 

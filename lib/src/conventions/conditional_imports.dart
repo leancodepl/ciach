@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
@@ -194,16 +192,14 @@ final class _DirectiveIndex {
 
   /// The text of the file at [path]; empty when it can't be read, which is
   /// recorded as a problem for a file of the set.
-  String _read(String path) {
-    try {
-      return File(path).readAsStringSync();
-    } on FileSystemException catch (e) {
-      if (_files.contains(path)) {
-        recordProblem(usesNotCounted, e, path: path);
-      }
-      return '';
-    }
-  }
+  String _read(String path) =>
+      readSource(
+        path,
+        onUnreadable: _files.contains(path)
+            ? (e) => recordProblem(usesNotCounted, e, path: path)
+            : null,
+      ) ??
+      '';
 
   /// The [libraryFiles] of each variant, for every conditional directive.
   Iterable<List<Set<String>>> conditionalVariants() sync* {
