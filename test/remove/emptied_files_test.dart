@@ -5,7 +5,7 @@ import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import '../support/log_messages.dart';
+import '../support/finder_log.dart';
 import '../support/package_config.dart';
 
 /// `--remove` deleting the files it leaves empty, and the directives naming
