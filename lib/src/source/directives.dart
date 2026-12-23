@@ -52,14 +52,11 @@ final class Directive {
 
   bool get isPartOf => keyword == 'part' && _partOf.hasMatch(body);
 
-  /// Whether it passes nothing on, unlike an `export` or a `part`, and has no
-  /// annotations: a code generator may read `@GenerateMocks([A])`.
-  bool get isInert =>
-      !isAnnotated &&
-      switch (keyword) {
-        'library' || 'import' => true,
-        _ => isPartOf,
-      };
+  /// Whether the file that holds it is needed even when it has no
+  /// declarations: other files use code through an `export` or a `part`, and a
+  /// code generator may read annotations such as `@GenerateMocks([A])`.
+  bool get keepsFile =>
+      isAnnotated || keyword == 'export' || (keyword == 'part' && !isPartOf);
 
   /// Whether it has an `if (…)` clause.
   bool get isConditional => _condition.hasMatch(body);
@@ -123,14 +120,10 @@ Iterable<Directive> _partDirectivesIn(String path) =>
 /// `part of` directives without annotations. Any other directive counts as
 /// content. Reads only up to the first other token.
 bool isDirectiveOnly(String content) {
-  var end = 0;
-  for (final directive in Directive.allIn(content)) {
-    if (!directive.isInert) {
-      return false;
-    }
-    end = directive.end;
-  }
-  return skipCommentsAndWhitespace(content, end) == content.length;
+  final directives = Directive.allIn(content).toList();
+  final end = directives.lastOrNull?.end ?? 0;
+  return directives.none((directive) => directive.keepsFile) &&
+      skipCommentsAndWhitespace(content, end) == content.length;
 }
 
 /// The first directive at or after [from], or `null` when another token comes
@@ -156,8 +149,10 @@ Directive? _directiveAt(String content, int from) {
     'part' => namesFile || _wordAt(content, bodyStart) == 'of',
     _ => false,
   };
-  final end = isDirective ? _statementEnd(content, bodyStart) : null;
-  return end?.let(
+  if (!isDirective) {
+    return null;
+  }
+  return _statementEnd(content, bodyStart)?.let(
     (end) => ._(
       keyword: keyword,
       body: stripComments(content.substring(bodyStart, end - 1)),

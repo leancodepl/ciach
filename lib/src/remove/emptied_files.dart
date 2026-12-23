@@ -14,11 +14,12 @@ import 'package:path/path.dart' as p;
 final _log = Logger('ciach.remover');
 
 /// Deletes the [paths] (absolute) left with only `library`/`import`/`part of`
-/// directives, dropping the directives naming them under [rootPath]. One that
-/// `export`s, owns a `part`, sits in a conditional import, or is named by a
-/// directive whose annotations would be lost stays. So does one that a file
-/// outside [rootPath] but under [analysisRootPath] names, because `--remove`
-/// changes only the scanned package; `kept` lists it.
+/// directives, dropping the directives naming them under [rootPath]. Keeps one
+/// that `export`s, owns a `part`, sits in a conditional import, or is named by
+/// a directive whose annotations would be lost.
+///
+/// `--remove` changes only the scanned package, so a file stays when one
+/// outside [rootPath] but under [analysisRootPath] names it; `kept` lists it.
 ({List<DeletedFile> deleted, List<KeptFile> kept}) deleteEmptiedFiles(
   Set<String> paths,
   String rootPath, {
@@ -121,7 +122,7 @@ final class _Package {
   /// The directives in [path], none when it can't be read.
   List<Directive> directives(String path) => _directives[path];
 
-  /// Whether nothing but inert directives is left in the file at [path].
+  /// Whether [isDirectiveOnly] holds for the file at [path].
   bool isEmptied(String path) => content(path)?.let(isDirectiveOnly) ?? false;
 
   /// The files outside the package with a directive that names [target],
