@@ -32,7 +32,9 @@ import 'package:collection/collection.dart';
 ///
 /// A test of one of `v`'s members, as in `when v.isNotEmpty`, is not
 /// flagged: `case final v when v.isNotEmpty` is simpler than an object
-/// pattern that only reads that member.
+/// pattern that only reads that member. Nor is a type or null test of a
+/// variable whose narrower type could break other code: one that is assigned
+/// or that several cases share.
 class PreferPatternOverGuard() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
@@ -239,7 +241,10 @@ final class _Move._({
     AstNode scope,
     String content,
   ) {
+    final variable = declaration.declaredFragment!.element;
     final typeSystem = _libraryOf(declaration).typeSystem;
+    final uses = _Uses(variable);
+    scope.accept(uses);
     var type = declaration.type;
     var nullChecked = false;
     final valueTests = <ValueTest>[];
@@ -252,22 +257,20 @@ final class _Move._({
         if (moved.contains(test.operand)) {
           continue;
         }
-        final readElsewhere = _readsOutside(scope, test.variable, [
-          ...moved,
-          test.operand,
-        ]);
+        final usedElsewhere = uses.isUsedOutside([...moved, test.operand]);
         switch (test) {
           case TypeTest(type: final tested)
-              when _narrows(tested, type, typeSystem):
+              when !uses.needsDeclaredType &&
+                  _narrows(tested, type?.type ?? variable.type, typeSystem):
             type = tested;
-          case NullTest():
+          case NullTest() when !uses.needsDeclaredType:
             nullChecked = true;
-          case ValueTest(pinsValue: false) when readElsewhere:
+          case ValueTest(pinsValue: false) when usedElsewhere:
             valueTests.add(test);
-          case ValueTest() when !readElsewhere:
+          case ValueTest() when !usedElsewhere:
             valueTests.add(test);
             replaced = true;
-          case TypeTest() || ValueTest():
+          case TypeTest() || NullTest() || ValueTest():
             continue;
         }
         moved.add(test.operand);
@@ -353,16 +356,15 @@ LibraryElement _libraryOf(DeclaredVariablePattern declaration) =>
     declaration.declaredFragment!.element.library!;
 
 /// Whether [tested] can replace [declared], the type that a variable has:
-/// when the variable has none, or [tested] is a subtype of it.
+/// whether it is a subtype of it. `v is B` leaves a `v` of an unrelated type
+/// `A` an `A`.
 bool _narrows(
   TypeAnnotation tested,
-  TypeAnnotation? declared,
+  DartType declared,
   TypeSystem typeSystem,
-) => switch ((tested.type, declared)) {
-  (_, null) => true,
-  (final testedType?, TypeAnnotation(type: final declaredType?)) =>
-    typeSystem.isSubtypeOf(testedType, declaredType),
-  _ => false,
+) => switch (tested.type) {
+  final type? => typeSystem.isSubtypeOf(type, declared),
+  null => false,
 };
 
 /// Whether [test] pins a value of [type] that isn't a number, so that every
@@ -395,18 +397,6 @@ DartPattern _withUnaryPatterns(DartPattern pattern) => switch (pattern.parent) {
   _ => pattern,
 };
 
-/// Whether [scope] reads the variable of [variable] outside every one of
-/// [operands].
-bool _readsOutside(
-  AstNode scope,
-  SimpleIdentifier variable,
-  List<AstNode> operands,
-) {
-  final reads = _Reads(variable.element, outside: operands);
-  scope.accept(reads);
-  return reads.found;
-}
-
 /// Collects the variables that a pattern declares.
 class _PatternVariables() extends RecursiveAstVisitor<void> {
   final declarations = <Element, DeclaredVariablePattern>{};
@@ -420,18 +410,40 @@ class _PatternVariables() extends RecursiveAstVisitor<void> {
   }
 }
 
-/// Finds whether a node reads [element] outside every node in [outside].
-class _Reads(final Element? element, {required final List<AstNode> outside})
-    extends RecursiveAstVisitor<void> {
-  bool found = false;
+/// Collects the places that read or assign [variable].
+class _Uses(final Element variable) extends RecursiveAstVisitor<void> {
+  final _nodes = <AstNode>[];
+
+  /// Whether the code relies on the declared type of [variable]: it assigns
+  /// the variable, or several cases with one body declare it, which must all
+  /// give it the same type.
+  bool needsDeclaredType = false;
+
+  /// Whether a node outside every one of [operands] uses [variable].
+  bool isUsedOutside(List<AstNode> operands) => _nodes.any(
+    (node) => operands.every(
+      (operand) => node.end <= operand.offset || node.offset >= operand.end,
+    ),
+  );
 
   @override
-  void visitSimpleIdentifier(SimpleIdentifier node) {
-    if (node.element == element &&
-        outside.every(
-          (operand) => node.end <= operand.offset || node.offset >= operand.end,
-        )) {
-      found = true;
+  void visitSimpleIdentifier(SimpleIdentifier node) =>
+      _add(node, node.element, isAssigned: node.inSetterContext());
+
+  @override
+  void visitAssignedVariablePattern(AssignedVariablePattern node) =>
+      _add(node, node.element, isAssigned: true);
+
+  void _add(AstNode node, Element? element, {required bool isAssigned}) {
+    final isShared = switch (element) {
+      JoinPatternVariableElement(:final variables) => variables.contains(
+        variable,
+      ),
+      _ => false,
+    };
+    if (element == variable || isShared) {
+      _nodes.add(node);
+      needsDeclaredType |= isAssigned || isShared;
     }
   }
 }

@@ -10,14 +10,17 @@ import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
 import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:analyzer/source/source_range.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/promotion.dart';
+import 'package:ciach_lints/src/type_arguments.dart';
+import 'package:collection/collection.dart';
 
 /// Flags a run of neighboring switch arms that have the same body, and asks
 /// for one arm whose patterns are joined with `||`. When the
@@ -27,6 +30,12 @@ import 'package:analyzer_plugin/utilities/range_factory.dart';
 /// The arms of a run have no `when` clause and bind the same variables with
 /// the same types, as a `||` pattern requires. The first arm that repeats a
 /// body is flagged, once per run.
+///
+/// The bodies must also mean the same in the joined arm. In `int() => o.abs()`
+/// and `double() => o.abs()`, `o` has two types, and `int() || double()` gives
+/// it neither. So every expression in the bodies has the same type in each
+/// arm, except a variable in a place that takes its declared type, as in
+/// `print(o)` (see [_takesDeclaredType]).
 class MergeIdenticalSwitchArms() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
@@ -123,29 +132,31 @@ final class _Variable({
 }
 
 /// An arm of a switch expression or a member of a switch statement: its
-/// [pattern], or `null` for `default`, and the lexemes of its [body]. It
-/// [canMerge] when nothing but its pattern and body sets it apart.
+/// [pattern], or `null` for `default`, and the expression or the statements
+/// of its [body]. It [canMerge] when nothing but its pattern and body sets it
+/// apart.
 final class _Arm({
   required final AstNode node,
   required final DartPattern? pattern,
   required final bool canMerge,
-  required final List<String> body,
+  required final List<AstNode> body,
 }) {
   /// The arms of [node], a switch expression or statement.
   static List<_Arm> allIn(AstNode node) => switch (node) {
-    SwitchExpression(:final cases) => [
+    SwitchExpression(:final expression, :final cases) => [
       for (final arm in cases)
         .new(
           node: arm,
           pattern: arm.guardedPattern.pattern,
-          canMerge: arm.guardedPattern.whenClause == null,
-          body: _lexemes(
-            arm.expression.beginToken,
-            arm.expression.endToken,
-          ).toList(),
+          canMerge:
+              arm.guardedPattern.whenClause == null &&
+              !_assignsPromoted(expression, arm.guardedPattern.pattern, [
+                arm.expression,
+              ]),
+          body: [arm.expression],
         ),
     ],
-    SwitchStatement(:final members) => [
+    SwitchStatement(:final expression, :final members) => [
       for (final member in members)
         .new(
           node: member,
@@ -159,17 +170,16 @@ final class _Arm({
               member.labels.isEmpty &&
               switch (member) {
                 SwitchPatternCase(:final guardedPattern) =>
-                  guardedPattern.whenClause == null,
+                  guardedPattern.whenClause == null &&
+                      !_assignsPromoted(
+                        expression,
+                        guardedPattern.pattern,
+                        member.statements,
+                      ),
                 SwitchDefault() => true,
                 SwitchCase() => false,
               },
-          body: switch (member.statements) {
-            [] => const [],
-            [final first, ...] => _lexemes(
-              first.beginToken,
-              member.statements.last.endToken,
-            ).toList(),
-          },
+          body: member.statements,
         ),
     ],
     _ => const [],
@@ -188,6 +198,20 @@ final class _Arm({
     return collector.variables;
   }();
 
+  /// The lexemes of [body], which leave out comments.
+  late final List<String> _lexemes = [
+    for (final node in body) ..._lexemesOf(node),
+  ];
+
+  /// The expressions in [body], in source order.
+  late final List<Expression> _expressions = () {
+    final collector = _Expressions();
+    for (final node in body) {
+      node.accept(collector);
+    }
+    return collector.expressions;
+  }();
+
   /// Whether this arm and the [next] one can be one arm. Only the last arm
   /// of a run can be `default`.
   bool mergesWith(_Arm next) =>
@@ -195,9 +219,13 @@ final class _Arm({
       next.canMerge &&
       pattern != null &&
       body.isNotEmpty &&
-      body.length == next.body.length &&
-      Iterable<int>.generate(body.length)
-          .every((i) => body[i] == next.body[i]) &&
+      const ListEquality<String>().equals(_lexemes, next._lexemes) &&
+      _expressions.length == next._expressions.length &&
+      IterableZip([_expressions, next._expressions]).every(
+        (pair) =>
+            pair.first.staticType == pair.last.staticType ||
+            _takesDeclaredType(pair.first),
+      ) &&
       variables.length == next.variables.length &&
       variables.containsAll(next.variables);
 }
@@ -256,14 +284,98 @@ final class ArmRun._(final List<_Arm> arms) {
   }
 }
 
-/// The lexemes of the tokens from [first] to [last], which leave out
-/// comments.
-Iterable<String> _lexemes(Token first, Token last) sync* {
-  for (var token = first; ; token = token.next!) {
+/// The lexemes of the tokens of [node], which leave out comments.
+Iterable<String> _lexemesOf(AstNode node) sync* {
+  for (var token = node.beginToken; ; token = token.next!) {
     yield token.lexeme;
-    if (token == last) {
+    if (token == node.endToken) {
       return;
     }
+  }
+}
+
+/// Whether [body] assigns the variable that is all of [switched] in an arm
+/// where [pattern] may give it a narrower type. The assigned value can depend
+/// on that type: `o = []` creates a `List<int>` where `o` is a `List<int>`,
+/// and a `List<dynamic>` where it is an `Object`.
+bool _assignsPromoted(
+  Expression switched,
+  DartPattern pattern,
+  List<AstNode> body,
+) => switch (switched.unParenthesized) {
+  SimpleIdentifier(:final element?) =>
+    _mayPromote(pattern) && body.any((node) => assigns(node, element)),
+  _ => false,
+};
+
+/// Whether [pattern] may give the variable that it matches a narrower type. A
+/// constant or `_` doesn't.
+bool _mayPromote(DartPattern pattern) => switch (pattern) {
+  ConstantPattern() || WildcardPattern(type: null) => false,
+  LogicalOrPattern(:final leftOperand, :final rightOperand) =>
+    _mayPromote(leftOperand) && _mayPromote(rightOperand),
+  _ => true,
+};
+
+/// Whether [expression] reads a local variable or a parameter where a value of
+/// the type that it is declared with does the same as one of a narrower type:
+///
+/// - in a string, `'$o'`;
+/// - before a member that every object has: `o.hashCode`, `o.runtimeType` or
+///   `o.toString()`;
+/// - as an argument for a parameter of that type or a supertype: `print(o)`.
+bool _takesDeclaredType(Expression expression) => switch (expression) {
+  SimpleIdentifier(
+    element: VariableElement(:final type, :final library?),
+    :final parent,
+  ) =>
+    switch (parent) {
+      InterpolationExpression() ||
+      // A class can declare these members with a narrower type.
+      PrefixedIdentifier(
+        identifier: SimpleIdentifier(name: 'hashCode'),
+        staticType: DartType(isDartCoreInt: true),
+      ) ||
+      PrefixedIdentifier(
+        identifier: SimpleIdentifier(name: 'runtimeType'),
+        staticType: DartType(isDartCoreType: true),
+      ) ||
+      MethodInvocation(
+        methodName: SimpleIdentifier(name: 'toString'),
+        argumentList: ArgumentList(arguments: []),
+        staticType: DartType(isDartCoreString: true),
+      ) => true,
+      _ => switch (parameterTypeOf(expression)) {
+        final parameterType? =>
+          library.typeSystem.isSubtypeOf(type, parameterType) &&
+              !_hasTypeFromArguments(expression),
+        null => false,
+      },
+    },
+  _ => false,
+};
+
+/// Whether the type of the call that [argument] is passed to depends on its
+/// argument types, though it infers no type arguments. `3.remainder(o)` is an
+/// `int` for an `int` and a `num` for a `num`.
+bool _hasTypeFromArguments(Expression argument) =>
+    switch (argument.thisOrAncestorOfType<ArgumentList>()?.parent) {
+      InvocationExpression(
+        staticInvokeType: FunctionType(:final returnType),
+        :final staticType,
+      ) =>
+        staticType != returnType,
+      _ => false,
+    };
+
+/// Collects the expressions in a node.
+class _Expressions() extends GeneralizingAstVisitor<void> {
+  final expressions = <Expression>[];
+
+  @override
+  void visitExpression(Expression node) {
+    expressions.add(node);
+    super.visitExpression(node);
   }
 }
 

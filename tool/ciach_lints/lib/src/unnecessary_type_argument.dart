@@ -212,15 +212,7 @@ DartType? _contextType(Expression node) => switch (node.parent) {
     parent: VariableDeclarationList(type: TypeAnnotation(:final type)),
   ) =>
     type,
-  ArgumentList(:final parent) when !infersTypeArguments(parent) =>
-    node.correspondingParameter?.type,
-  NamedArgument(
-    parent: ArgumentList(:final parent),
-    :final correspondingParameter,
-  )
-      when !infersTypeArguments(parent) =>
-    correspondingParameter?.type,
-  _ => null,
+  _ => parameterTypeOf(node),
 };
 
 /// The return type that the function with the body that is a child of

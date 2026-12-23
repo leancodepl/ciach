@@ -30,3 +30,18 @@ bool infersTypeArguments(AstNode? node) => switch (node) {
   RedirectingConstructorInvocation() => false,
   _ => true,
 };
+
+/// The type of the parameter that [node] is all of an argument for, or `null`
+/// when it isn't an argument. The parameter type of a call that infers type
+/// arguments depends on the argument, so it is `null` too.
+DartType? parameterTypeOf(Expression node) => switch (node.parent) {
+  ArgumentList(:final parent) when !infersTypeArguments(parent) =>
+    node.correspondingParameter?.type,
+  NamedArgument(
+    parent: ArgumentList(:final parent),
+    :final correspondingParameter,
+  )
+      when !infersTypeArguments(parent) =>
+    correspondingParameter?.type,
+  _ => null,
+};
