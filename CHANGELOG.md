@@ -1,3 +1,11 @@
+## Unreleased
+
+- Fix `import`, `export` and `part` lines inside a string, such as the
+  template of a code generator, being read as directives. `--remove` deleted
+  such a line when it named a deleted file, and a scan listed a file that
+  doesn't exist under "Not analyzed".
+  ([#216](https://github.com/leancodepl/ciach/pull/216))
+
 ## 0.8.0
 
 - **Breaking:** The command line is stricter: `-j4`, an option that takes one

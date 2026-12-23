@@ -5,12 +5,27 @@ import 'package:collection/collection.dart';
 
 /// An `import`, `export` or `part` directive, read without the analyzer.
 extension type Directive._(RegExpMatch _match) {
-  /// The directives in [content] that are not commented out. Offsets index
-  /// [content].
-  static Iterable<Directive> allIn(String content) =>
-      _directive.allMatches(stripComments(content)).map(Directive._);
+  /// The directives in [content] that are not in a comment or a string.
+  /// Offsets index [content].
+  static Iterable<Directive> allIn(String content) sync* {
+    final code = stripComments(content);
+    RegExpMatch? next(int from) =>
+        _directive.allMatches(code, from).firstOrNull;
+    var i = 0;
+    for (var match = next(i); match != null; match = next(i)) {
+      while (i < match.start) {
+        i = stringLiteralEnd(code, i) ?? i + 1;
+      }
+      // Otherwise, a string that ends at [i] holds the start of the match.
+      if (i == match.start) {
+        yield ._(match);
+        i = match.end;
+      }
+    }
+  }
 
-  /// The `import` directives in [content] that are not commented out.
+  /// The `import` directives in [content] that are not in a comment or a
+  /// string.
   static Iterable<Directive> importsIn(String content) =>
       allIn(content).where((directive) => directive.isImport);
 
