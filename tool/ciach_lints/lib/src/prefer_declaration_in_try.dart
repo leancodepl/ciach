@@ -14,6 +14,7 @@ import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
+import 'package:analyzer/dart/element/type_system.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:analyzer/source/source_range.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
@@ -135,23 +136,45 @@ class DeclarationMove._(
   /// `final` when [assignment] is the only write of the variable, and `var`
   /// otherwise, or the declared type instead of `var` and after `final` when
   /// the variable would get another type without it, such as `final double`
-  /// for `d = 1`.
+  /// for `d = 1`. The type after `final` has no `?` when [_isNeverNull].
   String get keywords => switch (statement.variables.type) {
     final type? when !_typeIsInferred(type) =>
-      isOnlyWrite ? 'final ${type.toSource()}' : type.toSource(),
+      isOnlyWrite ? 'final ${_sourceOf(type)}' : type.toSource(),
     _ => isOnlyWrite ? 'final' : 'var',
   };
+
+  /// The source of [type], without its `?` when [_isNeverNull].
+  String _sourceOf(TypeAnnotation type) {
+    final source = type.toSource();
+    return _isNeverNull && type.question != null
+        ? source.substring(0, source.length - 1)
+        : source;
+  }
+
+  /// Whether nothing but [assignment] writes the variable, and its value can't
+  /// be `null`. Dart then treats the variable of `int? x; x = 1;` as an `int`
+  /// after the assignment, but not the one of `final int? x = 1;`.
+  late final bool _isNeverNull =
+      isOnlyWrite && _typeSystem.isNonNullable(_value.staticType!);
+
+  TypeSystem get _typeSystem =>
+      variable.declaredFragment!.element.library!.typeSystem;
 
   Expression get _value =>
       (assignment!.expression as AssignmentExpression).rightHandSide;
 
   /// Whether `final x = …` gives the variable the [type] that it was declared
-  /// with. The assigned value must have that type and must not take it from
+  /// with, or the non-nullable form of [type] when [_isNeverNull]. The
+  /// assigned value must have that type and must not take it from
   /// the declaration, as `[1]` takes `List<num>` from `final List<num> xs`,
   /// unless it is a dot shorthand that [_typeNameIn] can name the type in.
   bool _typeIsInferred(TypeAnnotation type) =>
-      _value.staticType == type.type &&
+      _value.staticType == _typeAfterAssignment(type) &&
       (_hasOwnType(_value) || (type is NamedType && _typeNameIn(type) != null));
+
+  /// The type that the variable, declared with [type], has after [assignment].
+  DartType _typeAfterAssignment(TypeAnnotation type) =>
+      _isNeverNull ? _typeSystem.promoteToNonNull(type.type!) : type.type!;
 
   /// The edit that names the declared type in the dot shorthand that the
   /// variable is assigned, such as `int` in `int.parse(text)`, when the type
@@ -204,8 +227,15 @@ class DeclarationMove._(
     if (statement.variables.metadata.isNotEmpty || _hasComments(statement)) {
       return false;
     }
-    if (assignment == null || statement.variables.type != null) {
+    if (assignment == null) {
       return true;
+    }
+    if (statement.variables.type case final type?) {
+      // The type after the assignment can't be written by dropping a `?` when
+      // the declared type is an alias such as `typedef MaybeInt = int?;`.
+      return type.question != null ||
+          _typeIsInferred(type) ||
+          _typeAfterAssignment(type) == type.type;
     }
     final type = variable.declaredFragment?.element.type;
     return _value.staticType == type &&
