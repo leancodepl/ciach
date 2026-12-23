@@ -31,7 +31,9 @@ Removal acts on whatever the finder reports, so it inherits the same false-posit
 
 ### Comments next to removed code
 
-A plain `//` comment right above a removed declaration stays, because it may be about the code around it, and the summary lists it with its line so you can check whether it still belongs. An `// ignore:`, `// expect_lint:` or `// cspell:disable-next-line` comment above the declaration, and a `//` comment at the end of its last line, go with it. A comment for a tool, such as `// coverage:ignore-start`, always stays.
+A plain `//` comment right above a removed declaration stays, because it may be about the code around it, and the summary lists it with its line so you can check whether it still belongs. An `// ignore:`, `// expect_lint:` or `// cspell:disable-next-line` comment above the declaration, and a `//` comment at the end of its last line, go with it. Any other comment for a tool stays, except a pair around a range.
+
+A pair of `// coverage:ignore-start` and `// coverage:ignore-end`, `// dart format off` and `// dart format on`, or `// cspell:disable` and `// cspell:enable` goes when the removal leaves nothing between the two comments. It stays when code or a comment is left there.
 
 ### Report-only findings
 

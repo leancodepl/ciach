@@ -4,6 +4,10 @@
   when ciach started before the analysis server had read the package. With
   Dart 3.14, most scans never ended.
   ([#213](https://github.com/leancodepl/ciach/pull/213))
+- `--remove` now deletes a pair of range comments, such as
+  `// coverage:ignore-start` and `// coverage:ignore-end`, when it removes all
+  the code between them.
+  ([#130](https://github.com/leancodepl/ciach/pull/130))
 - Fix `--remove` leaving an empty file behind when the only file that named
   it, in a conditional import, was deleted in the same run. Whether that
   happened depended on the names of the files.

@@ -206,6 +206,14 @@ bool isToolDirective(String comment) => _toolDirective.hasMatch(comment);
 
 final _toolDirective = RegExp(r'^//\s*([\w.-]+:\S|dart format\b)');
 
+/// The comments that open a range of code for a tool, in lower case and
+/// without the `//`, and the comment that closes each.
+const rangeMarkers = {
+  'coverage:ignore-start': 'coverage:ignore-end',
+  'dart format off': 'dart format on',
+  'cspell:disable': 'cspell:enable',
+};
+
 /// The index of the first non-whitespace character at or after [from], if
 /// any.
 int? nextNonWhitespace(String content, int from) {
