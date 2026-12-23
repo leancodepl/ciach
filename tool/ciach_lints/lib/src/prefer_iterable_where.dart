@@ -18,13 +18,15 @@ import 'package:analyzer/error/error.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/guard_tests.dart';
 import 'package:ciach_lints/src/loop_conditions.dart';
 import 'package:ciach_lints/src/source_text.dart';
 
 /// Flags a list or set literal whose one element is
 /// `for (final x in xs) if (c) x`, which `xs.where((x) => c).toList()` or
 /// `.toSet()` says without a loop. A negated condition `!c` becomes
-/// `whereNot` from `package:collection`.
+/// `whereNot` from `package:collection`, `x is T` becomes `whereType<T>()`,
+/// and `x != null` becomes `nonNulls`.
 class PreferIterableWhere() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
@@ -73,7 +75,8 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
   }
 }
 
-/// Replaces the flagged literal with the call of `where` or `whereNot`.
+/// Replaces the flagged literal with the code that filters the iterable, such
+/// as a call of `where`.
 class ReplaceWithWhere({required super.context})
     extends ResolvedCorrectionProducer {
   static const kind = FixKind(
@@ -116,8 +119,8 @@ class ReplaceWithWhere({required super.context})
   }
 }
 
-/// The [code] of the call that builds what a flagged literal builds, and
-/// whether it [needsCollection] for `whereNot`.
+/// The [code] that builds what a flagged literal builds, and whether it
+/// [needsCollection] for `whereNot`.
 class WhereRewrite._({
   required final String code,
   required final bool needsCollection,
@@ -147,25 +150,60 @@ class WhereRewrite._({
                 ) &&
                 final loop,
           ],
-          // A literal whose context widens its element type, as in
-          // `List<num> l = [for (final x in ints) if (x > 0) x]`, builds a
-          // `List<num>`, which `ints.where(…).toList()` doesn't.
           InterfaceType(typeArguments: [final elementType]),
         )
         when !containsComments(literal.beginToken, literal.endToken)) {
       if (LoopCondition.of(loop, expression, typeSystem, typeProvider, content)
-          case final condition?
-          when yielded == condition.variable &&
-              elementType == condition.variable.type) {
-        final filter = condition.isNegated
-            ? condition.callWithoutNegation('whereNot')
-            : condition.call('where');
-        return ._(
-          code: '$filter.${literal is ListLiteral ? 'toList' : 'toSet'}()',
-          needsCollection: condition.isNegated,
+          case final condition? when yielded == condition.variable) {
+        final filter = _filterOf(
+          condition,
+          guardTestOf(expression),
+          elementType,
+          typeSystem,
+          content,
         );
+        if (filter != null) {
+          return ._(
+            code: '$filter.${literal is ListLiteral ? 'toList' : 'toSet'}()',
+            needsCollection: condition.isNegated,
+          );
+        }
       }
     }
     return null;
   }
+}
+
+/// Returns the code that filters the iterable of a loop by [condition], such
+/// as `xs.where((x) => x > 0)`, or `null` when its elements wouldn't have the
+/// type [elementType], which the elements of the flagged literal have. [test]
+/// is the test that [condition] makes on one variable, if it makes one.
+String? _filterOf(
+  LoopCondition condition,
+  GuardTest? test,
+  DartType elementType,
+  TypeSystem typeSystem,
+  String content,
+) {
+  final LoopCondition(:variable, :iterable) = condition;
+  return switch (test) {
+    TypeTest(variable: SimpleIdentifier(:final element), :final type)
+        when element == variable =>
+      // When `whereType` would give another element type, `where` isn't
+      // suggested either, as `prefer_iterable_whereType` flags it.
+      type.type == elementType
+          ? '$iterable.whereType<${sourceOf(type, content)}>()'
+          : null,
+    NullTest(variable: SimpleIdentifier(:final element))
+        when element == variable &&
+            typeSystem.isNonNullable(elementType) &&
+            elementType == typeSystem.promoteToNonNull(variable.type) =>
+      '$iterable.nonNulls',
+    // A literal whose context widens its element type, as in
+    // `List<num> l = [for (final x in ints) if (x > 0) x]`, builds a
+    // `List<num>`, which `ints.where(…).toList()` doesn't.
+    _ when elementType != variable.type => null,
+    _ when condition.isNegated => condition.callWithoutNegation('whereNot'),
+    _ => condition.call('where'),
+  };
 }
