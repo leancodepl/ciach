@@ -155,7 +155,7 @@ This finding is always report-only, because the code that sets the field has to 
 
 - when it overrides or implements another member, or a subclass overrides it or inherits it to implement an interface;
 - when a file uses a member of the same name through `dynamic`;
-- when its class, or a subclass, is used as an annotation, which a code generator can read;
+- when an annotation is, or holds, an instance of its class or of a subclass, which a code generator can read;
 - when its library names a `part` file that doesn't exist, such as a `.g.dart` file that isn't generated yet;
 - when it is `external`, or in a file that a conditional import chooses.
 

@@ -252,8 +252,8 @@ deleting blindly:
   `@pragma('vm:entry-point')`.
 - **A primary constructor shares its class's references**: a never-invoked one
   only surfaces once the class itself is dead.
-- **A package that doesn't analyze cleanly**, from a stale `pub get` or errors,
-  yields incomplete references.
+- **A package that doesn't analyze cleanly**, from a stale `pub get`,
+  errors or generated files that are missing, yields incomplete references.
 - **Bugs in the analysis server's reference search** can report used code as
   unused, or make a query fail and land a declaration under "Not analyzed".
   [doc/upstream_bugs.md][upstream-bugs] lists the ones ciach has found and the

@@ -305,6 +305,49 @@ class Renamed {
 
 typedef NewName = Renamed;
 
+class ByDefault {
+  const ByDefault({this.named = const Named2(1)});
+
+  final Named2 named;
+}
+
+class Named2 {
+  const Named2(this.order);
+
+  final int order;
+}
+
+class ByInitializer {
+  const ByInitializer() : first = const InFirst(1);
+
+  final InFirst first;
+  final InSecond second = const InSecond(1);
+}
+
+class InFirst {
+  const InFirst(this.one);
+
+  final int one;
+}
+
+class InSecond {
+  const InSecond(this.two);
+
+  final int two;
+}
+
+class Unannotated {
+  const Unannotated([this.part = const InUnannotated(1)]);
+
+  final InUnannotated part;
+}
+
+class InUnannotated {
+  const InUnannotated(this.three);
+
+  final int three;
+}
+
 class Value {
   const Value(this.amount);
 
@@ -319,11 +362,13 @@ const value = Value(1);
 @InScope(.app)
 @aliased
 @NewName('a')
-void main() => print(value);
+@ByDefault()
+@ByInitializer()
+void main() => print([value, const Unannotated()]);
 ''',
           }),
         ),
-        {'Value.amount'},
+        {'Value.amount', 'InUnannotated.three', 'Unannotated.part'},
       );
     },
   );

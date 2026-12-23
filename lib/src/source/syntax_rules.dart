@@ -12,6 +12,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/source/symbols.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Location, Position, Range, SelectionRange;
@@ -68,21 +69,24 @@ extension StructuralChecks on SourceIndex {
   /// name isn't cached.
   bool isExternalField(Candidate field) {
     final Candidate(:path, symbol: DocumentSymbol(:selectionRange)) = field;
-    final name = selectionRangeAt(path, selectionRange.start);
-    if (name != null && isDeclaredInTypeHeader(field)) {
-      return false;
+    var node = selectionRangeAt(path, selectionRange.start);
+    if (node == null) {
+      return true;
     }
-    // The first node that ends with `;` holds the whole declaration.
-    var node = name;
+    // The first node that ends with `;` holds the whole declaration. A
+    // declaring parameter has none in its type, and can't be `external`.
+    final type = field.containerSymbol?.selectionRange.start;
     while (node != null &&
         !(textOf(path, node.range)?.endsWith(';') ?? false)) {
       node = node.parent;
     }
-    return node == null ||
-        (semanticTokens(path)
-                ?.between(node.range.start, selectionRange.start)
-                .any((token) => token.isKeywordNamed('external')) ??
-            true);
+    if (node == null || (type != null && node.range.start.atOrBefore(type))) {
+      return false;
+    }
+    return semanticTokens(path)
+            ?.between(node.range.start, selectionRange.start)
+            .any((token) => token.isKeywordNamed('external')) ??
+        true;
   }
 
   /// Whether [ref] is in an annotation, as its name or in its arguments. Also
