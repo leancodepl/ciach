@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ciach/src/model/removal_result.dart';
 import 'package:ciach/src/remove/text_spans.dart';
+import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -39,9 +40,10 @@ final _log = Logger('ciach.remover');
   while (progressed) {
     progressed = false;
     for (final path in pending.sorted()) {
-      final outside = package.isEmptied(path)
-          ? package.outsideFilesNaming(path)
-          : const <String>[];
+      if (!package.isEmptied(path)) {
+        continue;
+      }
+      final outside = package.outsideFilesNaming(path);
       if (outside.isNotEmpty) {
         pending.remove(path);
         kept.add((
@@ -51,7 +53,7 @@ final _log = Logger('ciach.remover');
               relativeUsagePosix(path, root, analysisRoot),
           ],
         ));
-      } else if (_deleteIfEmptied(package, path, pending, root)
+      } else if (_deleteUnlessBlocked(package, path, pending, root)
           case final file?) {
         deleted.add(file);
         progressed = true;
@@ -61,27 +63,20 @@ final _log = Logger('ciach.remover');
   return (deleted: deleted, kept: kept);
 }
 
-/// Deletes [path] if nothing but directives is left in it, dropping the
-/// directives naming it and queueing their files in [pending].
-DeletedFile? _deleteIfEmptied(
+/// Deletes the emptied file at [path], dropping the directives naming it and
+/// queueing their files in [pending]. `null` when a directive blocks that.
+DeletedFile? _deleteUnlessBlocked(
   _Package package,
   String path,
   Set<String> pending,
   String root,
 ) {
-  if (package.content(path) == null) {
-    pending.remove(path);
-    return null;
-  }
-  if (!package.isEmptied(path)) {
-    return null;
-  }
   final links = package.linksTo(path);
   if (links == null) {
     return null;
   }
-  for (final MapEntry(key: importer, value: spans) in links.entries) {
-    package.dropSpans(importer, spans);
+  for (final MapEntry(key: importer, value: directives) in links.entries) {
+    package.drop(importer, directives);
     pending.add(importer);
   }
   package.delete(path);
@@ -101,8 +96,6 @@ DeletedFile? _deleteIfEmptied(
   );
   return file;
 }
-
-typedef _Span = ({int start, int end});
 
 enum _Link { none, droppable, blocking }
 
@@ -136,18 +129,16 @@ final class _Package {
 
   /// The files outside the package with a directive that names [target],
   /// sorted.
-  List<String> outsideFilesNaming(String target) => [
-    for (final path in _outsideFiles)
-      // Only a file that may name it is parsed: stripping comments is slow.
-      if ((content(path)?.contains(p.basename(target)) ?? false) &&
-          directives(path).any((d) => _link(d, path, target) != .none))
-        path,
-  ]..sort();
+  List<String> outsideFilesNaming(String target) => _outsideFiles
+      .where(
+        (path) => directives(path).any((d) => _link(d, path, target) != .none),
+      )
+      .sorted();
 
-  /// Spans to drop per file, or `null` when a directive naming [target] can't
-  /// be dropped.
-  Map<String, List<_Span>>? linksTo(String target) {
-    final spans = <String, List<_Span>>{};
+  /// The directives that name [target], by file, or `null` when one can't be
+  /// dropped.
+  Map<String, List<Directive>>? linksTo(String target) {
+    final links = <String, List<Directive>>{};
     for (final path in _files) {
       if (path == target) {
         continue;
@@ -159,25 +150,12 @@ final class _Package {
           case .blocking:
             return null;
           case .droppable:
-            final start = _startOf(directive);
-            if (start == null) {
-              return null;
-            }
-            spans.putIfAbsent(path, () => []).add((
-              start: start,
-              end: directive.end,
-            ));
+            links.putIfAbsent(path, () => []).add(directive);
         }
       }
     }
-    return spans;
+    return links;
   }
-
-  /// Where to cut [directive]: an `export` goes with its annotations. Those of
-  /// an `import` stay, because `@TestOn('vm')` above the first one applies to
-  /// the whole file.
-  static int? _startOf(Directive directive) =>
-      directive.isImport ? directive.start : directive.startWithAnnotations;
 
   _Link _link(Directive directive, String from, String target) {
     var link = _Link.none;
@@ -205,31 +183,35 @@ final class _Package {
     return p.posix.joinAll(p.split(target)).endsWith('/lib/$libRelative');
   }
 
-  /// Drops [spans] from the file at [path]. They don't overlap, and they are in
-  /// the order in which the file holds them. A line goes with its last
-  /// directive.
-  void dropSpans(String path, List<_Span> spans) {
+  /// Drops [dropped], in source order, from the file at [path]. A line goes
+  /// with its last directive, and a directive with its annotations. Those of
+  /// an `import` that comes first stay when code follows it, because
+  /// `@TestOn('vm')` there applies to the whole file.
+  void drop(String path, List<Directive> dropped) {
     final source = content(path);
     if (source == null) {
       return;
     }
-    var updated = '';
-    var cursor = 0;
-    for (final span in spans) {
-      updated = '$updated${source.substring(cursor, span.start)}'.replaceFirst(
-        _blankAtEnd,
-        '',
-      );
-      cursor = span.end;
-      if (updated.isEmpty || updated.endsWith('\n')) {
-        cursor = consumeLineEnd(source, span.end);
+    final first = directives(path).first;
+    var updated = source;
+    // From the last one on, so that the offsets before it stay valid.
+    for (final directive in dropped.reversed) {
+      final keepsAnnotations =
+          directive.isImport &&
+          identical(directive, first) &&
+          skipCommentsAndWhitespace(updated, directive.end) < updated.length;
+      final start = keepsAnnotations ? directive.keywordStart : directive.start;
+      final before = updated.substring(0, start).replaceFirst(_blankAtEnd, '');
+      var next = directive.end;
+      if (before.isEmpty || before.endsWith('\n')) {
+        next = consumeLineEnd(updated, directive.end);
         // Another directive follows on the same line.
-        if (cursor == span.end) {
-          cursor = skipSameLineBlank(source, cursor);
+        if (next == directive.end) {
+          next = skipSameLineBlank(updated, next);
         }
       }
+      updated = '$before${updated.substring(next)}';
     }
-    updated += source.substring(cursor);
     File(path).writeAsStringSync(updated);
     _contents[path] = updated;
     _directives.invalidate(path);

@@ -1,44 +1,61 @@
 import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 
-/// An `import`, `export` or `part` directive, read without the analyzer.
-extension type Directive._(RegExpMatch _match) {
-  /// The directives in [content] that are not commented out. Offsets index
-  /// [content].
-  static Iterable<Directive> allIn(String content) =>
-      _directive.allMatches(stripComments(content)).map(Directive._);
+/// A `library`, `import`, `export` or `part` directive, read without the
+/// analyzer: files are read before the analysis server starts and after it
+/// stops.
+final class Directive {
+  Directive._({
+    required this.keyword,
+    required this.body,
+    required this.start,
+    required this.keywordStart,
+    required this.end,
+  });
 
-  /// The `import` directives in [content] that are not commented out.
+  /// The directives of the file with [content]. Offsets index [content].
+  static Iterable<Directive> allIn(String content) sync* {
+    final from = content.startsWith('#!')
+        ? content.indexOfOrNull('\n') ?? content.length
+        : 0;
+    for (
+      var directive = _directiveAt(content, from);
+      directive != null;
+      directive = _directiveAt(content, directive.end)
+    ) {
+      yield directive;
+    }
+  }
+
+  /// The `import` directives of the file with [content].
   static Iterable<Directive> importsIn(String content) =>
       allIn(content).where((directive) => directive.isImport);
 
-  /// `import`, `export` or `part`.
-  String get keyword => _match.namedGroup('keyword')!;
+  /// `library`, `import`, `export` or `part`.
+  final String keyword;
 
-  /// Everything between the keyword and the `;`.
-  String get body => _match.namedGroup('body')!;
+  /// Everything between the keyword and the `;`, with comments blanked.
+  final String body;
 
-  int get start => _match.start;
+  /// Where the directive starts, annotations included.
+  final int start;
 
-  int get end => _match.end;
+  final int keywordStart;
 
-  /// Where the annotations of this directive start, or [start] when it has
-  /// none. `null` when they can't be read, such as the ones with type
-  /// arguments.
-  int? get startWithAnnotations {
-    final before = _match.input.substring(0, start);
-    final from = _annotationsAtEnd.firstMatch(before)!.start;
-    final previous = previousNonWhitespace(before, from);
-    return previous == null || before[previous] == ';'
-        ? before.length - before.substring(from).trimLeft().length
-        : null;
-  }
+  final int end;
 
   bool get isImport => keyword == 'import';
 
   bool get isPartOf => keyword == 'part' && _partOf.hasMatch(body);
+
+  /// Whether it passes nothing on, unlike an `export` or a `part`.
+  bool get isInert => switch (keyword) {
+    'library' || 'import' => true,
+    _ => isPartOf,
+  };
 
   /// Whether it has an `if (…)` clause.
   bool get isConditional => _condition.hasMatch(body);
@@ -95,59 +112,102 @@ Set<String> filesOfLibrary(String library, PackageResolver packages) =>
     );
 
 /// The `part` and `part of` directives of the file at [path].
-Iterable<Directive> _partDirectivesIn(String path) {
-  final content = readSource(path) ?? '';
-  // Only a file that may hold one is parsed: stripping comments is slow.
-  if (!_maybePart.hasMatch(content)) {
-    return const [];
-  }
-  return Directive.allIn(content).where((d) => d.keyword == 'part');
-}
-
-final _maybePart = directivePattern(r'part\b');
-
-/// A pattern for [directive] where a directive can start: at the start of a
-/// line, after the `;` of another directive, as in
-/// `export 'a.dart'; export 'b.dart';`, or after annotations.
-///
-/// It is a regex because the files are read before the analysis server starts
-/// and after it stops.
-RegExp directivePattern(String directive) =>
-    .new('$_directiveStart$directive', multiLine: true);
-
-const _directiveStart = r'(?<=(?:^|;)[ \t]*(?:@[\w$.]+(?:\(.*\))?[ \t]+)*)';
+Iterable<Directive> _partDirectivesIn(String path) =>
+    Directive.allIn(readSource(path) ?? '').where((d) => d.keyword == 'part');
 
 /// Whether [content] has nothing but comments and `library`, `import` or
 /// `part of` directives. An `export` or `part` directive counts as content: the
 /// file passes something on. Reads only up to the first other token.
 bool isDirectiveOnly(String content) {
-  var i = skipCommentsAndWhitespace(content, 0);
-  while (i < content.length) {
-    switch (_skipInertDirective(content, i)) {
-      case final end?:
-        i = skipCommentsAndWhitespace(content, end);
-      case null:
-        return false;
+  var end = 0;
+  for (final directive in Directive.allIn(content)) {
+    if (!directive.isInert) {
+      return false;
     }
+    end = directive.end;
   }
-  return true;
+  return skipCommentsAndWhitespace(content, end) == content.length;
 }
 
-/// The index just past the inert directive at [from], or `null` when none
-/// starts there. Inert ones pass nothing on: `library`, `import` and
-/// `part of`, unlike `export` and `part`.
-int? _skipInertDirective(String content, int from) {
-  final keyword = _wordAt(content, from);
-  final rest = skipCommentsAndWhitespace(content, from + keyword.length);
-  final isInert = switch (keyword) {
+/// The first directive at or after [from], or `null` when another token comes
+/// first: directives stand before all other code.
+Directive? _directiveAt(String content, int from) {
+  final start = skipCommentsAndWhitespace(content, from);
+  var keywordStart = start;
+  while (content.startsWith('@', keywordStart)) {
+    final end = _annotationEnd(content, keywordStart);
+    if (end == null) {
+      return null;
+    }
+    keywordStart = skipCommentsAndWhitespace(content, end);
+  }
+  final keyword = _wordAt(content, keywordStart);
+  final bodyStart = skipCommentsAndWhitespace(
+    content,
+    keywordStart + keyword.length,
+  );
+  final namesFile =
+      bodyStart < content.length &&
+      stringLiteralEnd(content, bodyStart) != null;
+  final isDirective = switch (keyword) {
     'library' => true,
-    'import' =>
-      rest < content.length && stringLiteralEnd(content, rest) != null,
-    'part' => _wordAt(content, rest) == 'of',
+    'import' || 'export' => namesFile,
+    'part' => namesFile || _wordAt(content, bodyStart) == 'of',
     _ => false,
   };
-  return isInert ? _statementEnd(content, rest) : null;
+  final end = isDirective ? _statementEnd(content, bodyStart) : null;
+  return end?.let(
+    (end) => ._(
+      keyword: keyword,
+      body: stripComments(content.substring(bodyStart, end - 1)),
+      start: start,
+      keywordStart: keywordStart,
+      end: end,
+    ),
+  );
 }
+
+/// The index just past the annotation at [from], such as `@A.b<int>(1)`, or
+/// `null` when a bracket in it isn't closed.
+int? _annotationEnd(String content, int from) {
+  int? end = _annotationName.matchAsPrefix(content, from)?.end ?? from + 1;
+  for (final open in const ['<', '(']) {
+    if (end != null && content.startsWith(open, end)) {
+      end = _bracketsEnd(content, end);
+    }
+  }
+  return end;
+}
+
+/// The index just past the bracket that closes the one at [from], or `null`
+/// when there is none.
+int? _bracketsEnd(String content, int from) {
+  final open = content[from];
+  for (
+    var i = skipCommentsAndWhitespace(content, from + 1);
+    i < content.length;
+  ) {
+    final char = content[i];
+    if (char == _closing[open]) {
+      return i + 1;
+    }
+    // In `(a < b)`, `<` opens nothing.
+    final isOpening =
+        _closing.containsKey(char) && (char != '<' || open == '<');
+    final end = isOpening
+        ? _bracketsEnd(content, i)
+        : stringLiteralEnd(content, i) ?? i + 1;
+    if (end == null) {
+      return null;
+    }
+    i = skipCommentsAndWhitespace(content, end);
+  }
+  return null;
+}
+
+const _closing = {'(': ')', '[': ']', '{': '}', '<': '>'};
+
+final _annotationName = RegExp(r'@[\w$.]+');
 
 /// The index just past the first `;` at or after [from] outside comments and
 /// strings, or `null` when there is none.
@@ -169,16 +229,6 @@ String _wordAt(String content, int from) =>
     _identifier.matchAsPrefix(content, from)?.group(0) ?? '';
 
 final _identifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
-
-final _directive = directivePattern(
-  r'(?<keyword>import|export|part)\s+(?<body>[^;]*);',
-);
-
-/// The annotations at the end of a text, such as `@Deprecated('Use (a).')`,
-/// whose arguments can hold strings and one level of parentheses.
-final _annotationsAtEnd = RegExp(
-  r'''(?:@[\w$.]+(?:\((?:[^()'"]|'[^'\n]*'|"[^"\n]*"|\([^()]*\))*\))?\s*)*$''',
-);
 
 final _partOf = RegExp(r'^of\b');
 

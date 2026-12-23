@@ -92,34 +92,66 @@ int i = 0;
     }, expected);
   });
 
-  test('the annotations of an import stay', () {
-    const code = '''
-@TestOn('vm')
-import 'x.dart';
-import 'a.dart';
+  test('an export goes with annotations that hold brackets and strings', () {
+    const annotations = [
+      '@Meta<int>()',
+      '@Meta<List<int> Function(int)>()',
+      '@Meta(1 < 2, [3], {4: (5)})',
+      '''
+@Meta(
+  1, // )
+)''',
+      r"@Meta('it\'s )')",
+      "@Meta('''\n)''')",
+      '@a.b.c',
+    ];
 
-int i = 0;
-''';
-
-    expect(withoutEmptyFiles(code), '''
-@TestOn('vm')
-import 'a.dart';
-
-int i = 0;
-''');
+    expect(
+      {
+        for (final annotation in annotations)
+          annotation: withoutEmptyFiles('''
+export 'a.dart';
+$annotation export 'x.dart';
+'''),
+      },
+      {for (final annotation in annotations) annotation: "export 'a.dart';\n"},
+    );
   });
 
-  test(
-    'a file stays when the annotations of its export have type arguments',
-    () {
-      const code = '''
-export 'a.dart';
-@Meta<int>()
-export 'x.dart';
+  test('only the first import leaves its annotations, and only to code', () {
+    const annotated = '''
+@TestOn('vm')
+import 'x.dart';
 ''';
+    const expected = {
+      '''
+${annotated}import 'a.dart';
+int i = 0;
+''': '''
+@TestOn('vm')
+import 'a.dart';
+int i = 0;
+''',
+      '${annotated}int i = 0;\n': "@TestOn('vm')\nint i = 0;\n",
+      '''
+import 'a.dart';
+${annotated}int i = 0;
+''':
+          "import 'a.dart';\nint i = 0;\n",
+    };
 
-      expect(withoutEmptyFiles(code), code);
-      expect(File(p.join(root.path, 'x.dart')).existsSync(), isTrue);
-    },
-  );
+    expect({
+      for (final content in expected.keys) content: withoutEmptyFiles(content),
+    }, expected);
+  });
+
+  test('a file that held only an annotated import is deleted', () {
+    File(p.join(root.path, 'x.dart')).writeAsStringSync('');
+    final user = File(p.join(root.path, 'user.dart'))
+      ..writeAsStringSync("@TestOn('vm')\nimport 'x.dart';\n");
+
+    removeDeclarations(const [], root.path, emptyFiles: const ['x.dart']);
+
+    expect(user.existsSync(), isFalse);
+  });
 }

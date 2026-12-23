@@ -87,13 +87,24 @@ import "e.dart" as e;
       "@Deprecated('Use b.') export 'a.dart';": ['a.dart'],
       "@experimental export 'a.dart';": ['a.dart'],
       "export 'a.dart'; // export 'b.dart';": ['a.dart'],
+      "#!/usr/bin/env dart\nimport 'a.dart';": ['a.dart'],
+      "import /* b */ 'a.dart' /* ; */ show A;": ['a.dart'],
+      '''
+import 'a.dart';
+const code = """
+import 'b.dart';
+""";
+''': [
+        'a.dart',
+      ],
     };
 
     expect({
       for (final content in expected.keys)
         content: [
           for (final directive in Directive.allIn(content))
-            directive.uris.single.namedGroup('uri'),
+            if (directive.keyword != 'library')
+              directive.uris.single.namedGroup('uri'),
         ],
     }, expected);
   });

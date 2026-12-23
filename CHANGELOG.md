@@ -9,8 +9,10 @@
   another package imports or exports, which broke the build of that package.
   It lists the file and what names it.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
-- Fix `--remove` leaving the annotations of an `export` that it deletes, such
-  as `@Deprecated('Use a.')`. At the end of a file, that broke the build.
+- Fix `--remove` leaving the annotations of an `import` or `export` that it
+  deletes, such as `@Deprecated('Use a.')`. At the end of a file, that broke
+  the build. Annotations of the first `import` stay when code follows, because
+  `@TestOn('vm')` there applies to the whole file.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
 
 ## 0.8.0
