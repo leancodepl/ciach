@@ -26,11 +26,11 @@ import 'package:collection/collection.dart';
 /// Flags a `when` clause that tests a variable of its own pattern in a way
 /// that the pattern can: `v is T`, `v != null`, and a comparison of `v` with
 /// a constant `c`, such as `v > c`. `v == c`, a `bool` `v` and `!v` are
-/// flagged when nothing else reads `v`. `CLAUDE.md` wants these tests in the
+/// flagged when nothing else reads `v`. The lint asks for these tests in the
 /// pattern: `final T v`, `final v?`, `final v && > c`, `c`, `true`.
 ///
 /// A test of one of `v`'s members, as in `when v.isNotEmpty`, is not
-/// flagged: `CLAUDE.md` prefers `case final v when v.isNotEmpty` to an object
+/// flagged: `case final v when v.isNotEmpty` is simpler than an object
 /// pattern that only reads that member.
 class PreferPatternOverGuard() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);

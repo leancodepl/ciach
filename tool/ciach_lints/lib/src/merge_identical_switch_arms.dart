@@ -19,8 +19,8 @@ import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dar
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 
-/// Flags a run of neighboring switch arms that have the same body, which
-/// `CLAUDE.md` wants as one arm whose patterns are joined with `||`. When the
+/// Flags a run of neighboring switch arms that have the same body, and asks
+/// for one arm whose patterns are joined with `||`. When the
 /// run ends with `_` or `default`, which matches everything the arms before
 /// it match, those arms are redundant instead.
 ///
