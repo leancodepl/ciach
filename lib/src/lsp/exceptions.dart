@@ -8,9 +8,11 @@
  *     - mark-ai-provenance
  */
 
-/// What can go wrong with the analysis server: one request, or the whole
-/// process.
+/// What can go wrong with the analysis server: one request fails or gets no
+/// answer, or the whole process exits.
 library;
+
+import 'package:ciach/src/util/plural.dart';
 
 /// One request failed; the server is still running.
 class LspRequestException implements Exception {
@@ -39,6 +41,23 @@ class LspRequestException implements Exception {
 
   @override
   String toString() => 'The Dart analysis server failed $method: $message';
+}
+
+/// The analysis server never answered a request.
+class UnansweredRequestException implements Exception {
+  const UnansweredRequestException(this.method, this.timeout);
+
+  /// The LSP method, e.g. `textDocument/references`.
+  final String method;
+
+  /// How long the client waited for the answer.
+  final Duration timeout;
+
+  String get message =>
+      'The Dart analysis server did not answer `$method` within ${plural(timeout.inMinutes, 'minute', 'minutes')}. Run ciach again, and do not change the code while it runs.';
+
+  @override
+  String toString() => message;
 }
 
 /// The analysis server exited unexpectedly.

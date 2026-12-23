@@ -319,8 +319,10 @@ final class Settler {
       superclasses.needsConstructorArguments,
     );
 
-    // `--remove` keeps a type that only doc comments mention, and its members.
-    final docOnlyTypes = [
+    // `--remove` keeps a type that only doc comments mention, or whose
+    // references the server failed to find, and its members.
+    final keptTypes = [
+      ..._fetch.uncheckedTypes,
       for (final (i, candidate) in candidates.indexed)
         if (statuses[i] == .docOnly && candidate.isType) candidate,
     ];
@@ -357,7 +359,7 @@ final class Settler {
           if (_verdict.canBeOverridden(candidates[index])) index,
       ],
       kept: .of([
-        for (final type in docOnlyTypes) _verdict.finding(type, rootPath),
+        for (final type in keptTypes) _verdict.finding(type, rootPath),
       ], rootPath),
       concurrency: options.concurrency,
     );

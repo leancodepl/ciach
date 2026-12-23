@@ -35,9 +35,14 @@ final class ReferenceFetch {
   final FinderOptions options;
   final SourceIndex _sources;
 
+  /// The types whose references the server failed to find, so that only doc
+  /// comments may mention them.
+  final uncheckedTypes = <Candidate>[];
+
   /// Queries `textDocument/references` for every candidate through one global
   /// pool, reporting `[done/total]` progress as each file's last query lands.
   /// A candidate whose request failed is left out, so it is never reported.
+  /// The members of such a type are left out too.
   Future<({List<Candidate> checked, List<List<Location>> refs})> references(
     LspClient client,
     List<Candidate> candidates, {
@@ -67,11 +72,17 @@ final class ReferenceFetch {
       return refs;
     });
 
+    uncheckedTypes.addAll([
+      for (final (i, candidate) in candidates.indexed)
+        if (fetched[i] == null && candidate.isType) candidate,
+    ]);
+    final uncheckedKeys = {for (final type in uncheckedTypes) type.key};
     final checked = <Candidate>[];
     final refs = <List<Location>>[];
-    for (final (i, candidateRefs) in fetched.indexed) {
-      if (candidateRefs != null) {
-        checked.add(candidates[i]);
+    for (final (i, candidate) in candidates.indexed) {
+      if (fetched[i] case final candidateRefs?
+          when !uncheckedKeys.contains(candidate.containerKey)) {
+        checked.add(candidate);
         refs.add(candidateRefs);
       }
     }

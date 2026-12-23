@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 import 'package:test/test.dart';
 
 import '../support/failing_references_server.dart';
@@ -107,6 +108,113 @@ exit $exitCode
               ),
         ),
       );
+    },
+  );
+
+  /// Starts a client of a server that runs [onReferences] for each references
+  /// request.
+  Future<LspClient> clientOf(String onReferences) async {
+    final client = await LspClient.start(
+      dartExecutable: fakeServer(tmp, onReferences: onReferences),
+    );
+    addTearDown(client.dispose);
+    await client.initialize(tmp.uri);
+    return client;
+  }
+
+  Future<List<Location>> referencesFrom(LspClient client) => client.references(
+    tmp.uri.resolve('a.dart'),
+    const .new(line: 0, character: 0),
+  );
+
+  // Answers with one reference, whose line is the number of requests so far.
+  const answer = '''
+send({'id': id, 'result': [{
+  'uri': 'file:///a.dart',
+  'range': {
+    'start': {'line': requests, 'character': 0},
+    'end': {'line': requests, 'character': 1},
+  },
+}]});
+''';
+
+  const reject = '''
+send({'id': id, 'error': {'code': -32801, 'message': 'Document was modified'}});
+''';
+
+  test(
+    'a request that the server rejects because a file changed is sent again once the server is idle',
+    () async {
+      final client = await clientOf('''
+if (requests == 1) {
+  status(true);
+  $reject
+  Timer(const Duration(milliseconds: 300), () {
+    idle = true;
+    status(false);
+  });
+} else if (idle) {
+  $answer
+} else {
+  $reject
+}
+''');
+      final references = await referencesFrom(client);
+
+      expect(references.single.range.start.line, 2);
+    },
+  );
+
+  test('a request that the server rejects every time fails', () async {
+    final client = await clientOf(reject);
+    await expectLater(
+      referencesFrom(client),
+      throwsA(
+        isA<LspRequestException>().having(
+          (e) => e.message,
+          'message',
+          'Document was modified (error -32801)',
+        ),
+      ),
+    );
+  });
+
+  test(
+    'a request that an idle server never answers fails with an `UnansweredRequestException`',
+    () async {
+      final client = await clientOf('');
+      client.requestTimeout = const .new(milliseconds: 100);
+      await expectLater(
+        referencesFrom(client),
+        throwsA(
+          isA<UnansweredRequestException>().having(
+            (e) => e.method,
+            'method',
+            'textDocument/references',
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'a request may take longer than `requestTimeout` while the server is analyzing',
+    () async {
+      final client = await clientOf('''
+if (requests == 1) {
+  status(true);
+  $answer
+} else {
+  Timer(const Duration(milliseconds: 500), () {
+    $answer
+  });
+}
+''');
+      await referencesFrom(client);
+      client.requestTimeout = const .new(milliseconds: 100);
+      final references = await referencesFrom(client);
+
+      expect(references, hasLength(1));
     },
   );
 

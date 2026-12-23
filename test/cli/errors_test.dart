@@ -24,6 +24,21 @@ Out of memory
 ''');
   });
 
+  test('a request without an answer says how long ciach waited', () {
+    final text = describeFatalError(
+      const UnansweredRequestException(
+        'textDocument/references',
+        .new(minutes: 5),
+      ),
+      stack,
+      verbose: false,
+    );
+    expect(
+      text,
+      'error: The Dart analysis server did not answer `textDocument/references` within 5 minutes. Run ciach again, and do not change the code while it runs.\n',
+    );
+  });
+
   test('a failed request points at -v for the server stack', () {
     const error = LspRequestException(
       'initialize',

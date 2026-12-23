@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:ciach/src/lsp/dart_executable.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
+import 'package:ciach/src/lsp/logged_errors.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -51,6 +52,9 @@ class LspClient {
 
   final Process _process;
   final lsp.LspClient _client;
+
+  /// How long an idle server may take to answer a request.
+  Duration requestTimeout = const .new(minutes: 5);
 
   final _exited = Completer<void>();
 
@@ -92,12 +96,7 @@ class LspClient {
   /// The document that [didChange] changed last.
   Uri? _lastChanged;
 
-  /// Recent `window/logMessage` errors, oldest first.
-  final _loggedErrors = <String>[];
-
-  final _errorLogged = StreamController<void>.broadcast(sync: true);
-
-  static const _maxLoggedErrors = 50;
+  final _loggedErrors = LoggedErrors();
 
   final _stderrBuffer = StringBuffer();
   bool _shuttingDown = false;
@@ -181,7 +180,7 @@ class LspClient {
     });
     client.window.onLogMessage((params, context) async {
       if (params.type == .error) {
-        wrapper._onLoggedError(params.message);
+        wrapper._loggedErrors.add(params.message);
       }
     });
 
@@ -257,14 +256,33 @@ class LspClient {
   }
 
   /// Runs [request]. Throws [AnalysisServerExitedException] if the server
-  /// died, else [LspRequestException], filled in from the exception the
-  /// server logs separately from its bare error response.
-  Future<T> _guard<T>(String method, Future<T> Function() request) async {
+  /// died, [UnansweredRequestException] if it never answered, else
+  /// [LspRequestException], filled in from the exception the server logs
+  /// separately from its bare error response.
+  ///
+  /// The server rejects a request when a file changes before it has the answer.
+  /// Such a request is sent again up to [retries] times, once the server is
+  /// idle.
+  Future<T> _guard<T>(
+    String method,
+    Future<T> Function() request, {
+    int retries = 10,
+  }) async {
     try {
-      return await request();
+      return await _answer(method, request());
+    } on UnansweredRequestException {
+      rethrow;
     } on Object catch (e, st) {
       if (_shuttingDown) {
         rethrow;
+      }
+      if (e case lsp.LspException(
+        code: lsp.LspErrorCodes.contentModified,
+      ) when retries > 0) {
+        if (_analyzing) {
+          await waitForAnalysisComplete();
+        }
+        return await _guard(method, request, retries: retries - 1);
       }
       if (e is! lsp.LspException) {
         await _exited.future.timeout(const .new(seconds: 1)).ignoringErrors();
@@ -274,7 +292,7 @@ class LspClient {
       }
       final failure = switch (e) {
         lsp.LspException(code: lsp.LspErrorCodes.unknownErrorCode) =>
-          (await _takeLoggedError(e.message))?.let(
+          (await _loggedErrors.take(e.message))?.let(
                 (logged) => LspRequestException.fromLog(method, logged),
               ) ??
               LspRequestException(method, e.message),
@@ -288,45 +306,17 @@ class LspClient {
     }
   }
 
-  void _onLoggedError(String message) {
-    if (_errorLogged.isClosed) {
-      return;
-    }
-    _loggedErrors.add(message);
-    if (_loggedErrors.length > _maxLoggedErrors) {
-      _loggedErrors.removeAt(0);
-    }
-    _errorLogged.add(null);
-  }
-
-  /// The server's log for the failed request [message]; it can arrive after
-  /// the response, so this waits up to [timeout].
-  Future<String?> _takeLoggedError(
-    String message, {
-    Duration timeout = const .new(seconds: 1),
-  }) async {
-    final prefix = '$message: ';
-    String? take() {
-      final index = _loggedErrors.indexWhere((e) => e.startsWith(prefix));
-      return index < 0
-          ? null
-          : _loggedErrors.removeAt(index).substring(prefix.length);
-    }
-
-    final deadline = DateTime.now().add(timeout);
+  /// Returns the [answer] to a request. Throws [UnansweredRequestException]
+  /// when it takes longer than [requestTimeout], unless the server is still
+  /// analyzing then.
+  Future<T> _answer<T>(String method, Future<T> answer) async {
     while (true) {
-      if (take() case final logged?) {
-        return logged;
-      }
-      final remaining = deadline.difference(.now());
-      if (remaining <= .zero) {
-        return null;
-      }
       try {
-        await _errorLogged.stream.first.timeout(remaining);
-      } on Object {
-        // Timed out, or disposed.
-        return take();
+        return await answer.timeout(requestTimeout);
+      } on TimeoutException {
+        if (!_analyzing) {
+          throw UnansweredRequestException(method, requestTimeout);
+        }
       }
     }
   }
@@ -725,7 +715,7 @@ class LspClient {
     } on TimeoutException {
       _process.kill(.sigkill);
     }
-    await _errorLogged.close();
+    await _loggedErrors.close();
     try {
       _emptyRoot?.deleteSync(recursive: true);
     } on FileSystemException {

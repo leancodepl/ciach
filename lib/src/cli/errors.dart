@@ -19,6 +19,7 @@ String describeFatalError(
 }) {
   final (message, detail, isBug) = switch (error) {
     AnalysisServerExitedException(:final message) ||
+    UnansweredRequestException(:final message) ||
     RemovalException(:final message) ||
     UnresolvedPackagesException(:final message) => (message, null, false),
     LspRequestException(:final detail) => ('$error.', detail, false),

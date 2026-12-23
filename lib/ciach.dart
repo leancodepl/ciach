@@ -32,7 +32,10 @@ export 'src/finder.dart' show Ciach;
 export 'src/lsp/dart_executable.dart'
     show DartSdkNotFoundException, findDartExecutable;
 export 'src/lsp/exceptions.dart'
-    show AnalysisServerExitedException, LspRequestException;
+    show
+        AnalysisServerExitedException,
+        LspRequestException,
+        UnansweredRequestException;
 export 'src/model/finder_options.dart' show FinderOptions;
 export 'src/model/finder_result.dart'
     show AnalysisProblem, EmptiedContainer, FinderResult, RecoveredReference;
