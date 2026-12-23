@@ -234,7 +234,9 @@ class Ciach {
         for (final package in unresolved) relativePosix(package, rootPath),
       ]);
     }
-    if (options.includePublic && options.analysisRootPath == null) {
+    if (options.includePublic &&
+        options.analysisRootPath == null &&
+        _log.isLoggable(.CONFIG)) {
       _notePathDependents(rootPath);
     }
 

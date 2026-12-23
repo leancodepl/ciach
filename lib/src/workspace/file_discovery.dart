@@ -199,3 +199,22 @@ String _read(File file) {
     return '';
   }
 }
+
+/// Every file under [dir], never entering a skipped directory or one that
+/// can't be listed, such as a directory of another user. Paths are absolute and
+/// normalized.
+Iterable<String> filesUnder(Directory dir) sync* {
+  final List<FileSystemEntity> entries;
+  try {
+    entries = dir.listSync(followLinks: false);
+  } on FileSystemException {
+    return;
+  }
+  for (final entity in entries) {
+    if (entity is Directory && !isInSkippedDir(p.basename(entity.path))) {
+      yield* filesUnder(entity);
+    } else if (entity is File) {
+      yield p.normalize(entity.absolute.path);
+    }
+  }
+}

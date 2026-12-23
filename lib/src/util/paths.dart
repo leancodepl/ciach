@@ -46,7 +46,7 @@ bool analysisRootContains(String analysisRoot, String rootPath) =>
 String commonAncestor(List<String> dirs) {
   var common = dirs.first;
   for (final dir in dirs.skip(1)) {
-    while (!p.equals(common, dir) && !p.isWithin(common, dir)) {
+    while (!analysisRootContains(common, dir)) {
       common = p.dirname(common);
     }
   }

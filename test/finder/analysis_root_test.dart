@@ -177,23 +177,26 @@ void main() => print(A());
       .new(rootPath: p.join(workspace, 'core'), analysisRootPath: analysisRoot),
     ).run();
 
-    test('the uses in the other members count when one is scanned', () async {
-      final lines = finderLog(.CONFIG);
+    test(
+      'the uses in `bin/` of another member count when one is scanned',
+      () async {
+        final lines = finderLog(.CONFIG);
 
-      final result = await runCore();
+        final result = await runCore();
 
-      expect(namesOf(result), {'Dead'});
-      expect(result.filesScanned, 1);
-      expect(
-        lines,
-        contains(
-          'Analyzing within $workspace: references outside the scanned package count.',
-        ),
-      );
-    });
+        expect(namesOf(result), {'Dead'});
+        expect(result.filesScanned, 1);
+        expect(
+          lines,
+          contains(
+            'Analyzing within $workspace: references outside the scanned package count.',
+          ),
+        );
+      },
+    );
 
     test(
-      'an analysis root that is the member itself leaves them out',
+      'an analysis root that is the member itself leaves out the uses in `bin/` of another member',
       () async {
         final result = await runCore(analysisRoot: p.join(workspace, 'core'));
 

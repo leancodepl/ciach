@@ -65,13 +65,16 @@ dependencies:
     'names the dependents of a pub workspace member that are outside the workspace',
     () {
       write('ws/core/pubspec.yaml', 'name: core\nresolution: workspace\n');
-      for (final dir in ['ws/app', 'outside']) {
-        write('$dir/pubspec.yaml', '''
-name: ${p.basename(dir)}
+      write('ws/app/pubspec.yaml', '''
+name: app
 dependencies:
-  core: {path: ${dir == 'outside' ? '../ws/core' : '../core'}}
+  core: {path: ../core}
 ''');
-      }
+      write('outside/pubspec.yaml', '''
+name: outside
+dependencies:
+  core: {path: ../ws/core}
+''');
       final workspace = p.join(repository, 'ws');
 
       expect(pathDependentsOutside(p.join(workspace, 'core'), workspace), [

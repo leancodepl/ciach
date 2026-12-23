@@ -16,7 +16,7 @@ typedef PackageTree = ({Set<String> dartFiles, Set<String> libDirs});
 /// Walks [root], never entering a skipped directory. Paths are absolute and
 /// normalized.
 PackageTree scanPackageTree(String root) {
-  final files = _filesUnder(.new(root));
+  final files = filesUnder(.new(root)).toList();
   return (
     dartFiles: files.where((file) => file.endsWith('.dart')).toSet(),
     libDirs: {
@@ -25,15 +25,6 @@ PackageTree scanPackageTree(String root) {
     },
   );
 }
-
-/// Every file under [dir], never entering a skipped directory.
-List<String> _filesUnder(Directory dir) => [
-  for (final entity in dir.listSync(followLinks: false))
-    if (entity is Directory && !isInSkippedDir(p.basename(entity.path)))
-      ..._filesUnder(entity)
-    else if (entity is File)
-      p.normalize(entity.absolute.path),
-];
 
 /// The text of the file at [path]; `null` when it cannot be read.
 String? readSource(String path) {
@@ -53,10 +44,8 @@ const unknownPackage = '';
 /// Resolves URIs as Dart does: `package:` ones through the
 /// `.dart_tool/package_config.json` nearest the file that names them.
 final class PackageResolver {
-  late final _configDirByDir = CachedMap<String, String?>(_findConfigDir);
-  late final _configByConfigDir = CachedMap<String, PackageConfig?>(
-    (dir) => _read(_configFile(dir)),
-  );
+  late final _configByDir =
+      CachedMap<String, ({String dir, PackageConfig? config})?>(_findConfig);
   late final _packageRootByDir = CachedMap<String, String?>(_findPackageRoot);
 
   /// [uri], written in [from], as an absolute path; [unknownPackage] for a
@@ -75,16 +64,17 @@ final class PackageResolver {
 
   /// The package config of [dir]: its own, or its nearest ancestor's, as in a
   /// pub workspace.
-  PackageConfig? configOf(String dir) =>
-      _configDirByDir[dir]?.let((configDir) => _configByConfigDir[configDir]);
+  PackageConfig? configOf(String dir) => _configByDir[dir]?.config;
 
-  /// The nearest directory at or above [dir] with a package config.
-  String? _findConfigDir(String dir) {
+  /// The package config of [dir] and the directory that holds it. The config is
+  /// `null` when it can't be read.
+  ({String dir, PackageConfig? config})? _findConfig(String dir) {
+    final file = _configFile(dir);
     final parent = p.dirname(dir);
-    return switch ((_configFile(dir).existsSync(), parent == dir)) {
-      (true, _) => dir,
+    return switch ((file.existsSync(), parent == dir)) {
+      (true, _) => (dir: dir, config: _read(file)),
       (_, true) => null,
-      _ => _configDirByDir[parent],
+      _ => _configByDir[parent],
     };
   }
 
@@ -126,13 +116,14 @@ final class PackageResolver {
         'workspace') {
       return null;
     }
-    final parent = p.dirname(root);
-    final isListed =
-        configOf(
-          parent,
-        )?.packages.any((it) => p.equals(it.root.toFilePath(), root)) ??
-        false;
-    return isListed ? _configDirByDir[parent] : null;
+    return switch (_configByDir[p.dirname(root)]) {
+      (:final dir, :final config?)
+          when config.packages.any(
+            (package) => p.equals(package.root.toFilePath(), root),
+          ) =>
+        dir,
+      _ => null,
+    };
   }
 
   static File _configFile(String dir) =>
@@ -157,7 +148,8 @@ String defaultAnalysisRoot(String rootPath) {
     rootPath,
     for (final package in {
       ?packages.packageRootOf(rootPath),
-      ...scanPackageTree(rootPath).libDirs.map(p.dirname),
+      for (final file in filesUnder(.new(rootPath)))
+        if (p.basename(file) == 'pubspec.yaml') p.dirname(file),
     })
       ?packages.workspaceRootOf(package),
   ]);
