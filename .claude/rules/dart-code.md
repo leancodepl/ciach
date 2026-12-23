@@ -34,11 +34,8 @@ it wants. These rules cover what they can't check.
 - In a function type, name every parameter or none.
 - Order branches so that each one returns before any work that it doesn't
   need.
-- Declare a value inside the `try` that produces it, as `final`. Catch the
-  exception that the call throws (`LspRequestException`,
-  `FileSystemException`). A catch-all `on Object` turns a crash into quietly
-  worse results, so use one only to wrap and rethrow, to report a crash at the
-  top of `main`, or for best-effort cleanup with a comment.
+- Catch the exception that the call throws (`LspRequestException`,
+  `FileSystemException`).
 - Inline a local or a helper that is used once when its name adds nothing;
   keep one whose name says what a step does. Return names and offsets from a
   regex match rather than a `RegExpMatch`.
