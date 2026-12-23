@@ -1,16 +1,11 @@
 ## Unreleased
 
-- Fix ciach reading only the first directive on a line, as in
-  `export 'a.dart'; export 'b.dart';`.
+- Fix ciach misreading several directives on one line, directives with
+  annotations, and directives inside strings, which made `--remove` break the
+  code.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
 - `--remove` with `--analysis-root` keeps an empty file that another package
   imports or exports, and lists it.
-  ([#215](https://github.com/leancodepl/ciach/pull/215))
-- Fix `--remove` leaving an annotation with no code after it, which broke the
-  build.
-  ([#215](https://github.com/leancodepl/ciach/pull/215))
-- Fix `import`, `export` and `part` lines inside a string being read as
-  directives.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
 
 ## 0.8.0
