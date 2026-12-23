@@ -29,9 +29,10 @@ final class LoggedErrors {
   final _requestCounts = CachedMap<String, int>((_) => 0);
 
   void add(String log) {
-    if (log.split(': ') case [final message, _, ...]) {
+    const separator = ': ';
+    if (log.split(separator) case [final message, _, ...]) {
       _exceptions[(message, _logCounts[message]++)].complete(
-        log.substring(message.length + 2),
+        log.substring(message.length + separator.length),
       );
     }
   }
