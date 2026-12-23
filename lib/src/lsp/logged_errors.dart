@@ -4,32 +4,36 @@
  *   harness: Claude Code
  */
 
-/// The errors that the server recently sent with `window/logMessage`.
+import 'dart:async';
+
+import 'package:async/async.dart';
+import 'package:ciach/src/util/cached_map.dart';
+
+/// The logs that the server sends with `window/logMessage` for failed requests.
+///
+/// The server first answers such a request with an error whose message is
+/// `An error occurred while handling textDocument/references request`. Then it
+/// logs that message, `: `, and the exception with its stack trace.
 final class LoggedErrors {
-  /// Oldest first.
-  final _messages = <String>[];
+  final _logs = CachedMap<String, StreamController<String>>((_) => .new());
 
-  static const _maxMessages = 50;
+  late final _queues = CachedMap<String, StreamQueue<String>>(
+    (message) => .new(_logs[message].stream),
+  );
 
-  void add(String message) {
-    _messages.add(message);
-    if (_messages.length > _maxMessages) {
-      _messages.removeAt(0);
+  void add(String log) {
+    if (log.split(': ') case [final message, _, ...]) {
+      _logs[message].add(log.substring(message.length + 2));
     }
   }
 
-  /// Removes the server's log for the failed request [message], and returns it
-  /// without that message. The log can arrive after the response, so this
-  /// waits for it for up to a second.
+  /// Returns the exception that the server logs for a request that failed with
+  /// [message], or `null` when it logs none within a second.
   Future<String?> take(String message) async {
-    final prefix = '$message: ';
-    for (var tries = 0; tries < 100; tries++) {
-      final index = _messages.indexWhere((e) => e.startsWith(prefix));
-      if (index >= 0) {
-        return _messages.removeAt(index).substring(prefix.length);
-      }
-      await Future<void>.delayed(const .new(milliseconds: 10));
+    try {
+      return await _queues[message].next.timeout(const .new(seconds: 1));
+    } on TimeoutException {
+      return null;
     }
-    return null;
   }
 }

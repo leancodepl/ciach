@@ -40,17 +40,21 @@ void main() {
     expect(await errors.take('references failed'), isNull);
   });
 
-  test('only the last 50 logs are kept', () async {
-    final errors = LoggedErrors();
-    for (var i = 0; i <= 50; i++) {
-      errors.add('$i failed: log');
-    }
+  test('a log may contain `: ` and more lines', () async {
+    final errors = LoggedErrors()
+      ..add('references failed: Bad state: No element\n#0      main');
 
     expect(
-      {
-        for (final i in [0, 1]) i: await errors.take('$i failed'),
-      },
-      {0: null, 1: 'log'},
+      await errors.take('references failed'),
+      'Bad state: No element\n#0      main',
     );
+  });
+
+  test('a log without an exception is ignored', () async {
+    final errors = LoggedErrors()
+      ..add('references failed')
+      ..add('references failed: Null check');
+
+    expect(await errors.take('references failed'), 'Null check');
   });
 }
