@@ -31,18 +31,21 @@ void main() {
 
   tearDown(() => root.deleteSync(recursive: true));
 
-  test('`scanPackageTree` leaves out a directory that cannot be listed', () {
-    write('pkgs/app/lib/app.dart', '');
-    write('data/secret.dart', '');
-    // Without the permission to read it. The superuser can list it anyway.
-    Process.runSync('chmod', ['000', path('data')]);
-    addTearDown(() => Process.runSync('chmod', ['755', path('data')]));
+  test(
+    '`dartFilesUnder` leaves out a directory outside the scanned path that cannot be listed',
+    () {
+      write('pkgs/app/lib/app.dart', '');
+      write('data/secret.dart', '');
+      // Without the permission to read it. The superuser can list it anyway.
+      Process.runSync('chmod', ['000', path('data')]);
+      addTearDown(() => Process.runSync('chmod', ['755', path('data')]));
 
-    expect(
-      scanPackageTree(root.path).dartFiles,
-      contains(path('pkgs/app/lib/app.dart')),
-    );
-  });
+      expect(
+        dartFilesUnder(path('pkgs/app'), root.path),
+        contains(path('pkgs/app/lib/app.dart')),
+      );
+    },
+  );
 
   group('PackageResolver.resolve', () {
     const from = 'pkgs/app/lib/app.dart';
