@@ -65,6 +65,9 @@ entry-points:
   - annotation: Story
     package: stories
     glob: 'lib/stories/**'
+range-comments:
+  - start: my-tool:off
+    end: my-tool:on
 kinds: [class, function]
 format: github
 color: true
@@ -95,6 +98,9 @@ dart: /sdk/bin/dart
         'Harness.start in test/a.dart or test/b.dart',
         'declarations annotated with `@Story` from `package:stories` or a subtype of it in lib/stories/**',
       ]);
+      expect(resolved.rangeComments.map((pair) => (pair.start, pair.end)), [
+        ('my-tool:off', 'my-tool:on'),
+      ]);
       expect(resolved.additionalGeneratedGlobs, ['lib/l10n/**']);
       expect(resolved.kinds, <SymbolKind>{.class$, .function});
       expect(resolved.format, 'github');
@@ -108,14 +114,17 @@ dart: /sdk/bin/dart
 
     test('covers every command-line option', () {
       // Anything settable on the command line is settable in the file. The
-      // other way round holds too, but for the `entry-points` list, which has
-      // no command-line spelling.
+      // other way round holds too, but for `entry-points` and
+      // `range-comments`, which have no command-line spelling.
       final cliOnly = {'help', 'version', 'config', 'no-config'};
       final optionNames = {
         for (final option in CiachOption.values) ?option.option.argName,
       }.difference(cliOnly);
 
-      expect(configKeys.difference({'path', 'entry-points'}), optionNames);
+      expect(
+        configKeys.difference({'path', 'entry-points', 'range-comments'}),
+        optionNames,
+      );
     });
 
     test('settings lists what the file sets, and only that', () {
@@ -364,6 +373,15 @@ concurrency: 4
         // An unknown field shows the whole rule back.
         'entry-points: [{name: a}, {name: b, file: x}]':
             "'entry-points[1]' must be `{name:",
+        'range-comments: {start: a, end: b}': 'a list of `{start, end}` pairs',
+        'range-comments: [a]': "'range-comments[0]' must be `{start:",
+        'range-comments: [{start: a}]': "'range-comments[0]' must be `{start:",
+        'range-comments: [{start: a, end: 1}]':
+            "'range-comments[0]' must be `{start:",
+        'range-comments: [{start: a, end: b, tool: c}]':
+            "'range-comments[0]' must be `{start:",
+        'range-comments: [{start: // a, end: b}]':
+            "'range-comments[0]': '// a' is not the text of a comment",
       };
       for (final MapEntry(key: source, value: message) in cases.entries) {
         expect(

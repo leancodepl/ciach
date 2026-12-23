@@ -200,6 +200,7 @@ void _removeUnused(
     result.unused,
     rootPath,
     emptyFiles: result.emptyFiles,
+    rangeComments: resolved.rangeComments,
   );
   _console.output(
     removalReport(

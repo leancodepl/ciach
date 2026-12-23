@@ -27,6 +27,7 @@ class ResolvedOptions {
     required this.reportToJson,
     required this.transitive,
     required this.entryPoints,
+    required this.rangeComments,
     required this.setExitIfChanged,
     required this.ci,
     required this.remove,
@@ -71,6 +72,10 @@ class ResolvedOptions {
 
   /// The project's own entry points, from `entry-points` in the config file.
   final List<EntryPoint> entryPoints;
+
+  /// The project's own pairs of range comments, from `range-comments` in the
+  /// config file.
+  final List<RangeComments> rangeComments;
 
   /// Whether findings fail the run. On by default on [ci].
   final bool setExitIfChanged;
@@ -187,6 +192,7 @@ ResolvedOptions resolveOptions(
     reportToJson: also.contains('tojson'),
     transitive: configuration.value(CiachOption.transitive),
     entryPoints: configuration.value(CiachOption.entryPoints),
+    rangeComments: configuration.value(CiachOption.rangeComments),
     setExitIfChanged:
         configuration.optionalValue(CiachOption.setExitIfChanged) ??
         defaults?.setExitIfChanged ??

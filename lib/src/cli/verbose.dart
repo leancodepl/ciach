@@ -137,6 +137,7 @@ String _setting(
   .include => _value(resolved.includeGlobs),
   .generatedGlob => _value(resolved.additionalGeneratedGlobs),
   .entryPoints => _value(resolved.entryPoints),
+  .rangeComments => _value(resolved.rangeComments),
   .kinds => _kinds(resolved.kinds),
   .format => resolved.format,
   .color => resolved.color?.toString() ?? 'auto',

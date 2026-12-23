@@ -4,6 +4,7 @@ import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/option_values.dart';
 import 'package:ciach/src/cli/removed_options.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
+import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:collection/collection.dart';
 import 'package:config/config.dart';
@@ -143,12 +144,13 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
   /// arrives as the `List<String>` the option needs rather than a
   /// `List<dynamic>`, and a mismatch names the file and the key.
   ///
-  /// The first three accept less than their type allows, and `package:config`
+  /// The first ones accept less than their type allows, and `package:config`
   /// keeps its own validators internal, so they reuse what the options declare.
   Object? _typedValue(String key) => switch (_optionFor(key)) {
     .format => _oneOf(key, formatNames),
     .kinds => _kinds(key),
     .entryPoints => _entryPoints(key),
+    .rangeComments => _rangeComments(key),
     .concurrency => _positiveInt(key),
     final option => switch (option.option) {
       FlagOption() => _boolean(key),
@@ -272,6 +274,32 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
       final about = e.source is String ? "glob '${e.source}': " : '';
       throw FormatException("$path: '$at': $about${e.message}");
     }
+  }
+
+  /// The pairs under [key], each a `{start: …, end: …}` map.
+  List<RangeComments>? _rangeComments(String key) => switch (settings[key]) {
+    null => null,
+    final Iterable<Object?> pairs => [
+      for (final (i, pair) in pairs.indexed)
+        _rangeCommentPair('$key[$i]', pair),
+    ],
+    final other => _wrong(key, 'a list of `{start, end}` pairs', other),
+  };
+
+  RangeComments _rangeCommentPair(String at, Object? pair) {
+    if (pair case {
+      'start': final String start,
+      'end': final String end,
+    } when pair.length == 2) {
+      try {
+        return .new(start: start, end: end);
+      } on FormatException catch (e) {
+        throw FormatException("$path: '$at': ${e.message}");
+      }
+    }
+    throw FormatException(
+      "$path: '$at' must be `{start: <comment>, end: <comment>}`, got $pair.",
+    );
   }
 
   int? _positiveInt(String key) => switch (settings[key]) {

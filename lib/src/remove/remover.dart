@@ -24,13 +24,18 @@ final _log = Logger('ciach.remover');
 /// variable is removed by deleting its [UnusedDeclaration.cut], which the
 /// finder works out; one without a cut is left in place.
 ///
+/// A pair of comments in [RangeComments.builtIn] or [rangeComments] goes when
+/// removing the code between them leaves nothing there.
+///
 /// A rewritten file left with nothing but directives is then deleted, as are
 /// the [emptyFiles]; see `deleteEmptiedFiles`.
 RemovalResult removeDeclarations(
   List<UnusedDeclaration> declarations,
   String rootPath, {
   List<String> emptyFiles = const [],
+  List<RangeComments> rangeComments = const [],
 }) {
+  final pairs = [...RangeComments.builtIn, ...rangeComments];
   final byFile = _byFile(declarations);
   final rewritten = <String>{};
   // For each file, where the comments kept above removed code start, counted
@@ -52,6 +57,7 @@ RemovalResult removeDeclarations(
       final (:updated, :commentsFromEnd) = _removeFromContent(
         content,
         entry.value,
+        pairs,
       );
       if (updated != content) {
         file.writeAsStringSync(updated);
@@ -175,14 +181,16 @@ class RemovalException implements Exception {
   String toString() => message;
 }
 
-/// Returns [content] with [decls] removed, and how far from the end of the
+/// Returns [content] with [decls] and the [pairs] of comments that this leaves
+/// nothing between removed, and how far from the end of the
 /// result each `//` comment block kept directly above removed code starts.
 ({String updated, List<int> commentsFromEnd}) _removeFromContent(
   String content,
   List<UnusedDeclaration> decls,
+  List<RangeComments> pairs,
 ) {
   final lines = content.split('\n');
-  final comments = _OwnLineComments(content);
+  final comments = _OwnLineComments(content, pairs);
   int offsetOf(int line, int column) => comments.starts[line] + column;
 
   final spans = [
@@ -206,9 +214,9 @@ class RemovalException implements Exception {
   final kept = <int>[];
   final buffer = StringBuffer();
   var cursor = 0;
-  for (final span in mergeSpans([
-    for (final span in spans) comments.withNextLineDirectivesAbove(span),
-  ])) {
+  for (final span in comments.withEmptiedRanges(
+    mergeSpans(spans.map(comments.withNextLineDirectivesAbove).toList()),
+  )) {
     buffer.write(content.substring(cursor, span.start));
     if (comments.blockAbove(span.start, after: cursor) case final block?) {
       kept.add(buffer.length - (span.start - block));
@@ -225,9 +233,12 @@ class RemovalException implements Exception {
 
 /// The lines of a file that hold nothing but a `//` comment.
 final class _OwnLineComments {
-  _OwnLineComments(this._content) : starts = lineStartsOf(_content);
+  _OwnLineComments(this._content, this._pairs)
+    : starts = lineStartsOf(_content);
 
   final String _content;
+
+  final List<RangeComments> _pairs;
 
   /// The offset at which each line starts.
   final List<int> starts;
@@ -253,10 +264,61 @@ final class _OwnLineComments {
     return (start: starts[line], end: span.end);
   }
 
+  /// [spans], which are merged, with every pair of comments in [_pairs]
+  /// that they leave nothing between.
+  ///
+  /// The pairs don't nest: a range runs from its first opening comment to the
+  /// next closing one, as the tools read it.
+  List<Span> withEmptiedRanges(List<Span> spans) {
+    var merged = spans;
+    final openedOn = <RangeComments, int>{};
+    for (var line = 0; line < starts.length; line++) {
+      final comment = _commentOn(line)?.text;
+      for (final pair in _pairs) {
+        if (comment == null || !pair.isClosing(comment)) {
+          if (pair.opensIn(_content.substring(starts[line], _endOf(line)))) {
+            openedOn[pair] ??= line;
+          }
+        } else if (openedOn.remove(pair) case final opening?
+            when (_commentOn(opening)?.text.let(pair.isOpening) ?? false) &&
+                _empties(merged, (
+                  start: starts[opening + 1],
+                  end: starts[line],
+                ))) {
+          final range = (start: starts[opening], end: _endOf(line));
+          merged = mergeSpans([...merged, withNextLineDirectivesAbove(range)]);
+        }
+      }
+    }
+    return merged;
+  }
+
+  /// The offset just past [line] and its line break.
+  int _endOf(int line) =>
+      line + 1 < starts.length ? starts[line + 1] : _content.length;
+
+  /// Whether removing [spans] takes code out of [range] and leaves only
+  /// whitespace there.
+  bool _empties(List<Span> spans, Span range) {
+    final inside = spans
+        .where((span) => span.end > range.start && span.start < range.end)
+        .toList();
+    bool isBlank(int start, int end) =>
+        (nextNonWhitespace(_content, start) ?? end) >= end;
+    return inside.isNotEmpty &&
+        inside.indexed.every(
+          (entry) => switch (entry) {
+            (0, final span) => isBlank(range.start, span.start),
+            (final i, final span) => isBlank(inside[i - 1].end, span.start),
+          },
+        ) &&
+        isBlank(inside.last.end, range.end);
+  }
+
   /// The start of the `//` comment block directly above [offset], with no
   /// blank line between and none of it before [after]: its topmost plain
-  /// comment. Doc comments and tool directives, such as `// ciach:` markers
-  /// and `// ignore:` comments, aren't plain.
+  /// comment. Doc comments, range comments and tool directives, such as
+  /// `// ciach:` markers and `// ignore:` comments, aren't plain.
   int? blockAbove(int offset, {required int after}) {
     int? block;
     var line = _lineStartingAt(offset);
@@ -267,7 +329,11 @@ final class _OwnLineComments {
         break;
       }
       if (!isToolDirective(comment.text) &&
-          !isNextLineDirective(comment.text)) {
+          !isNextLineDirective(comment.text) &&
+          _pairs.none(
+            (pair) =>
+                pair.isOpening(comment.text) || pair.isClosing(comment.text),
+          )) {
         block = comment.offset;
       }
     }
@@ -283,8 +349,9 @@ final class _OwnLineComments {
   /// The `//` comment that is all of [line] but its indentation, if any.
   ({int offset, String text})? _commentOn(int line) {
     final start = nextNonWhitespace(_content, starts[line]);
-    final end = line + 1 < starts.length ? starts[line + 1] : _content.length;
-    if (start == null || start >= end || !_content.startsWith('//', start)) {
+    if (start == null ||
+        start >= _endOf(line) ||
+        !_content.startsWith('//', start)) {
       return null;
     }
     return _byOffset[start];
