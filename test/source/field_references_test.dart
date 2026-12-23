@@ -9,6 +9,7 @@ import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/field_references.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -55,11 +56,7 @@ $members
     ).fetchSelectionRangesAt(client, [
       for (final ref in refs) (path: path, position: ref.range.start),
     ]);
-    refs.sort(
-      (a, b) => sources
-          .offsetOf(path, a.range.start)!
-          .compareTo(sources.offsetOf(path, b.range.start)!),
-    );
+    refs.sortBy((ref) => sources.offsetOf(path, ref.range.start)!);
     final setters = refs.where(sources.setsField).toSet();
     // `maySetOrCopyField` may accept a read, but never refuses a set or a copy.
     for (final ref in refs) {
