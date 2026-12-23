@@ -189,10 +189,11 @@ Location? i(int? n, Location Function(int) create) =>
     );
   }
 
-  /// Without `<Location>`, Dart would infer `Location?` for `R` from the
-  /// return type of `f`. The lint knows that the `let` of ciach doesn't use
-  /// `R`, but another function may use it, also one that is called `let`.
-  Future<void> test_letOfAnotherExtensionIsNotFlagged() async {
+  /// This `let` is a copy of the one in ciach, declared in another library.
+  /// The lint doesn't read the body of a function to see whether it uses `R`,
+  /// which would be `Location?` without `<Location>`. It makes an exception
+  /// only for the `let` in ciach's own library.
+  Future<void> test_letFromAnotherLibraryIsNotFlagged() async {
     await assertNoDiagnostics('''
 extension Let<T extends Object> on T {
   R let<R>(R Function(T it) transform) => transform(this);
