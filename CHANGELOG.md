@@ -11,6 +11,11 @@
   whose constructor has an unused parameter. ciach then left the parameter out
   of the report.
   ([#218](https://github.com/leancodepl/ciach/pull/218))
+- Fix `--remove` deleting an unused parameter that a subclass passes on as
+  `super.x`, or that a function in a file that a conditional import chooses
+  has. The code then didn't compile. ciach now reports such a parameter
+  without removing it.
+  ([#219](https://github.com/leancodepl/ciach/pull/219))
 
 ## 0.8.0
 
