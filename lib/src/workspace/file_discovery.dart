@@ -203,8 +203,10 @@ String _read(File file) {
 /// Every file under [dir], never entering a skipped directory. Paths are
 /// absolute and normalized.
 ///
+/// {@template ciach.skip_unlistable}
 /// Throws a [FileSystemException] at a directory that can't be listed, such as
 /// one of another user, unless [skipUnlistable] leaves it out.
+/// {@endtemplate}
 Iterable<String> filesUnder(
   Directory dir, {
   bool skipUnlistable = false,
