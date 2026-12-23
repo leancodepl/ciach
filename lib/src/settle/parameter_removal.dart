@@ -99,8 +99,8 @@ final class ParameterRemoval {
       for (final parameter in parameters)
         parameter: entries.indexWhere((e) => e.range.contains(parameter.start)),
     };
-    final arguments = [for (final call in calls) ?_sources.argumentsOf(call)];
-    if (arguments.length != calls.length) {
+    final arguments = _sources.argumentsOfAll(calls);
+    if (arguments == null) {
       return const {};
     }
     // The index of each parameter's argument at each call, or `null` when the
@@ -192,17 +192,14 @@ final class ParameterRemoval {
   };
 
   /// Whether the file of [owner], a private method, holds no call of it
-  /// through `dynamic`. Only its library can call it, and the server marks
-  /// the name in such a call as a `source` token, as `_store` in
-  /// `d._store(1)`. A library with parts fails, because a part can hold such
-  /// a call too.
+  /// through `dynamic`, such as `d._store(1)`. Only its library can call it. A
+  /// library with parts fails, because a part can hold such a call too.
   bool _hasNoDynamicCallInFile(Candidate owner) =>
       _sources
           .semanticTokens(owner.path)
           ?.none(
             (t) =>
-                t.isKeywordNamed('part') ||
-                (t.type == 'source' && t.text == owner.symbol.name),
+                t.isKeywordNamed('part') || t.isDynamicUseOf(owner.symbol.name),
           ) ??
       false;
 

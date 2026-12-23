@@ -5,7 +5,6 @@
  */
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
@@ -35,29 +34,25 @@ typedef OptionalParameters = ({
 /// have their default value.
 ///
 /// A parameter is left out when a call may pass it that ciach can't see or
-/// can't read: a call through `dynamic`, a call of another variant of a
-/// conditional import, or a call whose arguments the server doesn't tell
-/// apart. A function that nothing calls has none of these parameters, because
-/// something else must be using it.
+/// can't read: a call through `dynamic`, or a call whose arguments the server
+/// doesn't tell apart. A function that nothing calls has none of these
+/// parameters, because something else must be using it.
 final class UnsuppliedParameters {
   UnsuppliedParameters({
     required LspClient client,
     required SourceIndex sources,
     required ReferenceFetch fetch,
-    required ConditionalImports conditionalImports,
     required String analysisRoot,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
        _fetch = fetch,
-       _conditionalImports = conditionalImports,
        _analysisRoot = analysisRoot,
        _concurrency = concurrency;
 
   final LspClient _client;
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
-  final ConditionalImports _conditionalImports;
   final String _analysisRoot;
   final int _concurrency;
 
@@ -68,35 +63,32 @@ final class UnsuppliedParameters {
     _findDynamicUse,
   );
 
-  /// Returns, for each of [functions], those of its parameters that no call
+  /// Returns [functions], each with only those of its parameters that no call
   /// passes.
-  Future<List<List<OptionalParameter>>> among(
+  Future<List<OptionalParameters>> among(
     List<OptionalParameters> functions,
   ) async {
-    final checked = functions.where(_hasReadableCalls).toSet();
+    final called = functions.where((f) => f.calls.isNotEmpty).toList();
     await _fetch.fetchArguments(_client, [
-      for (final function in checked) ...function.calls,
+      for (final function in called) ...function.calls,
     ]);
     return await mapPooled(
-      functions,
+      called,
       _concurrency,
-      (function) async =>
-          checked.contains(function) ? await _unsupplied(function) : const [],
+      (function) async => (
+        owner: function.owner,
+        parameters: await _unsupplied(function),
+        calls: function.calls,
+      ),
     );
   }
-
-  bool _hasReadableCalls(OptionalParameters function) =>
-      function.calls.isNotEmpty &&
-      // The callers of a conditional import resolve to one of its variants, so
-      // the others have no references.
-      !_conditionalImports.contains(function.owner.path);
 
   Future<List<OptionalParameter>> _unsupplied(
     OptionalParameters function,
   ) async {
     final (:owner, :parameters, :calls) = function;
-    final arguments = [for (final call in calls) ?_sources.argumentsOf(call)];
-    if (arguments.length != calls.length) {
+    final arguments = _sources.argumentsOfAll(calls);
+    if (arguments == null) {
       return const [];
     }
     final unsupplied = parameters
@@ -177,9 +169,8 @@ final class UnsuppliedParameters {
   }
 
   /// Whether one of the analyzed files uses a member named [name] through
-  /// `dynamic`, as `d.save()` does. The server marks such a name as a
-  /// `source` token. A file whose tokens the server failed to send counts as
-  /// one that does.
+  /// `dynamic`, as `d.save()` does. A file whose tokens the server failed to
+  /// send counts as one that does.
   Future<bool> _findDynamicUse(String name) async {
     final tokens = await mapPooled(
       _analyzedFiles
@@ -189,9 +180,7 @@ final class UnsuppliedParameters {
       (path) => _sources.semanticTokensOf(_client, path),
     );
     return tokens.any(
-      (inFile) =>
-          inFile.isEmpty ||
-          inFile.any((t) => t.type == 'source' && t.text == name),
+      (inFile) => inFile.isEmpty || inFile.any((t) => t.isDynamicUseOf(name)),
     );
   }
 }

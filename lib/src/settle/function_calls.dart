@@ -15,6 +15,8 @@ import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
+import 'package:ciach/src/util/cached_map.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
@@ -38,6 +40,15 @@ final class FunctionCalls {
   final ReferenceFetch _fetch;
   final HierarchyLookup _hierarchies;
 
+  /// Whether a mixin application class has each class, given by the position of
+  /// its name, as its superclass.
+  late final _mixinApplicationSuperclasses =
+      CachedMap<({Uri uri, Position name}), Future<bool>>(
+        (type) async => (await _referencesAt(type.uri, type.name))
+            .whereNot(_sources.isDocReference)
+            .any((ref) => _sources.isMixinApplicationSuperclass(ref) ?? true),
+      );
+
   /// Returns the calls of [owner], or `null` when something other than its
   /// calls fixes its signature: a member that it overrides, that overrides it
   /// or that a subtype inherits along with it, a mixin application class that
@@ -58,7 +69,7 @@ final class FunctionCalls {
       }) {
         return null;
       }
-      final refs = await _referencesAt(owner, name);
+      final refs = await _referencesAt(owner.uri, name);
       return refs.any(_tearsOff)
           ? null
           : refs.whereNot(_sources.isDocReference).toList();
@@ -74,10 +85,10 @@ final class FunctionCalls {
     }
   }
 
-  /// Returns the references to the declaration named at [name] in the file of
-  /// [owner], and fetches the tokens and the syntax node at each one.
-  Future<List<Location>> _referencesAt(Candidate owner, Position name) async {
-    final refs = await _client.references(owner.uri, name);
+  /// Returns the references to the declaration named at [name] in [uri], and
+  /// fetches the tokens and the syntax node at each one.
+  Future<List<Location>> _referencesAt(Uri uri, Position name) async {
+    final refs = await _client.references(uri, name);
     await _fetch.semanticTokensFor(_client, [refs]);
     await _fetch.fetchSelectionRangesAt(_client, [
       for (final ref in refs)
@@ -106,15 +117,11 @@ final class FunctionCalls {
   /// constructor with the same parameters for each constructor of `A`, and
   /// calls of it pass their arguments on. A reference whose syntax is unknown
   /// counts as one.
-  Future<bool> _isMixinApplicationSuperclass(Candidate owner) async {
-    final name = owner.containerOutline?.element.range?.start;
-    if (name == null) {
-      return false;
-    }
-    return (await _referencesAt(owner, name))
-        .whereNot(_sources.isDocReference)
-        .any((ref) => _sources.isMixinApplicationSuperclass(ref) ?? true);
-  }
+  Future<bool> _isMixinApplicationSuperclass(Candidate owner) async =>
+      await owner.containerOutline?.element.range?.start.let(
+        (name) => _mixinApplicationSuperclasses[(uri: owner.uri, name: name)],
+      ) ??
+      false;
 
   /// Whether [ref] uses the function it names other than by calling it. A
   /// doc comment link uses nothing.

@@ -48,6 +48,13 @@ extension CallArguments on SourceIndex {
     );
   }
 
+  /// The arguments of each of [calls], or `null` when those of one of them
+  /// can't be read. Needs what [argumentsOf] needs.
+  List<Arguments>? argumentsOfAll(List<Location> calls) {
+    final arguments = [for (final call in calls) ?argumentsOf(call)];
+    return arguments.length == calls.length ? arguments : null;
+  }
+
   /// The name of the named argument [argument] in [path], such as `tag` in
   /// `tag: 1`.
   SemanticToken? labelOf(String path, Range argument) =>
