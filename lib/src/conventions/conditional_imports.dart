@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -185,9 +188,22 @@ final class _DirectiveIndex {
 
   final Set<String> _files;
   final _packages = PackageResolver();
-  final _directives = CachedMap<String, List<Directive>>(
-    (path) => [...Directive.allIn(readSource(path) ?? '')],
+  late final _directives = CachedMap<String, List<Directive>>(
+    (path) => [...Directive.allIn(_read(path))],
   );
+
+  /// The text of the file at [path]; empty when it can't be read, which is
+  /// recorded as a problem for a file of the set.
+  String _read(String path) {
+    try {
+      return File(path).readAsStringSync();
+    } on FileSystemException catch (e) {
+      if (_files.contains(path)) {
+        recordProblem(usesNotCounted, e, path: path);
+      }
+      return '';
+    }
+  }
 
   /// The [libraryFiles] of each variant, for every conditional directive.
   Iterable<List<Set<String>>> conditionalVariants() sync* {

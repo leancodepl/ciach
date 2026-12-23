@@ -21,7 +21,7 @@ List<String> pathDependentsOutside(String rootPath, String analysisRoot) {
   return [
     for (final libDir in scanPackageTree(
       repository,
-      skipUnlistable: true,
+      onUnlistable: (_) {},
     ).libDirs.toList()..sort())
       if (p.dirname(libDir) case final dir
           when !p.equals(dir, analysisRoot) &&

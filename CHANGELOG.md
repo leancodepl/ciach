@@ -12,6 +12,8 @@
   code that another member uses outside `lib/`. Such a scan can take longer
   now.
   ([#217](https://github.com/leancodepl/ciach/pull/217))
+- List under "Not analyzed" the files and directories whose uses ciach can't
+  count because it can't read them.
 
 ## 0.8.0
 

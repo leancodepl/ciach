@@ -10,6 +10,10 @@ import 'package:pro_lsp/pro_lsp.dart' show Position;
 
 final _log = Logger('ciach.finder');
 
+/// The summary of the problems with the files and directories that can't be
+/// read, so that code that only they use is reported as unused.
+const usesNotCounted = 'Could not read these; uses in them are not counted.';
+
 /// Collects the [AnalysisProblem]s of one run. Code inside [collect] reports
 /// through [recordProblem]; concurrent runs stay separate.
 final class ProblemCollector {
@@ -18,10 +22,11 @@ final class ProblemCollector {
   /// Problem paths are relative to this.
   final String rootPath;
 
-  final List<AnalysisProblem> _problems = [];
+  final _problems = <(String, String, int?, int?, String?), AnalysisProblem>{};
 
-  /// The problems, in order.
-  List<AnalysisProblem> get problems => .unmodifiable(_problems);
+  /// The problems, in order. One that is recorded several times, such as a
+  /// file that can't be read at two stages of the run, is listed once.
+  List<AnalysisProblem> get problems => .unmodifiable(_problems.values);
 
   static final _key = Object();
 
@@ -58,6 +63,12 @@ void recordProblem(
     column: position?.character.let((character) => character + 1),
     name: name,
   );
-  collector?._problems.add(problem);
+  collector?._problems.putIfAbsent((
+    problem.summary,
+    problem.filePath,
+    problem.line,
+    problem.column,
+    problem.name,
+  ), () => problem);
   _log.fine(problem);
 }

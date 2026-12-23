@@ -68,7 +68,8 @@ class RecoveredReference {
   };
 }
 
-/// A declaration or file whose analysis failed; the run went on without it.
+/// A declaration, file or directory whose analysis failed; the run went on
+/// without it.
 class AnalysisProblem {
   const AnalysisProblem({
     required this.summary,
@@ -185,7 +186,8 @@ class FinderResult {
   final List<RecoveredReference> recoveredReferences;
 
   /// What the run could not analyze. Affected code is kept, so a problem can
-  /// hide a finding but never adds one.
+  /// hide a finding. Only a file or directory that can't be read can add one,
+  /// because the uses in it are not counted.
   final List<AnalysisProblem> problems;
 
   /// The classes, mixins and extensions that `--remove` leaves with an empty

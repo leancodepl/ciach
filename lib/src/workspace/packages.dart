@@ -14,9 +14,12 @@ import 'package:path/path.dart' as p;
 typedef PackageTree = ({Set<String> dartFiles, Set<String> libDirs});
 
 /// Walks [root], never entering a skipped directory; see [filesUnder] for
-/// [skipUnlistable]. Paths are absolute and normalized.
-PackageTree scanPackageTree(String root, {bool skipUnlistable = false}) {
-  final files = filesUnder(.new(root), skipUnlistable: skipUnlistable).toList();
+/// [onUnlistable]. Paths are absolute and normalized.
+PackageTree scanPackageTree(
+  String root, {
+  void Function(FileSystemException)? onUnlistable,
+}) {
+  final files = filesUnder(.new(root), onUnlistable: onUnlistable).toList();
   return (
     dartFiles: files.where((file) => file.endsWith('.dart')).toSet(),
     libDirs: {
@@ -36,7 +39,7 @@ Set<String> dartFilesUnder({
 }) => {
   ...scanPackageTree(rootPath).dartFiles,
   if (analysisRoot != rootPath)
-    ...scanPackageTree(analysisRoot, skipUnlistable: true).dartFiles,
+    ...scanPackageTree(analysisRoot, onUnlistable: (_) {}).dartFiles,
 };
 
 /// The text of the file at [path]; `null` when it cannot be read.
