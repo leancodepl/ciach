@@ -65,8 +65,8 @@ extension StructuralChecks on SourceIndex {
       }.contains(member.containerOutline?.element.kind);
 
   /// Whether [field] is `external`, as the fields of an FFI struct are: native
-  /// code or JavaScript can read it. Also true when the selection range at its
-  /// name isn't cached.
+  /// code or JavaScript can read it. Also true when the server sent no syntax
+  /// node for its name, so that a field that may be `external` isn't reported.
   bool isExternalField(Candidate field) {
     final path = field.path;
     final name = field.symbol.selectionRange.start;
