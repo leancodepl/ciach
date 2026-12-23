@@ -292,10 +292,9 @@ final class _OwnLineComments {
   /// Whether removing [spans] takes code out of [range] and leaves only
   /// whitespace there.
   bool _empties(List<Span> spans, Span range) {
-    final inside = [
-      for (final span in spans)
-        if (span.end > range.start && span.start < range.end) span,
-    ];
+    final inside = spans
+        .where((span) => span.end > range.start && span.start < range.end)
+        .toList();
     bool isBlank(int start, int end) =>
         (nextNonWhitespace(_content, start) ?? end) >= end;
     return inside.isNotEmpty &&
