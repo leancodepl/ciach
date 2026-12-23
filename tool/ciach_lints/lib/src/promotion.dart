@@ -35,6 +35,13 @@ bool isPromotable(Expression value) => switch (value) {
   _ => false,
 };
 
+/// Whether [node] assigns [variable].
+bool assigns(AstNode node, Element variable) {
+  final writes = _Writes(variable);
+  node.accept(writes);
+  return writes.functions.isNotEmpty;
+}
+
 /// Whether [element] reads a field that a null check can promote: a private
 /// final field.
 bool _isPromotableField(Element? element) => switch (element) {

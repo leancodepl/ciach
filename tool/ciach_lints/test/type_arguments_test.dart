@@ -65,6 +65,43 @@ class TypeArgumentsTest() extends AnalysisRuleTest {
     return infersTypeArguments(finder.found);
   }
 
+  /// Returns the [parameterTypeOf] the first `1` in [code], as source.
+  Future<String?> parameterType(String code) async {
+    final source = '$_declarations$code';
+    final file = newFile(testFile.path, source);
+    final unit = await resolveFile(file.path);
+    expect(unit.diagnostics, isEmpty);
+    final finder = _NodeFinder(source.lastIndexOf('1'), 1);
+    unit.unit.accept(finder);
+    return parameterTypeOf(finder.found! as Expression)?.getDisplayString();
+  }
+
+  Future<void> test_parameterTypeOfPositionalAndNamedArguments() async {
+    expect(
+      [
+        await parameterType('final x = Plain(1);'),
+        await parameterType(
+          'void show({Object? value}) {} void f() => show(value: 1);',
+        ),
+        await parameterType('final x = pick<num>(1);'),
+      ],
+      ['int?', 'Object?', 'num'],
+    );
+  }
+
+  Future<void> test_inferredCallAndOtherNodesHaveNoParameterType() async {
+    expect(
+      [
+        await parameterType('final x = pick(1);'),
+        await parameterType(
+          'void show<T>({T? value}) {} void f() => show(value: 1);',
+        ),
+        await parameterType('final x = 1;'),
+      ],
+      [null, null, null],
+    );
+  }
+
   Future<void> test_genericCallWithoutTypeArgumentsInfersThem() async {
     expect(await infers('final int x = pick(1);', 'pick(1)'), isTrue);
   }

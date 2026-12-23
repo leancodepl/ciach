@@ -45,6 +45,31 @@ class PromotionTest() extends AnalysisRuleTest {
     return isPromotable(argument.value!);
   }
 
+  /// Returns whether [code], a function `f` with a variable `n`, assigns `n`.
+  Future<bool> assignsN(String code) async {
+    final file = newFile(testFile.path, code);
+    final unit = await resolveFile(file.path);
+    expect(unit.diagnostics, isEmpty);
+    final function = unit.unit.declarations.single as FunctionDeclaration;
+    final parameter = function.functionExpression.parameters!.parameters.first;
+    return assigns(function, parameter.declaredFragment!.element);
+  }
+
+  Future<void> test_assignmentIncrementAndPatternAssignVariable() async {
+    expect(
+      [
+        await assignsN('void f(int n) => n = 1;'),
+        await assignsN('void f(int n) => n++;'),
+        await assignsN('void f(int n) => (n, _) = (1, 2);'),
+      ],
+      [true, true, true],
+    );
+  }
+
+  Future<void> test_readAndOtherAssignmentDoNotAssignVariable() async {
+    expect(await assignsN('void f(int n, int m) => m = n;'), isFalse);
+  }
+
   Future<void> test_localVariableIsPromotable() async {
     expect(
       await promotes('''
