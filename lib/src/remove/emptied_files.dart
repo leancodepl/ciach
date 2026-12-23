@@ -15,15 +15,23 @@ final _log = Logger('ciach.remover');
 
 /// Deletes the [paths] (absolute) left with only `library`/`import`/`part of`
 /// directives, dropping the directives naming them under [rootPath]. One that
-/// `export`s, owns a `part`, or sits in a conditional import stays.
-List<DeletedFile> deleteEmptiedFiles(Set<String> paths, String rootPath) {
+/// `export`s, owns a `part`, or sits in a conditional import stays. So does
+/// one that a file outside [rootPath] but under [analysisRootPath] names,
+/// because `--remove` changes only the scanned package; `kept` lists it.
+({List<DeletedFile> deleted, List<KeptFile> kept}) deleteEmptiedFiles(
+  Set<String> paths,
+  String rootPath, {
+  String? analysisRootPath,
+}) {
   if (paths.isEmpty) {
-    return const [];
+    return (deleted: const [], kept: const []);
   }
   final root = rootPath.absoluteNormalized;
-  final package = _Package(root);
+  final analysisRoot = (analysisRootPath ?? rootPath).absoluteNormalized;
+  final package = _Package(root, analysisRoot);
   final pending = paths.map(p.normalize).toSet();
   final deleted = <DeletedFile>[];
+  final kept = <KeptFile>[];
 
   // Dropping a `part`/`export` line can empty that file in turn, and a deleted
   // file no longer keeps the files it names in a conditional import.
@@ -31,13 +39,26 @@ List<DeletedFile> deleteEmptiedFiles(Set<String> paths, String rootPath) {
   while (progressed) {
     progressed = false;
     for (final path in pending.sorted()) {
-      if (_deleteIfEmptied(package, path, pending, root) case final file?) {
+      final outside = package.isEmptied(path)
+          ? package.outsideFilesNaming(path)
+          : const <String>[];
+      if (outside.isNotEmpty) {
+        pending.remove(path);
+        kept.add((
+          filePath: relativePosix(path, root),
+          namedIn: [
+            for (final path in outside)
+              relativeUsagePosix(path, root, analysisRoot),
+          ],
+        ));
+      } else if (_deleteIfEmptied(package, path, pending, root)
+          case final file?) {
         deleted.add(file);
         progressed = true;
       }
     }
   }
-  return deleted;
+  return (deleted: deleted, kept: kept);
 }
 
 /// Deletes [path] if nothing but directives is left in it, dropping the
@@ -48,12 +69,11 @@ DeletedFile? _deleteIfEmptied(
   Set<String> pending,
   String root,
 ) {
-  final content = package.content(path);
-  if (content == null) {
+  if (package.content(path) == null) {
     pending.remove(path);
     return null;
   }
-  if (!isDirectiveOnly(content)) {
+  if (!package.isEmptied(path)) {
     return null;
   }
   final links = package.linksTo(path);
@@ -86,11 +106,20 @@ typedef _Span = ({int start, int end});
 
 enum _Link { none, droppable, blocking }
 
-/// The package's Dart files, contents cached across the rewrites.
+/// The Dart files of the package at a root, contents cached across the
+/// rewrites, and the ones outside it that the analysis root holds.
 final class _Package {
-  _Package(String root) : _files = scanPackageTree(root).dartFiles;
+  factory _Package(String root, String analysisRoot) {
+    final files = scanPackageTree(
+      analysisRoot,
+    ).dartFiles.groupSetsBy((path) => p.isWithin(root, path));
+    return ._(files[true] ?? {}, files[false] ?? const {});
+  }
+
+  _Package._(this._files, this._outsideFiles);
 
   final Set<String> _files;
+  final Set<String> _outsideFiles;
   final _packages = PackageResolver();
   final _contents = CachedMap<String, String?>(readSource);
   late final _directives = CachedMap<String, List<Directive>>(
@@ -101,6 +130,19 @@ final class _Package {
 
   /// The directives in [path], none when it can't be read.
   List<Directive> directives(String path) => _directives[path];
+
+  /// Whether nothing but inert directives is left in the file at [path].
+  bool isEmptied(String path) => content(path)?.let(isDirectiveOnly) ?? false;
+
+  /// The files outside the package with a directive that names [target],
+  /// sorted.
+  List<String> outsideFilesNaming(String target) => [
+    for (final path in _outsideFiles)
+      // Only a file that may name it is parsed: stripping comments is slow.
+      if ((content(path)?.contains(p.basename(target)) ?? false) &&
+          directives(path).any((d) => _link(d, path, target) != .none))
+        path,
+  ]..sort();
 
   /// Spans to drop per file, or `null` when a directive naming [target] can't
   /// be dropped.
@@ -117,8 +159,12 @@ final class _Package {
           case .blocking:
             return null;
           case .droppable:
+            final start = _startOf(directive);
+            if (start == null) {
+              return null;
+            }
             spans.putIfAbsent(path, () => []).add((
-              start: directive.start,
+              start: start,
               end: directive.end,
             ));
         }
@@ -126,6 +172,12 @@ final class _Package {
     }
     return spans;
   }
+
+  /// Where to cut [directive]: an `export` goes with its annotations. Those of
+  /// an `import` stay, because `@TestOn('vm')` above the first one applies to
+  /// the whole file.
+  static int? _startOf(Directive directive) =>
+      directive.isImport ? directive.start : directive.startWithAnnotations;
 
   _Link _link(Directive directive, String from, String target) {
     var link = _Link.none;

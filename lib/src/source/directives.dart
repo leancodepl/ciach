@@ -24,6 +24,18 @@ extension type Directive._(RegExpMatch _match) {
 
   int get end => _match.end;
 
+  /// Where the annotations of this directive start, or [start] when it has
+  /// none. `null` when they can't be read, such as the ones with type
+  /// arguments.
+  int? get startWithAnnotations {
+    final before = _match.input.substring(0, start);
+    final from = _annotationsAtEnd.firstMatch(before)!.start;
+    final previous = previousNonWhitespace(before, from);
+    return previous == null || before[previous] == ';'
+        ? before.length - before.substring(from).trimLeft().length
+        : null;
+  }
+
   bool get isImport => keyword == 'import';
 
   bool get isPartOf => keyword == 'part' && _partOf.hasMatch(body);
@@ -103,8 +115,7 @@ final _maybePart = directivePattern(r'part\b');
 RegExp directivePattern(String directive) =>
     .new('$_directiveStart$directive', multiLine: true);
 
-const _directiveStart =
-    r'(?<=^[ \t]*|;[ \t]*|^[ \t]*@[\w$.]+(?:\(.*\))?[ \t]+)';
+const _directiveStart = r'(?<=(?:^|;)[ \t]*(?:@[\w$.]+(?:\(.*\))?[ \t]+)*)';
 
 /// Whether [content] has nothing but comments and `library`, `import` or
 /// `part of` directives. An `export` or `part` directive counts as content: the
@@ -161,6 +172,12 @@ final _identifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
 
 final _directive = directivePattern(
   r'(?<keyword>import|export|part)\s+(?<body>[^;]*);',
+);
+
+/// The annotations at the end of a text, such as `@Deprecated('Use (a).')`,
+/// whose arguments can hold strings and one level of parentheses.
+final _annotationsAtEnd = RegExp(
+  r'''(?:@[\w$.]+(?:\((?:[^()'"]|'[^'\n]*'|"[^"\n]*"|\([^()]*\))*\))?\s*)*$''',
 );
 
 final _partOf = RegExp(r'^of\b');

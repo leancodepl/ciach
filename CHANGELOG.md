@@ -5,6 +5,13 @@
   a deleted file, which broke the build, and code that only the second one
   exports from a package in `exported-packages` was reported as unused.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
+- `--remove` with `--analysis-root` no longer deletes an empty file that
+  another package imports or exports, which broke the build of that package.
+  It lists the file and what names it.
+  ([#215](https://github.com/leancodepl/ciach/pull/215))
+- Fix `--remove` leaving the annotations of an `export` that it deletes, such
+  as `@Deprecated('Use a.')`. At the end of a file, that broke the build.
+  ([#215](https://github.com/leancodepl/ciach/pull/215))
 
 ## 0.8.0
 
