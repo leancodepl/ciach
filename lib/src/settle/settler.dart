@@ -406,7 +406,7 @@ final class Settler {
         (i) => reportOnlyTypes.containsKey(candidates[i].containerKey),
       );
     _removableBefore.addAll(removable);
-    for (final (i, finding) in await _clauseOnly.findings(
+    for (final (:candidate, :finding) in await _clauseOnly.findings(
       client,
       candidates,
       statuses,
@@ -418,7 +418,7 @@ final class Settler {
       rootPath,
     )) {
       cut.add(finding);
-      cutCandidateOf[finding] = i;
+      cutCandidateOf[finding] = candidate;
     }
     _wholeTypes.report(
       cut,

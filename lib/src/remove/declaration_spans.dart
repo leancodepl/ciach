@@ -24,7 +24,7 @@ Span? spanFor(
   var end = baseEnd;
 
   if (decl.isEnumValue) {
-    (start, end) = _extendEnumValue(
+    (:start, :end) = _extendEnumValue(
       content,
       valueStart: fullStart,
       baseStart: baseStart,
@@ -44,7 +44,7 @@ Span? spanFor(
 /// consuming a trailing comma (keeps the shape for the common
 /// trailing-comma style); falls back to the leading comma for the last value
 /// in a list without one.
-(int, int) _extendEnumValue(
+({int start, int end}) _extendEnumValue(
   String content, {
   required int valueStart,
   required int baseStart,
@@ -54,13 +54,13 @@ Span? spanFor(
   if (forward != null && content[forward] == ',') {
     // Swallow the blank after the comma too, but stop at a line break so a
     // multi-line enum's indentation stays intact.
-    return (valueStart, skipSameLineBlank(content, forward + 1));
+    return (start: valueStart, end: skipSameLineBlank(content, forward + 1));
   }
   final backward = previousNonWhitespace(content, valueStart);
   if (backward != null && content[backward] == ',') {
-    return (backward, baseEnd);
+    return (start: backward, end: baseEnd);
   }
-  return (valueStart, baseEnd);
+  return (start: valueStart, end: baseEnd);
 }
 
 /// Drops the separator comma left dangling when a compact single-line enum

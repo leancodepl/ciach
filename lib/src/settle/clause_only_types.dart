@@ -46,7 +46,7 @@ final class ClauseOnlyTypes {
   /// no finding. Selection ranges are fetched only for the clauses of these
   /// types. [refsByCandidate] still holds the references into [deadSpans],
   /// which name what a type is only referenced from.
-  Future<List<(int, UnusedDeclaration)>> findings(
+  Future<List<({int candidate, UnusedDeclaration finding})>> findings(
     LspClient client,
     List<Candidate> candidates,
     List<RefStatus> statuses,
@@ -104,8 +104,8 @@ final class ClauseOnlyTypes {
     return [
       for (final MapEntry(key: i, value: entries) in entriesOf.entries)
         (
-          i,
-          _verdict.finding(
+          candidate: i,
+          finding: _verdict.finding(
             candidates[i],
             rootPath,
             coupledRemovals: [for (final entry in entries) cuts[entry]!],

@@ -28,9 +28,11 @@ void main() {
   group('doc-only types', () {
     const fixture = ['lib/scenarios/doc_only_types.dart'];
 
-    Set<(String, bool, String?)> findings(FinderResult result) => {
+    Set<({String name, bool removalBlocked, String? hint})> findings(
+      FinderResult result,
+    ) => {
       for (final d in result.unused)
-        (d.qualifiedName, d.removalBlocked, d.hint),
+        (name: d.qualifiedName, removalBlocked: d.removalBlocked, hint: d.hint),
     };
 
     for (final transitive in [false, true]) {
@@ -47,10 +49,22 @@ void main() {
             'Tinted',
           });
           expect(findings(result), {
-            ('SafeInset', true, Verdict.docOnlyTypeHint),
-            ('Hue', true, Verdict.docOnlyTypeHint),
-            ('Padded', true, Verdict.docOnlyTypeHint),
-            ('Shade.tint', true, Verdict.overriddenHint),
+            (
+              name: 'SafeInset',
+              removalBlocked: true,
+              hint: Verdict.docOnlyTypeHint,
+            ),
+            (name: 'Hue', removalBlocked: true, hint: Verdict.docOnlyTypeHint),
+            (
+              name: 'Padded',
+              removalBlocked: true,
+              hint: Verdict.docOnlyTypeHint,
+            ),
+            (
+              name: 'Shade.tint',
+              removalBlocked: true,
+              hint: Verdict.overriddenHint,
+            ),
           });
         },
       );

@@ -44,26 +44,26 @@ _Rgba _rgba(img.Image image, int x, int y) {
 // Both pixels are blended onto white and compared in the YIQ space, weighting
 // luma over chroma.
 double _colorDelta(_Rgba a, _Rgba b) {
-  final (r1, g1, b1) = _blend(a);
-  final (r2, g2, b2) = _blend(b);
+  final (r: r1, g: g1, b: b1) = _blend(a);
+  final (r: r2, g: g2, b: b2) = _blend(b);
   final y = _y(r1, g1, b1) - _y(r2, g2, b2);
   final i = _i(r1, g1, b1) - _i(r2, g2, b2);
   final q = _q(r1, g1, b1) - _q(r2, g2, b2);
   return 0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q;
 }
 
-(double, double, double) _blend(_Rgba c) {
+({double r, double g, double b}) _blend(_Rgba c) {
   final (r, g, b, a) = c;
   final alpha = a / 255;
   return (
-    255 + (r - 255) * alpha,
-    255 + (g - 255) * alpha,
-    255 + (b - 255) * alpha,
+    r: 255 + (r - 255) * alpha,
+    g: 255 + (g - 255) * alpha,
+    b: 255 + (b - 255) * alpha,
   );
 }
 
 int _luma(_Rgba c) {
-  final (r, g, b) = _blend(c);
+  final (:r, :g, :b) = _blend(c);
   return _y(r, g, b).round();
 }
 
