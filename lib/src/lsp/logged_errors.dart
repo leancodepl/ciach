@@ -24,35 +24,33 @@ final class LoggedErrors {
     (_) => .new(),
   );
 
-  final _logs = _Counter();
+  final _logCounts = <String, int>{};
 
-  final _requests = _Counter();
+  final _requestCounts = <String, int>{};
 
   void add(String log) {
     const separator = ': ';
     if (log.split(separator) case [final message, _, ...]) {
-      _exceptions[(message, _logs.add(message))].complete(
-        log.substring(message.length + separator.length),
-      );
+      final exception = log.substring(message.length + separator.length);
+      _next(message, _logCounts).complete(exception);
     }
   }
 
   /// Returns the exception that the server logs for a request that failed with
   /// [message], or `null` when it logs none within a second.
   Future<String?> take(String message) async {
+    final exception = _next(message, _requestCounts);
     try {
-      return await _exceptions[(message, _requests.add(message))].future
-          .timeout(const .new(seconds: 1));
+      return await exception.future.timeout(const .new(seconds: 1));
     } on TimeoutException {
       return null;
     }
   }
-}
 
-/// Counts how often each message occurs.
-final class _Counter {
-  final _counts = CachedMap<String, int>((_) => 0);
-
-  /// Counts [message], and returns how often it occurred before.
-  int add(String message) => _counts[message]++;
+  /// Returns the next exception for [message], and counts it in [counts].
+  Completer<String> _next(String message, Map<String, int> counts) =>
+      _exceptions[(
+        message,
+        counts.update(message, (count) => count + 1, ifAbsent: () => 0),
+      )];
 }
