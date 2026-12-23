@@ -378,12 +378,7 @@ class Ciach {
       settled = (
         unused: [
           ...declarations.unused,
-          for (final field in declarations.neverRead) field.finding,
-          ...withoutParametersThatSet(
-            declarations.neverRead,
-            parameters,
-            rootPath,
-          ),
+          ...withParameters(declarations.neverRead, parameters, rootPath),
         ].sorted(compareByLocation),
         docOnly: declarations.docOnly,
         testOnly: declarations.testOnly,

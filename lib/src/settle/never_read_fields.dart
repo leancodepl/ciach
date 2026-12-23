@@ -40,10 +40,11 @@ const _uncheckedField =
 /// that set it.
 typedef NeverReadField = ({UnusedDeclaration finding, Set<Location> setters});
 
-/// Returns [parameters], the findings for parameters, less each one that sets
-/// one of [fields], such as `this.x`, or that declares it, such as
-/// `final int x` in a primary constructor: the finding for the field covers it.
-List<UnusedDeclaration> withoutParametersThatSet(
+/// Returns the findings for [fields], and the findings for parameters in
+/// [parameters]. A parameter that sets one of [fields], such as `this.x`, or that
+/// declares it, such as `final int x` in a primary constructor, is left out: the
+/// finding for the field covers it.
+List<UnusedDeclaration> withParameters(
   List<NeverReadField> fields,
   List<UnusedDeclaration> parameters,
   String rootPath,
@@ -59,15 +60,16 @@ List<UnusedDeclaration> withoutParametersThatSet(
         ),
     ],
   };
-  return parameters
-      .whereNot(
-        (parameter) => covered.contains((
-          parameter.filePath,
-          parameter.line,
-          parameter.column,
-        )),
-      )
-      .toList();
+  return [
+    for (final (:finding, setters: _) in fields) finding,
+    ...parameters.whereNot(
+      (parameter) => covered.contains((
+        parameter.filePath,
+        parameter.line,
+        parameter.column,
+      )),
+    ),
+  ];
 }
 
 /// Finds the fields that code sets but never reads. Copying a field into the
