@@ -141,6 +141,73 @@ void main() => usedByApp();
     expect(File(appFile).readAsStringSync(), before);
   });
 
+  test(
+    '--remove keeps an empty file that a sibling package exports, and deletes one that only the package names',
+    () async {
+      write('pkgs/core/lib/exported.dart', 'void deadExported() {}\n');
+      write('pkgs/core/lib/own.dart', 'void deadOwn() {}\n');
+      write('pkgs/core/lib/barrel.dart', "export 'own.dart';\n");
+      write(
+        'pkgs/app/lib/barrel.dart',
+        "export 'package:core/exported.dart';\n",
+      );
+      final result = await run(analysisRoot: repo.path);
+
+      final removal = removeDeclarations(
+        result.unused,
+        corePath,
+        analysisRootPath: repo.path,
+      );
+
+      expect(removal.keptFiles.single.filePath, 'lib/exported.dart');
+      expect(removal.keptFiles.single.namedIn, ['pkgs/app/lib/barrel.dart']);
+      expect(File(p.join(corePath, 'lib', 'exported.dart')).existsSync(), true);
+      expect(removal.deletedFiles.map((d) => d.filePath), [
+        'lib/own.dart',
+        'lib/barrel.dart',
+      ]);
+    },
+  );
+
+  test('a kept file that names a deleted one is listed once', () async {
+    write('pkgs/core/lib/a.dart', '''
+import 'b.dart';
+void deadA() {}
+''');
+    write('pkgs/core/lib/b.dart', 'void deadB() {}\n');
+    write('pkgs/app/lib/barrel.dart', "export 'package:core/a.dart';\n");
+    final result = await run(analysisRoot: repo.path);
+
+    final removal = removeDeclarations(
+      result.unused,
+      corePath,
+      analysisRootPath: repo.path,
+    );
+
+    expect(removal.keptFiles.map((k) => k.filePath), ['lib/a.dart']);
+    expect(removal.deletedFiles.single.filePath, 'lib/b.dart');
+  });
+
+  test('--remove edits a package in a directory named build', () {
+    write('build/lib/dead.dart', '');
+    write('build/lib/barrel.dart', '''
+export 'dead.dart';
+void f() {}
+''');
+
+    removeDeclarations(
+      const [],
+      p.join(repo.path, 'build'),
+      analysisRootPath: repo.path,
+      emptyFiles: const ['lib/dead.dart'],
+    );
+
+    expect(
+      File(p.join(repo.path, 'build/lib/barrel.dart')).readAsStringSync(),
+      'void f() {}\n',
+    );
+  });
+
   group('a pub workspace', () {
     late String workspace;
 
@@ -224,6 +291,32 @@ dependencies:
             '`--analysis-root ${p.relative(repo.path)}` counts them, `--analysis-root ${p.relative(workspace)}` silences this.',
           ),
         );
+      },
+    );
+
+    test(
+      '--remove keeps an empty file that another member exports, unless the analysis root is the member itself',
+      () async {
+        write('ws/core/lib/gone.dart', 'class Gone {}\n');
+        write('ws/app/lib/barrel.dart', "export 'package:core/gone.dart';\n");
+        final core = p.join(workspace, 'core');
+        final result = await runCore();
+
+        final removal = removeDeclarations(result.unused, core);
+
+        expect(namesOf(result), {'Dead', 'Gone'});
+        expect(removal.keptFiles.single.filePath, 'lib/gone.dart');
+        expect(removal.keptFiles.single.namedIn, ['app/lib/barrel.dart']);
+        expect(removal.deletedFiles, isEmpty);
+
+        final narrow = removeDeclarations(
+          const [],
+          core,
+          analysisRootPath: core,
+          emptyFiles: const ['lib/gone.dart'],
+        );
+
+        expect(narrow.deletedFiles.single.filePath, 'lib/gone.dart');
       },
     );
   });

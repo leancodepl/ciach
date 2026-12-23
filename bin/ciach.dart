@@ -138,7 +138,7 @@ Future<int> _scan(CiachContext context) async {
   writeReport(_console, result, resolved, rootPath);
 
   if (result.hasFindings && resolved.remove) {
-    _removeUnused(result, rootPath, resolved);
+    _removeUnused(result, options, resolved);
   } else if (result.hasFindings) {
     _log.fine('Leaving the findings in place; --remove was not given.');
   }
@@ -150,7 +150,7 @@ Future<int> _scan(CiachContext context) async {
 /// it.
 void _removeUnused(
   FinderResult result,
-  String rootPath,
+  FinderOptions options,
   ResolvedOptions resolved,
 ) {
   // Report-only findings are left in place, so counting them would promise an
@@ -200,7 +200,8 @@ void _removeUnused(
 
   final removal = removeDeclarations(
     result.unused,
-    rootPath,
+    options.rootPath,
+    analysisRootPath: options.analysisRootPath,
     emptyFiles: result.emptyFiles,
     rangeComments: resolved.rangeComments,
   );

@@ -129,6 +129,15 @@ String removalReport(
       'Deleted ${plural(deleted.length, 'empty file', 'empty files')}:',
       for (final file in deleted) '  ${file.filePath}',
     ],
+    if (removal.keptFiles case final kept when kept.isNotEmpty) ...[
+      style.caution(
+        'Kept ${plural(kept.length, 'empty file', 'empty files')} because code outside the scanned package imports or exports ${pluralWord(kept.length, 'it', 'them')}:',
+      ),
+      for (final (:filePath, :namedIn) in kept) ...[
+        '  $filePath',
+        for (final path in namedIn) '    $path',
+      ],
+    ],
     if (emptied.isNotEmpty) ...[
       style.caution(
         'Left ${plural(emptied.length, 'declaration', 'declarations')} empty because other code still uses them:',
