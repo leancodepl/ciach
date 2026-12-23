@@ -52,11 +52,14 @@ final class Directive {
 
   bool get isPartOf => keyword == 'part' && _partOf.hasMatch(body);
 
-  /// Whether it passes nothing on, unlike an `export` or a `part`.
-  bool get isInert => switch (keyword) {
-    'library' || 'import' => true,
-    _ => isPartOf,
-  };
+  /// Whether it passes nothing on, unlike an `export` or a `part`, and has no
+  /// annotations: a code generator may read `@GenerateMocks([A])`.
+  bool get isInert =>
+      !isAnnotated &&
+      switch (keyword) {
+        'library' || 'import' => true,
+        _ => isPartOf,
+      };
 
   /// Whether it has an `if (…)` clause.
   bool get isConditional => _condition.hasMatch(body);
@@ -117,13 +120,12 @@ Iterable<Directive> _partDirectivesIn(String path) =>
     Directive.allIn(readSource(path) ?? '').where((d) => d.keyword == 'part');
 
 /// Whether [content] has nothing but comments and `library`, `import` or
-/// `part of` directives. An `export` or `part` directive counts as content: the
-/// file passes something on. So does an annotated directive, because a code
-/// generator may read `@GenerateMocks([A])`. Reads only up to the first other token.
+/// `part of` directives without annotations. Any other directive counts as
+/// content. Reads only up to the first other token.
 bool isDirectiveOnly(String content) {
   var end = 0;
   for (final directive in Directive.allIn(content)) {
-    if (directive.isAnnotated || !directive.isInert) {
+    if (!directive.isInert) {
       return false;
     }
     end = directive.end;
@@ -169,21 +171,18 @@ Directive? _directiveAt(String content, int from) {
 /// The index just past the annotation at [from], such as `@A<int>.b(1)`, or
 /// `null` when a bracket in it isn't closed.
 int? _annotationEnd(String content, int from) {
-  var end = _wordEnd(content, from + 1);
-  while (true) {
+  int? end = _wordEnd(content, from + 1);
+  while (end != null) {
     final next = skipCommentsAndWhitespace(content, end);
     if (content.startsWith('.', next)) {
       end = _wordEnd(content, next + 1);
     } else if (content.startsWith('<', next) || content.startsWith('(', next)) {
-      final close = _bracketsEnd(content, next);
-      if (close == null) {
-        return null;
-      }
-      end = close;
+      end = _bracketsEnd(content, next);
     } else {
       return end;
     }
   }
+  return null;
 }
 
 /// The index just past the first identifier at or after [from], with only

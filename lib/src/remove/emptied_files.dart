@@ -16,8 +16,9 @@ final _log = Logger('ciach.remover');
 /// Deletes the [paths] (absolute) left with only `library`/`import`/`part of`
 /// directives, dropping the directives naming them under [rootPath]. One that
 /// `export`s, owns a `part`, sits in a conditional import, or is named by a
-/// directive whose annotations would be lost stays. So does one that a file outside [rootPath] but under [analysisRootPath] names,
-/// because `--remove` changes only the scanned package; `kept` lists it.
+/// directive whose annotations would be lost stays. So does one that a file
+/// outside [rootPath] but under [analysisRootPath] names, because `--remove`
+/// changes only the scanned package; `kept` lists it.
 ({List<DeletedFile> deleted, List<KeptFile> kept}) deleteEmptiedFiles(
   Set<String> paths,
   String rootPath, {
@@ -149,12 +150,13 @@ final class _Package {
             links.putIfAbsent(path, () => []).add(directive);
         }
       }
-      if (links[path] case final named?
-          when named.any((directive) => directive.isAnnotated) &&
-              // Only a directive may take over the annotations: they would
-              // change what a declaration means, as `@internal` does.
-              identical(named.last, directives(path).last)) {
-        return null;
+      if (links[path] case final named?) {
+        // Only a directive may take over the annotations of an `import`: they
+        // would change what a declaration means, as `@internal` does.
+        final isLast = identical(named.last, directives(path).last);
+        if (named.any((d) => d.isAnnotated && (!d.isImport || isLast))) {
+          return null;
+        }
       }
     }
     return links;
@@ -177,10 +179,7 @@ final class _Package {
     if (link == .none) {
       return link;
     }
-    final losesAnnotations = directive.isAnnotated && !directive.isImport;
-    return directive.isPartOf || directive.isConditional || losesAnnotations
-        ? .blocking
-        : link;
+    return directive.isPartOf || directive.isConditional ? .blocking : link;
   }
 
   /// Whether an unknown package's [uri] could still mean [target].
