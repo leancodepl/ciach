@@ -147,11 +147,11 @@ List<List<Component>> highlightLines(String source, Language language) {
     () => .new(language: language.name, theme: _theme),
   );
   final lines = <List<Component>>[<Component>[]];
-  for (final (text, className) in _flatten(highlighter.highlight(source))) {
+  for (final (:text, :className) in _flatten(highlighter.highlight(source))) {
     final parts = text.split('\n');
     for (final (index, part) in parts.indexed) {
       if (index > 0) {
-        lines.add(<Component>[]);
+        lines.add([]);
       }
       if (part.isEmpty) {
         continue;
@@ -166,10 +166,12 @@ List<List<Component>> highlightLines(String source, Language language) {
   return lines;
 }
 
-/// Walks the span tree into `(text, class)` runs, in document order.
-Iterable<(String, ClassName?)> _flatten(sh.TextSpan node) sync* {
+/// Returns the runs of text under [node], with their class, in document order.
+Iterable<({String text, ClassName? className})> _flatten(
+  sh.TextSpan node,
+) sync* {
   if (node.text case final text?) {
-    yield (text, _classFor(node.scopes));
+    yield (text: text, className: _classFor(node.scopes));
   }
   for (final child in node.children) {
     yield* _flatten(child);

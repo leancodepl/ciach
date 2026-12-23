@@ -5,9 +5,10 @@ import 'dart:io';
 
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/options.dart';
-import 'package:ciach/src/util/log.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import '../support/finder_log.dart';
 
 import '../support/package_config.dart';
 
@@ -142,6 +143,9 @@ class _StringsDelegate {
 }
 
 Strings lookupStrings(String locale) => throw UnsupportedError(locale);
+
+/// A getter outside the localizations class, which is not a message.
+String get unusedTopLevelGetter => '';
 ''');
     write('lib/l10n/strings_pl.dart', 'class StringsPl {}');
     write('lib/js.dart', '''
@@ -210,16 +214,7 @@ void unusedRouteHelper() {}
   }
 
   test('declarations the project config names are not reported, and why', () async {
-    final lines = <String>[];
-    final level = Logger.root.level;
-    Logger.root.level = .FINE;
-    final logging = Logger.root.onRecord
-        .where((r) => r.loggerName == 'ciach.finder')
-        .listen((r) => lines.add(r.message));
-    addTearDown(() {
-      Logger.root.level = level;
-      return logging.cancel();
-    });
+    final lines = finderLog(.FINE);
 
     final result = await Ciach(detected()).run();
 
@@ -280,10 +275,9 @@ void unusedRouteHelper() {}
         detectedCi: null,
       );
       final result = await Ciach(resolved.finderOptions()).run();
-      final translations = [
-        for (final d in result.unused)
-          if (d.filePath.startsWith('lib/l10n/')) d,
-      ];
+      final translations = result.unused
+          .where((d) => d.filePath.startsWith('lib/l10n/'))
+          .toList();
 
       // The code gen-l10n writes around the messages is not reported.
       expect(translations.map((d) => d.qualifiedName), [

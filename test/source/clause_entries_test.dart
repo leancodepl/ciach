@@ -34,16 +34,18 @@ void main() {
   });
 
   /// Writes [source] to a new file and caches its semantic tokens.
-  Future<(String, SourceIndex, ReferenceFetch)> index(String source) async {
+  Future<({String path, SourceIndex sources, ReferenceFetch fetch})> index(
+    String source,
+  ) async {
     final path = p.join(tempDir.path, 'lib${files++}.dart');
     File(path).writeAsStringSync(source);
     client.didOpen(File(path).uri, source);
     final sources = SourceIndex()..cacheLines(path, source.split('\n'));
     await sources.semanticTokensOf(client, path);
     return (
-      path,
-      sources,
-      ReferenceFetch(
+      path: path,
+      sources: sources,
+      fetch: ReferenceFetch(
         options: .new(rootPath: tempDir.path),
         sources: sources,
       ),
@@ -53,12 +55,16 @@ void main() {
   /// Returns the clause entries for [names], searched for in [source] after the
   /// text [clause], as `clauseEntryAt` reads them once the selection ranges at
   /// the names are fetched.
-  Future<(String, SourceIndex, ReferenceFetch, List<ClauseEntry?>)> entriesIn(
-    String source,
-    String clause,
-    List<String> names,
-  ) async {
-    final (path, sources, fetch) = await index(source);
+  Future<
+    ({
+      String path,
+      SourceIndex sources,
+      ReferenceFetch fetch,
+      List<ClauseEntry?> entries,
+    })
+  >
+  entriesIn(String source, String clause, List<String> names) async {
+    final (:path, :sources, :fetch) = await index(source);
     final unit = await client.outline(File(path).uri);
     final clauseStart = source.indexOf(clause);
     int nameAt(String name) {
@@ -78,10 +84,10 @@ void main() {
       path: {for (final range in ranges) range.start},
     });
     return (
-      path,
-      sources,
-      fetch,
-      [
+      path: path,
+      sources: sources,
+      fetch: fetch,
+      entries: [
         for (final (i, range) in ranges.indexed)
           sources.clauseEntryAt(
             .new(uri: File(path).uri.toString(), range: range),
@@ -95,7 +101,7 @@ void main() {
   /// Returns [source] after removing the [cut] names from the clause that
   /// starts with [clause], fetching selection ranges as the settler does.
   Future<String> cutFrom(String source, String clause, List<String> cut) async {
-    final (path, sources, fetch, entries) = await entriesIn(
+    final (:path, :sources, :fetch, :entries) = await entriesIn(
       source,
       clause,
       cut,
@@ -138,6 +144,17 @@ mixin E {}
         ['C'],
       ),
       '${types}class A extends B // note\n {}\n',
+    );
+  });
+
+  test('removes the space before the clause after a block comment', () async {
+    expect(
+      await cutFrom(
+        '${types}class A extends B /* note */ with C {}\n',
+        'with C',
+        ['C'],
+      ),
+      '${types}class A extends B /* note */ {}\n',
     );
   });
 
@@ -219,8 +236,8 @@ ${types}abstract class A
 ${types}class A = B with C;
 class F extends B with C {}
 ''';
-      final (_, _, _, aliased) = await entriesIn(source, 'with C;', ['C']);
-      final (_, _, _, extended) = await entriesIn(source, 'with C {', ['C']);
+      final aliased = (await entriesIn(source, 'with C;', ['C'])).entries;
+      final extended = (await entriesIn(source, 'with C {', ['C'])).entries;
 
       expect(aliased.single?.keepsOne, isTrue);
       expect(extended.single?.keepsOne, isFalse);
@@ -239,11 +256,11 @@ class F extends B with C {}
   });
 
   test('returns no entry for a type argument of a clause entry', () async {
-    final (_, _, _, entries) = await entriesIn(
+    final entries = (await entriesIn(
       '${types}abstract class A implements Comparable<C> {}\n',
       'implements',
       ['C'],
-    );
+    )).entries;
 
     expect(entries.single, isNull);
   });
@@ -251,11 +268,11 @@ class F extends B with C {}
   test(
     'returns no entry for a type named outside a with or implements clause',
     () async {
-      final (_, _, _, entries) = await entriesIn(
+      final entries = (await entriesIn(
         '${types}class A extends B {}\n',
         'extends',
         ['B'],
-      );
+      )).entries;
 
       expect(entries.single, isNull);
     },

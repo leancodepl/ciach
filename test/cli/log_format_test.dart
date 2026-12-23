@@ -12,7 +12,8 @@ void main() {
     String message, {
     String logger = 'ciach.finder',
     Object? error,
-  }) => .new(level, message, logger, error, .empty);
+    StackTrace stackTrace = .empty,
+  }) => .new(level, message, logger, error, stackTrace);
 
   String line(LogFormatter f, Level level, String message) =>
       f.line(record(level, message), elapsed);
@@ -64,6 +65,28 @@ void main() {
       verbose.line(record(.INFO, 'x', logger: 'other'), elapsed),
       '[  1.2s] [other]   x\n',
     );
+  });
+
+  test('verbose stamps the time in seconds', () {
+    expect(
+      const LogFormatter(
+        verbose: true,
+      ).line(record(.INFO, 'Done'), const .new(seconds: 100)),
+      '[100.0s] [finder]  Done\n',
+    );
+  });
+
+  test('verbose shows the stack trace of a severe record', () {
+    final text = const LogFormatter(verbose: true).line(
+      record(
+        .SEVERE,
+        'ciach stopped.',
+        error: RangeError('Index'),
+        stackTrace: .fromString('#0      main (file:///x.dart:1:1)'),
+      ),
+      elapsed,
+    );
+    expect(text, contains('#0      main (file:///x.dart:1:1)'));
   });
 
   test('verbose lines up continuation lines under the message', () {

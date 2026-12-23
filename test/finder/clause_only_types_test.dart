@@ -13,13 +13,13 @@ import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:ciach/src/settle/verdict.dart';
-import 'package:ciach/src/util/log.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/finder_log.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -94,11 +94,7 @@ void main() {
       'with --transitive, removes a type that only their headers use, without reaching the round limit',
       () async {
         const fixture = ['lib/scenarios/clause_only_transitive.dart'];
-        final messages = <String>[];
-        final logging = Logger.root.onRecord
-            .where((r) => r.loggerName == 'ciach.finder')
-            .listen((r) => messages.add(r.message));
-        addTearDown(logging.cancel);
+        final messages = finderLog(.INFO);
         final copy = Directory.systemTemp.createTempSync('ciach_clauses_');
         addTearDown(() => copy.deleteSync(recursive: true));
         copyTree(.new(fixturePath), copy);
@@ -109,17 +105,33 @@ void main() {
             transitive: transitive,
           ),
         ).run();
-        Set<(String, String?, String)> findings(FinderResult result) => {
+        Set<({String name, String? hint, String onlyReferencedFrom})> findings(
+          FinderResult result,
+        ) => {
           for (final d in result.unused)
             (
-              d.qualifiedName,
-              d.hint,
-              d.onlyReferencedFrom.map((r) => r.qualifiedName).join(', '),
+              name: d.qualifiedName,
+              hint: d.hint,
+              onlyReferencedFrom: d.onlyReferencedFrom
+                  .map((r) => r.qualifiedName)
+                  .join(', '),
             ),
         };
-        const painter = ('Painter', Verdict.namedOnlyInClausesHint, '');
-        const labeled = ('Labeled', Verdict.namedOnlyInClausesHint, '');
-        const bordered = ('Bordered', Verdict.namedOnlyInClausesHint, '');
+        const painter = (
+          name: 'Painter',
+          hint: Verdict.namedOnlyInClausesHint,
+          onlyReferencedFrom: '',
+        );
+        const labeled = (
+          name: 'Labeled',
+          hint: Verdict.namedOnlyInClausesHint,
+          onlyReferencedFrom: '',
+        );
+        const bordered = (
+          name: 'Bordered',
+          hint: Verdict.namedOnlyInClausesHint,
+          onlyReferencedFrom: '',
+        );
 
         expect(findings(await run(transitive: false)), {
           painter,
@@ -128,11 +140,11 @@ void main() {
         });
         final result = await run(transitive: true);
         expect(findings(result), {
-          ('Shape', null, 'Painter'),
+          (name: 'Shape', hint: null, onlyReferencedFrom: 'Painter'),
           painter,
-          ('Label', null, 'Labeled'),
+          (name: 'Label', hint: null, onlyReferencedFrom: 'Labeled'),
           labeled,
-          ('Border', null, 'Bordered'),
+          (name: 'Border', hint: null, onlyReferencedFrom: 'Bordered'),
           bordered,
         });
         expect(messages, isNot(contains(startsWith('Stopping after'))));

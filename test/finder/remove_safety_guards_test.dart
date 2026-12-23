@@ -50,6 +50,24 @@ void main() {
     );
 
     test(
+      'with `--kinds enum-value`, the dead values of an enum that stays are reported but removal-blocked',
+      () async {
+        final result = await runFinder(
+          include: const ['lib/scenarios/guards.dart'],
+          exclude: const [],
+          kinds: const {.enumMember},
+        );
+        expect(
+          [for (final d in result.unused) (d.qualifiedName, d.removalBlocked)],
+          [
+            ('EmptyableStatus.pending', true),
+            ('EmptyableStatus.settled', true),
+          ],
+        );
+      },
+    );
+
+    test(
       'the sole constructor of a live class with final fields is reported but removal-blocked',
       () async {
         final result = await runGuards();
@@ -85,6 +103,30 @@ void main() {
           decl!.removalBlocked,
           isFalse,
           reason: 'no final fields and no super forwarding',
+        );
+      },
+    );
+
+    test(
+      'a sole constructor is removal-blocked exactly when the implicit `super()` would not compile',
+      () async {
+        final result = await runGuards();
+        expect(
+          [
+            for (final name in [
+              'ChildOfConstructorlessBase.new',
+              'ChildOfNamedConstructorBase.new',
+              'ChildOfRequiredNamedBase.new',
+              'ChildOfOptionalNamedBase.new',
+            ])
+              (name, findByQualified(result, name)?.removalBlocked),
+          ],
+          [
+            ('ChildOfConstructorlessBase.new', false),
+            ('ChildOfNamedConstructorBase.new', true),
+            ('ChildOfRequiredNamedBase.new', true),
+            ('ChildOfOptionalNamedBase.new', false),
+          ],
         );
       },
     );

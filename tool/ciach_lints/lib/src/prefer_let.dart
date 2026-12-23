@@ -13,6 +13,7 @@ import 'package:analyzer/error/error.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/let_extension.dart';
 import 'package:ciach_lints/src/names.dart';
 import 'package:collection/collection.dart';
 
@@ -45,7 +46,7 @@ class PreferLet() extends AnalysisRule {
       this,
       context.typeSystem,
       canImportLet:
-          context.libraryElement?.session.uriConverter.uriToPath(_extensions) !=
+          context.libraryElement?.session.uriConverter.uriToPath(letLibrary) !=
           null,
     );
     registry
@@ -492,9 +493,6 @@ String? _tearOff(
   _ => null,
 };
 
-/// The library that declares `let`.
-final _extensions = Uri.parse('package:ciach/src/util/extensions.dart');
-
 /// Applies [rewriteOf] to the flagged expression, importing the extension
 /// when `let` is used and the file lacks it.
 class ReplaceWithLet({required super.context})
@@ -523,7 +521,7 @@ class ReplaceWithLet({required super.context})
   Future<void> compute(ChangeBuilder builder) async {
     await builder.addDartFileEdit(file, (builder) {
       if (_rewrite.usesLet) {
-        builder.importLibrary(_extensions);
+        builder.importLibrary(letLibrary);
       }
       builder.addSimpleReplacement(range.node(node), _rewrite.code);
     });

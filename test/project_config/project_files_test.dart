@@ -27,6 +27,26 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync('');
 
+  test('`scanPackageTree` does not follow a link to a directory', () {
+    [
+      'outside/pubspec.yaml',
+      'outside/lib/linked.dart',
+      'app/lib/app.dart',
+    ].forEach(write);
+    Link(
+      p.join(root.path, 'app', 'shared'),
+    ).createSync(p.join(root.path, 'outside'));
+
+    final tree = scanPackageTree(p.join(root.path, 'app'));
+
+    expect(tree.dartFiles, {p.join(root.path, 'app', 'lib', 'app.dart')});
+    expect(tree.libDirs, isEmpty);
+  });
+
+  test('`escapeGlob` escapes each glob metacharacter with a backslash', () {
+    expect(escapeGlob(r'a*b?[c]{d,e}\f.dart'), r'a\*b\?\[c\]\{d\,e\}\\f.dart');
+  });
+
   test(
     'gives each Dart file to the innermost package, and lists the packages that have none',
     () {

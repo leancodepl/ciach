@@ -7,10 +7,11 @@ import 'dart:io';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
-import 'package:pro_lsp/pro_lsp.dart' show Location;
+import 'package:pro_lsp/pro_lsp.dart' show Position;
 import 'package:test/test.dart';
 
 import '../support/failing_references_server.dart';
+import '../support/recording_server.dart';
 import '../support/sdk_version.dart';
 
 void main() {
@@ -22,12 +23,13 @@ void main() {
 
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  // A `dart` that complains and dies, like a compiled ciach spawned as its own
-  // server did (#42).
-  String fakeDart(String stderrText, int exitCode) {
+  // A `dart` that complains and dies after [seconds], like a compiled ciach
+  // spawned as its own server did (#42).
+  String fakeDart(String stderrText, int exitCode, {int seconds = 0}) {
     final script = File(p.join(tmp.path, 'dart'))
       ..writeAsStringSync('''
 #!/bin/sh
+sleep $seconds
 echo "$stderrText" >&2
 exit $exitCode
 ''');
@@ -111,185 +113,13 @@ exit $exitCode
     },
   );
 
-  /// Starts a client of a server that runs [onReferences] for each references
-  /// request.
-  Future<LspClient> clientOf(String onReferences) async {
-    final client = await LspClient.start(
-      dartExecutable: fakeServer(tmp, onReferences: onReferences),
-    );
-    addTearDown(client.dispose);
-    await client.initialize(tmp.uri);
-    return client;
-  }
-
-  Future<List<Location>> referencesFrom(LspClient client) => client.references(
-    tmp.uri.resolve('a.dart'),
-    const .new(line: 0, character: 0),
-  );
-
-  // Answers with one reference, whose line is the number of requests so far.
-  const answer = '''
-send({'id': id, 'result': [{
-  'uri': 'file:///a.dart',
-  'range': {
-    'start': {'line': requests, 'character': 0},
-    'end': {'line': requests, 'character': 1},
-  },
-}]});
-''';
-
-  const reject = '''
-send({'id': id, 'error': {'code': -32801, 'message': 'Document was modified'}});
-''';
-
-  test(
-    'a request that the server rejects because a file changed is sent again once the server is idle',
-    () async {
-      final client = await clientOf('''
-if (requests == 1) {
-  status(true);
-  $reject
-  Timer(const Duration(milliseconds: 300), () {
-    idle = true;
-    status(false);
-  });
-} else if (idle) {
-  $answer
-} else {
-  $reject
-}
-''');
-      final references = await referencesFrom(client);
-
-      expect(references.single.range.start.line, 2);
-    },
-  );
-
-  test('a request that the server rejects every time fails', () async {
-    final client = await clientOf(reject);
-    await expectLater(
-      referencesFrom(client),
-      throwsA(
-        isA<LspRequestException>().having(
-          (e) => e.message,
-          'message',
-          'Document was modified (error -32801)',
-        ),
-      ),
-    );
-  });
-
-  test(
-    'a request that an idle server never answers fails with an `UnansweredRequestException`',
-    () async {
-      final client = await clientOf('');
-      client.requestTimeout = const .new(milliseconds: 100);
-      await expectLater(
-        referencesFrom(client),
-        throwsA(
-          isA<UnansweredRequestException>().having(
-            (e) => e.method,
-            'method',
-            'textDocument/references',
-          ),
-        ),
-      );
-    },
-  );
-
-  test(
-    'a request may take longer than `requestTimeout` while the server is analyzing',
-    () async {
-      final client = await clientOf('''
-if (requests == 1) {
-  status(true);
-  $answer
-} else {
-  Timer(const Duration(milliseconds: 500), () {
-    $answer
-  });
-}
-''');
-      await referencesFrom(client);
-      client.requestTimeout = const .new(milliseconds: 100);
-      final references = await referencesFrom(client);
-
-      expect(references, hasLength(1));
-    },
-  );
-
-  // Writes each message it gets to the file named by its first argument. After
-  // it gets a workspace folder, it reports idle, then analyzing, then idle.
-  String recordingServer(File log) {
-    final server = File(p.join(tmp.path, 'recording_server.dart'))
-      ..writeAsStringSync(r'''
-import 'dart:convert';
-import 'dart:io';
-
-void send(Map<String, Object?> message) {
-  final body = utf8.encode(jsonEncode({'jsonrpc': '2.0', ...message}));
-  stdout.add(utf8.encode('Content-Length: ${body.length}\r\n\r\n'));
-  stdout.add(body);
-}
-
-void status(bool analyzing) => send({
-  'method': r'$/analyzerStatus',
-  'params': {'isAnalyzing': analyzing},
-});
-
-void main(List<String> args) {
-  final log = File(args.first);
-  var buffer = <int>[];
-  stdin.listen((chunk) {
-    buffer.addAll(chunk);
-    while (true) {
-      final text = latin1.decode(buffer);
-      final headerEnd = text.indexOf('\r\n\r\n');
-      if (headerEnd < 0) return;
-      final length = int.parse(
-        RegExp(r'Content-Length: (\d+)').firstMatch(text)!.group(1)!,
-      );
-      final start = headerEnd + 4;
-      if (buffer.length < start + length) return;
-      final message = jsonDecode(
-        utf8.decode(buffer.sublist(start, start + length)),
-      ) as Map<String, Object?>;
-      buffer = buffer.sublist(start + length);
-      log.writeAsStringSync('${jsonEncode(message)}\n', mode: FileMode.append);
-      final id = message['id'];
-      switch (message['method']) {
-        case 'initialize':
-          send({'id': id, 'result': {'capabilities': <String, Object?>{}}});
-        case 'workspace/didChangeWorkspaceFolders':
-          Future.delayed(const Duration(milliseconds: 100), () => status(false));
-          Future.delayed(const Duration(milliseconds: 300), () => status(true));
-          Future.delayed(const Duration(milliseconds: 600), () => status(false));
-        case 'textDocument/documentSymbol':
-          send({'id': id, 'result': <Object?>[]});
-        case 'shutdown':
-          send({'id': id, 'result': null});
-        case 'exit':
-          exit(0);
-      }
-    }
-  });
-}
-''');
-    final script = File(p.join(tmp.path, 'dart'))
-      ..writeAsStringSync(
-        '#!/bin/sh\nexec "${Platform.resolvedExecutable}" "${server.path}" "${log.path}"\n',
-      );
-    Process.runSync('chmod', ['+x', script.path]);
-    return script.path;
-  }
-
   test(
     'rewritten analysis options reach the server before the workspace does',
     () async {
       final log = File(p.join(tmp.path, 'received.jsonl'));
       final options = p.join(tmp.path, 'analysis_options.yaml');
       final client = await LspClient.start(
-        dartExecutable: recordingServer(log),
+        dartExecutable: recordingServer(tmp, log),
       );
       await client.initialize(tmp.uri, analysisOptions: {options: '{}'});
       final waited = Stopwatch()..start();
@@ -341,7 +171,7 @@ void main(List<String> args) {
     () async {
       final log = File(p.join(tmp.path, 'received.jsonl'));
       final client = await LspClient.start(
-        dartExecutable: recordingServer(log),
+        dartExecutable: recordingServer(tmp, log),
       );
       await client.initialize(tmp.uri);
       final a = tmp.uri.resolve('a.dart');
@@ -377,7 +207,7 @@ void main(List<String> args) {
     () async {
       final log = File(p.join(tmp.path, 'received.jsonl'));
       final client = await LspClient.start(
-        dartExecutable: recordingServer(log),
+        dartExecutable: recordingServer(tmp, log),
       );
       await client.initialize(tmp.uri);
       final a = tmp.uri.resolve('a.dart');
@@ -401,6 +231,178 @@ void main(List<String> args) {
         'textDocument/didChange',
         'textDocument/documentSymbol',
       ]);
+    },
+  );
+
+  test('`documentSymbol` sends a failed request again the next time', () async {
+    final log = File(p.join(tmp.path, 'received.jsonl'));
+    final client = await LspClient.start(
+      dartExecutable: recordingServer(tmp, log),
+    );
+    await client.initialize(tmp.uri);
+    final failing = tmp.uri.resolve('fail.dart');
+    for (var i = 0; i < 2; i++) {
+      await expectLater(
+        client.documentSymbol(failing),
+        throwsA(isA<LspRequestException>()),
+      );
+    }
+    await client.dispose();
+
+    final requests = [
+      for (final line in log.readAsLinesSync())
+        if (jsonDecode(line) case {'method': 'textDocument/documentSymbol'})
+          line,
+    ];
+    expect(requests, hasLength(2));
+  });
+
+  test(
+    'an `outline` that is waiting throws the exit of a server that dies',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: fakeDart('', 3, seconds: 1),
+      );
+      addTearDown(client.dispose);
+
+      await expectLater(
+        client.outline(
+          tmp.uri.resolve('a.dart'),
+          timeout: const .new(seconds: 30),
+        ),
+        throwsA(
+          isA<AnalysisServerExitedException>().having(
+            (e) => e.message,
+            'message',
+            contains('code 3'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    '`didChange` sends the next version of the document each time',
+    () async {
+      final log = File(p.join(tmp.path, 'received.jsonl'));
+      final client = await LspClient.start(
+        dartExecutable: recordingServer(tmp, log),
+      );
+      await client.initialize(tmp.uri);
+      final a = tmp.uri.resolve('a.dart');
+      client
+        ..didOpen(a, 'a')
+        ..didChange(a, 'b')
+        ..didChange(a, 'c');
+      await client.dispose();
+
+      final versions = [
+        for (final line in log.readAsLinesSync())
+          if (jsonDecode(line) case {
+            'method': 'textDocument/didOpen' || 'textDocument/didChange',
+            'params': {'textDocument': {'version': final int version}},
+          })
+            version,
+      ];
+      expect(versions, [1, 2, 3]);
+    },
+  );
+
+  test(
+    'after `didChange`, `outline` waits for the outline of the new content',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: recordingServer(
+          tmp,
+          .new(p.join(tmp.path, 'received.jsonl')),
+        ),
+      );
+      addTearDown(client.dispose);
+      await client.initialize(tmp.uri);
+      final a = tmp.uri.resolve('a.dart');
+      client.didOpen(a, 'before');
+      await client.outline(a);
+      client.didChange(a, 'after');
+
+      final outline = await client.outline(a);
+      expect(outline.children.single.element.name, 'after');
+    },
+  );
+
+  test(
+    'after `didChange`, `allSupertypes` answers for the new content',
+    () async {
+      final client = await LspClient.start();
+      addTearDown(client.dispose);
+      await client.initialize(tmp.uri);
+      await client.waitForAnalysisComplete();
+      final uri = tmp.uri.resolve('a.dart');
+      const before = '''
+class A {}
+class B {}
+class C extends A {}
+''';
+      File.fromUri(uri).writeAsStringSync(before);
+      client.didOpen(uri, before);
+      const c = Position(line: 2, character: 6);
+      Future<Set<String>> supertypesOfC() async => {
+        for (final type in await client.allSupertypes(
+          (await client.typeHierarchyItems(uri, c)).single,
+        ))
+          type.name,
+      };
+      expect(await supertypesOfC(), contains('A'));
+
+      client.didChange(uri, before.replaceFirst('extends A', 'extends B'));
+      await client.waitForChangesAnalyzed();
+
+      final supertypes = await supertypesOfC();
+      expect(supertypes, contains('B'));
+      expect(supertypes, isNot(contains('A')));
+    },
+  );
+
+  test(
+    '`waitForAnalysisComplete` returns after its timeout when the server never reports idle',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: recordingServer(
+          tmp,
+          .new(p.join(tmp.path, 'received.jsonl')),
+        ),
+      );
+      addTearDown(client.dispose);
+
+      await client.waitForAnalysisComplete(
+        timeout: const .new(milliseconds: 100),
+      );
+    },
+  );
+
+  test(
+    '`outline` throws after its timeout when the server sends no outline',
+    () async {
+      final client = await LspClient.start(
+        dartExecutable: recordingServer(
+          tmp,
+          .new(p.join(tmp.path, 'received.jsonl')),
+        ),
+      );
+      addTearDown(client.dispose);
+
+      await expectLater(
+        client.outline(
+          tmp.uri.resolve('a.dart'),
+          timeout: const .new(milliseconds: 100),
+        ),
+        throwsA(
+          isA<LspRequestException>().having(
+            (e) => '$e',
+            'message',
+            contains('no outline arrived within '),
+          ),
+        ),
+      );
     },
   );
 

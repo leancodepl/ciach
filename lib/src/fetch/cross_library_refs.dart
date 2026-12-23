@@ -8,6 +8,9 @@
  *     - mark-ai-provenance
  */
 
+/// @docImport 'package:ciach/src/settle/reference_classifier.dart';
+library;
+
 import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
@@ -42,7 +45,7 @@ class CrossLibraryReferences {
   /// so dropping a dead one never drops a live one.
   final Map<_DeclPosition, Set<_Site>> _usageByDecl;
 
-  static const empty = CrossLibraryReferences._(<_DeclPosition, Set<_Site>>{});
+  static const empty = CrossLibraryReferences._({});
 
   static const _unresolvedSite =
       'Could not resolve a possible use; check findings before removing.';
@@ -147,13 +150,14 @@ class CrossLibraryReferences {
     required Map<_DeclPosition, Set<_Site>> usageByDecl,
     required int concurrency,
   }) async {
-    final members = [
-      for (final candidate in candidates)
-        if (candidate.container != null &&
-            elsewhere.containsKey(_simpleName(candidate.symbol.name)) &&
-            !usageByDecl.containsKey(_positionOf(candidate)))
-          candidate,
-    ];
+    final members = candidates
+        .where(
+          (candidate) =>
+              candidate.container != null &&
+              elsewhere.containsKey(_simpleName(candidate.symbol.name)) &&
+              !usageByDecl.containsKey(_positionOf(candidate)),
+        )
+        .toList();
     if (members.isEmpty) {
       return;
     }
@@ -250,7 +254,7 @@ class CrossLibraryReferences {
       const .empty();
 
   /// Whether the use at [site] sits inside the very declaration it resolved
-  /// to — a recursive call. `ReferenceClassifier.isSelfReference` discounts
+  /// to — a recursive call. [ReferenceClassifier.isSelfReference] discounts
   /// the same shape in the reference search; a probe must not recover it.
   static bool _isSelfUse(_Site site, Candidate declaration) {
     if (site.uri.toFilePath() != declaration.path) {

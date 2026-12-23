@@ -10,11 +10,11 @@ library;
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
-import 'package:ciach/src/util/log.dart';
 import 'package:test/test.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/finder_log.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -88,12 +88,12 @@ void main() {
 
     test('a constructor rule uses the name the report prints', () async {
       /// Returns the `Parked` constructors still reported with [rule] set.
-      Future<Set<String>> parked(String rule) async => {
-        for (final d in located(
-          await runEntryPoints(entryPoints: [.fromConfig(rule)]),
-        ))
-          if (d.startsWith('lib/scenarios/entry_points.dart:Parked.')) d,
-      };
+      Future<Set<String>> parked(String rule) async =>
+          located(await runEntryPoints(entryPoints: [.fromConfig(rule)]))
+              .where(
+                (d) => d.startsWith('lib/scenarios/entry_points.dart:Parked.'),
+              )
+              .toSet();
 
       // Like any member rule, a constructor rule also keeps its class.
       expect(await parked('Parked.new'), {
@@ -158,16 +158,7 @@ void main() {
     );
 
     test('narrates each skipped entry point other than main', () async {
-      final lines = <String>[];
-      final level = Logger.root.level;
-      Logger.root.level = .FINE;
-      final logging = Logger.root.onRecord
-          .where((r) => r.loggerName == 'ciach.finder')
-          .listen((r) => lines.add(r.message));
-      addTearDown(() {
-        Logger.root.level = level;
-        return logging.cancel();
-      });
+      final lines = finderLog(.FINE);
       // A scan of its own: a result that `runFinder` cached logs nothing.
       await Ciach(
         .new(

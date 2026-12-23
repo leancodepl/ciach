@@ -144,25 +144,7 @@ class LspClient {
         .ignoringErrors();
     // A dead server's stdin fails with a broken pipe; the exit report covers it.
     process.stdin.done.ignore();
-    unawaited(() async {
-      final code = await process.exitCode;
-      // Can land before the last of stderr does.
-      await stderrDrained;
-      // Only an exit ciach didn't ask for is an error.
-      if (wrapper._shuttingDown) {
-        _log.fine('The analysis server exited with code $code.');
-      } else {
-        final error = AnalysisServerExitedException(
-          executable: executable,
-          exitCode: code,
-          stderr: wrapper.stderr.trim(),
-        );
-        wrapper
-          .._exitError = error
-          .._failIdleWaiters(error);
-      }
-      wrapper._exited.complete();
-    }());
+    unawaited(wrapper._reportExit(stderrDrained));
 
     // Register before the handshake so no status notification is missed. The
     // Dart server only emits `$/analyzerStatus` after `initialized`, by which
@@ -334,6 +316,25 @@ class LspClient {
         }
       }
     }
+  }
+
+  /// Reports an exit of the server that ciach didn't ask for as an error.
+  Future<void> _reportExit(Future<void> stderrDrained) async {
+    final code = await _process.exitCode;
+    // Can land before the last of stderr does.
+    await stderrDrained;
+    if (_shuttingDown) {
+      _log.fine('The analysis server exited with code $code.');
+    } else {
+      final error = AnalysisServerExitedException(
+        executable: dartExecutable,
+        exitCode: code,
+        stderr: stderr.trim(),
+      );
+      _exitError = error;
+      _failIdleWaiters(error);
+    }
+    _exited.complete();
   }
 
   void _failIdleWaiters(Object error) {

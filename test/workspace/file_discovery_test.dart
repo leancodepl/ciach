@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ciach/src/workspace/file_discovery.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -45,6 +46,34 @@ void main() {
       expect(rel(result.warmOnly), {'lib/model.g.dart', 'lib/mapper.dart'});
     },
   );
+
+  test('lists each set of files in path order', () {
+    for (final name in ['c', 'a', 'b']) {
+      write('lib/$name.dart', 'class C {}');
+      write('lib/$name.g.dart', 'class G {}');
+      write('lib/${name}_ignored.dart', '// ciach:ignore-file\n');
+    }
+
+    final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
+
+    for (final files in [result.candidates, result.warmOnly, result.ignored]) {
+      expect(files, files.sorted());
+    }
+  });
+
+  test('does not follow a link to a directory', () {
+    write('outside/lib/linked.dart', 'class Linked {}');
+    write('lib/model.dart', 'class Model {}');
+    Link(
+      p.join(tempDir.path, 'lib', 'shared'),
+    ).createSync(p.join(tempDir.path, 'outside', 'lib'));
+
+    final result = discoverDartFilesSplit(
+      .new(rootPath: tempDir.path, includeGlobs: const ['lib/**']),
+    );
+
+    expect(rel(result.candidates), {'lib/model.dart'});
+  });
 
   test('a file marked ciach:ignore-file is opened but not scanned', () {
     write('lib/model.dart', 'class Model {}');

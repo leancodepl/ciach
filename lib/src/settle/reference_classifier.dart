@@ -15,6 +15,7 @@ import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
+import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 /// Decides whether a declaration is used, unused, or referenced only from doc
@@ -76,10 +77,8 @@ class ReferenceClassifier {
   }
 
   /// [refs] less the ones inside [candidate]'s own span.
-  List<Location> externalRefs(Candidate candidate, List<Location> refs) => [
-    for (final loc in refs)
-      if (!isSelfReference(candidate, loc)) loc,
-  ];
+  List<Location> externalRefs(Candidate candidate, List<Location> refs) =>
+      refs.whereNot((loc) => isSelfReference(candidate, loc)).toList();
 
   /// Classifies a class by its references, ignoring self-references.
   ///

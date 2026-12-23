@@ -354,10 +354,9 @@ final class Settler {
     // for example because it is in a doc-only type, keep the member too.
     final overridden = await overrides.couple(
       candidates,
-      [
-        for (final index in reported)
-          if (_verdict.canBeOverridden(candidates[index])) index,
-      ],
+      reported
+          .where((index) => _verdict.canBeOverridden(candidates[index]))
+          .toList(),
       kept: .of([
         for (final type in keptTypes) _verdict.finding(type, rootPath),
       ], rootPath),
@@ -408,7 +407,7 @@ final class Settler {
         (i) => reportOnlyTypes.containsKey(candidates[i].containerKey),
       );
     _removableBefore.addAll(removable);
-    for (final (i, finding) in await _clauseOnly.findings(
+    for (final (:candidate, :finding) in await _clauseOnly.findings(
       client,
       candidates,
       statuses,
@@ -420,7 +419,7 @@ final class Settler {
       rootPath,
     )) {
       cut.add(finding);
-      cutCandidateOf[finding] = i;
+      cutCandidateOf[finding] = candidate;
     }
     _wholeTypes.report(
       cut,

@@ -57,12 +57,14 @@ extension Parameters on SourceIndex {
   /// in [path] declares itself, in its own parameter list. A declaring
   /// parameter of a primary constructor, such as `final int x`, is a field and
   /// is left out.
-  List<SemanticToken> ownParameters(String path, Outline function) => [
-    for (final token in parameterDeclarations(path, function))
-      if (parameterListOf(path, function, token) != null &&
-          !_isDeclaring(path, token))
-        token,
-  ];
+  List<SemanticToken> ownParameters(String path, Outline function) =>
+      parameterDeclarations(path, function)
+          .where(
+            (token) =>
+                parameterListOf(path, function, token) != null &&
+                !_isDeclaring(path, token),
+          )
+          .toList();
 
   /// Returns the range of [function]'s own parameter list in [path] when it
   /// declares [parameter], and `null` when a closure or a function type in

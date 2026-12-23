@@ -13,7 +13,6 @@ import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/remove/remover.dart';
-import 'package:ciach/src/util/log.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/test.dart';
@@ -21,6 +20,7 @@ import 'package:test/test.dart';
 import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/finder_log.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -106,16 +106,13 @@ void main() {
     test(
       'flag ON: a finding a group guard would block later stays removable, and the rounds settle',
       () async {
-        final messages = <String>[];
-        final logging = Logger.root.onRecord
-            .where((r) => r.loggerName == 'ciach.finder')
-            .listen((r) => messages.add(r.message));
-        addTearDown(logging.cancel);
+        final messages = finderLog(.FINE);
         // A scan of its own: a result that `runFinder` cached logs nothing.
         final result = await Ciach(
           .new(rootPath: fixturePath, includeGlobs: fixture),
         ).run();
         expect(messages, isNot(contains(startsWith('Stopping after'))));
+        expect(messages, contains('Settled after 3 rounds.'));
         // Removable in round one, while `Token.new` was still used.
         expect(
           findByQualified(result, 'Token.fromJson')!.removalBlocked,

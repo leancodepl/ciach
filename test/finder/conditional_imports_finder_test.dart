@@ -7,12 +7,14 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/finder_log.dart';
 
 void main() {
   setUpAll(resolveExample);
@@ -55,6 +57,25 @@ void main() {
         'platform_web.dart:extension on String',
         'web_label.dart:deadWebLabel',
       });
+    });
+
+    test('logs each declaration that it does not check', () async {
+      final lines = finderLog(.FINE);
+      // A scan of its own: a result that `runFinder` cached logs nothing.
+      await Ciach(
+        .new(
+          rootPath: examplePath,
+          includeGlobs: const ['lib/scenarios/conditional/platform_web.dart'],
+        ),
+      ).run();
+
+      expect(
+        lines,
+        contains(
+          'Skipped lib/scenarios/conditional/platform_web.dart:10 conditionalDeadOnBoth: '
+          'its namesake in another conditional-import variant is not checked.',
+        ),
+      );
     });
   });
 }
