@@ -340,6 +340,7 @@ class Ciach {
       final dynamicUses = DynamicUses(
         client: client,
         sources: _sources,
+        rootPath: rootPath,
         analysisRoot: analysisRoot,
         concurrency: options.concurrency,
       );

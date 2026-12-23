@@ -64,7 +64,7 @@ extension FieldReferences on SourceIndex {
         return false;
       }
       final (:before, :after) = around;
-      if (after.isEmpty && _isValueOfSetter(path, node, parent, setters)) {
+      if (after.isEmpty && _isValueOfSetter(path, node, setters)) {
         return true;
       }
       // The value of [parent] is the value of [node] or doesn't depend on it.
@@ -140,17 +140,16 @@ extension FieldReferences on SourceIndex {
   bool _isStatement(String path, SelectionRange expression) =>
       _textAround(path, expression) == (before: '', after: ';');
 
-  /// Whether [parent] sets the field to the value of [node], its last child:
+  /// Whether the parent of [node], its last child, sets the field to its value:
   /// the argument `x: value`, or the assignment `x = value`.
   bool _isValueOfSetter(
     String path,
     SelectionRange node,
-    SelectionRange parent,
     Set<Location> setters,
   ) => setters.any(
     (setter) =>
         SourceIndex.pathOf(setter.uri) == path &&
-        parent.range.contains(setter.range.start) &&
+        (node.parent?.range.contains(setter.range.start) ?? false) &&
         setter.range.end.atOrBefore(node.range.start) &&
         const {':', '='}.contains(
           textOf(

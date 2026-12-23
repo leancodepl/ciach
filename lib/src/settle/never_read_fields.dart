@@ -260,9 +260,9 @@ final class NeverReadFields {
     };
   }
 
-  /// Whether something that leaves no reference may read [field]. A library
-  /// that names a part that doesn't exist, such as a `.g.dart` file that isn't
-  /// generated yet, counts as yes, and so does a failed request.
+  /// Whether something that leaves no reference may read [field]. That is also
+  /// assumed when a request fails, and when the library names a part that
+  /// doesn't exist, such as a `.g.dart` file that isn't generated yet.
   Future<bool> _mayHaveHiddenRead(
     Candidate field,
     HierarchyLookup hierarchies,

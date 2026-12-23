@@ -84,10 +84,10 @@ extension StructuralChecks on SourceIndex {
     if (node == null || (type != null && node.range.start.atOrBefore(type))) {
       return false;
     }
-    return hasKeywordIn(
-          path,
-          .new(start: node.range.start, end: name),
+    return hasKeyword(
           'external',
+          path: path,
+          range: .new(start: node.range.start, end: name),
         ) ??
         true;
   }

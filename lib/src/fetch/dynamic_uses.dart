@@ -9,13 +9,14 @@ import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/workspace/packages.dart';
 
-/// Finds the member names that the files under [analysisRoot] use through
+/// Finds the member names that the files under [rootPath] and [analysisRoot] use through
 /// `dynamic`, as `d.save()` does. Such a use leaves no reference to the
 /// member.
 final class DynamicUses {
   DynamicUses({
     required LspClient client,
     required SourceIndex sources,
+    required this.rootPath,
     required this.analysisRoot,
     required int concurrency,
   }) : _client = client,
@@ -24,10 +25,11 @@ final class DynamicUses {
 
   final LspClient _client;
   final SourceIndex _sources;
+  final String rootPath;
   final String analysisRoot;
   final int _concurrency;
 
-  late final _analyzedFiles = scanPackageTree(analysisRoot).dartFiles;
+  late final _analyzedFiles = dartFilesUnder(rootPath, analysisRoot);
 
   late final _isUsed = CachedMap<String, Future<bool>>(_find);
 

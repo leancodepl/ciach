@@ -104,7 +104,7 @@ final class AnnotationTypes {
     return [
       if (inner != null && _isAlias(uri, inner))
         .new(uri: uri, range: inner.selectionRange),
-      if (inner != outer && _isPartOfInstances(ref, outer, inner))
+      if (inner != outer && _isPartOfInstances(ref, type: outer, member: inner))
         ...await _namesOf(.new(uri: uri, range: outer.selectionRange)),
     ];
   }
@@ -129,10 +129,10 @@ final class AnnotationTypes {
   /// constructor, so a type without the keyword doesn't count. A value comes
   /// after a `=` or `:`, unlike the type in `final Inject inject;`.
   bool _isPartOfInstances(
-    Location ref,
-    DocumentSymbol type,
-    DocumentSymbol? member,
-  ) {
+    Location ref, {
+    required DocumentSymbol type,
+    required DocumentSymbol? member,
+  }) {
     final path = SourceIndex.pathOf(ref.uri);
     final declaration = member ?? type;
     return const <SymbolKind?>{
@@ -147,6 +147,6 @@ final class AnnotationTypes {
                 )
                 ?.contains(RegExp('[=:]')) ??
             false) &&
-        (_sources.hasKeywordIn(path, type.range, 'const') ?? false);
+        (_sources.hasKeyword('const', path: path, range: type.range) ?? false);
   }
 }

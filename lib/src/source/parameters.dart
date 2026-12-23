@@ -269,10 +269,10 @@ extension Parameters on SourceIndex {
   /// Whether [function] in [path], whose own parameter list is at
   /// [parameterList], is `external`.
   bool isExternal(String path, Outline function, Range parameterList) =>
-      hasKeywordIn(
-        path,
-        .new(start: function.codeRange.start, end: parameterList.start),
+      hasKeyword(
         'external',
+        path: path,
+        range: .new(start: function.codeRange.start, end: parameterList.start),
       ) ??
       false;
 

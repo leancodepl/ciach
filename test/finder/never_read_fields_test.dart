@@ -12,6 +12,7 @@ import 'package:ciach/src/settle/unused_parameters.dart';
 import 'package:test/test.dart';
 
 import '../support/example_package.dart';
+import '../support/package_config.dart';
 import '../support/temp_package.dart';
 
 /// Runs the finder on `example/lib/scenarios/never_read_fields.dart`, whose
@@ -182,6 +183,33 @@ void main() => print([User('a'), InPart('a'), Plain('a')]);
       {'Plain.name'},
     );
   });
+
+  test(
+    'counts a read through `dynamic` where the analysis root skips the package',
+    () async {
+      final root = writeTempPackage('never_read', {
+        'build/.dart_tool/package_config.json': packageConfig({'nested': '.'}),
+        'build/pubspec.yaml': 'name: nested\n',
+        'build/lib/a.dart': '''
+class Player {
+  Player(this.volume);
+
+  final int volume;
+}
+
+void show(dynamic player) => print(player.volume);
+
+void main() => show(Player(1));
+''',
+      }).path;
+
+      final result = await Ciach(
+        .new(rootPath: '$root/build', analysisRootPath: root),
+      ).run();
+
+      expect(neverRead(result), isEmpty);
+    },
+  );
 
   test('counts a read through `dynamic` in another file', () async {
     expect(
