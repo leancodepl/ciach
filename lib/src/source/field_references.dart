@@ -12,7 +12,6 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Range, SelectionRange;
 
 extension FieldReferences on SourceIndex {
@@ -60,7 +59,7 @@ extension FieldReferences on SourceIndex {
     var node = selectionRangeAt(path, ref.range.start);
     while (node != null) {
       final parent = node.parent;
-      final around = parent?.let((p) => _textAround(path, node!, p));
+      final around = _textAround(path, node);
       if (parent == null || around == null) {
         return false;
       }
@@ -124,7 +123,7 @@ extension FieldReferences on SourceIndex {
     if (_startsWith(path, target.range, _prefixStep)) {
       return _isStatement(path, target);
     }
-    final operator = _textAround(path, target, assignment)?.after;
+    final operator = _textAround(path, target)?.after;
     return operator != null &&
         _assignment.matchAsPrefix(operator) != null &&
         (_startsWith(path, assignment.range, _cascade) ||
@@ -139,8 +138,7 @@ extension FieldReferences on SourceIndex {
 
   /// Whether [expression] is a statement of its own, so nothing uses its value.
   bool _isStatement(String path, SelectionRange expression) =>
-      expression.parent?.let((p) => _textAround(path, expression, p)) ==
-      (before: '', after: ';');
+      _textAround(path, expression) == (before: '', after: ';');
 
   /// Whether [parent] sets the field to the value of [node], its last child:
   /// the argument `x: value`, or the assignment `x = value`.
@@ -162,20 +160,25 @@ extension FieldReferences on SourceIndex {
         ),
   );
 
-  /// The text of [parent] before and after [node], without the whitespace
-  /// around it.
+  /// Returns the text of [node]'s parent before and after [node], without the
+  /// whitespace around it, or `null` when [node] has no parent.
   ({String before, String after})? _textAround(
     String path,
     SelectionRange node,
-    SelectionRange parent,
-  ) => switch ((
-    textOf(path, .new(start: parent.range.start, end: node.range.start)),
-    textOf(path, .new(start: node.range.end, end: parent.range.end)),
-  )) {
-    (final before?, final after?) => (
-      before: before.trim(),
-      after: after.trim(),
-    ),
-    _ => null,
-  };
+  ) {
+    final parent = node.parent?.range;
+    if (parent == null) {
+      return null;
+    }
+    return switch ((
+      textOf(path, .new(start: parent.start, end: node.range.start)),
+      textOf(path, .new(start: node.range.end, end: parent.end)),
+    )) {
+      (final before?, final after?) => (
+        before: before.trim(),
+        after: after.trim(),
+      ),
+      _ => null,
+    };
+  }
 }

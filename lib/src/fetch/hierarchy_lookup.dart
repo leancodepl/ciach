@@ -51,6 +51,9 @@ final class HierarchyLookup {
     (type) => _client.implementations(.parse(type.uri), type.range.start),
   );
 
+  /// Returns the subtypes of [type], the direct and the indirect ones.
+  Future<List<Location>> subtypesOf(Location type) => _subtypes[type];
+
   /// Every supertype of each type, the direct and the indirect ones.
   late final _supertypes = CachedMap<Location, Future<Set<Location>>>(
     (type) async =>

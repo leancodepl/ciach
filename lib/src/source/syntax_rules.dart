@@ -12,7 +12,6 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Location, Position, SelectionRange;
@@ -54,15 +53,15 @@ extension StructuralChecks on SourceIndex {
           .contains('static') ??
       false;
 
-  /// Whether code can call [method] through `dynamic`, which leaves no
+  /// Whether code can use [member] through `dynamic`, which leaves no
   /// reference to it. A static member and a member of an extension or an
-  /// extension type are always called by the static type of their receiver.
-  bool isCallableThroughDynamic(Candidate method) =>
-      !isStatic(method.path, method.symbol) &&
+  /// extension type are always found by the static type of their receiver.
+  bool isUsableThroughDynamic(Candidate member) =>
+      !isStatic(member.path, member.symbol) &&
       !const <OutlineKind>{
         .extension,
         .extensionType,
-      }.contains(method.containerOutline?.element.kind);
+      }.contains(member.containerOutline?.element.kind);
 
   /// Whether [field] is `external`, as the fields of an FFI struct are: native
   /// code or JavaScript can read it. Also true when the selection range at its
@@ -90,18 +89,17 @@ extension StructuralChecks on SourceIndex {
     if (node == null) {
       return true;
     }
-    for (; node != null; node = node.parent) {
+    for (var parent = node.parent; parent != null; parent = parent.parent) {
       // The node of an annotated declaration starts with `@` too, but the text
       // before the declaration's name or body is more than the annotation's.
-      final before = node.parent?.let(
-        (parent) => textOf(
-          path,
-          .new(start: parent.range.start, end: node!.range.start),
-        ),
+      final before = textOf(
+        path,
+        .new(start: parent.range.start, end: node!.range.start),
       );
       if (before != null && _annotationStart.hasMatch(before)) {
         return true;
       }
+      node = parent;
     }
     return false;
   }

@@ -61,6 +61,12 @@ $members
           .compareTo(sources.offsetOf(path, b.range.start)!),
     );
     final setters = refs.where(sources.setsField).toSet();
+    // `maySetOrCopyField` may accept a read, but never refuses a set or a copy.
+    for (final ref in refs) {
+      if (setters.contains(ref) || sources.copiesField(ref, setters)) {
+        expect(sources.maySetOrCopyField(ref), isTrue, reason: members);
+      }
+    }
     return [
       for (final ref in refs)
         switch ((setters.contains(ref), sources.copiesField(ref, setters))) {
@@ -197,33 +203,4 @@ $members
       expect(await usesInEach(expected.keys), expected);
     },
   );
-
-  test('accepts the same references by their tokens', () async {
-    // `maySetOrCopyField` saves the request for the selection ranges, so it
-    // may accept a read but never refuse a reference that sets or copies.
-    const source = '''
-class A {
-  A({this.x});
-  int? x;
-  A f(A a, {int? x}) {
-    a..x = 1;
-    ++a.x;
-    this.x = a.x;
-    return A(x: x == 1 ? this.x : x ?? this.x);
-  }
-}
-''';
-    final path = p.join(tempDir.path, 'lib${files++}.dart');
-    client.didOpen(File(path).uri, source);
-    final sources = SourceIndex()..cacheLines(path, source.split('\n'));
-    await sources.semanticTokensOf(client, path);
-
-    final refs = await client.references(
-      File(path).uri,
-      const .new(line: 2, character: 7),
-    );
-
-    expect(refs, hasLength(8));
-    expect(refs.where((ref) => !sources.maySetOrCopyField(ref)), isEmpty);
-  });
 }

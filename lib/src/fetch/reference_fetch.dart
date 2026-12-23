@@ -188,6 +188,22 @@ final class ReferenceFetch {
       ..._probes(candidate, refsByCandidate[i]),
   ]);
 
+  /// Returns the references to the name at [position] in [uri], and fetches
+  /// the tokens and the syntax node at each one.
+  Future<List<Location>> referencesWithSyntax(
+    LspClient client,
+    Uri uri,
+    Position position,
+  ) async {
+    final refs = await client.references(uri, position);
+    await semanticTokensFor(client, [refs]);
+    await fetchSelectionRangesAt(client, [
+      for (final ref in refs)
+        (path: SourceIndex.pathOf(ref.uri), position: ref.range.start),
+    ]);
+    return refs;
+  }
+
   /// Fetches and caches the selection ranges at [positions] not cached yet,
   /// one request per file.
   Future<void> fetchSelectionRangesAt(

@@ -16,7 +16,7 @@ import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 const _unreportedParameters =
     'Could not check how a function is used; its parameters are not reported.';
@@ -58,7 +58,7 @@ final class FunctionCalls {
       }) {
         return null;
       }
-      final refs = await _referencesAt(owner, name);
+      final refs = await _fetch.referencesWithSyntax(_client, owner.uri, name);
       return refs.any(_tearsOff)
           ? null
           : refs.whereNot(_sources.isDocReference).toList();
@@ -72,18 +72,6 @@ final class FunctionCalls {
       );
       return null;
     }
-  }
-
-  /// Returns the references to the declaration named at [name] in the file of
-  /// [owner], and fetches the tokens and the syntax node at each one.
-  Future<List<Location>> _referencesAt(Candidate owner, Position name) async {
-    final refs = await _client.references(owner.uri, name);
-    await _fetch.semanticTokensFor(_client, [refs]);
-    await _fetch.fetchSelectionRangesAt(_client, [
-      for (final ref in refs)
-        (path: SourceIndex.pathOf(ref.uri), position: ref.range.start),
-    ]);
-    return refs;
   }
 
   /// Whether a subtype inherits the method [owner] along with a method of
@@ -110,8 +98,9 @@ final class FunctionCalls {
     if (name == null) {
       return false;
     }
-    return (await _referencesAt(
-      owner,
+    return (await _fetch.referencesWithSyntax(
+      _client,
+      owner.uri,
       name,
     )).any(_sources.isMixinApplicationSuperclass);
   }

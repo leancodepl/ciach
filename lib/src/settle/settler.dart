@@ -3,6 +3,7 @@ import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/conventions/freezed.dart';
 import 'package:ciach/src/fetch/cross_library_refs.dart';
+import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/model/finder_options.dart';
@@ -13,6 +14,7 @@ import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/emptied_containers.dart';
 import 'package:ciach/src/settle/inherited_uses.dart';
 import 'package:ciach/src/settle/late_references.dart';
+import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/overrides.dart';
 import 'package:ciach/src/settle/probed_references.dart';
 import 'package:ciach/src/settle/recovery.dart';
@@ -38,6 +40,7 @@ typedef Settled = ({
   List<UnusedDeclaration> unused,
   List<UnusedDeclaration> docOnly,
   List<UnusedDeclaration> testOnly,
+  List<NeverReadField> neverRead,
   List<RecoveredReference> recovered,
   List<EmptiedContainer> emptied,
 });
@@ -112,6 +115,14 @@ final class Settler {
     transitive: options.transitive,
   );
 
+  late final _neverReadFields = NeverReadFields(
+    sources: _sources,
+    fetch: _fetch,
+    verdict: _verdict,
+    conditionalImports: _conditionalImports,
+    concurrency: options.concurrency,
+  );
+
   /// Candidates an earlier round found removable. A group guard (every value
   /// of an enum, every constructor of a class) doesn't block them later: the
   /// members that joined the group since stay blocked, so the group isn't
@@ -134,6 +145,7 @@ final class Settler {
     required Set<String> scannedPaths,
     required String rootPath,
     required String analysisRoot,
+    required DynamicUses dynamicUses,
     Set<Candidate> probed = const {},
   }) async {
     final superclasses = SuperclassChecks(client);
@@ -250,17 +262,28 @@ final class Settler {
         'search called unused: the definition check found a use for each.',
       );
     }
+    final testOnly = await _testOnly.findings(
+      candidates,
+      settled.used,
+      refs,
+      deadSpans,
+      crossLib.whereNot(deadSpans.covers),
+      probedRefs,
+      rootPath,
+    );
     return (
       unused: settled.unused.sorted(compareByLocation),
       docOnly: settled.docOnly.sorted(compareByLocation),
-      testOnly: await _testOnly.findings(
+      testOnly: testOnly,
+      neverRead: await _neverReadFields.among(
+        client,
         candidates,
-        settled.used,
         refs,
-        deadSpans,
-        crossLib.whereNot(deadSpans.covers),
-        probedRefs,
-        rootPath,
+        reported: [...settled.unused, ...settled.docOnly, ...testOnly],
+        deadSpans: deadSpans,
+        probedRefs: probedRefs,
+        dynamicUses: dynamicUses,
+        rootPath: rootPath,
       ),
       recovered: settled.recovered,
       emptied: emptiedContainers(candidates, candidateOf, rootPath),

@@ -37,6 +37,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/freezed.dart';
+import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
@@ -45,9 +46,10 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/settler.dart';
-import 'package:ciach/src/settle/unused_values.dart';
+import 'package:ciach/src/settle/unused_parameters.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
@@ -129,18 +131,11 @@ class Ciach {
 
   late final _fetch = ReferenceFetch(options: options, sources: _sources);
 
-  late final _verdict = Verdict(
-    options: options,
-    sources: _sources,
-    classifier: _classifier,
-  );
-
-  late final _unusedValues = UnusedValues(
-    options: options,
+  late final _unusedParameters = UnusedParameters(
     sources: _sources,
     fetch: _fetch,
-    verdict: _verdict,
     conditionalImports: _conditionalImports,
+    concurrency: options.concurrency,
   );
 
   late final _settler = Settler(
@@ -150,7 +145,7 @@ class Ciach {
     sources: _sources,
     freezed: _freezed,
     classifier: _classifier,
-    verdict: _verdict,
+    verdict: .new(options: options, sources: _sources, classifier: _classifier),
   );
 
   /// Runs the analysis and returns the declarations that are never referenced.
@@ -297,7 +292,9 @@ class Ciach {
       // With the kind `parameter`, the collector also returns the functions,
       // methods and constructors of the kinds that the options leave out.
       final parameterOwners = options.kinds.contains(parameterKind)
-          ? perFile.flattened.where(_unusedValues.reportsParametersOf).toList()
+          ? perFile.flattened
+                .where(_unusedParameters.reportsParametersOf)
+                .toList()
           : const <Candidate>[];
       final collected = perFile.flattened
           .where((c) => options.kinds.contains(c.reportedKind))
@@ -331,6 +328,13 @@ class Ciach {
       declarationsChecked = candidates.length;
       await _fetch.selectionRanges(client, candidates, refsByCandidate);
 
+      final dynamicUses = DynamicUses(
+        client: client,
+        sources: _sources,
+        analysisRoot: analysisRoot,
+        concurrency: options.concurrency,
+      );
+
       // Phase 3: settle the verdicts; with `transitive`, in rounds.
       final declarations = await _settler.settle(
         client,
@@ -339,26 +343,33 @@ class Ciach {
         scannedPaths: scannedPaths,
         rootPath: rootPath,
         analysisRoot: analysisRoot,
+        dynamicUses: dynamicUses,
         probed: fetched.probed,
       );
 
-      // Phase 4: the fields that code sets but never reads, and the
-      // parameters that the bodies never read or that no call passes.
-      final values = await _unusedValues.findings(
+      // Phase 4: the parameters that the bodies never read, and those that no
+      // call passes.
+      final parameters = await _unusedParameters.findings(
         client,
-        candidates,
-        refsByCandidate,
         parameterOwners,
-        declarations,
-        probed: fetched.probed,
+        [...declarations.unused, ...declarations.docOnly],
+        rootPath,
+        dynamicUses: dynamicUses,
         scannedPaths: scannedPaths,
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
       );
       settled = (
-        unused: [...declarations.unused, ...values].sorted(compareByLocation),
+        unused: [
+          ...declarations.unused,
+          for (final field in declarations.neverRead) field.finding,
+          ...withoutParametersThatSet(
+            declarations.neverRead,
+            parameters,
+            rootPath,
+          ),
+        ].sorted(compareByLocation),
         docOnly: declarations.docOnly,
         testOnly: declarations.testOnly,
+        neverRead: declarations.neverRead,
         recovered: declarations.recovered,
         emptied: declarations.emptied,
       );

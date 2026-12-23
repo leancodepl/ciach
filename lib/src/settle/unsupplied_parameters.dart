@@ -112,7 +112,7 @@ final class UnsuppliedParameters {
       ];
     }
     return owner.symbol.kind == .method &&
-            _sources.isCallableThroughDynamic(owner) &&
+            _sources.isUsableThroughDynamic(owner) &&
             await _dynamicUses.hasUseOf(owner.symbol.name)
         ? const []
         : unsupplied;
