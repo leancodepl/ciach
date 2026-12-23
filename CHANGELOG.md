@@ -1,5 +1,16 @@
-## Unreleased
+## 0.8.0
 
+- **Breaking:** The command line is stricter: `-j4`, an option that takes one
+  value given twice, a second path, and `--` are errors now. See
+  [MIGRATION.md](MIGRATION.md). `--help` has a new layout, usage errors are
+  worded differently, and `--completion <shell>` prints a shell completion
+  script.
+  ([#197](https://github.com/leancodepl/ciach/pull/197))
+- **Breaking:** Unused operators are reported by default, and
+  `--also operators` is removed. `==`, and any operator that overrides one
+  from the SDK or another package, is never reported. See
+  [MIGRATION.md](MIGRATION.md).
+  ([#157](https://github.com/leancodepl/ciach/pull/157))
 - Fix `--remove` deleting unused members of a type that only doc comments
   mention, when a file changed during the run. ciach now also stops with an
   error when the analysis server doesn't answer within a minute, instead of
@@ -19,28 +30,14 @@
   it, in a conditional import, was deleted in the same run. Whether that
   happened depended on the names of the files.
   ([#211](https://github.com/leancodepl/ciach/pull/211))
-- Fix scans that stalled for minutes on packages with a large file that has
-  `part` or `part of` directives and many private names.
-  ([#212](https://github.com/leancodepl/ciach/pull/212))
 - The analysis server that ciach starts sends no Dart analytics, so a run
   on a machine with analytics on ends 2 to 3 seconds sooner.
   ([#198](https://github.com/leancodepl/ciach/pull/198))
-- **Breaking:** The command line is stricter: `-j4`, an option that takes one
-  value given twice, a second path, and `--` are errors now. See
-  [MIGRATION.md](MIGRATION.md). `--help` has a new layout, usage errors are
-  worded differently, and `--completion <shell>` prints a shell completion
-  script.
-  ([#197](https://github.com/leancodepl/ciach/pull/197))
 - Stop reporting a member that a class inherits from a superclass or a mixin
   to implement an interface. `--remove` deleted it and broke the build. A
   call through one interface of a class now also keeps the members of the
   same name in its other interfaces.
   ([#191](https://github.com/leancodepl/ciach/pull/191))
-- **Breaking:** Unused operators are reported by default, and
-  `--also operators` is removed. `==`, and any operator that overrides one
-  from the SDK or another package, is never reported. See
-  [MIGRATION.md](MIGRATION.md).
-  ([#157](https://github.com/leancodepl/ciach/pull/157))
 - Add `annotation` rules to `entry-points`. The rule
   `{annotation: Story, package: stories}` keeps every declaration annotated
   with `Story`, with a subtype of it, or with a constant that holds one.

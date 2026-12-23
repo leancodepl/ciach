@@ -1,6 +1,6 @@
 # Migrating
 
-## From 0.7.1 to the next release
+## From 0.7 to 0.8
 
 ### Operators are reported by default
 
