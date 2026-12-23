@@ -145,6 +145,41 @@ void h(int? n, List<Location?> list) {
     );
   }
 
+  Future<void> test_eachKindOfVariable() async {
+    await assertRewrites(
+      '''
+Location? topLevel = 1.let<Location>((n) => .new(n));
+void f(int n, int? m) {
+  final Location? finalLocal = n.let<Location>((n) => .new(n));
+  Location? nullAware = m?.let<Location>((n) => .new(n));
+  Location nonNullable = n.let<Location>((n) => .new(n));
+  print([finalLocal?.line, nullAware?.line, nonNullable.line]);
+}
+''',
+      fixed: '''
+Location? topLevel = 1.let((n) => .new(n));
+void f(int n, int? m) {
+  final Location? finalLocal = n.let((n) => .new(n));
+  Location? nullAware = m?.let((n) => .new(n));
+  Location nonNullable = n.let((n) => .new(n));
+  print([finalLocal?.line, nullAware?.line, nonNullable.line]);
+}
+''',
+    );
+  }
+
+  /// `location.line` compiles because `let<Location>` returns a `Location`.
+  /// Without `<Location>`, `let` would return a `Location?`, and the code
+  /// would need `location?.line`.
+  Future<void> test_letThatPromotesALocalVariableIsNotFlagged() async {
+    await assertNoDiagnostics('''
+${_prelude}int f(int n) {
+  Location? location = n.let<Location>((n) => .new(n));
+  return location.line;
+}
+''');
+  }
+
   Future<void> test_letWithoutContextTypeIsNotFlagged() async {
     await assertNoDiagnostics('''
 ${_prelude}void f(int? n) {
