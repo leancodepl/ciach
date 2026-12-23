@@ -58,6 +58,12 @@ final class ExposedTypes {
   static const _unreadApi =
       'Could not read the API of the packages in `exported-packages`; the members of every type in them count as reachable.';
 
+  /// The library of each file. Finding it reads the file, and [nameIn] needs it
+  /// for every private name in the file.
+  late final _libraries = CachedMap<String, String?>(
+    (path) => libraryOf(path, _packages),
+  );
+
   late final _outlines = CachedMap<String, Future<Outline>>(
     (path) => _reading(path, () => _client.outline(File(path).uri)),
   );
@@ -82,7 +88,7 @@ final class ExposedTypes {
       return const {};
     }
     _outlines[path] = .value(unit);
-    final exposed = await libraryOf(path, _packages)?.let(_exposedIn.get);
+    final exposed = await _libraries[path]?.let(_exposedIn.get);
     return switch (exposed) {
       null => {for (final type in types) type.name: .all},
       _ => {
@@ -112,7 +118,7 @@ final class ExposedTypes {
   /// Returns the name [name] as a declaration in [path] names it.
   TopLevelName nameIn(String path, String name) => .new(
     name,
-    library: isPrivateName(name) ? libraryOf(path, _packages) ?? path : null,
+    library: isPrivateName(name) ? _libraries[path] ?? path : null,
   );
 
   /// Whether [element] is a private class, mixin, enum or extension type,

@@ -5,6 +5,9 @@
   error when the analysis server doesn't answer within a minute, instead of
   waiting forever.
   ([#210](https://github.com/leancodepl/ciach/pull/210))
+- Fix scans that stalled for minutes on packages with a large file that has
+  `part` or `part of` directives and many private names.
+  ([#212](https://github.com/leancodepl/ciach/pull/212))
 - The analysis server that ciach starts sends no Dart analytics, so a run
   on a machine with analytics on ends 2 to 3 seconds sooner.
   ([#198](https://github.com/leancodepl/ciach/pull/198))
