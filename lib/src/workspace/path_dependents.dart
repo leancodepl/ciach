@@ -19,7 +19,10 @@ List<String> pathDependentsOutside(String rootPath, String analysisRoot) {
     return const [];
   }
   return [
-    for (final libDir in scanPackageTree(repository).libDirs.toList()..sort())
+    for (final libDir in scanPackageTree(
+      repository,
+      skipUnlistable: true,
+    ).libDirs.toList()..sort())
       if (p.dirname(libDir) case final dir
           when !p.equals(dir, analysisRoot) &&
               !p.isWithin(analysisRoot, dir) &&

@@ -17,7 +17,12 @@ import 'package:yaml/yaml.dart';
 /// `dart analyze` sees the same options as before. The rest of each file stays,
 /// so the server still decides which files to analyze and how to parse them.
 /// A file without lint rules or plugins is left out.
-Map<String, String> analysisOptionsWithoutLints(String root) {
+///
+/// See [filesUnder] for [skipUnlistable].
+Map<String, String> analysisOptionsWithoutLints(
+  String root, {
+  bool skipUnlistable = false,
+}) {
   final packages = PackageResolver();
   final rewritten = <String, String>{};
   final visited = <String>{};
@@ -45,7 +50,7 @@ Map<String, String> analysisOptionsWithoutLints(String root) {
     }
   }
 
-  for (final path in filesUnder(.new(root))) {
+  for (final path in filesUnder(.new(root), skipUnlistable: skipUnlistable)) {
     if (p.basename(path) == 'analysis_options.yaml') {
       visit(path, path);
     }

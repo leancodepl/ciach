@@ -72,7 +72,7 @@ import 'x.dart';
     expect(withoutEmptyFiles("import 'x.dart';\n$template"), template);
   });
 
-  test('an import leaves its annotations to the code after it', () {
+  test('an import leaves its annotations to the directive after it', () {
     const expected = {
       '''
 @TestOn('vm')
@@ -86,11 +86,11 @@ import 'a.dart';
 import 'a.dart';
 @GenerateMocks([A])
 import 'x.dart';
-void main() {}
+export 'b.dart';
 ''': '''
 import 'a.dart';
 @GenerateMocks([A])
-void main() {}
+export 'b.dart';
 ''',
       "@internal import 'x.dart';import 'a.dart';\n":
           "@internal import 'a.dart';\n",
@@ -105,6 +105,7 @@ void main() {}
     const annotations = [
       "@TestOn('vm')",
       '@Meta<int>()',
+      '@ Meta /* a */ <int> /* b */ . named()',
       '@Meta<List<int> Function(int)>.named()',
       '@Meta(1 < 2, [3], {4: (5)})',
       '''
@@ -118,6 +119,7 @@ void main() {}
     final contents = [
       for (final annotation in annotations) ...[
         "import 'a.dart';\n$annotation import 'x.dart';\n",
+        "$annotation import 'x.dart';\nclass A {}\n",
         '''
 $annotation
 export 'x.dart';

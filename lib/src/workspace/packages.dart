@@ -13,10 +13,10 @@ import 'package:path/path.dart' as p;
 /// The Dart files under a root, and the `lib/` of every package there.
 typedef PackageTree = ({Set<String> dartFiles, Set<String> libDirs});
 
-/// Walks [root], never entering a skipped directory. Paths are absolute and
-/// normalized.
-PackageTree scanPackageTree(String root) {
-  final files = filesUnder(.new(root)).toList();
+/// Walks [root], never entering a skipped directory; see [filesUnder] for
+/// [skipUnlistable]. Paths are absolute and normalized.
+PackageTree scanPackageTree(String root, {bool skipUnlistable = false}) {
+  final files = filesUnder(.new(root), skipUnlistable: skipUnlistable).toList();
   return (
     dartFiles: files.where((file) => file.endsWith('.dart')).toSet(),
     libDirs: {
@@ -28,10 +28,12 @@ PackageTree scanPackageTree(String root) {
 
 /// The Dart files under [rootPath] and [analysisRoot]. Each is scanned on its
 /// own, because [rootPath] may be in a directory that a scan of [analysisRoot]
-/// skips, such as `build`.
+/// skips, such as `build`. A directory that can't be listed is left out when
+/// only [analysisRoot] holds it.
 Set<String> dartFilesUnder(String rootPath, String analysisRoot) => {
-  for (final root in {rootPath, analysisRoot})
-    ...scanPackageTree(root).dartFiles,
+  ...scanPackageTree(rootPath).dartFiles,
+  if (analysisRoot != rootPath)
+    ...scanPackageTree(analysisRoot, skipUnlistable: true).dartFiles,
 };
 
 /// The text of the file at [path]; `null` when it cannot be read.

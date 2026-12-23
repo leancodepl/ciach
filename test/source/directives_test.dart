@@ -6,6 +6,11 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 void main() {
+  List<String?> urisIn(String content) => [
+    for (final directive in Directive.allIn(content))
+      for (final uri in directive.uris) uri.namedGroup('uri'),
+  ];
+
   group('isDirectiveOnly', () {
     test('holds for nothing, whitespace and comments', () {
       expect(isDirectiveOnly(''), isTrue);
@@ -92,17 +97,12 @@ import "e.dart" as e;
     };
 
     expect({
-      for (final content in expected.keys)
-        content: [
-          for (final directive in Directive.allIn(content))
-            if (directive.keyword != 'library')
-              directive.uris.single.namedGroup('uri'),
-        ],
+      for (final content in expected.keys) content: urisIn(content),
     }, expected);
   });
 
   test('`Directive.allIn` leaves out the text of strings', () {
-    const urisIn = {
+    const expected = {
       """
 const a = '''
 part of 'x.dart';
@@ -150,12 +150,8 @@ export 'b.dart';
     };
 
     expect({
-      for (final content in urisIn.keys)
-        content: [
-          for (final directive in Directive.allIn(content))
-            for (final uri in directive.uris) uri.namedGroup('uri'),
-        ],
-    }, urisIn);
+      for (final content in expected.keys) content: urisIn(content),
+    }, expected);
   });
 
   group('libraryOf and filesOfLibrary', () {

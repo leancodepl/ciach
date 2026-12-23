@@ -260,7 +260,14 @@ class Ciach {
           'Analyzing within $analysisRoot: references outside the scanned package count.',
         );
       }
-      final analysisOptions = analysisOptionsWithoutLints(analysisRoot);
+      final analysisOptions = analysisOptionsWithoutLints(
+        analysisRoot,
+        // The uses in a directory that can't be listed don't count, so an
+        // analysis root that the user chose must be listed completely. The
+        // default one is wider than the scanned path, and must not stop a scan
+        // because of a directory outside that path.
+        skipUnlistable: options.analysisRootPath == null,
+      );
       if (analysisOptions.isNotEmpty) {
         _log.config('Analyzing without lint rules and analyzer plugins.');
       }
