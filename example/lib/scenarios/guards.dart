@@ -74,3 +74,70 @@ class MutableBag {
 /// References [MutableBag] as a TYPE only, keeping it alive while its
 /// constructor is dead.
 void useMutableBagType(MutableBag? bag) => print(bag);
+
+// --- Guard 4, by the shape of the superclass's constructors ---
+//
+// Each subclass below is kept alive by a type reference, and its sole
+// constructor is dead. Whether removing it is safe depends on the implicit
+// `super()` call that the implicit default constructor makes:
+// - It compiles for a superclass without a constructor and for one whose
+//   unnamed constructor has only optional named parameters.
+// - It fails for a superclass with only a named constructor and for one whose
+//   unnamed constructor has a `required` named parameter.
+
+/// A superclass without a constructor of its own.
+class ConstructorlessBase {}
+
+/// Its constructor can be removed: `ConstructorlessBase()` takes no arguments.
+class ChildOfConstructorlessBase extends ConstructorlessBase {
+  ChildOfConstructorlessBase();
+}
+
+void useChildOfConstructorlessBase(ChildOfConstructorlessBase? child) =>
+    print(child);
+
+/// A superclass whose only constructor is named.
+class NamedConstructorBase {
+  NamedConstructorBase.create();
+}
+
+/// Its constructor is removal-blocked: `NamedConstructorBase` has no unnamed
+/// constructor for `super()` to call.
+class ChildOfNamedConstructorBase extends NamedConstructorBase {
+  ChildOfNamedConstructorBase() : super.create();
+}
+
+void useChildOfNamedConstructorBase(ChildOfNamedConstructorBase? child) =>
+    print(child);
+
+/// A superclass whose unnamed constructor has a `required` named parameter.
+class RequiredNamedBase {
+  RequiredNamedBase({required this.size});
+
+  final int size;
+}
+
+/// Its constructor is removal-blocked: `super()` misses `size`.
+class ChildOfRequiredNamedBase extends RequiredNamedBase {
+  ChildOfRequiredNamedBase({required super.size});
+}
+
+void useChildOfRequiredNamedBase(ChildOfRequiredNamedBase? child) =>
+    print(child);
+
+/// A superclass whose unnamed constructor has only an optional named
+/// parameter, which is called `required`.
+class OptionalNamedBase {
+  OptionalNamedBase({this.required = false});
+
+  final bool required;
+}
+
+/// Its constructor can be removed: `super()` compiles, because `required` here
+/// names a parameter, not the keyword.
+class ChildOfOptionalNamedBase extends OptionalNamedBase {
+  ChildOfOptionalNamedBase({super.required});
+}
+
+void useChildOfOptionalNamedBase(ChildOfOptionalNamedBase? child) =>
+    print(child);

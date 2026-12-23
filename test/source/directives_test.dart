@@ -34,6 +34,7 @@ import "a.dart" if (dart.library.io) "b.dart";
       expect(isDirectiveOnly('library my.lib;'), isTrue);
       expect(isDirectiveOnly("part of 'owner.dart';"), isTrue);
       expect(isDirectiveOnly('part of my.lib;'), isTrue);
+      expect(isDirectiveOnly("library;import 'a.dart';"), isTrue);
     });
 
     test(
@@ -52,6 +53,7 @@ import "a.dart" if (dart.library.io) "b.dart";
       expect(isDirectiveOnly('libraryX;'), isFalse);
       expect(isDirectiveOnly("import 'a.dart'"), isFalse);
       expect(isDirectiveOnly('import;'), isFalse);
+      expect(isDirectiveOnly('import'), isFalse);
     });
   });
 
@@ -92,8 +94,8 @@ import "e.dart" as e;
       final packages = PackageResolver();
 
       expect(
-        [for (final path in paths.values) libraryOf(path, packages)],
-        [paths['lib.dart'], paths['lib.dart'], paths['lib.dart']],
+        {for (final path in paths.values) path: libraryOf(path, packages)},
+        {for (final path in paths.values) path: paths['lib.dart']},
       );
       expect(filesOfLibrary(paths['lib.dart']!, packages), {...paths.values});
     });

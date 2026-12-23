@@ -10,11 +10,11 @@ library;
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
-import 'package:ciach/src/util/log.dart';
 import 'package:test/test.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/finder_log.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -158,16 +158,7 @@ void main() {
     );
 
     test('narrates each skipped entry point other than main', () async {
-      final lines = <String>[];
-      final level = Logger.root.level;
-      Logger.root.level = .FINE;
-      final logging = Logger.root.onRecord
-          .where((r) => r.loggerName == 'ciach.finder')
-          .listen((r) => lines.add(r.message));
-      addTearDown(() {
-        Logger.root.level = level;
-        return logging.cancel();
-      });
+      final lines = finderLog(.FINE);
       // A scan of its own: a result that `runFinder` cached logs nothing.
       await Ciach(
         .new(

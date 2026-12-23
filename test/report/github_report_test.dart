@@ -1,0 +1,126 @@
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-5
+ *   harness: Claude Code
+ */
+
+import 'package:ciach/src/report/github_report.dart';
+import 'package:test/test.dart';
+
+import '../support/findings.dart';
+
+void main() {
+  group('githubReport', () {
+    test('emits one ::warning annotation per finding', () {
+      final out = githubReport(
+        resultWith([
+          decl(),
+          decl(
+            name: '_bar',
+            kind: .field,
+            line: 8,
+            column: 2,
+            isPrivate: true,
+            container: 'A',
+          ),
+        ]),
+      );
+      final lines = out.trimRight().split('\n');
+      expect(lines, hasLength(2));
+      expect(
+        lines[0],
+        "::warning file=lib/a.dart,line=3,col=5,title=Unused declaration::Unused function 'foo'",
+      );
+      expect(lines[1], contains("Unused private field 'A._bar'"));
+    });
+
+    test('prepends pathPrefix for sub-directory scans', () {
+      final out = githubReport(resultWith([decl()]), pathPrefix: 'app');
+      expect(out, contains('file=app/lib/a.dart,'));
+    });
+
+    test('prepends nothing for an empty pathPrefix', () {
+      final out = githubReport(resultWith([decl()]), pathPrefix: '');
+      expect(out, contains('file=lib/a.dart,'));
+    });
+
+    test('escapes commas in properties and percent signs in the message', () {
+      final out = githubReport(
+        resultWith([decl(name: '50%', filePath: 'lib/a,b.dart')]),
+      );
+      expect(out, contains('file=lib/a%2Cb.dart,'));
+      expect(out, contains("Unused function '50%25'"));
+    });
+
+    test('produces no output when nothing is unused', () {
+      expect(githubReport(resultWith(const [])), isEmpty);
+    });
+
+    test('emits a lower-severity ::notice for doc-only findings', () {
+      final out = githubReport(
+        resultWith(const [], docOnly: [decl(name: 'docOnlyThing')]),
+      );
+      expect(out, startsWith('::notice '));
+      expect(out, contains("docOnlyThing' has no code references"));
+    });
+
+    test('emits a lower-severity ::notice for test-only findings', () {
+      expect(
+        githubReport(
+          resultWith(
+            const [],
+            testOnly: [
+              decl(name: 'testOnlyThing'),
+              decl(
+                name: 'helper',
+                line: 9,
+                onlyReferencedFrom: [
+                  (
+                    qualifiedName: 'testOnlyThing',
+                    filePath: 'lib/a.dart',
+                    line: 3,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        '''
+::notice file=lib/a.dart,line=3,col=5,title=Used only in tests::function 'testOnlyThing' is used only in tests
+::notice file=lib/a.dart,line=9,col=5,title=Used only in tests::function 'helper' is used only in tests — only referenced from test-only testOnlyThing (lib/a.dart:3)
+''',
+      );
+    });
+
+    test(
+      'emits a ::warning annotation on the first line of each empty file',
+      () {
+        final out = githubReport(
+          resultWith(
+            const [],
+            emptyFiles: ['lib/blank.dart'],
+            emptyVariants: ['lib/web.dart'],
+          ),
+          pathPrefix: 'app',
+        );
+        expect(out, '''
+::warning file=app/lib/blank.dart,line=1,col=1,title=Empty file::Has nothing but comments and library, import or part-of directives
+::warning file=app/lib/web.dart,line=1,col=1,title=Empty file::Has nothing but comments and library, import or part-of directives — a conditional-import variant: remove its `if` clause and the file by hand
+''');
+      },
+    );
+
+    test('emits a ::warning annotation for each recovered reference', () {
+      final out = githubReport(
+        resultWith(const [], recoveredReferences: [warning()]),
+      );
+      final lines = out.trimRight().split('\n');
+      expect(lines, hasLength(1));
+      expect(
+        lines.single,
+        startsWith('::warning file=lib/a.dart,line=4,col=7,'),
+      );
+      expect(lines.single, contains("::'A.baz' used at lib/b.dart:9:2"));
+    });
+  });
+}
