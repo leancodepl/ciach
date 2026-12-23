@@ -110,6 +110,30 @@ if (requests == 1) {
   );
 
   test(
+    'an answer that arrives while ciach is too busy to read it is not late',
+    () async {
+      // The server answers while the client is busy. The long message comes
+      // first, so the answer isn't in the first chunk that the client reads.
+      final client = await clientOf('''
+Timer(const Duration(milliseconds: 100), () {
+  send({
+    'method': 'window/logMessage',
+    'params': {'type': 4, 'message': 'x' * 1000000},
+  });
+  $answer
+});
+''');
+      client.requestTimeout = const .new(milliseconds: 300);
+      final references = referencesFrom(client);
+      // Lets the client send the request.
+      await Future<void>.delayed(const .new(milliseconds: 20));
+      sleep(const .new(milliseconds: 600));
+
+      expect(await references, hasLength(1));
+    },
+  );
+
+  test(
     'a request may take longer than `requestTimeout` while the server is analyzing',
     () async {
       final client = await clientOf('''

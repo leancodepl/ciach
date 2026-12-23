@@ -28,14 +28,14 @@ Out of memory
     final text = describeFatalError(
       const UnansweredRequestException(
         'textDocument/references',
-        .new(minutes: 5),
+        .new(minutes: 1),
       ),
       stack,
       verbose: false,
     );
     expect(
       text,
-      'error: The Dart analysis server did not answer `textDocument/references` within 5 minutes. Run ciach again, and do not change the code while it runs.\n',
+      'error: The Dart analysis server did not answer `textDocument/references` within 1 minute. Run ciach again, and do not change the code while it runs.\n',
     );
   });
 

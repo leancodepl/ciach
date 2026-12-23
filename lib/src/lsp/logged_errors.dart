@@ -4,59 +4,32 @@
  *   harness: Claude Code
  */
 
-import 'dart:async';
-
 /// The errors that the server recently sent with `window/logMessage`.
 final class LoggedErrors {
   /// Oldest first.
   final _messages = <String>[];
 
-  final _added = StreamController<void>.broadcast(sync: true);
-
   static const _maxMessages = 50;
 
   void add(String message) {
-    if (_added.isClosed) {
-      return;
-    }
     _messages.add(message);
     if (_messages.length > _maxMessages) {
       _messages.removeAt(0);
     }
-    _added.add(null);
   }
 
-  /// The server's log for the failed request [message]; it can arrive after
-  /// the response, so this waits up to [timeout].
-  Future<String?> take(
-    String message, {
-    Duration timeout = const .new(seconds: 1),
-  }) async {
+  /// Removes the server's log for the failed request [message], and returns it
+  /// without that message. The log can arrive after the response, so this
+  /// waits for it for up to a second.
+  Future<String?> take(String message) async {
     final prefix = '$message: ';
-    String? take() {
+    for (var tries = 0; tries < 100; tries++) {
       final index = _messages.indexWhere((e) => e.startsWith(prefix));
-      return index < 0
-          ? null
-          : _messages.removeAt(index).substring(prefix.length);
+      if (index >= 0) {
+        return _messages.removeAt(index).substring(prefix.length);
+      }
+      await Future<void>.delayed(const .new(milliseconds: 10));
     }
-
-    final deadline = DateTime.now().add(timeout);
-    while (true) {
-      if (take() case final logged?) {
-        return logged;
-      }
-      final remaining = deadline.difference(.now());
-      if (remaining <= .zero) {
-        return null;
-      }
-      try {
-        await _added.stream.first.timeout(remaining);
-      } on Object {
-        // Timed out, or closed.
-        return take();
-      }
-    }
+    return null;
   }
-
-  Future<void> close() => _added.close();
 }

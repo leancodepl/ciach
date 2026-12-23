@@ -2,7 +2,7 @@
 
 - Fix `--remove` deleting unused members of a type that only doc comments
   mention, when a file changed during the run. ciach now also stops with an
-  error when the analysis server doesn't answer within 5 minutes, instead of
+  error when the analysis server doesn't answer within a minute, instead of
   waiting forever.
   ([#210](https://github.com/leancodepl/ciach/pull/210))
 - The analysis server that ciach starts sends no Dart analytics, so a run

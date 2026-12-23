@@ -54,7 +54,7 @@ class LspClient {
   final lsp.LspClient _client;
 
   /// How long an idle server may take to answer a request.
-  Duration requestTimeout = const .new(minutes: 5);
+  Duration requestTimeout = const .new(minutes: 1);
 
   final _exited = Completer<void>();
 
@@ -289,14 +289,19 @@ class LspClient {
   }
 
   /// Returns the [answer] to a request. Throws [UnansweredRequestException]
-  /// when it takes longer than [requestTimeout], unless the server is still
-  /// analyzing then.
+  /// when the server takes longer than [requestTimeout], without the time that
+  /// it spends analyzing.
+  ///
+  /// The time is counted in steps. While ciach is too busy to read the answer,
+  /// no step ends, so a long computation counts as one step at most.
   Future<T> _answer<T>(String method, Future<T> answer) async {
+    const steps = 60;
+    var idleSteps = 0;
     while (true) {
       try {
-        return await answer.timeout(requestTimeout);
+        return await answer.timeout(requestTimeout ~/ steps);
       } on TimeoutException {
-        if (!_analyzing) {
+        if (!_analyzing && ++idleSteps == steps) {
           throw UnansweredRequestException(method, requestTimeout);
         }
       }
@@ -716,7 +721,6 @@ class LspClient {
     } on TimeoutException {
       _process.kill(.sigkill);
     }
-    await _loggedErrors.close();
     try {
       _emptyRoot?.deleteSync(recursive: true);
     } on FileSystemException {
