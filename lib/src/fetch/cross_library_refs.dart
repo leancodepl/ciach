@@ -45,7 +45,7 @@ class CrossLibraryReferences {
   /// so dropping a dead one never drops a live one.
   final Map<_DeclPosition, Set<_Site>> _usageByDecl;
 
-  static const empty = CrossLibraryReferences._(<_DeclPosition, Set<_Site>>{});
+  static const empty = CrossLibraryReferences._({});
 
   static const _unresolvedSite =
       'Could not resolve a possible use; check findings before removing.';

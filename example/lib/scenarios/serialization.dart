@@ -27,7 +27,7 @@ class Plain {
 
   final int v;
 
-  Map<String, dynamic> toJson() => <String, dynamic>{'v': v};
+  Map<String, dynamic> toJson() => {'v': v};
 }
 
 /// A visible `.toJson()` call keeps this hook used, so it is never flagged —
@@ -37,7 +37,7 @@ class Visible {
 
   final int v;
 
-  Map<String, dynamic> toJson() => <String, dynamic>{'v': v};
+  Map<String, dynamic> toJson() => {'v': v};
 }
 
 /// `toJson` returning a `List` — lists are valid JSON values, so it is exempt by
@@ -47,7 +47,7 @@ class Listy {
 
   final int v;
 
-  List<dynamic> toJson() => <dynamic>[v];
+  List<dynamic> toJson() => [v];
 }
 
 /// `toJson` returning a primitive `String` — also a valid JSON value, so exempt.
