@@ -238,9 +238,9 @@ final class ParameterRemoval {
   bool _sharesCallsWithVariants(Candidate owner) =>
       _conditionalImports.contains(owner.path) && !owner.hasPrivateName;
 
-  /// Whether the file of [owner], a private method, holds no call of it
-  /// through `dynamic`, such as `d._store(1)`. Only its library can call it. A
-  /// library with parts fails, because a part can hold such a call too.
+  /// Whether the file of [owner], a private method, holds no call of it on a
+  /// `dynamic` value. Only its library can call it. A library with parts
+  /// fails, because a part can hold such a call.
   bool _hasNoDynamicCallInFile(Candidate owner) =>
       _sources
           .semanticTokens(owner.path)

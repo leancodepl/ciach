@@ -10,8 +10,8 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/workspace/packages.dart';
 
 /// Finds the names of the members that the files under [rootPath] and
-/// [analysisRoot] use on a value of type `dynamic`. The server can't tell which
-/// member such a use refers to, so it returns no reference for it.
+/// [analysisRoot] use on a `dynamic` value. The server returns no reference for
+/// such a use.
 final class DynamicUses {
   DynamicUses({
     required LspClient client,
@@ -36,11 +36,11 @@ final class DynamicUses {
 
   late final _isUsed = CachedMap<String, Future<bool>>(_find);
 
-  /// Whether one of the files uses a member named [name] through `dynamic`.
+  /// Whether one of the files uses a member named [name] on a `dynamic` value.
   Future<bool> hasUseOf(String name) => _isUsed[name];
 
-  /// The server marks a name that it can't resolve as a `source` token. A file
-  /// without tokens is one that the server failed on, so it may use [name].
+  /// A file whose tokens the server failed to send counts as one that uses
+  /// [name].
   Future<bool> _find(String name) async {
     final tokens = await mapPooled(
       _analyzedFiles

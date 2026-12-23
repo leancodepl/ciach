@@ -13,8 +13,10 @@ import 'package:path/path.dart' as p;
 /// The Dart files under a root, and the `lib/` of every package there.
 typedef PackageTree = ({Set<String> dartFiles, Set<String> libDirs});
 
-/// Walks [root], never entering a skipped directory; see [filesUnder] for
-/// [skipUnlistable]. Paths are absolute and normalized.
+/// Walks [root], never entering a skipped directory. Paths are absolute and
+/// normalized.
+///
+/// {@macro ciach.skip_unlistable}
 PackageTree scanPackageTree(String root, {bool skipUnlistable = false}) {
   final files = filesUnder(.new(root), skipUnlistable: skipUnlistable).toList();
   return (
