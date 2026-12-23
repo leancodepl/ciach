@@ -124,10 +124,10 @@ Map<int, Range> removalRanges(
         if (indices.every(removed.contains)) range,
     };
     return {
-      for (final (i, j, cut) in listCuts([
+      for (final (:start, :end, :cut) in listCuts([
         for (final (range, _) in items) range,
       ], removedItems.contains))
-        for (final (_, indices) in items.sublist(i, j))
+        for (final (_, indices) in items.sublist(start, end))
           for (final index in indices) index: cut ?? whole,
     };
   }

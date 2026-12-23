@@ -275,10 +275,7 @@ void _writeProblemRows(
   List<AnalysisProblem> inFile,
   Style style,
 ) {
-  final rows = [
-    for (final p in inFile)
-      if (p.line != null) p,
-  ];
+  final rows = inFile.where((p) => p.line != null).toList();
   if (rows.isEmpty) {
     return;
   }

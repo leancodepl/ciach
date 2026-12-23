@@ -16,11 +16,11 @@ import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dar
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 
-/// The column limit that `CLAUDE.md` splits strings at.
+/// The longest line that a string may be split to stay within.
 const _maxLineLength = 120;
 
-/// Flags adjacent string literals whose joined line fits in 120 columns,
-/// which `CLAUDE.md` wants as one literal.
+/// Flags adjacent string literals whose joined line fits in 120 columns, and
+/// asks for one literal instead.
 ///
 /// The joined line is the text before the first literal on its line, the
 /// joined literal, and the text after the last literal on its line: `  'a '`

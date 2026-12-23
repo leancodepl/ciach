@@ -125,8 +125,7 @@ final class UnsavedChanges {
 Map<String, Set<Diagnostic>> _publishedErrors(LspClient client) => {
   for (final MapEntry(key: uri, value: diagnostics)
       in client.diagnostics.entries)
-    SourceIndex.pathOf(uri): {
-      for (final diagnostic in diagnostics)
-        if (diagnostic.severity == .error) diagnostic,
-    },
+    SourceIndex.pathOf(uri): diagnostics
+        .where((diagnostic) => diagnostic.severity == .error)
+        .toSet(),
 };

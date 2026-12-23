@@ -33,34 +33,34 @@ void main() {
 
   /// The fixture's findings: the members of the unrelated classes.
   const expected = {
-    ('UnrelatedSuperclass.method', null),
-    ('UnrelatedSuperclass.getter', null),
-    ('UnrelatedSuperclass.setter', null),
-    ('UnrelatedSuperclass.field', null),
-    ('UnrelatedSuperclass._private', null),
-    ('UnrelatedSuperclass.+', null),
-    ('UnrelatedMixin.viaMixin', null),
-    ('UnrelatedClauseOnlyMixin', Verdict.namedOnlyInClausesHint),
-    ('UnrelatedSdkNamesakeClass.message', null),
+    (name: 'UnrelatedSuperclass.method', hint: null),
+    (name: 'UnrelatedSuperclass.getter', hint: null),
+    (name: 'UnrelatedSuperclass.setter', hint: null),
+    (name: 'UnrelatedSuperclass.field', hint: null),
+    (name: 'UnrelatedSuperclass._private', hint: null),
+    (name: 'UnrelatedSuperclass.+', hint: null),
+    (name: 'UnrelatedMixin.viaMixin', hint: null),
+    (name: 'UnrelatedClauseOnlyMixin', hint: Verdict.namedOnlyInClausesHint),
+    (name: 'UnrelatedSdkNamesakeClass.message', hint: null),
   };
 
   /// Returns the name and the hint of each of [unused].
-  Set<(String, String?)> namesAndHints(List<UnusedDeclaration> unused) => {
-    for (final d in unused) (d.qualifiedName, d.hint),
-  };
+  Set<({String name, String? hint})> namesAndHints(
+    List<UnusedDeclaration> unused,
+  ) => {for (final d in unused) (name: d.qualifiedName, hint: d.hint)};
 
   group(
     'a member that a class inherits as the implementation of an interface member',
     () {
-      late Set<(String, String?)> findings;
+      late Set<({String name, String? hint})> findings;
 
       setUpAll(() async {
         findings = namesAndHints((await run(fixturePath)).unused);
       });
 
       /// Returns the findings for the declarations named [names].
-      Set<(String, String?)> findingsAmong(Set<String> names) =>
-          findings.where((finding) => names.contains(finding.$1)).toSet();
+      Set<({String name, String? hint})> findingsAmong(Set<String> names) =>
+          findings.where((finding) => names.contains(finding.name)).toSet();
 
       test(
         'is never reported, while the members of the same names in unrelated classes are',
@@ -82,10 +82,10 @@ void main() {
                   '$type.$member',
             }),
             {
-              ('UnrelatedSuperclass.method', null),
-              ('UnrelatedSuperclass.getter', null),
-              ('UnrelatedSuperclass.setter', null),
-              ('UnrelatedSuperclass.field', null),
+              (name: 'UnrelatedSuperclass.method', hint: null),
+              (name: 'UnrelatedSuperclass.getter', hint: null),
+              (name: 'UnrelatedSuperclass.setter', hint: null),
+              (name: 'UnrelatedSuperclass.field', hint: null),
             },
           );
         },
@@ -99,7 +99,7 @@ void main() {
               'ImplementingSuperclass._private',
               'UnrelatedSuperclass._private',
             }),
-            {('UnrelatedSuperclass._private', null)},
+            {(name: 'UnrelatedSuperclass._private', hint: null)},
           );
         },
       );
@@ -110,7 +110,7 @@ void main() {
             'ImplementingMixin.viaMixin',
             'UnrelatedMixin.viaMixin',
           }),
-          {('UnrelatedMixin.viaMixin', null)},
+          {(name: 'UnrelatedMixin.viaMixin', hint: null)},
         );
       });
 
@@ -124,7 +124,12 @@ void main() {
               'UnrelatedClauseOnlyMixin',
               'UnrelatedClauseOnlyMixin.scope',
             }),
-            {('UnrelatedClauseOnlyMixin', Verdict.namedOnlyInClausesHint)},
+            {
+              (
+                name: 'UnrelatedClauseOnlyMixin',
+                hint: Verdict.namedOnlyInClausesHint,
+              ),
+            },
           );
         },
       );
@@ -135,7 +140,7 @@ void main() {
             'SdkInterfaceSuperclass.message',
             'UnrelatedSdkNamesakeClass.message',
           }),
-          {('UnrelatedSdkNamesakeClass.message', null)},
+          {(name: 'UnrelatedSdkNamesakeClass.message', hint: null)},
         );
       });
 
@@ -155,7 +160,7 @@ void main() {
       test('is kept when it is an operator', () {
         expect(
           findingsAmong({'ImplementingSuperclass.+', 'UnrelatedSuperclass.+'}),
-          {('UnrelatedSuperclass.+', null)},
+          {(name: 'UnrelatedSuperclass.+', hint: null)},
         );
       });
     },

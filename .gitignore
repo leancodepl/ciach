@@ -8,3 +8,7 @@ pubspec.lock
 .fvm/
 
 .DS_Store
+
+# Personal Claude Code settings and session worktrees
+.claude/settings.local.json
+.claude/worktrees/
