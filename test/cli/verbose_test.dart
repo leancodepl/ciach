@@ -143,6 +143,7 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
         configuration,
         resolved,
         resolved.finderOptions(),
+        analysisRoot: '/repo',
         dartExecutable: '/sdk/bin/dart',
       );
     }
@@ -173,17 +174,20 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
       expect(lines, contains('  dart: /sdk/bin/dart (auto-detected)'));
     });
 
-    test('shows the analysis root and the color that the command line set', () {
-      final lines = describe(const [
-        '--analysis-root',
-        '/repo',
-        '--no-color',
-        '/repo/pkg',
-      ]);
+    test(
+      'shows the analysis root of the run and the color that the command line set',
+      () {
+        final lines = describe(const [
+          '--analysis-root',
+          '/repo',
+          '--no-color',
+          '/repo/pkg',
+        ]);
 
-      expect(lines, contains('  analysis-root: /repo (command line)'));
-      expect(lines, contains('  color: false (command line)'));
-    });
+        expect(lines, contains('  analysis-root: /repo (command line)'));
+        expect(lines, contains('  color: false (command line)'));
+      },
+    );
 
     test('names the layer each value came from', () {
       final configuration = resolveConfiguration(
@@ -203,6 +207,7 @@ range-comments: [{start: a, end: b}]''', origin: 'c.yaml'),
         configuration,
         resolved,
         resolved.finderOptions(),
+        analysisRoot: '/repo',
         dartExecutable: '/sdk/bin/dart',
       );
 

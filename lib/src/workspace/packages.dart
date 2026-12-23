@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:collection/collection.dart';
@@ -52,7 +53,10 @@ const unknownPackage = '';
 /// Resolves URIs as Dart does: `package:` ones through the
 /// `.dart_tool/package_config.json` nearest the file that names them.
 final class PackageResolver {
-  late final _configByDir = CachedMap<String, PackageConfig?>(_findConfig);
+  late final _configDirByDir = CachedMap<String, String?>(_findConfigDir);
+  late final _configByConfigDir = CachedMap<String, PackageConfig?>(
+    (dir) => _read(_configFile(dir)),
+  );
   late final _packageRootByDir = CachedMap<String, String?>(_findPackageRoot);
 
   /// [uri], written in [from], as an absolute path; [unknownPackage] for a
@@ -71,15 +75,16 @@ final class PackageResolver {
 
   /// The package config of [dir]: its own, or its nearest ancestor's, as in a
   /// pub workspace.
-  PackageConfig? configOf(String dir) => _configByDir[dir];
+  PackageConfig? configOf(String dir) =>
+      _configDirByDir[dir]?.let((configDir) => _configByConfigDir[configDir]);
 
-  PackageConfig? _findConfig(String dir) {
-    final file = _configFile(dir);
+  /// The nearest directory at or above [dir] with a package config.
+  String? _findConfigDir(String dir) {
     final parent = p.dirname(dir);
-    return switch ((file.existsSync(), parent == dir)) {
-      (true, _) => _read(file),
+    return switch ((_configFile(dir).existsSync(), parent == dir)) {
+      (true, _) => dir,
       (_, true) => null,
-      _ => configOf(parent),
+      _ => _configDirByDir[parent],
     };
   }
 
@@ -108,14 +113,27 @@ final class PackageResolver {
   /// lists it. A parent package's config doesn't count, because it doesn't
   /// include this package's dev_dependencies.
   bool isResolved(String root) =>
-      _configFile(root).existsSync() || _isListedWorkspaceMember(root);
+      _configFile(root).existsSync() || workspaceRootOf(root) != null;
 
-  bool _isListedWorkspaceMember(String root) =>
-      readYamlMap(p.join(root, 'pubspec.yaml'))?['resolution'] == 'workspace' &&
-      (configOf(p.dirname(root))?.packages.any(
-            (package) => p.equals(package.root.toFilePath(), root),
-          ) ??
-          false);
+  /// The root of the pub workspace that the package at [root] is a member of.
+  /// In nested workspaces, this is the outermost one, the only one with a
+  /// package config.
+  ///
+  /// This is `null` if the package is not a member, or if the workspace's
+  /// package config is missing or doesn't list the package.
+  String? workspaceRootOf(String root) {
+    if (readYamlMap(p.join(root, 'pubspec.yaml'))?['resolution'] !=
+        'workspace') {
+      return null;
+    }
+    final parent = p.dirname(root);
+    final isListed =
+        configOf(
+          parent,
+        )?.packages.any((it) => p.equals(it.root.toFilePath(), root)) ??
+        false;
+    return isListed ? _configDirByDir[parent] : null;
+  }
 
   static File _configFile(String dir) =>
       .new(p.join(dir, '.dart_tool', 'package_config.json'));
@@ -128,6 +146,21 @@ final class PackageResolver {
       return null;
     }
   }
+}
+
+/// The directory to count references in when a scan of [rootPath] names no
+/// analysis root: the root of the pub workspace whose members [rootPath] holds
+/// or is part of, or [rootPath] itself. [rootPath] is absolute and normalized.
+String defaultAnalysisRoot(String rootPath) {
+  final packages = PackageResolver();
+  return commonAncestor([
+    rootPath,
+    for (final package in {
+      ?packages.packageRootOf(rootPath),
+      ...scanPackageTree(rootPath).libDirs.map(p.dirname),
+    })
+      ?packages.workspaceRootOf(package),
+  ]);
 }
 
 /// The roots of the packages under [root] that hold some of [files] and that

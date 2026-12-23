@@ -70,4 +70,69 @@ void main() {
       );
     });
   });
+
+  group('defaultAnalysisRoot', () {
+    setUp(() {
+      write(
+        '.dart_tool/package_config.json',
+        packageConfig({
+          'ws': '.',
+          'app': 'pkgs/app',
+          'core': 'pkgs/core',
+          'mid': 'mid',
+          'inner': 'mid/inner',
+        }),
+      );
+      write('pubspec.yaml', 'name: ws\nworkspace: [pkgs/app, mid]\n');
+      write('pkgs/app/pubspec.yaml', 'name: app\nresolution: workspace\n');
+      write('pkgs/app/lib/app.dart', '');
+      write('pkgs/app/example/pubspec.yaml', 'name: example\n');
+      write('mid/pubspec.yaml', '''
+name: mid
+resolution: workspace
+workspace: [inner]
+''');
+      write('mid/inner/pubspec.yaml', 'name: inner\nresolution: workspace\n');
+      // A member that the package config doesn't list.
+      write('pkgs/new/pubspec.yaml', 'name: new\nresolution: workspace\n');
+      // A package that the workspace's config lists, but no member.
+      write('pkgs/core/pubspec.yaml', 'name: core\n');
+    });
+
+    test('is the root of the outermost workspace for its members and the '
+        'directories in and above them, and the scanned path otherwise', () {
+      const expected = {
+        '.': '.',
+        'pkgs/app': '.',
+        'pkgs/app/lib': '.',
+        'pkgs': '.',
+        'mid': '.',
+        'mid/inner': '.',
+        'pkgs/app/example': 'pkgs/app/example',
+        'pkgs/new': 'pkgs/new',
+        'pkgs/core': 'pkgs/core',
+      };
+
+      expect({
+        for (final scanned in expected.keys)
+          scanned: p.relative(
+            defaultAnalysisRoot(path(scanned)),
+            from: root.path,
+          ),
+      }, expected);
+    });
+
+    test(
+      'is the scanned path for a member without a package config above it',
+      () {
+        final outside = Directory.systemTemp.createTempSync('ciach_no_config_');
+        addTearDown(() => outside.deleteSync(recursive: true));
+        File(
+          p.join(outside.path, 'pubspec.yaml'),
+        ).writeAsStringSync('name: lost\nresolution: workspace\n');
+
+        expect(defaultAnalysisRoot(outside.path), outside.path);
+      },
+    );
+  });
 }

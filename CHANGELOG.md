@@ -1,3 +1,11 @@
+## Unreleased
+
+- Fix a scan of one member of a pub workspace reporting code that another
+  member uses outside its `lib/`, such as in `bin/` or `test/`, and `--remove`
+  deleting it. For a workspace member, `--analysis-root` now defaults to the
+  root of the workspace, so the scan can take longer.
+  ([#216](https://github.com/leancodepl/ciach/pull/216))
+
 ## 0.8.0
 
 - **Breaking:** The command line is stricter: `-j4`, an option that takes one

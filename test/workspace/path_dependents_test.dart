@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/path_dependents.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -60,10 +61,24 @@ dependencies:
     expect(pathDependentsOutside(core, p.join(repository, 'pkgs')), isEmpty);
   });
 
-  test('is empty for a pub workspace member', () {
-    write('pkgs/core/pubspec.yaml', 'name: core\nresolution: workspace\n');
-    expect(pathDependentsOutside(core, core), isEmpty);
-  });
+  test(
+    'names the dependents of a pub workspace member that are outside the workspace',
+    () {
+      write('ws/core/pubspec.yaml', 'name: core\nresolution: workspace\n');
+      for (final dir in ['ws/app', 'outside']) {
+        write('$dir/pubspec.yaml', '''
+name: ${p.basename(dir)}
+dependencies:
+  core: {path: ${dir == 'outside' ? '../ws/core' : '../core'}}
+''');
+      }
+      final workspace = p.join(repository, 'ws');
+
+      expect(pathDependentsOutside(p.join(workspace, 'core'), workspace), [
+        p.join(repository, 'outside'),
+      ]);
+    },
+  );
 
   test('is empty outside a git repository', () {
     Directory(p.join(repository, '.git')).deleteSync();

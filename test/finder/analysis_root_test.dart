@@ -10,10 +10,12 @@ import 'package:ciach/src/remove/remover.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/finder_log.dart';
+import '../support/package_config.dart';
+
 void main() {
   // A two-package monorepo wired by a `path:` dependency, the layout whose
-  // cross-package references the analyzer misses (a pub workspace resolves
-  // them itself).
+  // cross-package references need `--analysis-root`.
   //
   // The `package_config.json` files are hand-written, and mirror what pub
   // generates: `core` sees only itself, `app` sees both. A `core` config that
@@ -22,23 +24,6 @@ void main() {
   late Directory repo;
   late String corePath;
   late String appFile;
-
-  /// A `package_config.json` as pub would write it for [packages], the first
-  /// of which is the package that owns the file.
-  String packageConfig(List<String> packages) {
-    final entries = [
-      for (final name in packages)
-        '    { "name": "$name", "rootUri": "${name == packages.first ? '../' : '../../$name'}", "packageUri": "lib/", "languageVersion": "3.10" }',
-    ];
-    return '''
-{
-  "configVersion": 2,
-  "packages": [
-${entries.join(',\n')}
-  ]
-}
-''';
-  }
 
   void write(String path, String contents) => File(p.join(repo.path, path))
     ..createSync(recursive: true)
@@ -76,10 +61,13 @@ import 'package:core/core.dart';
 void main() => usedByApp();
 ''');
     // `core` has no dependencies, so pub would list only `core` here.
-    write('pkgs/core/.dart_tool/package_config.json', packageConfig(['core']));
+    write(
+      'pkgs/core/.dart_tool/package_config.json',
+      packageConfig({'core': '.'}),
+    );
     write(
       'pkgs/app/.dart_tool/package_config.json',
-      packageConfig(['app', 'core']),
+      packageConfig({'app': '.', 'core': '../core'}),
     );
   });
 
@@ -151,5 +139,89 @@ void main() => usedByApp();
     expect(core, isNot(contains('deadEverywhere')));
     // The sibling package is analyzed, never edited.
     expect(File(appFile).readAsStringSync(), before);
+  });
+
+  group('a pub workspace', () {
+    late String workspace;
+
+    setUp(() {
+      // One package config at the root, as pub writes it for a workspace.
+      workspace = p.join(repo.path, 'ws');
+      write('ws/pubspec.yaml', '''
+name: ws
+workspace: [core, app]
+''');
+      write(
+        'ws/.dart_tool/package_config.json',
+        packageConfig({'ws': '.', 'core': 'core', 'app': 'app'}),
+      );
+      write('ws/core/pubspec.yaml', 'name: core\nresolution: workspace\n');
+      write('ws/core/lib/a.dart', '''
+class A {}
+
+class Dead {}
+''');
+      write('ws/app/pubspec.yaml', '''
+name: app
+resolution: workspace
+dependencies: {core: any}
+''');
+      write('ws/app/bin/m.dart', '''
+import 'package:core/a.dart';
+
+void main() => print(A());
+''');
+    });
+
+    Future<FinderResult> runCore({String? analysisRoot}) => Ciach(
+      .new(rootPath: p.join(workspace, 'core'), analysisRootPath: analysisRoot),
+    ).run();
+
+    test('the uses in the other members count when one is scanned', () async {
+      final lines = finderLog(.CONFIG);
+
+      final result = await runCore();
+
+      expect(namesOf(result), {'Dead'});
+      expect(result.filesScanned, 1);
+      expect(
+        lines,
+        contains(
+          'Analyzing within $workspace: references outside the scanned package count.',
+        ),
+      );
+    });
+
+    test(
+      'an analysis root that is the member itself leaves them out',
+      () async {
+        final result = await runCore(analysisRoot: p.join(workspace, 'core'));
+
+        expect(namesOf(result), {'A', 'Dead'});
+      },
+    );
+
+    test(
+      '`-v` names a package outside the workspace that depends on the member by `path:`',
+      () async {
+        Directory(p.join(repo.path, '.git')).createSync();
+        write('outside/pubspec.yaml', '''
+name: outside
+dependencies:
+  core: {path: ../ws/core}
+''');
+        final lines = finderLog(.CONFIG);
+
+        await runCore();
+
+        expect(
+          lines,
+          contains(
+            'Not counting uses in ${p.relative(p.join(repo.path, 'outside'))}, which depend on this package by `path:`: '
+            '`--analysis-root ${p.relative(repo.path)}` counts them, `--analysis-root ${p.relative(workspace)}` silences this.',
+          ),
+        );
+      },
+    );
   });
 }

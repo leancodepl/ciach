@@ -77,18 +77,19 @@ String _onOff(bool value) => value ? 'on' : 'off';
 /// naming the layer its value came from.
 ///
 /// [resolved] supplies the values, [configuration] their layers, [options] the
-/// normalized paths the run will use, and [dartExecutable] the `dart` only the
-/// caller can resolve.
+/// normalized paths the run will use, and [analysisRoot] and [dartExecutable]
+/// the directory and the `dart` only the caller can resolve.
 List<String> describeSettings(
   CiachConfiguration configuration,
   ResolvedOptions resolved,
   FinderOptions options, {
+  required String analysisRoot,
   required String dartExecutable,
 }) => [
   'Settings for this run:',
   for (final option in CiachOption.values)
     if (option.configKey case final key?)
-      '  $key: ${_setting(option, resolved, options, dartExecutable)} (${_source(configuration.valueSourceType(option))})${_detected(option, resolved)}',
+      '  $key: ${_setting(option, resolved, options, analysisRoot, dartExecutable)} (${_source(configuration.valueSourceType(option))})${_detected(option, resolved)}',
 ];
 
 /// Returns the values that the project config adds to [option], formatted for
@@ -113,11 +114,11 @@ String _setting(
   CiachOption<dynamic> option,
   ResolvedOptions resolved,
   FinderOptions options,
+  String analysisRoot,
   String dartExecutable,
 ) => switch (option) {
   .path => options.rootPath,
-  // Unset, the analysis root is the scanned root.
-  .analysisRoot => options.analysisRootPath ?? options.rootPath,
+  .analysisRoot => analysisRoot,
   .public => '${resolved.includePublic}',
   .exportedPackages => _value(resolved.exportedPackages),
   .generated => '${resolved.includeGenerated}',
