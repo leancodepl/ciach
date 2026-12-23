@@ -127,9 +127,9 @@ exit $exitCode
       expect(
         waited.elapsedMilliseconds,
         greaterThan(400),
-        reason:
-            'an idle report before the analysis starts must not end the wait',
+        reason: 'an idle report about the start folder must not end the wait',
       );
+      expect(client.diagnostics.keys, ['file:///other.dart']);
       await client.dispose();
 
       final received = [

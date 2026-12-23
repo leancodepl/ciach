@@ -16,6 +16,7 @@ import 'package:ciach/src/lsp/dart_executable.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/lsp/start_folder.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/version.dart';
@@ -60,16 +61,16 @@ class LspClient {
   /// Completers waiting for the server to become idle.
   final _idleWaiters = <Completer<void>>[];
 
-  /// True from when [initialize] adds the workspace folder until the server
-  /// starts analyzing it. An idle report in between doesn't end the wait.
+  /// True from when [initialize] gives the server a folder until the marker in
+  /// [_startFolder] shows that the server analyzes that folder. An idle report
+  /// in between can be about another folder, so it doesn't end the wait.
   bool _awaitingAnalysis = false;
 
   /// Whether the last `$/analyzerStatus` said that the server is analyzing.
   bool _analyzing = false;
 
-  /// The empty directory the server starts in when [initialize] gets
-  /// analysis options. [dispose] deletes it.
-  Directory? _emptyRoot;
+  /// Set when [initialize] gets analysis options. [dispose] deletes it.
+  StartFolder? _startFolder;
 
   final _outlines = <String, Outline>{};
 
@@ -158,9 +159,9 @@ class LspClient {
       const _CustomMethod(_publishOutlineMethod),
       (params, context) async => wrapper._onPublishOutline(params),
     );
-    client.textDocument.onPublishDiagnostics((params, context) async {
-      wrapper._diagnostics[params.uri] = params.diagnostics;
-    });
+    client.textDocument.onPublishDiagnostics(
+      (params, context) async => wrapper._onPublishDiagnostics(params),
+    );
     client.window.onLogMessage((params, context) async {
       if (params.type == .error) {
         wrapper._onLoggedError(params.message);
@@ -175,17 +176,17 @@ class LspClient {
   /// [analysisOptions] maps a path to the content the server uses instead of
   /// the file on disk, for this session only. The server reads analysis
   /// options when it sets up a folder. So with [analysisOptions], the server
-  /// starts in an empty directory, gets the new content, and only then gets
+  /// starts in a [StartFolder], gets the new content, and only then gets
   /// [rootUri].
   Future<void> initialize(
     Uri rootUri, {
     Map<String, String> analysisOptions = const {},
   }) async {
-    final uri = rootUri.toString();
-    final emptyRoot = analysisOptions.isEmpty
+    final startFolder = analysisOptions.isEmpty
         ? null
-        : _emptyRoot = Directory.systemTemp.createTempSync('ciach_root_');
-    final startUri = emptyRoot?.uri.toString() ?? uri;
+        : _startFolder = .create();
+    _awaitingAnalysis = startFolder != null;
+    final startUri = (startFolder?.uri ?? rootUri).toString();
     final result = await _guard(
       lsp.RequestMethod.initialize.value,
       () => _client.start(
@@ -212,7 +213,7 @@ class LspClient {
     );
     _semanticTokensLegend = .fromCapabilities(result.capabilities.toJson());
     _serverVersion = result.serverInfo?.version?.let(_parsedVersion);
-    if (emptyRoot == null) {
+    if (startFolder == null) {
       return;
     }
     for (final MapEntry(key: path, value: text) in analysisOptions.entries) {
@@ -227,14 +228,10 @@ class LspClient {
         ),
       );
     }
+    await waitForAnalysisComplete();
     _awaitingAnalysis = true;
     _client.server.workspace.didChangeWorkspaceFolders(
-      .new(
-        event: .new(
-          added: [.new(uri: uri, name: 'root')],
-          removed: [.new(uri: startUri, name: 'root')],
-        ),
-      ),
+      startFolder.replaceWith(rootUri),
     );
   }
 
@@ -315,9 +312,7 @@ class LspClient {
 
   void _onAnalyzerStatus(Object? params) {
     _analyzing = params is Map && params['isAnalyzing'] == true;
-    if (_analyzing) {
-      _awaitingAnalysis = false;
-    } else if (!_awaitingAnalysis) {
+    if (!_analyzing && !_awaitingAnalysis) {
       final waiters = List.of(_idleWaiters);
       _idleWaiters.clear();
       for (final waiter in waiters) {
@@ -325,6 +320,14 @@ class LspClient {
           waiter.complete();
         }
       }
+    }
+  }
+
+  void _onPublishDiagnostics(lsp.PublishDiagnosticsParams params) {
+    if (_startFolder case final folder? when folder.isMarker(params.uri)) {
+      _awaitingAnalysis &= !folder.showsCurrentFolder(params.diagnostics);
+    } else {
+      _diagnostics[params.uri] = params.diagnostics;
     }
   }
 
@@ -727,11 +730,7 @@ class LspClient {
       _process.kill(.sigkill);
     }
     await _errorLogged.close();
-    try {
-      _emptyRoot?.deleteSync(recursive: true);
-    } on FileSystemException {
-      // The OS cleans up the temp directory later.
-    }
+    _startFolder?.delete();
   }
 }
 
