@@ -162,6 +162,26 @@ int f((int, int) r) => switch (r) {
     );
   }
 
+  Future<void> test_bodiesThatReadTheSwitchedVariableWithTheSameType() async {
+    await assertMerges(
+      '''
+int f(Object o) => switch (o) {
+  int(isOdd: true) => o.abs(),
+  int(isNegative: true) => o.abs(),
+  _ => 0,
+};
+''',
+      'int(isNegative: true) => o.abs()',
+      advice: "'int(isOdd: true) || int(isNegative: true)'",
+      fixed: '''
+int f(Object o) => switch (o) {
+  int(isOdd: true) || int(isNegative: true) => o.abs(),
+  _ => 0,
+};
+''',
+    );
+  }
+
   Future<void> test_statementCases() async {
     await assertMerges(
       '''
@@ -236,6 +256,68 @@ int f(Object o) => switch (o) {
   final int v => v.hashCode,
   final String v => v.hashCode,
   _ => 0,
+};
+''');
+  }
+
+  /// `int() || double()` leaves `o` an `Object`, which has no `abs`.
+  Future<void> test_bodiesThatReadTheSwitchedVariableWithOtherTypes() async {
+    await assertNoDiagnostics('''
+num f(Object o) => switch (o) {
+  int() => o.abs(),
+  double() => o.abs(),
+  _ => 0,
+};
+''');
+  }
+
+  Future<void> test_statementsThatReadItWithOtherTypes() async {
+    await assertNoDiagnostics('''
+void f(Object o) {
+  switch (o) {
+    case int():
+      print('number');
+      print(o.abs());
+    case double():
+      print('number');
+      print(o.abs());
+    default:
+      print('other');
+  }
+}
+''');
+  }
+
+  Future<void> test_bodiesThatReadTheSwitchedFieldWithOtherTypes() async {
+    await assertNoDiagnostics('''
+class Box {
+  Box(this._value);
+  final Object _value;
+}
+
+num f(Box box) => switch (box._value) {
+  int() => box._value.abs(),
+  double() => box._value.abs(),
+  _ => 0,
+};
+''');
+  }
+
+  /// The arms call different members: `name` of `int` and `name` of
+  /// `Object`.
+  Future<void> test_wildcardArmThatReadsItWithOtherType() async {
+    await assertNoDiagnostics('''
+extension on int {
+  String get name => 'int';
+}
+
+extension on Object {
+  String get name => 'object';
+}
+
+String f(Object o) => switch (o) {
+  int() => o.name,
+  _ => o.name,
 };
 ''');
   }
