@@ -248,7 +248,7 @@ final class RangeComments {
        );
 
   /// The pairs of the coverage tool, the formatter and the spell checker.
-  static final List<RangeComments> builtIn = [
+  static final builtIn = <RangeComments>[
     ._(start: 'coverage:ignore-start', end: 'coverage:ignore-end'),
     ._(
       start: 'dart format off',
