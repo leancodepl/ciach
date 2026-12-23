@@ -169,15 +169,28 @@ Directive? _directiveAt(String content, int from) {
 /// The index just past the annotation at [from], such as `@A<int>.b(1)`, or
 /// `null` when a bracket in it isn't closed.
 int? _annotationEnd(String content, int from) {
-  int? end = _annotationName.matchAsPrefix(content, from)?.end ?? from + 1;
-  if (content.startsWith('<', end)) {
-    end = _bracketsEnd(content, end);
-    if (end == null) {
-      return null;
+  var end = _wordEnd(content, from + 1);
+  while (true) {
+    final next = skipCommentsAndWhitespace(content, end);
+    if (content.startsWith('.', next)) {
+      end = _wordEnd(content, next + 1);
+    } else if (content.startsWith('<', next) || content.startsWith('(', next)) {
+      final close = _bracketsEnd(content, next);
+      if (close == null) {
+        return null;
+      }
+      end = close;
+    } else {
+      return end;
     }
-    end = _members.matchAsPrefix(content, end)!.end;
   }
-  return content.startsWith('(', end) ? _bracketsEnd(content, end) : end;
+}
+
+/// The index just past the first identifier at or after [from], with only
+/// comments and whitespace before it.
+int _wordEnd(String content, int from) {
+  final start = skipCommentsAndWhitespace(content, from);
+  return start + _wordAt(content, start).length;
 }
 
 /// The index just past the bracket that closes the one at [from], or `null`
@@ -207,11 +220,6 @@ int? _bracketsEnd(String content, int from) {
 }
 
 const _closing = {'(': ')', '[': ']', '{': '}', '<': '>'};
-
-final _annotationName = RegExp(r'@\s*[\w$]+(?:\s*\.\s*[\w$]+)*');
-
-/// The names after the type arguments of an annotation, such as `.named`.
-final _members = RegExp(r'(?:\s*\.\s*[\w$]+)*');
 
 /// The index just past the first `;` at or after [from] outside comments and
 /// strings, or `null` when there is none.

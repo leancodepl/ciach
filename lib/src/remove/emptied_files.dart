@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:ciach/src/model/removal_result.dart';
 import 'package:ciach/src/remove/text_spans.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -152,18 +151,13 @@ final class _Package {
       }
       if (links[path] case final named?
           when named.any((directive) => directive.isAnnotated) &&
-              _endsAfter(named.last, path)) {
+              // Only a directive may take over the annotations: they would
+              // change what a declaration means, as `@internal` does.
+              identical(named.last, directives(path).last)) {
         return null;
       }
     }
     return links;
-  }
-
-  /// Whether nothing follows [directive] in [path] that its annotations could
-  /// move to.
-  bool _endsAfter(Directive directive, String path) {
-    final source = content(path)!;
-    return skipCommentsAndWhitespace(source, directive.end) == source.length;
   }
 
   _Link _link(Directive directive, String from, String target) {
