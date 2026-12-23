@@ -4,7 +4,7 @@
   member uses outside its `lib/`, such as in `bin/` or `test/`, and `--remove`
   deleting it. For a workspace member, `--analysis-root` now defaults to the
   root of the workspace, so the scan can take longer.
-  ([#216](https://github.com/leancodepl/ciach/pull/216))
+  ([#217](https://github.com/leancodepl/ciach/pull/217))
 
 ## 0.8.0
 
