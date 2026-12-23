@@ -350,4 +350,124 @@ void f() {
 ''',
     );
   }
+
+  /// After `length = text.length;`, Dart treats `length` as a `num`, so
+  /// `length.round()` compiles. After `final num? length = text.length;`, it
+  /// doesn't.
+  Future<void>
+  test_nullableTypeLosesItsQuestionMarkForNonNullableValue() async {
+    await assertFlags(
+      '''
+class Box(final int value);
+
+typedef MaybeInt = int?;
+
+void f(String text) {
+  int? parsed;
+  num? length = null;
+  final double? ratio;
+  int Function(int)? same;
+  Box? box;
+  MaybeInt count;
+  dynamic any;
+  try {
+    parsed = int.parse(text);
+    length = text.length;
+    ratio = 1;
+    same = (value) => value;
+    box = .new(1);
+    count = text.length;
+    any = text.length;
+    print([parsed.abs(), length.round(), ratio.round(), same(1), box.value]);
+    print([count.abs(), any]);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['parsed', 'length', 'ratio', 'same', 'box', 'count', 'any'],
+      replacements: [
+        'final parsed = …',
+        'final num length = …',
+        'final double ratio = …',
+        'final int Function(int) same = …',
+        'final box = …',
+        'final count = …',
+        'final dynamic any = …',
+      ],
+      fixed: '''
+class Box(final int value);
+
+typedef MaybeInt = int?;
+
+void f(String text) {
+  try {
+    final parsed = int.parse(text);
+    final num length = text.length;
+    final double ratio = 1;
+    final int Function(int) same = (value) => value;
+    final box = Box(1);
+    final count = text.length;
+    final dynamic any = text.length;
+    print([parsed.abs(), length.round(), ratio.round(), same(1), box.value]);
+    print([count.abs(), any]);
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
+
+  Future<void> test_nullableTypeKeepsItsQuestionMarkForNullableValue() async {
+    await assertFlags(
+      '''
+void f(int? Function() read) {
+  num? value;
+  try {
+    value = read();
+    print(value?.round());
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['value'],
+      replacements: ['final num? value = …'],
+      fixed: '''
+void f(int? Function() read) {
+  try {
+    final num? value = read();
+    print(value?.round());
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+    );
+  }
+
+  /// `MaybeNum` has no `?` that the fix can drop, and after
+  /// `final MaybeNum length = text.length;`, `length.round()` wouldn't
+  /// compile.
+  Future<void> test_aliasOfNullableTypeIsFlaggedWithoutFix() async {
+    await assertFlags(
+      '''
+typedef MaybeNum = num?;
+
+void f(String text) {
+  MaybeNum length;
+  try {
+    length = text.length;
+    print(length.round());
+  } on FormatException {
+    print('failed');
+  }
+}
+''',
+      names: ['length'],
+      replacements: ['final MaybeNum length = …'],
+      fixed: null,
+    );
+  }
 }
