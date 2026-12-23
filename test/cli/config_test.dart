@@ -66,7 +66,8 @@ entry-points:
     package: stories
     glob: 'lib/stories/**'
 range-comments:
-  - {start: 'my-tool:off', end: 'my-tool:on'}
+  - start: my-tool:off
+    end: my-tool:on
 kinds: [class, function]
 format: github
 color: true
