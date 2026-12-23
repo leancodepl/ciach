@@ -5,7 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 /// `--remove` dropping the directives that name a deleted file from lines that
-/// hold several directives, and the annotations of those directives.
+/// hold several directives, and what it leaves in place: their annotations and
+/// the text of strings.
 void main() {
   late Directory root;
 
@@ -59,6 +60,16 @@ void f() {}
     expect({
       for (final content in expected.keys) content: withoutEmptyFiles(content),
     }, expected);
+  });
+
+  test('an import in a string stays when its file is deleted', () {
+    const template = """
+const template = '''
+import 'x.dart';
+''';
+""";
+
+    expect(withoutEmptyFiles("import 'x.dart';\n$template"), template);
   });
 
   test('an import leaves its annotations to the code after it', () {

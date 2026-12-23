@@ -89,14 +89,6 @@ import "e.dart" as e;
       "export 'a.dart'; // export 'b.dart';": ['a.dart'],
       "#!/usr/bin/env dart\nimport 'a.dart';": ['a.dart'],
       "import /* b */ 'a.dart' /* ; */ show A;": ['a.dart'],
-      '''
-import 'a.dart';
-const code = """
-import 'b.dart';
-""";
-''': [
-        'a.dart',
-      ],
     };
 
     expect({
@@ -107,6 +99,63 @@ import 'b.dart';
               directive.uris.single.namedGroup('uri'),
         ],
     }, expected);
+  });
+
+  test('`Directive.allIn` leaves out the text of strings', () {
+    const urisIn = {
+      """
+const a = '''
+part of 'x.dart';
+''';
+""":
+          <String>[],
+      '''
+const a = """
+import 'x.dart';
+""";
+''':
+          <String>[],
+      """
+const a = r'''
+export 'x.dart';
+''';
+""":
+          <String>[],
+      r"""
+const a = '''
+${b('''
+part 'x.dart';
+''')}
+''';
+""":
+          <String>[],
+      """
+import 'a.dart';
+const a = '''
+import 'x.dart';
+''';
+""": [
+        'a.dart',
+      ],
+      """
+@A('''
+part of x
+''')
+import 'a.dart';
+export 'b.dart';
+""": [
+        'a.dart',
+        'b.dart',
+      ],
+    };
+
+    expect({
+      for (final content in urisIn.keys)
+        content: [
+          for (final directive in Directive.allIn(content))
+            for (final uri in directive.uris) uri.namedGroup('uri'),
+        ],
+    }, urisIn);
   });
 
   group('libraryOf and filesOfLibrary', () {
@@ -147,6 +196,19 @@ import 'b.dart';
         expect(filesOfLibrary(paths['lib.dart']!, .new()), {...paths.values});
       },
     );
+
+    test('a file with a `part of` directive in a string is a library', () {
+      final paths = write({
+        'generator.dart': """
+const header = '''
+part of 'lib.dart';
+''';
+""",
+      });
+      final path = paths['generator.dart']!;
+
+      expect(libraryOf(path, .new()), path);
+    });
 
     test('a part that names its library by name has no known library', () {
       final paths = write({'a.dart': 'part of my.lib;'});

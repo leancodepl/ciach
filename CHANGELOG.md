@@ -14,6 +14,11 @@
   file that the annotated directive names stays now, as it does for every
   annotated `export`.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
+- Fix `import`, `export` and `part` lines inside a string, such as the
+  template of a code generator, being read as directives. `--remove` deleted
+  such a line when it named a deleted file, and a scan listed a file that
+  doesn't exist under "Not analyzed".
+  ([#215](https://github.com/leancodepl/ciach/pull/215))
 
 ## 0.8.0
 
