@@ -26,6 +26,7 @@ void main() {
   Set<String> counterpartsOf(String relative) => {
     for (final file in ConditionalImports.scan(
       package.path,
+      package.path,
     ).counterpartFilesOf(path(relative)))
       p.relative(file, from: p.join(package.path, 'lib')),
   };
@@ -97,11 +98,31 @@ import 'plain.dart';
 ''');
 
     expect(
-      ConditionalImports.scan(package.path).contains(path('stub.dart')),
+      ConditionalImports.scan(
+        package.path,
+        package.path,
+      ).contains(path('stub.dart')),
       isFalse,
     );
     expect(counterpartsOf('plain.dart'), isEmpty);
   });
+
+  test(
+    'a package in a directory that a scan of the analysis root skips is read',
+    () {
+      write('build/lib/a.dart', '''
+import 'io.dart' if (dart.library.js_interop) 'web.dart';
+''');
+      final web = p.join(package.path, 'build', 'lib', 'web.dart');
+
+      final imports = ConditionalImports.scan(
+        p.join(package.path, 'build'),
+        package.path,
+      );
+
+      expect(imports.contains(web), isTrue);
+    },
+  );
 
   test(
     'a member pairs by its type and its name, a top-level declaration by its name',

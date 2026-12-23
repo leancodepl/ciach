@@ -138,7 +138,7 @@ Future<int> _scan(CiachContext context) async {
   writeReport(_console, result, resolved, rootPath);
 
   if (result.hasFindings && resolved.remove) {
-    _removeUnused(result, options, resolved);
+    _removeUnused(result, ciach, resolved);
   } else if (result.hasFindings) {
     _log.fine('Leaving the findings in place; --remove was not given.');
   }
@@ -148,11 +148,7 @@ Future<int> _scan(CiachContext context) async {
 
 /// Confirms (unless forced), removes the findings and empty files, and reports
 /// it.
-void _removeUnused(
-  FinderResult result,
-  FinderOptions options,
-  ResolvedOptions resolved,
-) {
+void _removeUnused(FinderResult result, Ciach ciach, ResolvedOptions resolved) {
   // Report-only findings are left in place, so counting them would promise an
   // edit that never happens.
   final removable = result.unused.whereNot((d) => d.removalBlocked).toList();
@@ -200,8 +196,8 @@ void _removeUnused(
 
   final removal = removeDeclarations(
     result.unused,
-    options.rootPath,
-    analysisRootPath: options.analysisRootPath,
+    ciach.options.rootPath,
+    analysisRootPath: ciach.analysisRoot,
     emptyFiles: result.emptyFiles,
     rangeComments: resolved.rangeComments,
   );

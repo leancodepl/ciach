@@ -122,7 +122,10 @@ class Ciach {
       options.analysisRootPath ?? defaultAnalysisRoot(options.rootPath);
 
   /// The variants of the conditional imports under the analysis root.
-  late final _conditionalImports = ConditionalImports.scan(analysisRoot);
+  late final _conditionalImports = ConditionalImports.scan(
+    options.rootPath,
+    analysisRoot,
+  );
 
   late final _collector = CandidateCollector(
     options: options,
