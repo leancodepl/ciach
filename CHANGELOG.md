@@ -5,6 +5,10 @@
   error when the analysis server doesn't answer within a minute, instead of
   waiting forever.
   ([#210](https://github.com/leancodepl/ciach/pull/210))
+- Fix `--remove` leaving an empty file behind when the only file that named
+  it, in a conditional import, was deleted in the same run. Whether that
+  happened depended on the names of the files.
+  ([#211](https://github.com/leancodepl/ciach/pull/211))
 - Fix scans that stalled for minutes on packages with a large file that has
   `part` or `part of` directives and many private names.
   ([#212](https://github.com/leancodepl/ciach/pull/212))
