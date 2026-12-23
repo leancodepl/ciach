@@ -151,6 +151,16 @@ class SourceIndex {
       ) ??
       const [];
 
+  /// The start of each token in [range] of [path].
+  Iterable<({String path, Position position})> tokenStartsIn(
+    String path,
+    Range range,
+  ) => [
+    if (semanticTokens(path) case final tokens?)
+      for (final token in tokens.between(range.start, range.end))
+        (path: path, position: token.start),
+  ];
+
   /// The tokens of [outline]'s doc comment and annotations.
   Iterable<SemanticToken> leadingMetadata(String path, Outline outline) =>
       semanticTokens(

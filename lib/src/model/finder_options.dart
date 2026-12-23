@@ -150,7 +150,8 @@ class FinderOptions {
   /// type alias, function type aliases included, is [SymbolKind.object].
   ///
   /// [parameterKind] reports the parameters that the body of a function,
-  /// method or constructor never reads.
+  /// method or constructor never reads, and the optional ones that no call
+  /// passes.
   ///
   /// Operator overloads are *not* a separate kind here: the analysis server
   /// reports them as plain [SymbolKind.method] declarations named `+`, `==`,

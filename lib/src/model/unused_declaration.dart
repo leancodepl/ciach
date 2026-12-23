@@ -43,9 +43,9 @@ typedef CoupledRemoval = ({
   DeclarationRange? cut,
 });
 
-/// The kind of a parameter that the body of its function never reads. The
-/// server has no kind for a parameter, so ciach borrows the kind of a key,
-/// which no Dart declaration is otherwise.
+/// The kind of a parameter that the body of its function never reads, or that
+/// is optional and that no call passes. The server has no kind for a parameter,
+/// so ciach borrows the kind of a key, which no Dart declaration is otherwise.
 const parameterKind = SymbolKind.key;
 
 /// Human-friendly labels for [SymbolKind], used in reports.

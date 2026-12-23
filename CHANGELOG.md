@@ -1,3 +1,17 @@
+## Unreleased
+
+- Report an optional parameter that the code uses but that no call passes, such
+  as `x` in `void f({int x = 1}) => print(x);` when every call is `f()`.
+  `--remove` leaves it in place.
+  ([#215](https://github.com/leancodepl/ciach/pull/215))
+- Stop reporting an unused parameter of a method that a subclass inherits to
+  implement an interface, because the interface needs the parameter.
+  ([#215](https://github.com/leancodepl/ciach/pull/215))
+- Fix a wait of two minutes when a file that the run doesn't scan uses a class
+  whose constructor has an unused parameter. ciach then left the parameter out
+  of the report.
+  ([#215](https://github.com/leancodepl/ciach/pull/215))
+
 ## 0.8.0
 
 - **Breaking:** The command line is stricter: `-j4`, an option that takes one

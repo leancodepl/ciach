@@ -7,6 +7,7 @@ import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
+import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
@@ -197,6 +198,22 @@ final class ReferenceFetch {
         in positions.groupListsBy((p) => p.path).entries)
       path: {for (final p in atPath) p.position},
   });
+
+  /// Fetches the selection ranges that `argumentsOf` needs for [calls], which
+  /// already have the ones at their names.
+  Future<void> fetchArguments(LspClient client, List<Location> calls) async {
+    // The `)` of each call tells where its arguments are.
+    await fetchSelectionRangesAt(client, [
+      for (final call in calls)
+        if (_sources.closingParenthesisOf(call) case final position?)
+          (path: SourceIndex.pathOf(call.uri), position: position),
+    ]);
+    await fetchSelectionRangesAt(client, [
+      for (final call in calls)
+        if (_sources.argumentListOf(call) case final arguments?)
+          ..._sources.tokenStartsIn(SourceIndex.pathOf(call.uri), arguments),
+    ]);
+  }
 
   /// Fetches and caches the selection ranges at [positionsByPath] not cached
   /// yet, one request per file.

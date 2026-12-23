@@ -11,9 +11,9 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
-import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -61,21 +61,13 @@ final class ParameterRemoval {
     List<UnreadParameters> functions,
   ) async {
     final removable = functions.where((f) => _hasOnlyKnownCalls(f.owner));
-    // The `)` of each call tells where its arguments are.
-    await _fetch.fetchSelectionRangesAt(client, [
-      for (final function in removable)
-        for (final call in function.calls)
-          if (_sources.closingParenthesisOf(call) case final position?)
-            (path: SourceIndex.pathOf(call.uri), position: position),
+    await _fetch.fetchArguments(client, [
+      for (final function in removable) ...function.calls,
     ]);
     await _fetch.fetchSelectionRangesAt(client, [
-      for (final (:owner, :parameters, :calls) in removable) ...[
+      for (final (:owner, :parameters, calls: _) in removable)
         if (_parameterListOf(owner, parameters) case final list?)
-          ..._tokenStarts(owner.path, list),
-        for (final call in calls)
-          if (_sources.argumentListOf(call) case final arguments?)
-            ..._tokenStarts(SourceIndex.pathOf(call.uri), arguments),
-      ],
+          ..._sources.tokenStartsIn(owner.path, list),
     ]);
   }
 
@@ -107,13 +99,13 @@ final class ParameterRemoval {
       for (final parameter in parameters)
         parameter: entries.indexWhere((e) => e.range.contains(parameter.start)),
     };
-    final arguments = [for (final call in calls) ?_argumentsOf(call)];
+    final arguments = [for (final call in calls) ?_sources.argumentsOf(call)];
     if (arguments.length != calls.length) {
       return const {};
     }
     // The index of each parameter's argument at each call, or `null` when the
     // call passes none.
-    int? argumentOf(SemanticToken parameter, _Arguments call) =>
+    int? argumentOf(SemanticToken parameter, Arguments call) =>
         entries[entryOf[parameter]!].isNamed
         ? call.named[parameter.text]
         : call.positional.elementAtOrNull(entryOf[parameter]!);
@@ -194,13 +186,7 @@ final class ParameterRemoval {
   bool _hasOnlyKnownCalls(Candidate owner) => switch (owner.symbol.kind) {
     .function || .constructor => true,
     .method =>
-      _sources.isStatic(owner.path, owner.symbol) ||
-          // A member of an extension or an extension type is called by the
-          // static type of its receiver, never through `dynamic`.
-          const <OutlineKind>{
-            .extension,
-            .extensionType,
-          }.contains(owner.containerOutline?.element.kind) ||
+      !_sources.isCallableThroughDynamic(owner) ||
           (isPrivateName(owner.symbol.name) && _hasNoDynamicCallInFile(owner)),
     _ => false,
   };
@@ -225,44 +211,11 @@ final class ParameterRemoval {
         (first) => _sources.parameterListOf(owner.path, owner.outline, first),
       );
 
-  /// The arguments of [call], or `null` when they can't be read.
-  _Arguments? _argumentsOf(Location call) {
-    final path = SourceIndex.pathOf(call.uri);
-    final list = _sources.argumentListOf(call);
-    final entries = list?.let(
-      (list) => _sources.entriesOf(path, list, isParameterList: false),
-    );
-    if (list == null || entries == null) {
-      return null;
-    }
-    final labels = [
-      for (final entry in entries) _labelOf(path, entry.range)?.text,
-    ];
-    return (
-      path: path,
-      list: list,
-      entries: entries,
-      named: {for (final (i, label) in labels.indexed) ?label: i},
-      positional: [
-        for (final (i, label) in labels.indexed)
-          if (label == null) i,
-      ],
-    );
-  }
-
-  /// The name of the named argument [argument] in [path], such as `tag` in
-  /// `tag: 1`.
-  SemanticToken? _labelOf(String path, Range argument) =>
-      switch (_sources.semanticTokens(path)?.startingAt(argument.start)) {
-        final token? when token.modifiers.contains('label') => token,
-        _ => null,
-      };
-
   /// Whether the value of [argument] in [path] can't have a side effect: it
   /// is a literal, such as `1`, `-1`, `'a'`, `true` or `null`, a parameter,
   /// or a constant expression, such as `const Duration(seconds: 1)`.
   bool _hasNoSideEffect(String path, Range argument) {
-    final label = _labelOf(path, argument);
+    final label = _sources.labelOf(path, argument);
     final tokens = _sources
         .semanticTokens(path)
         ?.between(argument.start, argument.end)
@@ -328,7 +281,7 @@ final class ParameterRemoval {
   };
 
   CoupledRemoval _argumentRemoval(
-    _Arguments call,
+    Arguments call,
     int argument,
     Range cut,
     String rootPath,
@@ -342,23 +295,4 @@ final class ParameterRemoval {
       cut: cut.toDeclarationRange,
     );
   }
-
-  Iterable<({String path, Position position})> _tokenStarts(
-    String path,
-    Range range,
-  ) => [
-    if (_sources.semanticTokens(path) case final tokens?)
-      for (final token in tokens.between(range.start, range.end))
-        (path: path, position: token.start),
-  ];
 }
-
-/// The arguments of a call in `path`, in `list`: the index of each named one
-/// by its name, and the indices of the positional ones in order.
-typedef _Arguments = ({
-  String path,
-  Range list,
-  List<ListEntry> entries,
-  Map<String, int> named,
-  List<int> positional,
-});

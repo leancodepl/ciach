@@ -16,6 +16,7 @@ library;
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -23,14 +24,28 @@ import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show Location, Position, Range, SelectionRange;
 
+/// A parameter that a call can leave out: the token of its name, its index in
+/// the parameter list, and whether it is in `{…}`.
+final class OptionalParameter {
+  const OptionalParameter(
+    this.name, {
+    required this.index,
+    required this.isNamed,
+  });
+
+  final SemanticToken name;
+  final int index;
+  final bool isNamed;
+}
+
 extension Parameters on SourceIndex {
   /// Returns the parameter declarations between the start and the end of
   /// [function] in [path]: those of its own parameter list, and those of the
   /// function types and closures in it. `super.x` is left out, because it
-  /// always passes the value on, and so is `this.x`, which the server names a
-  /// field.
+  /// always passes the value on.
   ///
-  /// [ownParameters] needs the selection ranges at these positions.
+  /// [ownParameters] and [optionalParameterListOf] need the selection ranges
+  /// at these positions.
   List<SemanticToken> parameterDeclarations(String path, Outline function) {
     final tokens = semanticTokens(path);
     if (tokens == null) {
@@ -41,30 +56,87 @@ extension Parameters on SourceIndex {
         .toList();
     return [
       for (final (i, token) in inFunction.indexed)
-        if (token.type == 'parameter' &&
-            token.modifiers.contains('declaration') &&
-            !_isSuper(i == 0 ? null : inFunction[i - 1]))
+        if (switch ((token, i == 0 ? null : inFunction[i - 1])) {
+          (
+            SemanticToken(type: 'parameter', isDeclaration: true),
+            final previous,
+          ) =>
+            !(previous?.isKeywordNamed('super') ?? false),
+          // The server names the `x` of `this.x` a field.
+          (SemanticToken(type: 'variable'), final previous?) =>
+            previous.isKeywordNamed('this'),
+          _ => false,
+        })
           token,
     ];
   }
 
-  static bool _isSuper(SemanticToken? token) => switch (token) {
-    SemanticToken(isKeyword: true, text: 'super') => true,
-    _ => false,
-  };
-
   /// Returns the declarations among [parameterDeclarations] that [function]
-  /// in [path] declares itself, in its own parameter list. A declaring
-  /// parameter of a primary constructor, such as `final int x`, is a field and
-  /// is left out.
+  /// in [path] declares itself, in its own parameter list. `this.x` and a
+  /// declaring parameter of a primary constructor, such as `final int x`, set
+  /// a field and are left out.
   List<SemanticToken> ownParameters(String path, Outline function) =>
       parameterDeclarations(path, function)
           .where(
             (token) =>
+                token.type == 'parameter' &&
                 parameterListOf(path, function, token) != null &&
                 !_isDeclaring(path, token),
           )
           .toList();
+
+  /// Returns the range of [function]'s own parameter list in [path] when it
+  /// has optional parameters other than `super.x`, and `null` otherwise.
+  ///
+  /// [optionalParameters] needs the selection range at every token in it.
+  Range? optionalParameterListOf(String path, Outline function) {
+    final list = parameterDeclarations(path, function)
+        .map((token) => parameterListOf(path, function, token))
+        .nonNulls
+        .firstOrNull;
+    // The list ends with the bracket of its optional parameters and `)`.
+    final beforeEnd = list
+        ?.let((list) => offsetsOf(path, list))
+        ?.let((r) => content(path).substring(r.start, r.end - 1).trimRight());
+    return beforeEnd != null &&
+            (beforeEnd.endsWith('}') || beforeEnd.endsWith(']'))
+        ? list
+        : null;
+  }
+
+  /// Returns the parameters in [list], [function]'s own parameter list in
+  /// [path], that a call can leave out. `super.x` is not among them.
+  List<OptionalParameter> optionalParameters(
+    String path,
+    Outline function,
+    Range list,
+  ) {
+    final names = parameterDeclarations(
+      path,
+      function,
+    ).where((token) => parameterListOf(path, function, token) == list);
+    final entries = entriesOf(path, list, isParameterList: true) ?? const [];
+    return [
+      for (final (i, entry) in entries.indexed)
+        if (entry.group != null)
+          if (names.firstWhereOrNull((name) => entry.range.contains(name.start))
+              case final name? when !_isRequired(path, entry.range, name))
+            .new(name, index: i, isNamed: entry.isNamed),
+    ];
+  }
+
+  /// Whether `required` marks the parameter [name] at [entry] in [path]. The
+  /// `required` in its function type, as in `void Function({required int a})?
+  /// name`, belongs to a node without [name].
+  bool _isRequired(String path, Range entry, SemanticToken name) =>
+      semanticTokens(path)!
+          .between(entry.start, name.start)
+          .where((t) => t.isKeywordNamed('required'))
+          .any(
+            (t) =>
+                selectionRangeAt(path, t.start)?.range.contains(name.start) ??
+                true,
+          );
 
   /// Returns the range of [function]'s own parameter list in [path] when it
   /// declares [parameter], and `null` when a closure or a function type in
@@ -119,14 +191,50 @@ extension Parameters on SourceIndex {
   /// closure parameter of the same name counts as a read, so a parameter that
   /// one shadows is never reported.
   bool isRead(String path, Range scope, SemanticToken parameter) =>
-      semanticTokens(path)
-          ?.between(parameter.start, scope.end)
-          .any(
-            (t) =>
-                t.type == 'parameter' &&
-                t.text == parameter.text &&
-                t.modifiers.none(const {'declaration', 'label'}.contains),
-          ) ??
+      readsOf(path, scope, parameter)?.isNotEmpty ?? true;
+
+  /// Returns the reads of [parameter] that [isRead] finds, or `null` when the
+  /// tokens of [path] are unknown.
+  Iterable<SemanticToken>? readsOf(
+    String path,
+    Range scope,
+    SemanticToken parameter,
+  ) => semanticTokens(path)
+      ?.between(parameter.start, scope.end)
+      .where(
+        (t) =>
+            t.type == 'parameter' &&
+            t.text == parameter.text &&
+            t.modifiers.none(const {'declaration', 'label'}.contains),
+      );
+
+  /// Whether the [read] of a parameter in [path] is an argument of a
+  /// `super(…)` call, as in `super(key: key)`, which passes the value on as
+  /// `super.key` does. Needs the selection range at [read].
+  bool isPassedToSuper(String path, SemanticToken read) {
+    final argument = selectionRangeAt(path, read.start)?.parent;
+    // The parent of a named argument's value is `key: key`.
+    final list = [argument, argument?.parent].firstWhereOrNull(
+      (node) =>
+          node != null &&
+          (offsetOf(
+                path,
+                node.range.start,
+              )?.let((start) => content(path)[start] == '(') ??
+              false),
+    );
+    return list?.parent?.range.start.let(
+          (start) =>
+              semanticTokens(path)?.startingAt(start)?.isKeywordNamed('super'),
+        ) ??
+        false;
+  }
+
+  /// Whether [loc] is the name of a `super.x` parameter.
+  bool isSuperParameter(Location loc) =>
+      semanticTokens(
+        SourceIndex.pathOf(loc.uri),
+      )?.lastNonCommentBefore(loc.range.start)?.isKeywordNamed('super') ??
       true;
 
   /// Whether [function] in [path], whose own parameter list is at

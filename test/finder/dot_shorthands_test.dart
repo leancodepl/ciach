@@ -129,6 +129,8 @@ void main() {
           // …and an unnamed constructor no shorthand ever reaches is still
           // reported, even though `.new` sites are now probed by name.
           'DeadLayer.new',
+          // Its default value is a shorthand, and no call passes it.
+          '_defaulted.weight',
           // The fixture's own entry point, which nothing calls.
           'exerciseDotShorthands',
         });

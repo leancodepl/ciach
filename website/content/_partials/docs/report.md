@@ -103,13 +103,31 @@ Found 4 unused declarations in 1 file (scanned 1 file, 14 declarations, 1.1s)
 
 After you remove a report-only parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime.
 
-A parameter is not reported when something other than the calls fixes the signature, such as an interface or a function type, and in a few other cases:
+An optional parameter that the code uses but that no call passes is reported with the same kind. It always has its default value, or `null` without one:
 
-- in a member that overrides another one, also without `@override`, a member that another one overrides, a `call` method, and an abstract or `external` member;
+```console wrap=false
+lib/scenarios/unsupplied_parameters.dart
+  14:46  parameter  show.indent  (public)  (unsafe to auto-remove — remove manually)  (no call passes it: replace it with its default value)
+  18:49  parameter  count.last  (public)  (unsafe to auto-remove — remove manually)  (no call passes it: replace it with its default value)
+  22:47  parameter  run.onDone  (public)  (unsafe to auto-remove — remove manually)  (no call passes it: replace it with its default value)
+```
+
+This finding is always report-only, because the default value has to replace the parameter in the code. Such a parameter is not reported in these cases:
+
+- when a call that passes it may exist but ciach can't tell: a file uses a member of the same name through `dynamic`, a call has an argument such as `[]`, an annotation calls the constructor, or the function is in a file that a conditional import chooses;
+- when nothing calls the function;
+- when the constructor only passes the parameter to `super(…)`, as it does with `key` in `Button({Key? key}) : super(key: key)`;
+- when a subclass passes it as `super.x`.
+
+A parameter of either kind is not reported when something other than the calls fixes the signature, such as an interface or a function type, and in a few other cases:
+
+- in a member that overrides another one, also without `@override`, a member that another one overrides, a member that a subclass inherits to implement an interface, a `call` method, and an abstract or `external` member;
 - in a setter, which needs exactly one parameter;
 - in a constructor of a class that a mixin application class such as `class B = A with M;` extends;
+- in a constructor that a subclass calls without writing `super(…)`, or that an enum value without arguments calls;
 - in a function that code tears off, as `list.forEach(log)` does, and in an entry point;
-- a parameter named `_`, `this.x`, `super.x`, and a declaring parameter of a primary constructor, which is a field;
+- a parameter named `_` or `super.x`;
+- `this.x` and a declaring parameter of a primary constructor, which are fields, unless they are optional and no call passes them;
 - in a function that is reported as unused, also as a member of an unused class, or that a `// ciach:ignore` marker keeps.
 
 ### Not analyzed

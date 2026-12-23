@@ -132,6 +132,7 @@ class Ciach {
   late final _unusedParameters = UnusedParameters(
     sources: _sources,
     fetch: _fetch,
+    conditionalImports: _conditionalImports,
     concurrency: options.concurrency,
   );
 
@@ -336,12 +337,14 @@ class Ciach {
         probed: fetched.probed,
       );
 
-      // Phase 4: the parameters that the bodies never read.
+      // Phase 4: the parameters that the bodies never read, and those that no
+      // call passes.
       final parameters = await _unusedParameters.findings(
         client,
         parameterOwners,
         [...declarations.unused, ...declarations.docOnly],
         rootPath,
+        analysisRoot: analysisRoot,
         scannedPaths: scannedPaths,
       );
       settled = (

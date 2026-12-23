@@ -53,6 +53,16 @@ extension StructuralChecks on SourceIndex {
           .contains('static') ??
       false;
 
+  /// Whether code can call [method] through `dynamic`, which leaves no
+  /// reference to it. A static member and a member of an extension or an
+  /// extension type are always called by the static type of their receiver.
+  bool isCallableThroughDynamic(Candidate method) =>
+      !isStatic(method.path, method.symbol) &&
+      !const <OutlineKind>{
+        .extension,
+        .extensionType,
+      }.contains(method.containerOutline?.element.kind);
+
   /// The last token of [ctor], where [isRedirectingFactory] needs a selection
   /// range. `null` unless [ctor] is a `factory`.
   Position? redirectProbePosition(Candidate ctor) {
@@ -159,6 +169,26 @@ extension StructuralChecks on SourceIndex {
         last.type == 'property' &&
         last.text == 'values' &&
         last.start != position;
+  }
+
+  /// Whether reference [loc] to a class names the superclass of a mixin
+  /// application class, as `A` does in `class B = A with M;`.
+  ///
+  /// Only there does `with` follow the type inside the type's parent node. In
+  /// `class B extends A with M`, the parent node of `A` is `extends A`. The
+  /// server has no token for the `class` of a mixin application class.
+  bool isMixinApplicationSuperclass(Location loc) {
+    final path = SourceIndex.pathOf(loc.uri);
+    final tokens = semanticTokens(path);
+    final type = selectionRangeAt(path, loc.range.start);
+    final declaration = type?.parent;
+    return type != null &&
+        declaration != null &&
+        (tokens
+                ?.between(type.range.end, declaration.range.end)
+                .firstOrNull
+                ?.isKeywordNamed('with') ??
+            false);
   }
 
   /// Whether reference [loc] to a class is a type pattern rather than a use.
