@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/finder_log.dart';
 import '../support/package_config.dart';
 
 /// `--remove` deleting the files it leaves empty, and the directives naming
@@ -299,6 +301,94 @@ void kept() {}
       expect(result.deletedFiles, isEmpty);
       expect(read('lib/switch.dart'), contains("'dead.dart'"));
     });
+
+    test(
+      'emptied files that name each other in a chain of conditional imports are all deleted, in whichever order their names sort',
+      () {
+        write('lib/stub.dart', 'void stub() {}\n');
+
+        /// Empties a file for each letter of [chain], where each file names the
+        /// one before it in a conditional import, and returns the paths of the
+        /// files deleted.
+        Set<String> deletedFrom(String chain) {
+          final declarations = <UnusedDeclaration>[];
+          String? previous;
+          for (final name in chain.split('')) {
+            write('lib/$name.dart', '''
+${previous?.let((name) => "import 'stub.dart' if (dart.library.io) '$name.dart';") ?? ''}
+
+void gone() {}
+''');
+            declarations.add(gone('lib/$name.dart'));
+            previous = name;
+          }
+          return {
+            for (final file in removeDeclarations(
+              declarations,
+              tempDir.path,
+            ).deletedFiles)
+              file.filePath,
+          };
+        }
+
+        const two = {'lib/a.dart', 'lib/b.dart'};
+        const five = {...two, 'lib/c.dart', 'lib/d.dart', 'lib/e.dart'};
+        const expected = {'ab': two, 'ba': two, 'abcde': five, 'edcba': five};
+        expect({
+          for (final chain in expected.keys) chain: deletedFrom(chain),
+        }, expected);
+      },
+    );
+
+    test(
+      'the log names each deleted file, and the files whose directives named it',
+      () {
+        write('lib/dead.dart', 'void gone() {}\n');
+        write('lib/unnamed.dart', 'void gone() {}\n');
+        write('lib/user.dart', '''
+import 'dead.dart';
+
+void kept() {}
+''');
+        write('lib/barrel.dart', '''
+export 'dead.dart';
+export 'user.dart';
+''');
+        final messages = logMessages('ciach.remover', .FINE);
+
+        removeDeclarations([
+          gone('lib/dead.dart', line: 0),
+          gone('lib/unnamed.dart', line: 0),
+        ], tempDir.path);
+
+        expect(messages.where((message) => message.startsWith('Deleted')), [
+          'Deleted lib/dead.dart: nothing left but library/import/part-of directives. Dropped the directives naming it from lib/barrel.dart, lib/user.dart.',
+          'Deleted lib/unnamed.dart: nothing left but library/import/part-of directives.',
+        ]);
+      },
+    );
+
+    test(
+      'both directives of a file that imports and exports a deleted file are dropped',
+      () {
+        write('lib/dead.dart', 'void gone() {}\n');
+        write('lib/user.dart', '''
+import 'dead.dart';
+import 'dart:io';
+export 'dead.dart';
+
+void kept() {}
+''');
+
+        removeDeclarations([gone('lib/dead.dart', line: 0)], tempDir.path);
+
+        expect(read('lib/user.dart'), '''
+import 'dart:io';
+
+void kept() {}
+''');
+      },
+    );
 
     test(
       'a `package:` URI of a package no package config lists keeps the file when the paths line up',
