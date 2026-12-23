@@ -168,9 +168,8 @@ final class UnsuppliedParameters {
         reads.every((read) => _sources.isPassedToSuper(path, read));
   }
 
-  /// Whether one of the analyzed files uses a member named [name] through
-  /// `dynamic`, as `d.save()` does. A file whose tokens the server failed to
-  /// send counts as one that does.
+  /// Whether an analyzed file uses a member named [name] on a `dynamic` value.
+  /// A file whose tokens the server failed to send counts as one that does.
   Future<bool> _findDynamicUse(String name) async {
     final tokens = await mapPooled(
       _analyzedFiles
