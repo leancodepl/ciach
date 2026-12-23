@@ -1,3 +1,11 @@
+## Unreleased
+
+- Fix ciach reading only the first directive on a line, as in
+  `export 'a.dart'; export 'b.dart';`. `--remove` left the second one naming
+  a deleted file, which broke the build, and code that only the second one
+  exports from a package in `exported-packages` was reported as unused.
+  ([#215](https://github.com/leancodepl/ciach/pull/215))
+
 ## 0.8.0
 
 - **Breaking:** The command line is stricter: `-j4`, an option that takes one

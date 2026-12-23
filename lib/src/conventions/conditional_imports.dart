@@ -213,7 +213,6 @@ final class _DirectiveIndex {
 }
 
 /// What may start a conditional `import` or `export`.
-final _maybeConditional = RegExp(
-  r'^[ \t]*(?:import|export)\b[^;]*\bif\s*\(',
-  multiLine: true,
+final _maybeConditional = directivePattern(
+  r'(?:import|export)\b[^;]*\bif\s*\(',
 );

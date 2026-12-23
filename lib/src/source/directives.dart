@@ -92,7 +92,19 @@ Iterable<Directive> _partDirectivesIn(String path) {
   return Directive.allIn(content).where((d) => d.keyword == 'part');
 }
 
-final _maybePart = RegExp(r'^[ \t]*part\b', multiLine: true);
+final _maybePart = directivePattern(r'part\b');
+
+/// A pattern for [directive] where a directive can start: at the start of a
+/// line, after the `;` of another directive, as in
+/// `export 'a.dart'; export 'b.dart';`, or after annotations.
+///
+/// It is a regex because the files are read before the analysis server starts
+/// and after it stops.
+RegExp directivePattern(String directive) =>
+    .new('$_directiveStart$directive', multiLine: true);
+
+const _directiveStart =
+    r'(?<=^[ \t]*|;[ \t]*|^[ \t]*@[\w$.]+(?:\(.*\))?[ \t]+)';
 
 /// Whether [content] has nothing but comments and `library`, `import` or
 /// `part of` directives. An `export` or `part` directive counts as content: the
@@ -147,9 +159,8 @@ String _wordAt(String content, int from) =>
 
 final _identifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
 
-final _directive = RegExp(
-  r'^[ \t]*(?<keyword>import|export|part)\s+(?<body>[^;]*);',
-  multiLine: true,
+final _directive = directivePattern(
+  r'(?<keyword>import|export|part)\s+(?<body>[^;]*);',
 );
 
 final _partOf = RegExp(r'^of\b');

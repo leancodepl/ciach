@@ -73,6 +73,31 @@ import "e.dart" as e;
     },
   );
 
+  test('`Directive.allIn` finds every directive on a line', () {
+    const expected = {
+      "export 'a.dart'; export 'b.dart';": ['a.dart', 'b.dart'],
+      "export 'a.dart';export 'b.dart';": ['a.dart', 'b.dart'],
+      "import 'a.dart'; export 'b.dart'; part 'c.dart';": [
+        'a.dart',
+        'b.dart',
+        'c.dart',
+      ],
+      "library; export 'a.dart';": ['a.dart'],
+      "export 'a.dart'\n    show A; export 'b.dart';": ['a.dart', 'b.dart'],
+      "@Deprecated('Use b.') export 'a.dart';": ['a.dart'],
+      "@experimental export 'a.dart';": ['a.dart'],
+      "export 'a.dart'; // export 'b.dart';": ['a.dart'],
+    };
+
+    expect({
+      for (final content in expected.keys)
+        content: [
+          for (final directive in Directive.allIn(content))
+            directive.uris.single.namedGroup('uri'),
+        ],
+    }, expected);
+  });
+
   group('libraryOf and filesOfLibrary', () {
     late Directory dir;
 
@@ -99,6 +124,18 @@ import "e.dart" as e;
       );
       expect(filesOfLibrary(paths['lib.dart']!, packages), {...paths.values});
     });
+
+    test(
+      'a part belongs to its library when an import precedes it on the line',
+      () {
+        final paths = write({
+          'lib.dart': "import 'dart:io'; part 'a.dart';",
+          'a.dart': "part of 'lib.dart';",
+        });
+
+        expect(filesOfLibrary(paths['lib.dart']!, .new()), {...paths.values});
+      },
+    );
 
     test('a part that names its library by name has no known library', () {
       final paths = write({'a.dart': 'part of my.lib;'});

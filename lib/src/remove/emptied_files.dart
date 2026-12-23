@@ -154,20 +154,30 @@ final class _Package {
   }
 
   /// Drops [spans] from the file at [path]. They don't overlap, and they are in
-  /// the order in which the file holds them.
+  /// the order in which the file holds them. A line goes with its last
+  /// directive.
   void dropSpans(String path, List<_Span> spans) {
     final source = content(path);
     if (source == null) {
       return;
     }
-    final buffer = StringBuffer();
+    var updated = '';
     var cursor = 0;
     for (final span in spans) {
-      buffer.write(source.substring(cursor, span.start));
-      cursor = consumeLineEnd(source, span.end);
+      updated = '$updated${source.substring(cursor, span.start)}'.replaceFirst(
+        _blankAtEnd,
+        '',
+      );
+      cursor = span.end;
+      if (updated.isEmpty || updated.endsWith('\n')) {
+        cursor = consumeLineEnd(source, span.end);
+        // Another directive follows on the same line.
+        if (cursor == span.end) {
+          cursor = skipSameLineBlank(source, cursor);
+        }
+      }
     }
-    buffer.write(source.substring(cursor));
-    final updated = buffer.toString();
+    updated += source.substring(cursor);
     File(path).writeAsStringSync(updated);
     _contents[path] = updated;
     _directives.invalidate(path);
@@ -180,3 +190,6 @@ final class _Package {
     _directives[path] = const [];
   }
 }
+
+/// The spaces and tabs at the end of a text.
+final _blankAtEnd = RegExp(r'[ \t]+$');
