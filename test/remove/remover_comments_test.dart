@@ -120,6 +120,7 @@ void c() {}
       ('// coverage:ignore-start', '// coverage:ignore-end'),
       ('// dart format off', '// dart format on'),
       ('//cSpell:disable', '//cSpell:enable'),
+      ('// spell-checker: disable', '// cspell:enable'),
     ]) {
       test('goes with all the code in it: `$opening`', () {
         expectRemoval(
@@ -265,22 +266,73 @@ void b() {}
       );
     });
 
-    test('stays when an earlier opening comment starts its range', () {
+    for (final (earlier, opening, closing) in const [
+      ('// dart format off', '// dart format off', '// dart format on'),
+      (
+        'void x() {} // cspell:disable',
+        '// cspell:disable',
+        '// cspell:enable',
+      ),
+      ('// spell-checker:disable', '// cspell:disable', '// cspell:enable'),
+      ('// cSpell: disable', '// cspell:disable', '// cspell:enable'),
+      ('/* cspell:disable */', '// cspell:disable', '// cspell:enable'),
+      (
+        '// coverage:ignore-start generated',
+        '// coverage:ignore-start',
+        '// coverage:ignore-end',
+      ),
+    ]) {
+      test('stays when its range starts earlier, at `$earlier`', () {
+        expectRemoval(
+          '''
+$earlier
+void a() {}
+$opening
+void b() {}
+$closing
+void c() {}
+''',
+          [function(3)],
+          leaves:
+              '''
+$earlier
+void a() {}
+$opening
+$closing
+void c() {}
+''',
+          keptCommentLines: const [],
+        );
+      });
+    }
+
+    test('stays when the range starts at the end of a line of code', () {
       expectRemoval(
         '''
-// dart format off
-void a() {}
-// dart format off
+void a() {} // coverage:ignore-start
 void b() {}
-// dart format on
+// coverage:ignore-end
+''',
+        [function(1)],
+        leaves: '''
+void a() {} // coverage:ignore-start
+// coverage:ignore-end
+''',
+        keptCommentLines: const [],
+      );
+    });
+
+    test('goes when `cspell:disable-next-line` comes before it', () {
+      expectRemoval(
+        '''
+// cspell:disable-next-line
+void a() {}
+// cspell:disable
+void b() {}
+// cspell:enable
 ''',
         [function(3)],
-        leaves: '''
-// dart format off
-void a() {}
-// dart format off
-// dart format on
-''',
+        leaves: '// cspell:disable-next-line\nvoid a() {}\n',
         keptCommentLines: const [],
       );
     });

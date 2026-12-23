@@ -24,7 +24,7 @@ final _log = Logger('ciach.remover');
 /// variable is removed by deleting its [UnusedDeclaration.cut], which the
 /// finder works out; one without a cut is left in place.
 ///
-/// A pair of [rangeMarkers] goes when removing the code between them leaves
+/// A pair of [RangeComments] goes when removing the code between them leaves
 /// nothing there.
 ///
 /// A rewritten file left with nothing but directives is then deleted, as are
@@ -256,49 +256,56 @@ final class _OwnLineComments {
     return (start: starts[line], end: span.end);
   }
 
-  /// [spans], which are merged, with every pair of [rangeMarkers] that they
+  /// [spans], which are merged, with every pair of [RangeComments] that they
   /// leave nothing between.
   ///
-  /// The markers don't nest: a range runs from its first opening marker to the
+  /// The pairs don't nest: a range runs from its first opening comment to the
   /// next closing one, as the tools read it.
   List<Span> withEmptiedRanges(List<Span> spans) {
     var merged = spans;
-    final openedOn = <String, int>{};
+    final openedOn = <RangeComments, int>{};
     for (var line = 0; line < starts.length; line++) {
-      final marker = _commentOn(line)?.text.substring(2).trim().toLowerCase();
-      if (rangeMarkers[marker] case final closing?) {
-        openedOn.putIfAbsent(closing, () => line);
-      } else if (openedOn.remove(marker) case final opening?
-          when _empties(merged, (
-            start: starts[opening + 1],
-            end: starts[line],
-          ))) {
-        final range = (
-          start: starts[opening],
-          end: starts.elementAtOrNull(line + 1) ?? _content.length,
-        );
-        merged = mergeSpans([...merged, withNextLineDirectivesAbove(range)]);
+      final comment = _commentOn(line)?.text;
+      for (final pair in RangeComments.all) {
+        if (comment == null || !pair.isClosing(comment)) {
+          if (pair.opensIn(_content.substring(starts[line], _endOf(line)))) {
+            openedOn[pair] ??= line;
+          }
+        } else if (openedOn.remove(pair) case final opening?
+            when (_commentOn(opening)?.text.let(pair.isOpening) ?? false) &&
+                _empties(merged, (
+                  start: starts[opening + 1],
+                  end: starts[line],
+                ))) {
+          final range = (start: starts[opening], end: _endOf(line));
+          merged = mergeSpans([...merged, withNextLineDirectivesAbove(range)]);
+        }
       }
     }
     return merged;
   }
 
+  /// The offset just past [line] and its line break.
+  int _endOf(int line) =>
+      line + 1 < starts.length ? starts[line + 1] : _content.length;
+
   /// Whether removing [spans] takes code out of [range] and leaves only
   /// whitespace there.
   bool _empties(List<Span> spans, Span range) {
-    final inside = spans.where(
-      (span) => span.end > range.start && span.start < range.end,
-    );
+    final inside = [
+      for (final span in spans)
+        if (span.end > range.start && span.start < range.end) span,
+    ];
     bool isBlank(int start, int end) =>
         (nextNonWhitespace(_content, start) ?? end) >= end;
-    var cursor = range.start;
-    for (final span in inside) {
-      if (!isBlank(cursor, span.start)) {
-        return false;
-      }
-      cursor = span.end;
-    }
-    return inside.isNotEmpty && isBlank(cursor, range.end);
+    return inside.isNotEmpty &&
+        inside.indexed.every(
+          (entry) => switch (entry) {
+            (0, final span) => isBlank(range.start, span.start),
+            (final i, final span) => isBlank(inside[i - 1].end, span.start),
+          },
+        ) &&
+        isBlank(inside.last.end, range.end);
   }
 
   /// The start of the `//` comment block directly above [offset], with no
@@ -331,8 +338,9 @@ final class _OwnLineComments {
   /// The `//` comment that is all of [line] but its indentation, if any.
   ({int offset, String text})? _commentOn(int line) {
     final start = nextNonWhitespace(_content, starts[line]);
-    final end = line + 1 < starts.length ? starts[line + 1] : _content.length;
-    if (start == null || start >= end || !_content.startsWith('//', start)) {
+    if (start == null ||
+        start >= _endOf(line) ||
+        !_content.startsWith('//', start)) {
       return null;
     }
     return _byOffset[start];

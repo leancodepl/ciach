@@ -206,13 +206,42 @@ bool isToolDirective(String comment) => _toolDirective.hasMatch(comment);
 
 final _toolDirective = RegExp(r'^//\s*([\w.-]+:\S|dart format\b)');
 
-/// The comments that open a range of code for a tool, in lower case and
-/// without the `//`, and the comment that closes each.
-const rangeMarkers = {
-  'coverage:ignore-start': 'coverage:ignore-end',
-  'dart format off': 'dart format on',
-  'cspell:disable': 'cspell:enable',
-};
+/// The two comments that open and close a range of code for a tool, such as
+/// `// coverage:ignore-start` and `// coverage:ignore-end`.
+final class RangeComments {
+  RangeComments._(String opening, String closing)
+    : _opening = RegExp('(?:$opening)(?![\\w-])', caseSensitive: false),
+      _openingComment = RegExp(
+        '^//\\s*(?:$opening)\\s*\$',
+        caseSensitive: false,
+      ),
+      _closingComment = RegExp('^(?:$closing)\\s*\$');
+
+  /// The pairs of the coverage tool, the formatter and the spell checker.
+  static final all = [
+    RangeComments._('coverage:ignore-start', r'//\s*coverage:ignore-end'),
+    RangeComments._('dart format off', '// dart format on'),
+    RangeComments._(
+      r'(?:c?spell|spell-?checker)::?\s*disable',
+      r'//\s*(?:[cC]?[sS]pell|[sS]pell-?[cC]hecker)::?\s*enable',
+    ),
+  ];
+
+  final RegExp _opening;
+  final RegExp _openingComment;
+  final RegExp _closingComment;
+
+  /// Whether [line] may open a range, wherever the marker is in it. Errs
+  /// toward yes: a range that is missed here leaves its closing comment to be
+  /// paired with a later opening one, and removed with it.
+  bool opensIn(String line) => _opening.hasMatch(line);
+
+  /// Whether [comment] holds nothing but the opening marker.
+  bool isOpening(String comment) => _openingComment.hasMatch(comment);
+
+  /// Whether [comment] holds nothing but the closing marker.
+  bool isClosing(String comment) => _closingComment.hasMatch(comment);
+}
 
 /// The index of the first non-whitespace character at or after [from], if
 /// any.
