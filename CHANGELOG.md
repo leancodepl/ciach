@@ -40,7 +40,7 @@
   subclass passes on as `super.x`, or that belongs to a function in a file that
   a conditional import chooses. ciach still reports such a parameter, but
   leaves it in place.
-  ([#219](https://github.com/leancodepl/ciach/pull/219))
+  ([#220](https://github.com/leancodepl/ciach/pull/220))
 
 ## 0.8.0
 
