@@ -335,7 +335,8 @@ class Ciach {
         concurrency: options.concurrency,
       );
 
-      // Phase 3: settle the verdicts; with `transitive`, in rounds.
+      // Phase 3: settle the verdicts; with `transitive`, in rounds. The fields
+      // that code sets but never reads come last.
       final declarations = await _settler.settle(
         client,
         candidates,

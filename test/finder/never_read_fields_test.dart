@@ -53,7 +53,7 @@ void main() {
     expect(
       {
         for (final finding in result.unused)
-          if (finding.kind == SymbolKind.field)
+          if (finding.kind == .field)
             (finding.qualifiedName, finding.hint, finding.removalBlocked),
       },
       {
@@ -160,8 +160,12 @@ class User {
       neverRead(
         await runOn({
           'lib/generated.dart': "part 'generated.g.dart';\n$model",
-          'lib/library.dart':
-              "library named;\npart 'part.dart';\npart 'library.g.dart';\n",
+          'lib/library.dart': '''
+library named;
+
+part 'part.dart';
+part 'library.g.dart';
+''',
           'lib/part.dart':
               'part of named;\n${model.replaceAll('User', 'InPart')}',
           'lib/plain.dart': model.replaceAll('User', 'Plain'),

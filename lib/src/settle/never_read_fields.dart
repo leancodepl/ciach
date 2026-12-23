@@ -100,17 +100,17 @@ final class NeverReadFields {
 
   final _packages = PackageResolver();
 
-  /// Whether a part of the library that the file at a path belongs to doesn't
-  /// exist, or the library can't be found.
-  late final _lacksPart = CachedMap<String, bool>(
+  /// Whether the library that the file at a path belongs to can be found, and
+  /// all its parts exist.
+  late final _hasAllParts = CachedMap<String, bool>(
     (path) =>
         libraryOf(path, _packages)?.let(
           (library) => filesOfLibrary(
             library,
             _packages,
-          ).any((file) => !File(file).existsSync()),
+          ).every((file) => File(file).existsSync()),
         ) ??
-        true,
+        false,
   );
 
   /// Returns the fields among [candidates] that are never read, given the
@@ -151,10 +151,15 @@ final class NeverReadFields {
       await _fetch.semanticTokensFor(client, [
         for (final i in unread.keys) refs[i],
       ]);
-      unread = await _withoutReads(client, candidates, refs, deadSpans, [
-        for (final i in unread.keys)
-          if (!probedRefs.fullReferencesFailed(candidates[i])) i,
-      ]);
+      unread = await _withoutReads(
+        client,
+        candidates,
+        refs,
+        deadSpans,
+        unread.keys
+            .whereNot((i) => probedRefs.fullReferencesFailed(candidates[i]))
+            .toList(),
+      );
     }
     final hierarchies = HierarchyLookup(client);
     final annotations = AnnotationTypes(
@@ -270,7 +275,7 @@ final class NeverReadFields {
     final type = Location(uri: '$uri', range: containerSymbol!.selectionRange);
     try {
       // A subtype inherits the field itself too.
-      return _lacksPart[path] ||
+      return !_hasAllParts[path] ||
           (await hierarchies.relatedTo(
             location,
             .of(symbol),
