@@ -10,6 +10,7 @@ import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
+import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -22,6 +23,8 @@ import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 const _unreportedParameters =
     'Could not check how a function is used; its parameters are not reported.';
+
+const _keptParameter = 'Could not find what passes this parameter; it is kept.';
 
 /// Finds the calls of a function, method or constructor whose signature only
 /// its calls fix.
@@ -83,6 +86,30 @@ final class FunctionCalls {
         path: owner.path,
         position: name,
         name: owner.symbol.declarationName(owner.container),
+      );
+      return null;
+    }
+  }
+
+  /// Returns the references to [parameter] of [owner], and fetches the tokens
+  /// of their files. Returns `null` when a constructor of a subclass passes
+  /// [parameter] on as `super.x`, which is no argument of a call, or when the
+  /// server can't tell.
+  Future<List<Location>?> referencesToParameter(
+    Candidate owner,
+    SemanticToken parameter,
+  ) async {
+    try {
+      final refs = await _client.references(owner.uri, parameter.start);
+      await _fetch.semanticTokensFor(_client, [refs]);
+      return refs.any(_sources.isSuperParameter) ? null : refs;
+    } on LspRequestException catch (e) {
+      recordProblem(
+        _keptParameter,
+        e,
+        path: owner.path,
+        position: parameter.start,
+        name: parameter.text,
       );
       return null;
     }

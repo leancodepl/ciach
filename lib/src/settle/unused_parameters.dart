@@ -43,7 +43,12 @@ final class UnusedParameters {
        _fetch = fetch,
        _conditionalImports = conditionalImports,
        _concurrency = concurrency,
-       _removal = .new(sources: sources, fetch: fetch);
+       _removal = .new(
+         sources: sources,
+         fetch: fetch,
+         conditionalImports: conditionalImports,
+         concurrency: concurrency,
+       );
 
   static const hint = 'also remove its argument at every call';
 
@@ -114,11 +119,12 @@ final class UnusedParameters {
         if (calls[i] case final calls? when parameters.optional.isNotEmpty)
           (owner: owner, parameters: parameters.optional, calls: calls),
     ];
-    await _removal.fetchSyntax(client, unread);
+    await _removal.fetchSyntax(client, functionCalls, unread);
     final unsupplied = await UnsuppliedParameters(
       client: client,
       sources: _sources,
       fetch: _fetch,
+      functionCalls: functionCalls,
       dynamicUses: dynamicUses,
       concurrency: _concurrency,
     ).among(optional);

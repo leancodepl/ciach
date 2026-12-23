@@ -235,12 +235,20 @@ extension Parameters on SourceIndex {
         false;
   }
 
-  /// Whether [loc] is the name of a `super.x` parameter.
-  bool isSuperParameter(Location loc) =>
-      semanticTokens(
-        SourceIndex.pathOf(loc.uri),
-      )?.lastNonCommentBefore(loc.range.start)?.isKeywordNamed('super') ??
-      true;
+  /// Whether [loc] is the name of a `super.x` parameter, also when the tokens
+  /// of its file are unknown. The tokens leave out punctuation, so the label
+  /// `x` in `super(x: 1)` follows `super` as well.
+  bool isSuperParameter(Location loc) {
+    final start = loc.range.start;
+    final tokens = semanticTokens(SourceIndex.pathOf(loc.uri));
+    final previous = tokens?.lastNonCommentBefore(start);
+    if (tokens == null || previous == null) {
+      return true;
+    }
+    final isLabel =
+        tokens.startingAt(start)?.modifiers.contains('label') ?? false;
+    return previous.isKeywordNamed('super') && !isLabel;
+  }
 
   /// Whether [function] in [path], whose own parameter list is at
   /// [parameterList], has a body: it isn't `external`, and it doesn't end
