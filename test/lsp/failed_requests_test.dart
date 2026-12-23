@@ -77,6 +77,37 @@ if (requests == 1) {
     },
   );
 
+  test('requests that fail at once each report their own exception', () async {
+    final client = await clientOf(r'''
+if (requests == 3) {
+  for (var i = 1; i <= 3; i++) {
+    send({
+      'id': (id as int) - 3 + i,
+      'error': {'code': -32001, 'message': 'references failed'},
+    });
+    send({
+      'method': 'window/logMessage',
+      'params': {'type': 1, 'message': 'references failed: exception $i'},
+    });
+  }
+}
+''');
+    final failures = [
+      for (var i = 1; i <= 3; i++)
+        expectLater(
+          referencesFrom(client),
+          throwsA(
+            isA<LspRequestException>().having(
+              (e) => e.message,
+              'message',
+              'exception $i',
+            ),
+          ),
+        ),
+    ];
+    await failures.wait;
+  });
+
   test('a request that the server rejects every time fails', () async {
     final client = await clientOf(reject);
     await expectLater(

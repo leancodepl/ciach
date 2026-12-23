@@ -9,11 +9,16 @@ import 'dart:async';
 import 'package:async/async.dart';
 import 'package:ciach/src/util/cached_map.dart';
 
-/// The logs that the server sends with `window/logMessage` for failed requests.
+/// The exceptions that made requests fail, which the server only logs.
 ///
-/// The server first answers such a request with an error whose message is
-/// `An error occurred while handling textDocument/references request`. Then it
-/// logs that message, `: `, and the exception with its stack trace.
+/// The server answers such a request with an error that says no more than
+/// `An error occurred while handling textDocument/references request`. Right
+/// after it, the server sends a `window/logMessage` with the same message,
+/// `: `, and the exception with its stack trace.
+///
+/// The log doesn't name the request, so the logs with one message go to the
+/// requests that failed with it, in order. A log waits here for its request or
+/// the request for its log, because ciach can handle either of them first.
 final class LoggedErrors {
   final _logs = CachedMap<String, StreamController<String>>((_) => .new());
 
