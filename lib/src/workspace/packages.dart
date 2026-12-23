@@ -26,6 +26,14 @@ PackageTree scanPackageTree(String root) {
   );
 }
 
+/// The Dart files under [rootPath] and [analysisRoot]. Each is scanned on its
+/// own, because [rootPath] may be in a directory that a scan of [analysisRoot]
+/// skips, such as `build`.
+Set<String> dartFilesUnder(String rootPath, String analysisRoot) => {
+  for (final root in {rootPath, analysisRoot})
+    ...scanPackageTree(root).dartFiles,
+};
+
 /// The text of the file at [path]; `null` when it cannot be read.
 String? readSource(String path) {
   try {
