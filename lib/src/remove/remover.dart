@@ -24,6 +24,9 @@ final _log = Logger('ciach.remover');
 /// variable is removed by deleting its [UnusedDeclaration.cut], which the
 /// finder works out; one without a cut is left in place.
 ///
+/// A pair of [rangeMarkers] goes when removing the code between them leaves
+/// nothing there.
+///
 /// A rewritten file left with nothing but directives is then deleted, as are
 /// the [emptyFiles]; see `deleteEmptiedFiles`.
 RemovalResult removeDeclarations(
@@ -206,9 +209,9 @@ class RemovalException implements Exception {
   final kept = <int>[];
   final buffer = StringBuffer();
   var cursor = 0;
-  for (final span in mergeSpans([
-    for (final span in spans) comments.withNextLineDirectivesAbove(span),
-  ])) {
+  for (final span in comments.withEmptiedRanges(
+    mergeSpans(spans.map(comments.withNextLineDirectivesAbove).toList()),
+  )) {
     buffer.write(content.substring(cursor, span.start));
     if (comments.blockAbove(span.start, after: cursor) case final block?) {
       kept.add(buffer.length - (span.start - block));
@@ -251,6 +254,51 @@ final class _OwnLineComments {
       line--;
     }
     return (start: starts[line], end: span.end);
+  }
+
+  /// [spans], which are merged, with every pair of [rangeMarkers] that they
+  /// leave nothing between.
+  ///
+  /// The markers don't nest: a range runs from its first opening marker to the
+  /// next closing one, as the tools read it.
+  List<Span> withEmptiedRanges(List<Span> spans) {
+    var merged = spans;
+    final openedOn = <String, int>{};
+    for (var line = 0; line < starts.length; line++) {
+      final marker = _commentOn(line)?.text.substring(2).trim().toLowerCase();
+      if (rangeMarkers[marker] case final closing?) {
+        openedOn.putIfAbsent(closing, () => line);
+      } else if (openedOn.remove(marker) case final opening?
+          when _empties(merged, (
+            start: starts[opening + 1],
+            end: starts[line],
+          ))) {
+        final range = (
+          start: starts[opening],
+          end: starts.elementAtOrNull(line + 1) ?? _content.length,
+        );
+        merged = mergeSpans([...merged, withNextLineDirectivesAbove(range)]);
+      }
+    }
+    return merged;
+  }
+
+  /// Whether removing [spans] takes code out of [range] and leaves only
+  /// whitespace there.
+  bool _empties(List<Span> spans, Span range) {
+    final inside = spans.where(
+      (span) => span.end > range.start && span.start < range.end,
+    );
+    bool isBlank(int start, int end) =>
+        (nextNonWhitespace(_content, start) ?? end) >= end;
+    var cursor = range.start;
+    for (final span in inside) {
+      if (!isBlank(cursor, span.start)) {
+        return false;
+      }
+      cursor = span.end;
+    }
+    return inside.isNotEmpty && isBlank(cursor, range.end);
   }
 
   /// The start of the `//` comment block directly above [offset], with no

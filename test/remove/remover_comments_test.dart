@@ -114,4 +114,175 @@ void c() {}
       );
     },
   );
+
+  group('a pair of range comments', () {
+    for (final (opening, closing) in const [
+      ('// coverage:ignore-start', '// coverage:ignore-end'),
+      ('// dart format off', '// dart format on'),
+      ('//cSpell:disable', '//cSpell:enable'),
+    ]) {
+      test('goes with all the code in it: `$opening`', () {
+        expectRemoval(
+          '''
+$opening
+void a() {}
+
+void b() {}
+$closing
+void c() {}
+''',
+          [function(1), function(3)],
+          leaves: 'void c() {}\n',
+          keptCommentLines: const [],
+        );
+      });
+    }
+
+    test('goes from the end of a file without a final line break', () {
+      expectRemoval(
+        '''
+void a() {}
+// dart format off
+void b() {}
+// dart format on''',
+        [function(2)],
+        leaves: 'void a() {}\n',
+        keptCommentLines: const [],
+      );
+    });
+
+    test('goes with the pair around it when that is left empty too', () {
+      expectRemoval(
+        '''
+// coverage:ignore-start
+// dart format off
+void a() {}
+// dart format on
+// coverage:ignore-end
+void b() {}
+''',
+        [function(2)],
+        leaves: 'void b() {}\n',
+        keptCommentLines: const [],
+      );
+    });
+
+    test('goes when its opening comment is in the removed code', () {
+      expectRemoval(
+        '''
+class A {
+  // coverage:ignore-start
+}
+// coverage:ignore-end
+void b() {}
+''',
+        [decl(startLine: 0, startColumn: 0, endLine: 2, endColumn: 1)],
+        leaves: 'void b() {}\n',
+        keptCommentLines: const [],
+      );
+    });
+
+    test('goes with an `// ignore:` above it, and a plain comment stays', () {
+      expectRemoval(
+        '''
+// About a.
+// ignore: x
+// coverage:ignore-start
+void a() {}
+// coverage:ignore-end
+void b() {}
+''',
+        [function(3)],
+        leaves: '// About a.\nvoid b() {}\n',
+        keptCommentLines: [1],
+      );
+    });
+
+    for (final (place, kept) in const [
+      ('before', 1),
+      ('between', 2),
+      ('after', 3),
+    ]) {
+      test('stays around code $place the removed code', () {
+        expectRemoval(
+          '''
+// dart format off
+void a() {}
+void b() {}
+void c() {}
+// dart format on
+''',
+          [
+            for (final line in [1, 2, 3])
+              if (line != kept) function(line),
+          ],
+          leaves:
+              '''
+// dart format off
+void ${' abc'[kept]}() {}
+// dart format on
+''',
+          keptCommentLines: const [],
+        );
+      });
+    }
+
+    test('stays around a comment that stays', () {
+      expectRemoval(
+        '''
+// cspell:disable
+// Zażółć.
+void a() {}
+// cspell:enable
+void b() {}
+''',
+        [function(2)],
+        leaves: '''
+// cspell:disable
+// Zażółć.
+// cspell:enable
+void b() {}
+''',
+        keptCommentLines: [2],
+      );
+    });
+
+    test('stays when it had nothing in it before the removal', () {
+      expectRemoval(
+        '''
+// dart format off
+// dart format on
+void a() {}
+void b() {}
+''',
+        [function(2)],
+        leaves: '''
+// dart format off
+// dart format on
+void b() {}
+''',
+        keptCommentLines: const [],
+      );
+    });
+
+    test('stays when an earlier opening comment starts its range', () {
+      expectRemoval(
+        '''
+// dart format off
+void a() {}
+// dart format off
+void b() {}
+// dart format on
+''',
+        [function(3)],
+        leaves: '''
+// dart format off
+void a() {}
+// dart format off
+// dart format on
+''',
+        keptCommentLines: const [],
+      );
+    });
+  });
 }
