@@ -189,16 +189,13 @@ Location? i(int? n, Location Function(int) create) =>
     );
   }
 
-  /// This `let` prints `Location`. Without `<Location>`, Dart would infer
-  /// `Location?` from the return type of `f`, and `let` would print that. The
-  /// `let` of ciach doesn't use `R`, so there the type argument can go.
+  /// Without `<Location>`, Dart would infer `Location?` for `R` from the
+  /// return type of `f`. The lint knows that the `let` of ciach doesn't use
+  /// `R`, but another function may use it, also one that is called `let`.
   Future<void> test_letOfAnotherExtensionIsNotFlagged() async {
     await assertNoDiagnostics('''
 extension Let<T extends Object> on T {
-  R let<R>(R Function(T it) transform) {
-    print(R);
-    return transform(this);
-  }
+  R let<R>(R Function(T it) transform) => transform(this);
 }
 class Location {
   Location(this.line);
