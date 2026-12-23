@@ -45,7 +45,10 @@ $members
     client.didOpen(uri, source);
     final sources = SourceIndex()..cacheLines(path, source.split('\n'));
     await sources.semanticTokensOf(client, path);
-    final refs = await client.references(uri, const .new(line: 1, character: 7));
+    final refs = await client.references(
+      uri,
+      const .new(line: 1, character: 7),
+    );
     await ReferenceFetch(
       options: .new(rootPath: tempDir.path),
       sources: sources,

@@ -8,7 +8,6 @@ import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/workspace/packages.dart';
-import 'package:collection/collection.dart';
 
 /// Finds the member names that the files under [analysisRoot] use through
 /// `dynamic`, as `d.save()` does. Such a use leaves no reference to the
@@ -35,7 +34,8 @@ final class DynamicUses {
   /// Whether one of the files uses a member named [name] through `dynamic`.
   Future<bool> hasUseOf(String name) => _isUsed[name];
 
-  /// The server marks a name that it can't resolve as a `source` token.
+  /// The server marks a name that it can't resolve as a `source` token. A file
+  /// without tokens is one that the server failed on, so it may use [name].
   Future<bool> _find(String name) async {
     final tokens = await mapPooled(
       _analyzedFiles
@@ -44,6 +44,9 @@ final class DynamicUses {
       _concurrency,
       (path) => _sources.semanticTokensOf(_client, path),
     );
-    return tokens.flattened.any((t) => t.type == 'source' && t.text == name);
+    return tokens.any(
+      (file) =>
+          file.isEmpty || file.any((t) => t.type == 'source' && t.text == name),
+    );
   }
 }

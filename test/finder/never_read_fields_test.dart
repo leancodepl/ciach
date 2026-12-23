@@ -160,12 +160,17 @@ class User {
       neverRead(
         await runOn({
           'lib/generated.dart': "part 'generated.g.dart';\n$model",
+          'lib/library.dart':
+              "library named;\npart 'part.dart';\npart 'library.g.dart';\n",
+          'lib/part.dart':
+              'part of named;\n${model.replaceAll('User', 'InPart')}',
           'lib/plain.dart': model.replaceAll('User', 'Plain'),
           'bin/main.dart': '''
 import 'package:never_read/generated.dart';
+import 'package:never_read/library.dart';
 import 'package:never_read/plain.dart';
 
-void main() => print([User('a'), Plain('a')]);
+void main() => print([User('a'), InPart('a'), Plain('a')]);
 ''',
         }),
       ),
@@ -226,7 +231,7 @@ void main() => print(Socket(1));
   });
 
   test(
-    'leaves out the fields of a class whose subtype annotates code',
+    'leaves out the fields of each object that an annotation holds',
     () async {
       expect(
         neverRead(
@@ -252,6 +257,49 @@ class Named {
   final String id;
 }
 
+class RouteDef {
+  const RouteDef(this.path);
+
+  final String path;
+}
+
+class Routes {
+  const Routes(this.all);
+
+  final List<RouteDef> all;
+}
+
+enum Scope {
+  app(1);
+
+  const Scope(this.code);
+
+  final int code;
+}
+
+class InScope {
+  const InScope(this.scope);
+
+  final Scope scope;
+}
+
+class Aliased {
+  const Aliased(this.key);
+
+  final String key;
+}
+
+const _aliased = Aliased('a');
+const aliased = _aliased;
+
+class Renamed {
+  const Renamed(this.title);
+
+  final String title;
+}
+
+typedef NewName = Renamed;
+
 class Value {
   const Value(this.amount);
 
@@ -262,6 +310,10 @@ const value = Value(1);
 
 @SubTag('a')
 @Tags.main
+@Routes([RouteDef('/')])
+@InScope(.app)
+@aliased
+@NewName('a')
 void main() => print(value);
 ''',
           }),

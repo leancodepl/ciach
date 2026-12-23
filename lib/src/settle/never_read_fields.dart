@@ -26,9 +26,10 @@ import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location;
+import 'package:pro_lsp/pro_lsp.dart' show Location, SymbolKind;
 
 const _uncheckedField =
     'Could not check whether anything reads this field; it is not reported.';
@@ -71,12 +72,16 @@ final class NeverReadFields {
   final _packages = PackageResolver();
 
   /// Whether a part of the library that the file at a path belongs to doesn't
-  /// exist.
+  /// exist, or the library can't be found.
   late final _lacksPart = CachedMap<String, bool>(
-    (path) => filesOfLibrary(
-      libraryOf(path, _packages) ?? path,
-      _packages,
-    ).any((file) => !File(file).existsSync()),
+    (path) =>
+        libraryOf(path, _packages)?.let(
+          (library) => filesOfLibrary(
+            library,
+            _packages,
+          ).any((file) => !File(file).existsSync()),
+        ) ??
+        true,
   );
 
   /// Returns the fields among [candidates] that are never read, given the
@@ -260,50 +265,64 @@ final class _AnnotationTypes {
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
 
-  late final _areAnnotations = CachedMap<Location, Future<bool>>(_find);
+  late final _areInAnnotations = CachedMap<Location, Future<bool>>(_find);
 
-  /// Whether an instance of [type] or of a subtype annotates a declaration, as
-  /// `@Inject()` does, or `@inject` with `const inject = Inject();`.
-  Future<bool> contains(Location type) => _areAnnotations[type];
+  /// Whether an annotation holds an instance of [type] or of a subtype, as
+  /// `@Inject()` and `@Module([Inject()])` do, and `@inject` with
+  /// `const inject = Inject();`.
+  Future<bool> contains(Location type) => _areInAnnotations[type];
 
   Future<bool> _find(Location type) async {
-    final types = [
+    final names = [
       type,
       ...await _client.implementations(.parse(type.uri), type.range.start),
     ];
-    for (final type in types) {
-      final refs = await _referencesTo(type);
-      if (refs.any(_isAnnotation)) {
+    for (final name in names.toList()) {
+      names.addAll(await _namesInside(name));
+    }
+    // The constants and type aliases that lead to the type are added on the
+    // way, and searched too.
+    final seen = names.toSet();
+    for (var i = 0; i < names.length; i++) {
+      final Location(:uri, :range) = names[i];
+      final refs = await _client.references(.parse(uri), range.start);
+      await _fetch.semanticTokensFor(_client, [refs]);
+      await _fetch.fetchSelectionRangesAt(_client, [
+        for (final ref in refs)
+          (path: SourceIndex.pathOf(ref.uri), position: ref.range.start),
+      ]);
+      if (refs.any(_sources.isInAnnotation)) {
         return true;
       }
-      for (final constant in {
-        for (final ref in refs) ?await _variableAround(ref),
-      }) {
-        if ((await _referencesTo(constant)).any(_isAnnotation)) {
-          return true;
+      for (final ref in refs) {
+        if (await _aliasAround(ref) case final alias? when seen.add(alias)) {
+          names.add(alias);
         }
       }
     }
     return false;
   }
 
-  Future<List<Location>> _referencesTo(Location name) async {
-    final refs = await _client.references(.parse(name.uri), name.range.start);
-    await _fetch.semanticTokensFor(_client, [refs]);
-    return refs;
-  }
+  /// Returns the constructors and enum values of [type]. A dot shorthand such
+  /// as `.app` uses one without naming the type.
+  Future<Iterable<Location>> _namesInside(Location type) async =>
+      symbolNamedAt(
+            await _client.documentSymbol(.parse(type.uri)),
+            type.range.start,
+          )?.children
+          ?.where(
+            (member) => const <SymbolKind>{
+              .constructor,
+              // The kind that the server gives an enum value.
+              .enum$,
+            }.contains(member.kind),
+          )
+          .map((member) => .new(uri: type.uri, range: member.selectionRange)) ??
+      const [];
 
-  bool _isAnnotation(Location ref) =>
-      _sources
-          .semanticTokens(SourceIndex.pathOf(ref.uri))
-          ?.startingAt(ref.range.start)
-          ?.modifiers
-          .contains('annotation') ??
-      false;
-
-  /// Returns the name of the top-level variable or static field whose
-  /// declaration holds [ref], if any.
-  Future<Location?> _variableAround(Location ref) async {
+  /// Returns the name of the top-level variable, static field or type alias
+  /// whose declaration holds [ref], if any.
+  Future<Location?> _aliasAround(Location ref) async {
     final position = ref.range.start;
     var symbol = symbolCovering(
       await _client.documentSymbol(.parse(ref.uri)),
@@ -312,11 +331,20 @@ final class _AnnotationTypes {
     if (symbol?.children case final members? when members.isNotEmpty) {
       symbol = symbolCovering(members, position);
     }
-    return switch (symbol?.kind) {
-      .variable ||
-      .constant ||
-      .field => .new(uri: ref.uri, range: symbol!.selectionRange),
-      _ => null,
-    };
+    if (symbol == null) {
+      return null;
+    }
+    final isAlias =
+        const <SymbolKind>{
+          .variable,
+          .constant,
+          .field,
+        }.contains(symbol.kind) ||
+        (_sources
+                .semanticTokens(SourceIndex.pathOf(ref.uri))
+                ?.startingAt(symbol.range.start)
+                ?.isKeywordNamed('typedef') ??
+            false);
+    return isAlias ? .new(uri: ref.uri, range: symbol.selectionRange) : null;
   }
 }

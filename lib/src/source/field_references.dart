@@ -135,11 +135,7 @@ extension FieldReferences on SourceIndex {
   static final _prefixStep = RegExp(r'\+\+|--');
 
   bool _startsWith(String path, Range range, RegExp pattern) =>
-      offsetOf(
-        path,
-        range.start,
-      )?.let((start) => pattern.matchAsPrefix(content(path), start)) !=
-      null;
+      textOf(path, range)?.startsWith(pattern) ?? false;
 
   /// Whether [expression] is a statement of its own, so nothing uses its value.
   bool _isStatement(String path, SelectionRange expression) =>
@@ -159,7 +155,10 @@ extension FieldReferences on SourceIndex {
         parent.range.contains(setter.range.start) &&
         setter.range.end.atOrBefore(node.range.start) &&
         const {':', '='}.contains(
-          _textIn(path, .new(start: setter.range.end, end: node.range.start)),
+          textOf(
+            path,
+            .new(start: setter.range.end, end: node.range.start),
+          )?.trim(),
         ),
   );
 
@@ -170,15 +169,13 @@ extension FieldReferences on SourceIndex {
     SelectionRange node,
     SelectionRange parent,
   ) => switch ((
-    _textIn(path, .new(start: parent.range.start, end: node.range.start)),
-    _textIn(path, .new(start: node.range.end, end: parent.range.end)),
+    textOf(path, .new(start: parent.range.start, end: node.range.start)),
+    textOf(path, .new(start: node.range.end, end: parent.range.end)),
   )) {
-    (final before?, final after?) => (before: before, after: after),
+    (final before?, final after?) => (
+      before: before.trim(),
+      after: after.trim(),
+    ),
     _ => null,
-  };
-
-  String? _textIn(String path, Range range) => switch (offsetsOf(path, range)) {
-    (:final start, :final end) => content(path).substring(start, end).trim(),
-    null => null,
   };
 }

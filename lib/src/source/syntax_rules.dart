@@ -65,27 +65,49 @@ extension StructuralChecks on SourceIndex {
       }.contains(method.containerOutline?.element.kind);
 
   /// Whether [field] is `external`, as the fields of an FFI struct are: native
-  /// code or JavaScript can read it. Needs the selection range at its name.
+  /// code or JavaScript can read it. Also true when the selection range at its
+  /// name isn't cached.
   bool isExternalField(Candidate field) {
-    final name = field.symbol.selectionRange.start;
-    // The nodes end where the declarator ends until the one of the statement,
-    // which ends with `;`.
-    var node = selectionRangeAt(field.path, name);
+    final Candidate(:path, symbol: DocumentSymbol(:selectionRange)) = field;
+    // The first node that ends with `;` holds the whole declaration.
+    var node = selectionRangeAt(path, selectionRange.start);
     while (node != null &&
-        offsetOf(
-              field.path,
-              node.range.end,
-            )?.let((end) => content(field.path)[end - 1]) !=
-            ';') {
+        !(textOf(path, node.range)?.endsWith(';') ?? false)) {
       node = node.parent;
     }
-    return node?.range.start.let(
-          (start) => semanticTokens(
-            field.path,
-          )?.between(start, name).any((t) => t.isKeywordNamed('external')),
-        ) ??
-        false;
+    return node == null ||
+        (semanticTokens(path)
+                ?.between(node.range.start, selectionRange.start)
+                .any((token) => token.isKeywordNamed('external')) ??
+            true);
   }
+
+  /// Whether [ref] is in an annotation, as its name or in its arguments. Also
+  /// true when the selection range at [ref] isn't cached.
+  bool isInAnnotation(Location ref) {
+    final path = SourceIndex.pathOf(ref.uri);
+    var node = selectionRangeAt(path, ref.range.start);
+    if (node == null) {
+      return true;
+    }
+    for (; node != null; node = node.parent) {
+      // The node of an annotated declaration starts with `@` too, but the text
+      // before the declaration's name or body is more than the annotation's.
+      final before = node.parent?.let(
+        (parent) => textOf(
+          path,
+          .new(start: parent.range.start, end: node!.range.start),
+        ),
+      );
+      if (before != null && _annotationStart.hasMatch(before)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// `@` and the start of the annotation's name, or all of it.
+  static final _annotationStart = RegExp(r'^@[\w$.]*$');
 
   /// The last token of [ctor], where [isRedirectingFactory] needs a selection
   /// range. `null` unless [ctor] is a `factory`.

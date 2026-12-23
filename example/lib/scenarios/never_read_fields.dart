@@ -214,6 +214,8 @@ class User {
   final String nick;
 }
 
+// The use through `dynamic` is what this case covers.
+// ignore: avoid_dynamic_calls
 void printNick(dynamic user) => print(user.nick);
 
 /// A code generator can read the fields of an annotation.

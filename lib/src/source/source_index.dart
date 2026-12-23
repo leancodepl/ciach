@@ -210,6 +210,13 @@ class SourceIndex {
         _ => null,
       };
 
+  /// Returns the text at [range] in [path]'s content, or `null` if it is out
+  /// of range.
+  String? textOf(String path, Range range) => switch (offsetsOf(path, range)) {
+    (:final start, :final end) => content(path).substring(start, end),
+    null => null,
+  };
+
   /// Returns [path]'s content with each of [replacements] written over the
   /// text at its offset, so that no position moves.
   String contentWith(
