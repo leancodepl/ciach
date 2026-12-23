@@ -77,9 +77,8 @@ List<String> changelogErrors(
   ];
 }
 
-/// The most words that an entry has, which every entry before this check
-/// fits in.
-const _maxWords = 60;
+/// The most words that a new entry has.
+const _maxWords = 40;
 
 /// What is wrong with the length of [entry], or `null` when it has at most
 /// [_maxWords] words. A code span counts as one word, and link targets, list

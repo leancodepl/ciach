@@ -6,7 +6,7 @@ paths:
 # CHANGELOG.md
 
 `tool/check_changelog.dart`, which CI and `tool/presubmit.dart` run, checks
-that every new entry has at most 60 words and ends with a link to its
+that every new entry has at most 40 words and ends with a link to its
 pull request, never to an issue:
 `([#N](https://github.com/leancodepl/ciach/pull/N))`.
 
