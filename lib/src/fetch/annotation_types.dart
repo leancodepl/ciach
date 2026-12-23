@@ -43,9 +43,8 @@ final class AnnotationTypes {
     ),
   );
 
-  /// Whether an annotation holds an instance of [type] or of a subtype. When
-  /// [type] is `Inject`, `@Inject()` and `@Module([Inject()])` do, and
-  /// `@inject` with `const inject = Inject();`.
+  /// Whether an instance of [type] or of a subtype is used as an annotation or
+  /// in the arguments of one, directly or through a constant.
   Future<bool> contains(Location type) => _areInAnnotations[type];
 
   Future<bool> _find(Location type) async {
