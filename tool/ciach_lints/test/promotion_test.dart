@@ -56,14 +56,14 @@ class PromotionTest() extends AnalysisRuleTest {
   }
 
   Future<void> test_assignmentIncrementAndPatternAssignVariable() async {
-    expect(
-      [
-        await assignsN('void f(int n) => n = 1;'),
-        await assignsN('void f(int n) => n++;'),
-        await assignsN('void f(int n) => (n, _) = (1, 2);'),
-      ],
-      [true, true, true],
-    );
+    const expected = {
+      'void f(int n) => n = 1;': true,
+      'void f(int n) => n++;': true,
+      'void f(int n) => (n, _) = (1, 2);': true,
+    };
+    expect({
+      for (final code in expected.keys) code: await assignsN(code),
+    }, expected);
   }
 
   Future<void> test_readAndOtherAssignmentDoNotAssignVariable() async {

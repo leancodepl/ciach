@@ -77,29 +77,25 @@ class TypeArgumentsTest() extends AnalysisRuleTest {
   }
 
   Future<void> test_parameterTypeOfPositionalAndNamedArguments() async {
-    expect(
-      [
-        await parameterType('final x = Plain(1);'),
-        await parameterType(
-          'void show({Object? value}) {} void f() => show(value: 1);',
-        ),
-        await parameterType('final x = pick<num>(1);'),
-      ],
-      ['int?', 'Object?', 'num'],
-    );
+    const expected = {
+      'final x = Plain(1);': 'int?',
+      'void show({Object? value}) {} void f() => show(value: 1);': 'Object?',
+      'final x = pick<num>(1);': 'num',
+    };
+    expect({
+      for (final code in expected.keys) code: await parameterType(code),
+    }, expected);
   }
 
   Future<void> test_inferredCallAndOtherNodesHaveNoParameterType() async {
-    expect(
-      [
-        await parameterType('final x = pick(1);'),
-        await parameterType(
-          'void show<T>({T? value}) {} void f() => show(value: 1);',
-        ),
-        await parameterType('final x = 1;'),
-      ],
-      [null, null, null],
-    );
+    const expected = {
+      'final x = pick(1);': null,
+      'void show<T>({T? value}) {} void f() => show(value: 1);': null,
+      'final x = 1;': null,
+    };
+    expect({
+      for (final code in expected.keys) code: await parameterType(code),
+    }, expected);
   }
 
   Future<void> test_genericCallWithoutTypeArgumentsInfersThem() async {
