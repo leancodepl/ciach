@@ -9,9 +9,9 @@ import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/workspace/packages.dart';
 
-/// Finds the member names that the files under [rootPath] and [analysisRoot] use through
-/// `dynamic`, as `d.save()` does. Such a use leaves no reference to the
-/// member.
+/// Finds the names of the members that the files under [rootPath] and
+/// [analysisRoot] use on a value of type `dynamic`. The server can't tell which
+/// member such a use refers to, so it returns no reference for it.
 final class DynamicUses {
   DynamicUses({
     required LspClient client,

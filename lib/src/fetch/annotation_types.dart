@@ -43,9 +43,9 @@ final class AnnotationTypes {
     ),
   );
 
-  /// Whether an annotation holds an instance of [type] or of a subtype, as
-  /// `@Inject()` and `@Module([Inject()])` do, and `@inject` with
-  /// `const inject = Inject();`.
+  /// Whether an annotation holds an instance of [type] or of a subtype. When
+  /// [type] is `Inject`, `@Inject()` and `@Module([Inject()])` do, and
+  /// `@inject` with `const inject = Inject();`.
   Future<bool> contains(Location type) => _areInAnnotations[type];
 
   Future<bool> _find(Location type) async {
@@ -74,8 +74,8 @@ final class AnnotationTypes {
     ],
   ];
 
-  /// Returns the constructors and enum values of [type]. A dot shorthand such
-  /// as `.app` uses one without naming the type.
+  /// Returns the constructors and enum values of [type]. A dot shorthand uses
+  /// one without naming the type, as `.app` does for `Scope.app`.
   Future<Iterable<Location>> _namesInside(Location type) async => membersOf(
     type,
     await _client.documentSymbol(.parse(type.uri)),

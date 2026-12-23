@@ -11,7 +11,9 @@ paths:
   ("Returns …"), says what a parameter holds when that isn't obvious, and
   gives an example when a term is abstract. Write the example as a short
   snippet of its own, such as `class B extends _A`, not with the names of a
-  test fixture.
+  test fixture. Say what each name in it is, or describe the case in words:
+  "a member that code uses on a value of type `dynamic`", not "as `d.save()`
+  does".
 - A comment that contrasts two things shows a case where they differ:
   `@DarkPreview()` for a subclass of `Preview`.
 - Keep a doc comment about as short as those of its neighbors. Don't add doc

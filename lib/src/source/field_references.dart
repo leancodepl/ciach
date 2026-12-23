@@ -34,7 +34,7 @@ extension FieldReferences on SourceIndex {
             _assignment.matchAsPrefix(text, next) != null);
   }
 
-  /// Whether [ref], a reference to a field, only sets the field: `this.x` and
+  /// Whether [ref], a reference to a field `x`, only sets it: `this.x` and
   /// `super.x` in a parameter list, `x = 1` in an initializer list, the name
   /// of an argument, as in `A(x: 1)`, and an assignment whose value nothing
   /// uses, such as `a.x = 1;` or `x++;`.
@@ -44,7 +44,7 @@ extension FieldReferences on SourceIndex {
   bool setsField(Location ref) =>
       _isSetByToken(ref) || _isAssignmentStatement(ref);
 
-  /// Whether [ref], a reference to a field, only copies its value into the
+  /// Whether [ref], a reference to a field `x`, only copies its value into the
   /// same field, as `this.x` does in `A(x: x ?? this.x)` and `other.x` does in
   /// `x = other.x;`. [setters] are the references that [setsField] accepts.
   /// Needs the selection range at [ref].
