@@ -23,6 +23,8 @@ set-exit-if-changed: true
 entry-points:                     # config file only; see Entry points
   - name: bootstrap
     glob: 'lib/src/isolate.dart'
+range-comments:                   # config file only; see Comments next to removed code
+  - {start: 'my-tool:off', end: 'my-tool:on'}
 ```
 
 The command line wins over the file, and the file over the default. A repeatable option on the command line replaces the file's list. An unknown key or a wrong type is an error naming the file and the key. Discovery looks in the analyzed package root only, so each package in a monorepo owns its config; `--config <path>` reads one from elsewhere, `--no-config` ignores it.

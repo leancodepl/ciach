@@ -200,6 +200,34 @@ a(); // one
     });
   });
 
+  group('RangeComments', () {
+    test('rejects what is not the text of two different comments', () {
+      const accepted = {
+        ('a', 'b'): true,
+        ('#region', '#endregion'): true,
+        ('', 'b'): false,
+        ('a', '// b'): false,
+        (' a', 'b'): false,
+        ('a', 'b '): false,
+        ('a', 'b\nc'): false,
+        ('a', 'a'): false,
+      };
+      bool isAccepted(String start, String end) {
+        try {
+          RangeComments(start: start, end: end);
+          return true;
+        } on FormatException {
+          return false;
+        }
+      }
+
+      expect({
+        for (final (start, end) in accepted.keys)
+          (start, end): isAccepted(start, end),
+      }, accepted);
+    });
+  });
+
   group('previousNonWhitespace and nextNonWhitespace', () {
     test('find the first character of the content', () {
       expect(previousNonWhitespace('a \t\n', 4), 0);

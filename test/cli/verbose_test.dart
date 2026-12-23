@@ -191,7 +191,8 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
         .parse('''
 format: json
 remove: true
-entry-points: [{name: registerWith, glob: lib/**}]''', origin: 'c.yaml'),
+entry-points: [{name: registerWith, glob: lib/**}]
+range-comments: [{start: a, end: b}]''', origin: 'c.yaml'),
       );
       final resolved = resolveOptions(
         configuration,
@@ -211,6 +212,10 @@ entry-points: [{name: registerWith, glob: lib/**}]''', origin: 'c.yaml'),
       expect(
         lines,
         contains('  entry-points: registerWith in lib/** (config file)'),
+      );
+      expect(
+        lines,
+        contains('  range-comments: `// a` to `// b` (config file)'),
       );
       expect(lines, contains('  concurrency: 16 (default)'));
       expect(lines, contains('  color: auto (auto-detected)'));

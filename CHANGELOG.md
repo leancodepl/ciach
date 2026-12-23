@@ -6,7 +6,9 @@
   ([#213](https://github.com/leancodepl/ciach/pull/213))
 - `--remove` now deletes a pair of range comments, such as
   `// coverage:ignore-start` and `// coverage:ignore-end`, when it removes all
-  the code between them.
+  the code between them. List the pairs of other tools under
+  `range-comments` in `ciach.yaml`, such as
+  `{start: 'my-tool:off', end: 'my-tool:on'}`.
   ([#130](https://github.com/leancodepl/ciach/pull/130))
 - Fix `--remove` leaving an empty file behind when the only file that named
   it, in a conditional import, was deleted in the same run. Whether that

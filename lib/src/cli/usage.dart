@@ -33,7 +33,8 @@ Config file:
 
   `entry-points` lives only there: declarations a tool calls from generated
   code, each a `name` or an `annotation` class, with an optional `glob` for
-  the files it may live in.
+  the files it may live in. So does `range-comments`: more pairs of comments
+  that --remove deletes when it removes all the code between them.
 
     # $configFileName
     public: false
@@ -47,6 +48,8 @@ Config file:
         glob: 'lib/my_host.dart'
       - annotation: Story             # declarations annotated with `Story`
         package: stories              # the package that declares `Story`
+    range-comments:
+      - {start: 'my-tool:off', end: 'my-tool:on'}
     kinds: [class, function]
     format: json
 

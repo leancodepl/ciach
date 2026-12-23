@@ -24,8 +24,8 @@ final _log = Logger('ciach.remover');
 /// variable is removed by deleting its [UnusedDeclaration.cut], which the
 /// finder works out; one without a cut is left in place.
 ///
-/// A pair of [RangeComments] goes when removing the code between them leaves
-/// nothing there.
+/// A pair of comments in [RangeComments.builtIn] or [rangeComments] goes when
+/// removing the code between them leaves nothing there.
 ///
 /// A rewritten file left with nothing but directives is then deleted, as are
 /// the [emptyFiles]; see `deleteEmptiedFiles`.
@@ -33,7 +33,9 @@ RemovalResult removeDeclarations(
   List<UnusedDeclaration> declarations,
   String rootPath, {
   List<String> emptyFiles = const [],
+  List<RangeComments> rangeComments = const [],
 }) {
+  final pairs = [...RangeComments.builtIn, ...rangeComments];
   final byFile = _byFile(declarations);
   final rewritten = <String>{};
   // For each file, where the comments kept above removed code start, counted
@@ -55,6 +57,7 @@ RemovalResult removeDeclarations(
       final (:updated, :commentsFromEnd) = _removeFromContent(
         content,
         entry.value,
+        pairs,
       );
       if (updated != content) {
         file.writeAsStringSync(updated);
@@ -178,14 +181,16 @@ class RemovalException implements Exception {
   String toString() => message;
 }
 
-/// Returns [content] with [decls] removed, and how far from the end of the
+/// Returns [content] with [decls] and the [pairs] of comments that this leaves
+/// nothing between removed, and how far from the end of the
 /// result each `//` comment block kept directly above removed code starts.
 ({String updated, List<int> commentsFromEnd}) _removeFromContent(
   String content,
   List<UnusedDeclaration> decls,
+  List<RangeComments> pairs,
 ) {
   final lines = content.split('\n');
-  final comments = _OwnLineComments(content);
+  final comments = _OwnLineComments(content, pairs);
   int offsetOf(int line, int column) => comments.starts[line] + column;
 
   final spans = [
@@ -228,9 +233,12 @@ class RemovalException implements Exception {
 
 /// The lines of a file that hold nothing but a `//` comment.
 final class _OwnLineComments {
-  _OwnLineComments(this._content) : starts = lineStartsOf(_content);
+  _OwnLineComments(this._content, this._pairs)
+    : starts = lineStartsOf(_content);
 
   final String _content;
+
+  final List<RangeComments> _pairs;
 
   /// The offset at which each line starts.
   final List<int> starts;
@@ -256,8 +264,8 @@ final class _OwnLineComments {
     return (start: starts[line], end: span.end);
   }
 
-  /// [spans], which are merged, with every pair of [RangeComments] that they
-  /// leave nothing between.
+  /// [spans], which are merged, with every pair of comments in [_pairs]
+  /// that they leave nothing between.
   ///
   /// The pairs don't nest: a range runs from its first opening comment to the
   /// next closing one, as the tools read it.
@@ -266,7 +274,7 @@ final class _OwnLineComments {
     final openedOn = <RangeComments, int>{};
     for (var line = 0; line < starts.length; line++) {
       final comment = _commentOn(line)?.text;
-      for (final pair in RangeComments.all) {
+      for (final pair in _pairs) {
         if (comment == null || !pair.isClosing(comment)) {
           if (pair.opensIn(_content.substring(starts[line], _endOf(line)))) {
             openedOn[pair] ??= line;
@@ -309,8 +317,8 @@ final class _OwnLineComments {
 
   /// The start of the `//` comment block directly above [offset], with no
   /// blank line between and none of it before [after]: its topmost plain
-  /// comment. Doc comments and tool directives, such as `// ciach:` markers
-  /// and `// ignore:` comments, aren't plain.
+  /// comment. Doc comments, range comments and tool directives, such as
+  /// `// ciach:` markers and `// ignore:` comments, aren't plain.
   int? blockAbove(int offset, {required int after}) {
     int? block;
     var line = _lineStartingAt(offset);
@@ -321,7 +329,11 @@ final class _OwnLineComments {
         break;
       }
       if (!isToolDirective(comment.text) &&
-          !isNextLineDirective(comment.text)) {
+          !isNextLineDirective(comment.text) &&
+          _pairs.none(
+            (pair) =>
+                pair.isOpening(comment.text) || pair.isClosing(comment.text),
+          )) {
         block = comment.offset;
       }
     }

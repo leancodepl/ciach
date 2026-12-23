@@ -209,23 +209,67 @@ final _toolDirective = RegExp(r'^//\s*([\w.-]+:\S|dart format\b)');
 /// The two comments that open and close a range of code for a tool, such as
 /// `// coverage:ignore-start` and `// coverage:ignore-end`.
 final class RangeComments {
-  RangeComments._(String opening, String closing)
-    : _opening = RegExp('(?:$opening)(?![\\w-])', caseSensitive: false),
-      _openingComment = RegExp(
-        '^//\\s*(?:$opening)\\s*\$',
-        caseSensitive: false,
-      ),
-      _closingComment = RegExp('^(?:$closing)\\s*\$');
+  /// Creates a pair from the text of its comments, without the `//`.
+  ///
+  /// Throws a [FormatException] if [start] or [end] is empty, starts with
+  /// `//`, has whitespace around it or a line break in it, or if they are the
+  /// same.
+  factory RangeComments({required String start, required String end}) {
+    for (final text in [start, end]) {
+      if (!_commentText.hasMatch(text)) {
+        throw FormatException(
+          "'$text' is not the text of a comment; write it on one line without `//`, such as 'my-tool:off'.",
+        );
+      }
+    }
+    if (start == end) {
+      throw FormatException("`start` and `end` are both '$start'.");
+    }
+    return ._(start: start, end: end);
+  }
+
+  /// [opening] and [closing] are patterns for the comments, when a tool reads
+  /// them in another way than `//` and the text.
+  RangeComments._({
+    required this.start,
+    required this.end,
+    String? opening,
+    String? closing,
+  }) : _opening = RegExp(
+         '(?:${opening ?? RegExp.escape(start)})(?![\\w-])',
+         caseSensitive: false,
+       ),
+       _openingComment = RegExp(
+         '^//\\s*(?:${opening ?? RegExp.escape(start)})\\s*\$',
+         caseSensitive: false,
+       ),
+       _closingComment = RegExp(
+         '^(?:${closing ?? '//\\s*${RegExp.escape(end)}'})\\s*\$',
+       );
 
   /// The pairs of the coverage tool, the formatter and the spell checker.
-  static final all = [
-    RangeComments._('coverage:ignore-start', r'//\s*coverage:ignore-end'),
-    RangeComments._('dart format off', '// dart format on'),
-    RangeComments._(
-      r'(?:c?spell|spell-?checker)::?\s*disable',
-      r'//\s*(?:[cC]?[sS]pell|[sS]pell-?[cC]hecker)::?\s*enable',
+  static final List<RangeComments> builtIn = [
+    ._(start: 'coverage:ignore-start', end: 'coverage:ignore-end'),
+    ._(
+      start: 'dart format off',
+      end: 'dart format on',
+      closing: '// dart format on',
+    ),
+    ._(
+      start: 'cspell:disable',
+      end: 'cspell:enable',
+      opening: r'(?:c?spell|spell-?checker)::?\s*disable',
+      closing: r'//\s*(?:[cC]?[sS]pell|[sS]pell-?[cC]hecker)::?\s*enable',
     ),
   ];
+
+  static final _commentText = RegExp(r'^(?!//)\S(?:.*\S)?$');
+
+  /// The text of the opening comment, without the `//`.
+  final String start;
+
+  /// The text of the closing comment, without the `//`.
+  final String end;
 
   final RegExp _opening;
   final RegExp _openingComment;
@@ -241,6 +285,9 @@ final class RangeComments {
 
   /// Whether [comment] holds nothing but the closing marker.
   bool isClosing(String comment) => _closingComment.hasMatch(comment);
+
+  @override
+  String toString() => '`// $start` to `// $end`';
 }
 
 /// The index of the first non-whitespace character at or after [from], if

@@ -35,6 +35,16 @@ A plain `//` comment right above a removed declaration stays, because it may be 
 
 A pair of `// coverage:ignore-start` and `// coverage:ignore-end`, `// dart format off` and `// dart format on`, or `// cspell:disable` and `// cspell:enable` goes when the removal leaves nothing between the two comments. It stays when code or a comment is left there.
 
+List the pairs of other tools under `range-comments:` in `ciach.yaml`, as the text of each comment without the `//`:
+
+```yaml title="ciach.yaml"
+range-comments:
+  - start: 'my-tool:off'
+    end: 'my-tool:on'
+```
+
+Both comments of a pair have to be on lines of their own.
+
 ### Report-only findings
 
 Findings that cannot be removed without breaking the build are report-only, marked `unsafe to auto-remove — remove manually` and left in place.

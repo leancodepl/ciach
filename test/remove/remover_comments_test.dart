@@ -33,10 +33,15 @@ void main() {
     List<UnusedDeclaration> decls, {
     required String leaves,
     required List<int> keptCommentLines,
+    List<RangeComments> rangeComments = const [],
   }) {
     final file = File(p.join(tempDir.path, 'lib.dart'))
       ..writeAsStringSync(content);
-    final result = removeDeclarations(decls, tempDir.path);
+    final result = removeDeclarations(
+      decls,
+      tempDir.path,
+      rangeComments: rangeComments,
+    );
     expect(file.readAsStringSync(), leaves);
     expect([
       for (final left in result.leftComments) left.line,
@@ -334,6 +339,53 @@ void b() {}
         [function(3)],
         leaves: '// cspell:disable-next-line\nvoid a() {}\n',
         keptCommentLines: const [],
+      );
+    });
+
+    // The `(` checks that the text isn't read as a pattern.
+    const custom = '''
+// #region (
+void a() {}
+void b() {}
+// #endregion (
+void c() {}
+''';
+    final region = RangeComments(start: '#region (', end: '#endregion (');
+
+    test('goes when the project lists it', () {
+      expectRemoval(
+        custom,
+        [function(1), function(2)],
+        leaves: 'void c() {}\n',
+        keptCommentLines: const [],
+        rangeComments: [region],
+      );
+    });
+
+    test('stays and is not reported when the project lists it', () {
+      expectRemoval(
+        custom,
+        [function(1), function(4)],
+        leaves: '''
+// #region (
+void b() {}
+// #endregion (
+''',
+        keptCommentLines: const [],
+        rangeComments: [region],
+      );
+    });
+
+    test('stays and is reported when the project does not list it', () {
+      expectRemoval(
+        custom,
+        [function(1), function(2)],
+        leaves: '''
+// #region (
+// #endregion (
+void c() {}
+''',
+        keptCommentLines: [1],
       );
     });
   });
