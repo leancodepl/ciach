@@ -23,16 +23,18 @@ import 'package:ciach_lints/src/source_text.dart';
 import 'package:collection/collection.dart';
 
 /// Flags a conditional expression that picks the smaller or the larger of
-/// two `int` values, such as `a < b ? a : b`, which `min(a, b)` or
-/// `max(a, b)` from `dart:math` says. For a `double`, `min` and `max` differ
-/// from the comparison on `NaN` and on `-0.0` and `0.0`, so only `int` values
-/// are flagged.
+/// two `int` or two `double` values, such as `a < b ? a : b`, which
+/// `min(a, b)` or `max(a, b)` from `dart:math` says.
+///
+/// For `double` values, `min` and `max` differ from the comparison on `NaN`
+/// and on `-0.0` and `0.0`, so those get no fix. `num` values aren't flagged:
+/// for `1` and `1.0`, the two can also return values of different types.
 class PreferMinMax() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
   static const code = LintCode(
     'prefer_min_max',
-    "'{0}' returns the same value.",
+    "'{0}' returns the same value{1}.",
     correctionMessage: "Try replacing the conditional expression with '{0}'.",
     severity: .WARNING,
   );
@@ -56,14 +58,15 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
     if (context.currentUnit case final unit?) {
       if (MinMaxRewrite.of(node, context.typeProvider, unit.content)
           case final rewrite?) {
-        rule.reportAtNode(node, arguments: [rewrite.code]);
+        rule.reportAtNode(node, arguments: [rewrite.code, rewrite.exception]);
       }
     }
   }
 }
 
 /// Replaces the flagged conditional expression with the call of `min` or
-/// `max`, and imports `dart:math` when the file doesn't.
+/// `max`, and imports `dart:math` when the file doesn't. It leaves `double`
+/// values alone, for which the call can return another value.
 class ReplaceWithMinMax({required super.context})
     extends ResolvedCorrectionProducer {
   static const kind = FixKind(
@@ -92,7 +95,7 @@ class ReplaceWithMinMax({required super.context})
 
   @override
   Future<void> compute(ChangeBuilder builder) async {
-    if (_rewrite case final rewrite?) {
+    if (_rewrite case final rewrite? when rewrite.isExact) {
       await builder.addDartFileEdit(file, (builder) {
         if (rewrite.needsImport) {
           builder.importLibrary(_math);
@@ -106,15 +109,17 @@ class ReplaceWithMinMax({required super.context})
 final _math = Uri.parse('dart:math');
 
 /// The [code] of the call of `min` or `max` that replaces a flagged
-/// conditional expression, and whether it [needsImport] of `dart:math`.
+/// conditional expression, whether it [needsImport] of `dart:math`, and
+/// whether it [isExact], so that it returns the same value for all operands.
 class MinMaxRewrite._({
   required final String code,
   required final bool needsImport,
+  required final bool isExact,
 }) {
   /// The rewrite of [node], or `null` when [node] doesn't pick the smaller or
-  /// the larger of two `int` names or literals, when it must be a constant,
-  /// or when the name of the function would refer to another declaration.
-  /// [content] is the file's text.
+  /// the larger of two `int` or two `double` names or literals, when it must
+  /// be a constant, or when the name of the function would refer to another
+  /// declaration. [content] is the file's text.
   static MinMaxRewrite? of(
     ConditionalExpression node,
     TypeProvider typeProvider,
@@ -130,8 +135,9 @@ class MinMaxRewrite._({
           :final thenExpression,
           :final elseExpression,
         )
-        when leftOperand.staticType == typeProvider.intType &&
-            rightOperand.staticType == typeProvider.intType &&
+        when leftOperand.staticType == rightOperand.staticType &&
+            (leftOperand.staticType == typeProvider.intType ||
+                leftOperand.staticType == typeProvider.doubleType) &&
             _isPlain(leftOperand) &&
             _isPlain(rightOperand) &&
             !_mayHaveToBeConstant(node) &&
@@ -156,22 +162,29 @@ class MinMaxRewrite._({
           return ._(
             code: '${reference.name}($left, $right)',
             needsImport: reference.needsImport,
+            isExact: leftOperand.staticType == typeProvider.intType,
           );
         }
       }
     }
     return null;
   }
+
+  /// The operands for which the call can return another value, for the end of
+  /// the lint's message, or an empty string when it [isExact].
+  String get exception =>
+      isExact ? '' : ", except when an operand is 'NaN' or both are zero";
 }
 
-/// Whether [operand] is a name chain or an `int` literal, which evaluates
+/// Whether [operand] is a name chain or a number literal, which evaluates
 /// to the same value each time. The conditional expression evaluates the
 /// operand that it picks twice, and `min` or `max` once.
 bool _isPlain(Expression operand) => switch (operand) {
   IntegerLiteral() ||
+  DoubleLiteral() ||
   PrefixExpression(
     operator: Token(type: .MINUS),
-    operand: IntegerLiteral(),
+    operand: IntegerLiteral() || DoubleLiteral(),
   ) => true,
   _ => isNameChain(operand),
 };

@@ -61,6 +61,27 @@ class PreferMinMaxTest() extends AnalysisRuleTest {
     expect((await resolveFile(file.path)).diagnostics, isEmpty);
   }
 
+  /// Checks that [flagged] in [code] is flagged with [replacement] as the
+  /// suggestion and a message that says when it differs, and that no fix is
+  /// offered.
+  Future<void> assertFlagsWithoutFix(
+    String code,
+    String flagged,
+    String replacement,
+  ) async {
+    await assertDiagnostics(code, [
+      lint(
+        code.indexOf(flagged),
+        flagged.length,
+        messageContainsAll: ["'$replacement'", "'NaN'"],
+      ),
+    ]);
+    expect(
+      await applyFixes(code, PreferMinMax.code, ReplaceWithMinMax.new),
+      isNull,
+    );
+  }
+
   Future<void> test_smallerOfTwoNamesBecomesMinAndImportsDartMath() async {
     await assertReplaces(
       'int f(int a, int b) => a < b ? a : b;\n',
@@ -125,18 +146,43 @@ int f(int a, int b) => a > b ? a : b;
 
   /// For `a = double.nan` and `b = 1.0`, `a < b ? a : b` is `1.0`, but
   /// `min(a, b)` is `NaN`.
-  Future<void> test_doubleOperandsAreKept() async {
-    await assertNoDiagnostics(
+  Future<void> test_doubleOperandsAreFlaggedWithoutFix() async {
+    await assertFlagsWithoutFix(
       'double f(double a, double b) => a < b ? a : b;\n',
+      'a < b ? a : b',
+      'min(a, b)',
     );
   }
 
   /// For `a = 1.0` and `b = double.nan`, `a > b ? b : a` is `1.0`, but
   /// `min(a, b)` is `NaN`.
-  Future<void> test_doubleOperandsOfAGreaterCheckAreKept() async {
-    await assertNoDiagnostics(
+  Future<void> test_doubleOperandsOfAGreaterCheckAreFlaggedWithoutFix() async {
+    await assertFlagsWithoutFix(
       'double f(double a, double b) => a > b ? b : a;\n',
+      'a > b ? b : a',
+      'min(a, b)',
     );
+  }
+
+  Future<void> test_doubleLiteralIsFlaggedWithoutFix() async {
+    await assertFlagsWithoutFix(
+      'double f(double a) => a > 1.5 ? a : 1.5;\n',
+      'a > 1.5 ? a : 1.5',
+      'max(a, 1.5)',
+    );
+  }
+
+  Future<void> test_negativeDoubleLiteralIsFlaggedWithoutFix() async {
+    await assertFlagsWithoutFix(
+      'double f(double a) => a > -1.5 ? a : -1.5;\n',
+      'a > -1.5 ? a : -1.5',
+      'max(a, -1.5)',
+    );
+  }
+
+  /// For `a = 1` and `b = 1.0`, `a <= b ? a : b` is the `int` `1`.
+  Future<void> test_intAndDoubleOperandsAreKept() async {
+    await assertNoDiagnostics('num f(int a, double b) => a <= b ? a : b;\n');
   }
 
   /// For `a = 1` and `b = 1.0`, `a < b ? a : b` is `1.0`, but `min(a, b)` is
