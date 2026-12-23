@@ -49,7 +49,8 @@ Config file:
       - annotation: Story             # declarations annotated with `Story`
         package: stories              # the package that declares `Story`
     range-comments:
-      - {start: 'my-tool:off', end: 'my-tool:on'}
+      - start: 'my-tool:off'
+        end: 'my-tool:on'
     kinds: [class, function]
     format: json
 
