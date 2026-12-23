@@ -15,8 +15,10 @@ import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
+import 'package:ciach/src/util/cached_map.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 const _unreportedParameters =
     'Could not check how a function is used; its parameters are not reported.';
@@ -37,6 +39,18 @@ final class FunctionCalls {
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
   final HierarchyLookup _hierarchies;
+
+  /// Whether a mixin application class has each class, given by the position of
+  /// its name, as its superclass.
+  late final _mixinApplicationSuperclasses =
+      CachedMap<({Uri uri, Position name}), Future<bool>>(
+        (type) async =>
+            (await _fetch.referencesWithSyntax(_client, type.uri, type.name))
+                .whereNot(_sources.isDocReference)
+                .any(
+                  (ref) => _sources.isMixinApplicationSuperclass(ref) ?? true,
+                ),
+      );
 
   /// Returns the calls of [owner], or `null` when something other than its
   /// calls fixes its signature: a member that it overrides, that overrides it
@@ -92,18 +106,13 @@ final class FunctionCalls {
   /// Whether the class of the constructor [owner] is the superclass of a
   /// mixin application class, as `A` is in `class B = A with M;`. `B` gets a
   /// constructor with the same parameters for each constructor of `A`, and
-  /// calls of it pass their arguments on.
-  Future<bool> _isMixinApplicationSuperclass(Candidate owner) async {
-    final name = owner.containerOutline?.element.range?.start;
-    if (name == null) {
-      return false;
-    }
-    return (await _fetch.referencesWithSyntax(
-      _client,
-      owner.uri,
-      name,
-    )).any(_sources.isMixinApplicationSuperclass);
-  }
+  /// calls of it pass their arguments on. A reference whose syntax is unknown
+  /// counts as one.
+  Future<bool> _isMixinApplicationSuperclass(Candidate owner) async =>
+      await owner.containerOutline?.element.range?.start.let(
+        (name) => _mixinApplicationSuperclasses[(uri: owner.uri, name: name)],
+      ) ??
+      false;
 
   /// Whether [ref] uses the function it names other than by calling it. A
   /// doc comment link uses nothing.

@@ -350,6 +350,28 @@ Deleted 1 empty file:
   lib/blank.dart''');
     });
 
+    test('lists the empty files it kept and the files that name them', () {
+      final text = removalReport(
+        const .new(
+          filesChanged: 1,
+          deletedFiles: [],
+          keptFiles: [
+            (
+              filePath: 'lib/dead.dart',
+              namedIn: ['pkgs/app/lib/app.dart', 'pkgs/web/lib/web.dart'],
+            ),
+          ],
+        ),
+        removed: 1,
+      );
+      expect(text, '''
+Removed 1 unused declaration from 1 file. Run `dart format` to tidy up spacing.
+Kept 1 empty file because code outside the scanned package imports or exports it:
+  lib/dead.dart
+    pkgs/app/lib/app.dart
+    pkgs/web/lib/web.dart''');
+    });
+
     test('lists the empty declarations it kept', () {
       final text = removalReport(
         const .new(filesChanged: 2, deletedFiles: []),

@@ -1,18 +1,29 @@
 ## Unreleased
 
-- Report an optional parameter that the code uses but that no call passes, such
-  as `x` in `void f({int x = 1}) => print(x);` when every call is `f()`.
-  `--remove` leaves it in place.
+- Fix ciach reading only the first directive on a line, as in
+  `export 'a.dart'; export 'b.dart';`.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
-- Stop reporting an unused parameter of a method that a subclass inherits to
-  implement an interface, because the interface needs the parameter.
+- `--remove` with `--analysis-root`, or in a pub workspace, keeps an empty file
+  that another package imports or exports, and lists it.
+  ([#215](https://github.com/leancodepl/ciach/pull/215),
+  [#217](https://github.com/leancodepl/ciach/pull/217))
+- Fix `--remove` leaving an annotation with no code after it, which broke the
+  build.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
-- Fix a wait of two minutes when a file that the run doesn't scan uses a class
-  whose constructor has an unused parameter. ciach then left the parameter out
-  of the report.
+- Fix `import`, `export` and `part` lines inside a string being read as
+  directives.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
-- Report a field that code sets but never reads, such as one that only the
-  constructor and `copyWith` use. `--remove` leaves it in place.
+- Fix a scan of one pub workspace member reporting, and `--remove` deleting,
+  code that another member uses outside `lib/`. Such a scan can take longer
+  now.
+  ([#217](https://github.com/leancodepl/ciach/pull/217))
+- Report optional parameters that no call passes. `--remove` keeps them.
+  ([#218](https://github.com/leancodepl/ciach/pull/218))
+- Stop reporting an unused parameter that an interface of a subclass needs.
+  ([#218](https://github.com/leancodepl/ciach/pull/218))
+- Fix a scan waiting two minutes for a file that it doesn't cover.
+  ([#218](https://github.com/leancodepl/ciach/pull/218))
+- Report fields that code sets but never reads. `--remove` keeps them.
   ([#221](https://github.com/leancodepl/ciach/pull/221))
 
 ## 0.8.0

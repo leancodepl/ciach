@@ -32,4 +32,6 @@ $ ciach pkgs/core --analysis-root .    # scan pkgs/core, count uses from the who
 
 What is scanned, reported and removed, `--include`/`--exclude` and `ciach.yaml` discovery stay on the scanned package. The root must contain that package. The whole repository gets analyzed, so the run is slower.
 
-A pub workspace needs no setting: the analysis covers every member already. Without one, `-v` notes a package in the same git repository that depends on the scanned one by `path:`, and names the `--analysis-root` that would count it.
+A pub workspace needs no setting: when you scan one member, ciach analyzes the whole workspace and counts the uses in every member. With `--analysis-root` set to the path of the member itself, the run is faster, but the uses in the other members outside their `lib/`, such as in `bin/` or `test/`, don't count.
+
+Without `--analysis-root`, `-v` notes a package in the same git repository whose uses are not counted although it depends on the scanned one by `path:`, and names the `--analysis-root` that would count them.

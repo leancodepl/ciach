@@ -36,6 +36,11 @@ final class OptionalParameter {
   final SemanticToken name;
   final int index;
   final bool isNamed;
+
+  /// The name that a call passes a named parameter by: `color` for
+  /// `{this._color}` too.
+  String get label =>
+      name.text.startsWith('_') ? name.text.substring(1) : name.text;
 }
 
 extension Parameters on SourceIndex {

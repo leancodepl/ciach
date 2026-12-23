@@ -10,10 +10,12 @@ import 'package:ciach/src/remove/remover.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/finder_log.dart';
+import '../support/package_config.dart';
+
 void main() {
   // A two-package monorepo wired by a `path:` dependency, the layout whose
-  // cross-package references the analyzer misses (a pub workspace resolves
-  // them itself).
+  // cross-package references need `--analysis-root`.
   //
   // The `package_config.json` files are hand-written, and mirror what pub
   // generates: `core` sees only itself, `app` sees both. A `core` config that
@@ -22,23 +24,6 @@ void main() {
   late Directory repo;
   late String corePath;
   late String appFile;
-
-  /// A `package_config.json` as pub would write it for [packages], the first
-  /// of which is the package that owns the file.
-  String packageConfig(List<String> packages) {
-    final entries = [
-      for (final name in packages)
-        '    { "name": "$name", "rootUri": "${name == packages.first ? '../' : '../../$name'}", "packageUri": "lib/", "languageVersion": "3.10" }',
-    ];
-    return '''
-{
-  "configVersion": 2,
-  "packages": [
-${entries.join(',\n')}
-  ]
-}
-''';
-  }
 
   void write(String path, String contents) => File(p.join(repo.path, path))
     ..createSync(recursive: true)
@@ -76,10 +61,13 @@ import 'package:core/core.dart';
 void main() => usedByApp();
 ''');
     // `core` has no dependencies, so pub would list only `core` here.
-    write('pkgs/core/.dart_tool/package_config.json', packageConfig(['core']));
+    write(
+      'pkgs/core/.dart_tool/package_config.json',
+      packageConfig({'core': '.'}),
+    );
     write(
       'pkgs/app/.dart_tool/package_config.json',
-      packageConfig(['app', 'core']),
+      packageConfig({'app': '.', 'core': '../core'}),
     );
   });
 
@@ -151,5 +139,185 @@ void main() => usedByApp();
     expect(core, isNot(contains('deadEverywhere')));
     // The sibling package is analyzed, never edited.
     expect(File(appFile).readAsStringSync(), before);
+  });
+
+  test(
+    '--remove keeps an empty file that a sibling package exports, and deletes one that only the package names',
+    () async {
+      write('pkgs/core/lib/exported.dart', 'void deadExported() {}\n');
+      write('pkgs/core/lib/own.dart', 'void deadOwn() {}\n');
+      write('pkgs/core/lib/barrel.dart', "export 'own.dart';\n");
+      write(
+        'pkgs/app/lib/barrel.dart',
+        "export 'package:core/exported.dart';\n",
+      );
+      final result = await run(analysisRoot: repo.path);
+
+      final removal = removeDeclarations(
+        result.unused,
+        corePath,
+        analysisRootPath: repo.path,
+      );
+
+      expect(removal.keptFiles.single.filePath, 'lib/exported.dart');
+      expect(removal.keptFiles.single.namedIn, ['pkgs/app/lib/barrel.dart']);
+      expect(File(p.join(corePath, 'lib', 'exported.dart')).existsSync(), true);
+      expect(removal.deletedFiles.map((d) => d.filePath), [
+        'lib/own.dart',
+        'lib/barrel.dart',
+      ]);
+    },
+  );
+
+  test('a kept file that names a deleted one is listed once', () async {
+    write('pkgs/core/lib/a.dart', '''
+import 'b.dart';
+void deadA() {}
+''');
+    write('pkgs/core/lib/b.dart', 'void deadB() {}\n');
+    write('pkgs/app/lib/barrel.dart', "export 'package:core/a.dart';\n");
+    final result = await run(analysisRoot: repo.path);
+
+    final removal = removeDeclarations(
+      result.unused,
+      corePath,
+      analysisRootPath: repo.path,
+    );
+
+    expect(removal.keptFiles.map((k) => k.filePath), ['lib/a.dart']);
+    expect(removal.deletedFiles.single.filePath, 'lib/b.dart');
+  });
+
+  test('--remove edits a package in a directory named build', () {
+    write('build/lib/dead.dart', '');
+    write('build/lib/barrel.dart', '''
+export 'dead.dart';
+void f() {}
+''');
+
+    removeDeclarations(
+      const [],
+      p.join(repo.path, 'build'),
+      analysisRootPath: repo.path,
+      emptyFiles: const ['lib/dead.dart'],
+    );
+
+    expect(
+      File(p.join(repo.path, 'build/lib/barrel.dart')).readAsStringSync(),
+      'void f() {}\n',
+    );
+  });
+
+  group('a pub workspace', () {
+    late String workspace;
+
+    setUp(() {
+      // One package config at the root, as pub writes it for a workspace.
+      workspace = p.join(repo.path, 'ws');
+      write('ws/pubspec.yaml', '''
+name: ws
+workspace: [core, app]
+''');
+      write(
+        'ws/.dart_tool/package_config.json',
+        packageConfig({'ws': '.', 'core': 'core', 'app': 'app'}),
+      );
+      write('ws/core/pubspec.yaml', 'name: core\nresolution: workspace\n');
+      write('ws/core/lib/a.dart', '''
+class A {}
+
+class Dead {}
+''');
+      write('ws/app/pubspec.yaml', '''
+name: app
+resolution: workspace
+dependencies: {core: any}
+''');
+      write('ws/app/bin/m.dart', '''
+import 'package:core/a.dart';
+
+void main() => print(A());
+''');
+    });
+
+    Future<FinderResult> runCore({String? analysisRoot}) => Ciach(
+      .new(rootPath: p.join(workspace, 'core'), analysisRootPath: analysisRoot),
+    ).run();
+
+    test(
+      'the uses in `bin/` of another member count when one is scanned',
+      () async {
+        final lines = finderLog(.CONFIG);
+
+        final result = await runCore();
+
+        expect(namesOf(result), {'Dead'});
+        expect(result.filesScanned, 1);
+        expect(
+          lines,
+          contains(
+            'Analyzing within $workspace: references outside the scanned package count.',
+          ),
+        );
+      },
+    );
+
+    test(
+      'an analysis root that is the member itself leaves out the uses in `bin/` of another member',
+      () async {
+        final result = await runCore(analysisRoot: p.join(workspace, 'core'));
+
+        expect(namesOf(result), {'A', 'Dead'});
+      },
+    );
+
+    test(
+      '`-v` names a package outside the workspace that depends on the member by `path:`',
+      () async {
+        Directory(p.join(repo.path, '.git')).createSync();
+        write('outside/pubspec.yaml', '''
+name: outside
+dependencies:
+  core: {path: ../ws/core}
+''');
+        final lines = finderLog(.CONFIG);
+
+        await runCore();
+
+        expect(
+          lines,
+          contains(
+            'Not counting uses in ${p.relative(p.join(repo.path, 'outside'))}, which depend on this package by `path:`: '
+            '`--analysis-root ${p.relative(repo.path)}` counts them, `--analysis-root ${p.relative(workspace)}` silences this.',
+          ),
+        );
+      },
+    );
+
+    test(
+      '--remove keeps an empty file that another member exports, unless the analysis root is the member itself',
+      () async {
+        write('ws/core/lib/gone.dart', 'class Gone {}\n');
+        write('ws/app/lib/barrel.dart', "export 'package:core/gone.dart';\n");
+        final core = p.join(workspace, 'core');
+        final result = await runCore();
+
+        final removal = removeDeclarations(result.unused, core);
+
+        expect(namesOf(result), {'Dead', 'Gone'});
+        expect(removal.keptFiles.single.filePath, 'lib/gone.dart');
+        expect(removal.keptFiles.single.namedIn, ['app/lib/barrel.dart']);
+        expect(removal.deletedFiles, isEmpty);
+
+        final narrow = removeDeclarations(
+          const [],
+          core,
+          analysisRootPath: core,
+          emptyFiles: const ['lib/gone.dart'],
+        );
+
+        expect(narrow.deletedFiles.single.filePath, 'lib/gone.dart');
+      },
+    );
   });
 }

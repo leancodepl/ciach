@@ -119,7 +119,6 @@ final class UnusedParameters {
       client: client,
       sources: _sources,
       fetch: _fetch,
-      conditionalImports: _conditionalImports,
       dynamicUses: dynamicUses,
       concurrency: _concurrency,
     ).among(optional);
@@ -131,8 +130,8 @@ final class UnusedParameters {
           scannedPaths,
         ).entries)
           _finding(function.owner, parameter, cut, hint, rootPath),
-      for (final (i, function) in optional.indexed)
-        for (final parameter in unsupplied[i])
+      for (final function in unsupplied)
+        for (final parameter in function.parameters)
           // The declaring parameter `final int x` can be reported as a field.
           if (!reported.covers(function.owner.path, parameter.name.start))
             _finding(
@@ -207,21 +206,16 @@ final class UnusedParameters {
         : !_sources.hasBody(path, outline, list)) {
       return null;
     }
-    // A primary constructor's parameters are also read in the class body: in
-    // field initializers, and in its own `this` body.
-    final scope = isConstructor && _sources.isDeclaredInTypeHeader(owner)
-        ? owner.containerOutline?.codeRange
-        : outline.codeRange;
+    final scope = _sources.parameterScopeOf(owner);
     final unread = own
-        .whereNot(
-          (parameter) =>
-              _sources.isRead(path, scope ?? outline.codeRange, parameter),
-        )
+        .whereNot((parameter) => _sources.isRead(path, scope, parameter))
         .toSet();
     return (
       unread: unread.whereNot((p) => _isWildcard(p.text)).toList(),
       optional: [
-        if (optionalList != null)
+        // The callers of a conditional import resolve to one of its variants,
+        // so the others don't have all of their calls as references.
+        if (optionalList != null && !_conditionalImports.contains(path))
           for (final parameter in _sources.optionalParameters(
             path,
             outline,

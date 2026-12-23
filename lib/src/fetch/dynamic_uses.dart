@@ -45,8 +45,7 @@ final class DynamicUses {
       (path) => _sources.semanticTokensOf(_client, path),
     );
     return tokens.any(
-      (file) =>
-          file.isEmpty || file.any((t) => t.type == 'source' && t.text == name),
+      (file) => file.isEmpty || file.any((t) => t.isDynamicUseOf(name)),
     );
   }
 }
