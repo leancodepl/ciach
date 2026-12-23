@@ -6,7 +6,6 @@
 
 import 'dart:async';
 
-import 'package:async/async.dart';
 import 'package:ciach/src/util/cached_map.dart';
 
 /// The exceptions that made requests fail, which the server only logs.
@@ -16,19 +15,24 @@ import 'package:ciach/src/util/cached_map.dart';
 /// after it, the server sends a `window/logMessage` with the same message,
 /// `: `, and the exception with its stack trace.
 ///
-/// The log doesn't name the request, so the logs with one message go to the
-/// requests that failed with it, in order. A log waits here for its request or
-/// the request for its log, because ciach can handle either of them first.
+/// The log doesn't name the request, so the n-th log with a message belongs to
+/// the n-th request that failed with it. ciach can handle either of them first.
 final class LoggedErrors {
-  final _logs = CachedMap<String, StreamController<String>>((_) => .new());
-
-  late final _queues = CachedMap<String, StreamQueue<String>>(
-    (message) => .new(_logs[message].stream),
+  /// The exception of each failed request, by its message and by the number of
+  /// requests that failed with that message before it.
+  final _exceptions = CachedMap<(String, int), Completer<String>>(
+    (_) => .new(),
   );
+
+  final _logCounts = CachedMap<String, int>((_) => 0);
+
+  final _requestCounts = CachedMap<String, int>((_) => 0);
 
   void add(String log) {
     if (log.split(': ') case [final message, _, ...]) {
-      _logs[message].add(log.substring(message.length + 2));
+      _exceptions[(message, _logCounts[message]++)].complete(
+        log.substring(message.length + 2),
+      );
     }
   }
 
@@ -36,7 +40,8 @@ final class LoggedErrors {
   /// [message], or `null` when it logs none within a second.
   Future<String?> take(String message) async {
     try {
-      return await _queues[message].next.timeout(const .new(seconds: 1));
+      return await _exceptions[(message, _requestCounts[message]++)].future
+          .timeout(const .new(seconds: 1));
     } on TimeoutException {
       return null;
     }
