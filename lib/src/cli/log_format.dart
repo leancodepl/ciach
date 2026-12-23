@@ -56,7 +56,10 @@ final class LogFormatter {
   String _prefix(LogRecord record, Duration elapsed) {
     final seconds = (elapsed.inMilliseconds / 1000).toStringAsFixed(1);
     final name = record.loggerName;
-    final area = name.startsWith('ciach.') ? name.substring(6) : name;
+    const loggerPrefix = 'ciach.';
+    final area = name.startsWith(loggerPrefix)
+        ? name.substring(loggerPrefix.length)
+        : name;
     return '${style.detail('[${seconds.padLeft(5)}s]')} ${style.detail('[$area]'.padRight(_areaWidth))} ';
   }
 }
