@@ -40,7 +40,7 @@ export 'src/model/finder_options.dart' show FinderOptions;
 export 'src/model/finder_result.dart'
     show AnalysisProblem, EmptiedContainer, FinderResult, RecoveredReference;
 export 'src/model/removal_result.dart'
-    show DeletedFile, LeftComment, RemovalResult;
+    show DeletedFile, KeptFile, LeftComment, RemovalResult;
 export 'src/model/unused_declaration.dart'
     show
         CoupledRemoval,

@@ -28,10 +28,14 @@ final _log = Logger('ciach.remover');
 /// removing the code between them leaves nothing there.
 ///
 /// A rewritten file left with nothing but directives is then deleted, as are
-/// the [emptyFiles]; see `deleteEmptiedFiles`.
+/// the [emptyFiles]; see `deleteEmptiedFiles`. One that a file under
+/// [analysisRootPath] but outside [rootPath] names is kept. When
+/// [analysisRootPath] is `null`, it is the root of the pub workspace for a
+/// workspace member, and [rootPath] otherwise.
 RemovalResult removeDeclarations(
   List<UnusedDeclaration> declarations,
   String rootPath, {
+  String? analysisRootPath,
   List<String> emptyFiles = const [],
   List<RangeComments> rangeComments = const [],
 }) {
@@ -74,13 +78,18 @@ RemovalResult removeDeclarations(
     }
   }
   try {
-    final deletedFiles = deleteEmptiedFiles({
-      ...rewritten,
-      for (final path in emptyFiles) absoluteUnder(path, rootPath),
-    }, rootPath);
+    final (:deleted, :kept) = deleteEmptiedFiles(
+      {
+        ...rewritten,
+        for (final path in emptyFiles) absoluteUnder(path, rootPath),
+      },
+      rootPath,
+      analysisRootPath: analysisRootPath,
+    );
     return .new(
       filesChanged: rewritten.length,
-      deletedFiles: deletedFiles,
+      deletedFiles: deleted,
+      keptFiles: kept,
       leftComments: _leftComments(keptComments, rootPath),
     );
   } on FileSystemException catch (e) {
