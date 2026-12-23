@@ -22,10 +22,10 @@ import 'package:ciach_lints/src/let_extension.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
 
 /// Flags the type arguments of a call, of a constructor call or of a
-/// collection literal when the code around it already gives the same ones: the declared return type of
-/// the function that returns it, the declared type of the variable that it
-/// initializes, or the type of the parameter that it is passed to. An
-/// example is `<int>[]` in `List<int> f() => <int>[];`.
+/// collection literal when the code around it already gives the same ones: the
+/// declared return type of the function that returns it, the declared type of
+/// the variable that it initializes, or the type of the parameter that it is
+/// passed to. An example is `<int>[]` in `List<int> f() => <int>[];`.
 class UnnecessaryTypeArgument() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
