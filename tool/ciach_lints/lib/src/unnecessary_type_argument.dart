@@ -122,13 +122,16 @@ bool _contextGivesTypeArguments(TypeArgumentList node, TypeSystem typeSystem) {
     )
         when !_namesElementType(expression) =>
       switch (returnType) {
-        // For `T f<T>()`, a context of `int?` gives `int?`, not `int`. That
-        // makes no difference to `let`, which doesn't use its type argument.
+        // For `T f<T>()`, a context of `int?` gives `int?`, not `int`. The
+        // body of `let` doesn't use its type argument, so there only the type
+        // of the call changes.
         TypeParameterType(nullabilitySuffix: .none) =>
           typeParameters.length == 1 &&
-              (expression is MethodInvocation && callsLet(expression)
-                  ? isExpected(type)
-                  : type == context),
+              (type == context ||
+                  expression is MethodInvocation &&
+                      callsLet(expression) &&
+                      isExpected(type) &&
+                      !_promotesVariable(expression, context)),
         // For `T? f<T>()`, a context of `int?` gives `int`, not `int?`.
         _ =>
           isExpected(type) &&
@@ -145,6 +148,23 @@ bool _contextGivesTypeArguments(TypeArgumentList node, TypeSystem typeSystem) {
     _ => false,
   };
 }
+
+/// Whether [node] initializes a local variable of the type [declared] that
+/// Dart then treats as a variable of the type of [node], which isn't
+/// [declared].
+///
+/// After `int? x = 1;`, `x.isEven` compiles, because `1` is an `int`. Dart
+/// doesn't do that for a `final` variable with a declared type.
+bool _promotesVariable(Expression node, DartType declared) =>
+    switch (node.parent) {
+      VariableDeclaration(
+        declaredFragment: Fragment(
+          element: LocalVariableElement(isFinal: false),
+        ),
+      ) =>
+        node.staticType != declared,
+      _ => false,
+    };
 
 /// Whether [node] calls `whereType` or `cast` from the SDK, whose type
 /// argument says what the call does.
