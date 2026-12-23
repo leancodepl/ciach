@@ -72,6 +72,7 @@ void main() {
             'Circle.describe.name',
             'Box.new.height',
             'Box.new.unit',
+            'Brush.new._depth',
             'Repeating.repeated.separator',
           ])
             (name, parameterKind, true),

@@ -103,7 +103,7 @@ final class UnsuppliedParameters {
         .where(
           (parameter) => arguments.none(
             (call) => parameter.isNamed
-                ? call.named.containsKey(parameter.name.text)
+                ? call.named.containsKey(parameter.label)
                 : call.positional.length > parameter.index,
           ),
         )
@@ -114,9 +114,7 @@ final class UnsuppliedParameters {
     if (owner.symbol.kind == .constructor) {
       return [
         for (final parameter in unsupplied)
-          if (!await _isOnlyPassedToSuper(owner, parameter) &&
-              !await _isSuppliedBySubclass(owner, parameter))
-            parameter,
+          if (!await _isPassedBetweenConstructors(owner, parameter)) parameter,
       ];
     }
     return owner.symbol.kind == .method &&
@@ -126,27 +124,10 @@ final class UnsuppliedParameters {
         : unsupplied;
   }
 
-  /// Whether the constructor [owner] does nothing with [parameter] but pass it
-  /// to `super(…)`, as in `Button({Key? key}) : super(key: key)`. It is the
-  /// long form of `super.key`, which is never reported either.
-  Future<bool> _isOnlyPassedToSuper(
-    Candidate owner,
-    OptionalParameter parameter,
-  ) async {
-    final reads = _sources
-        .readsOf(owner.path, owner.outline.codeRange, parameter.name)!
-        .toList();
-    await _fetch.fetchSelectionRangesAt(_client, [
-      for (final read in reads) (path: owner.path, position: read.start),
-    ]);
-    return reads.isNotEmpty &&
-        reads.every((read) => _sources.isPassedToSuper(owner.path, read));
-  }
-
   /// Whether a constructor of a subclass passes [parameter] of the
-  /// constructor [owner] on as `super.x`, which is no argument of a call. A
-  /// failed request counts as yes.
-  Future<bool> _isSuppliedBySubclass(
+  /// constructor [owner] on as `super.x`, which is no argument of a call, or
+  /// [owner] only passes it to `super(…)`. A failed request counts as yes.
+  Future<bool> _isPassedBetweenConstructors(
     Candidate owner,
     OptionalParameter parameter,
   ) async {
@@ -154,7 +135,8 @@ final class UnsuppliedParameters {
     try {
       final refs = await _client.references(owner.uri, start);
       await _fetch.semanticTokensFor(_client, [refs]);
-      return refs.any(_sources.isSuperParameter);
+      return refs.any(_sources.isSuperParameter) ||
+          await _isOnlyPassedToSuper(owner, parameter, refs);
     } on LspRequestException catch (e) {
       recordProblem(
         _unreportedParameter,
@@ -167,9 +149,37 @@ final class UnsuppliedParameters {
     }
   }
 
+  /// Whether the constructor [owner] does nothing with [parameter] but pass it
+  /// to `super(…)`, as in `Button({Key? key}) : super(key: key)`. It is the
+  /// long form of `super.key`, which is never reported either.
+  ///
+  /// The references [refs] to [parameter] tell its reads from those of another
+  /// parameter with its name in the class body.
+  Future<bool> _isOnlyPassedToSuper(
+    Candidate owner,
+    OptionalParameter parameter,
+    List<Location> refs,
+  ) async {
+    final path = owner.path;
+    final referenced = {
+      for (final ref in refs)
+        if (SourceIndex.pathOf(ref.uri) == path) ref.range.start,
+    };
+    final reads = _sources
+        .readsOf(path, _sources.parameterScopeOf(owner), parameter.name)!
+        .where((read) => referenced.contains(read.start))
+        .toList();
+    await _fetch.fetchSelectionRangesAt(_client, [
+      for (final read in reads) (path: path, position: read.start),
+    ]);
+    return reads.isNotEmpty &&
+        reads.every((read) => _sources.isPassedToSuper(path, read));
+  }
+
   /// Whether one of the analyzed files uses a member named [name] through
   /// `dynamic`, as `d.save()` does. The server marks such a name as a
-  /// `source` token.
+  /// `source` token. A file whose tokens the server failed to send counts as
+  /// one that does.
   Future<bool> _findDynamicUse(String name) async {
     final tokens = await mapPooled(
       _analyzedFiles
@@ -178,6 +188,10 @@ final class UnsuppliedParameters {
       _concurrency,
       (path) => _sources.semanticTokensOf(_client, path),
     );
-    return tokens.flattened.any((t) => t.type == 'source' && t.text == name);
+    return tokens.any(
+      (inFile) =>
+          inFile.isEmpty ||
+          inFile.any((t) => t.type == 'source' && t.text == name),
+    );
   }
 }

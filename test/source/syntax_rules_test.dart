@@ -425,6 +425,32 @@ class Point(var int x) {
     });
   });
 
+  group('isMixinApplicationSuperclass', () {
+    const source = 'class B = A /* c */ with M;';
+    final tokens = [
+      token(0, 10, 'A', 'class'),
+      token(0, 12, '/* c */', 'comment'),
+      token(0, 20, 'with', 'keyword'),
+      token(0, 25, 'M', 'mixin'),
+    ];
+    // A > class B = A /* c */ with M;
+    final nodes = {
+      at(0, 10): chain([range(0, 10, 0, 11), range(0, 0, 0, 27)]),
+    };
+
+    test('is true when a comment stands before `with`', () {
+      load(source, tokens, nodes);
+      expect(sources.isMixinApplicationSuperclass(ref(0, 10, 1)), isTrue);
+    });
+
+    test('is unknown without the syntax nodes or the tokens', () {
+      load(source, tokens, const {});
+      expect(sources.isMixinApplicationSuperclass(ref(0, 10, 1)), isNull);
+      load(source, const [], nodes);
+      expect(sources.isMixinApplicationSuperclass(ref(0, 10, 1)), isNull);
+    });
+  });
+
   group('isStatePairingReference', () {
     const source = '''
 class _S extends State<Foo> {

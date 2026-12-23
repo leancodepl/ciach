@@ -206,16 +206,9 @@ final class UnusedParameters {
         : !_sources.hasBody(path, outline, list)) {
       return null;
     }
-    // A primary constructor's parameters are also read in the class body: in
-    // field initializers, and in its own `this` body.
-    final scope = isConstructor && _sources.isDeclaredInTypeHeader(owner)
-        ? owner.containerOutline?.codeRange
-        : outline.codeRange;
+    final scope = _sources.parameterScopeOf(owner);
     final unread = own
-        .whereNot(
-          (parameter) =>
-              _sources.isRead(path, scope ?? outline.codeRange, parameter),
-        )
+        .whereNot((parameter) => _sources.isRead(path, scope, parameter))
         .toSet();
     return (
       unread: unread.whereNot((p) => _isWildcard(p.text)).toList(),

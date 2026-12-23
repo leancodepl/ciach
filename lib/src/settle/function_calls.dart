@@ -104,16 +104,16 @@ final class FunctionCalls {
   /// Whether the class of the constructor [owner] is the superclass of a
   /// mixin application class, as `A` is in `class B = A with M;`. `B` gets a
   /// constructor with the same parameters for each constructor of `A`, and
-  /// calls of it pass their arguments on.
+  /// calls of it pass their arguments on. A reference whose syntax is unknown
+  /// counts as one.
   Future<bool> _isMixinApplicationSuperclass(Candidate owner) async {
     final name = owner.containerOutline?.element.range?.start;
     if (name == null) {
       return false;
     }
-    return (await _referencesAt(
-      owner,
-      name,
-    )).any(_sources.isMixinApplicationSuperclass);
+    return (await _referencesAt(owner, name))
+        .whereNot(_sources.isDocReference)
+        .any((ref) => _sources.isMixinApplicationSuperclass(ref) ?? true);
   }
 
   /// Whether [ref] uses the function it names other than by calling it. A

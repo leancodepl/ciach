@@ -14,7 +14,7 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
-    show DocumentSymbol, Location, Position, SelectionRange;
+    show DocumentSymbol, Location, Position, Range, SelectionRange;
 
 /// Structural checks over a declaration or a reference, read from the
 /// server's semantic tokens and selection ranges cached in [SourceIndex]. When
@@ -82,6 +82,15 @@ extension StructuralChecks on SourceIndex {
     candidate.symbol.selectionRange.start,
     candidate.containerOutline,
   );
+
+  /// The part of the file that can read the parameters of [function]. Those
+  /// of a primary constructor are also read in the class body: in field
+  /// initializers, and in its own `this` body.
+  Range parameterScopeOf(Candidate function) =>
+      (function.symbol.kind == .constructor && isDeclaredInTypeHeader(function)
+          ? function.containerOutline?.codeRange
+          : null) ??
+      function.outline.codeRange;
 
   /// Whether the declaration named at [position] in [path] is in [type]'s
   /// header rather than its body.
@@ -177,18 +186,24 @@ extension StructuralChecks on SourceIndex {
   /// Only there does `with` follow the type inside the type's parent node. In
   /// `class B extends A with M`, the parent node of `A` is `extends A`. The
   /// server has no token for the `class` of a mixin application class.
-  bool isMixinApplicationSuperclass(Location loc) {
+  ///
+  /// Returns `null` when the tokens or the syntax node of [loc] are unknown.
+  bool? isMixinApplicationSuperclass(Location loc) {
     final path = SourceIndex.pathOf(loc.uri);
     final tokens = semanticTokens(path);
     final type = selectionRangeAt(path, loc.range.start);
     final declaration = type?.parent;
-    return type != null &&
-        declaration != null &&
-        (tokens
-                ?.between(type.range.end, declaration.range.end)
-                .firstOrNull
-                ?.isKeywordNamed('with') ??
-            false);
+    // A file whose tokens the server failed to send has an empty list.
+    if (tokens?.startingAt(loc.range.start) == null ||
+        type == null ||
+        declaration == null) {
+      return null;
+    }
+    return tokens!
+            .between(type.range.end, declaration.range.end)
+            .firstWhereOrNull((t) => !t.isComment)
+            ?.isKeywordNamed('with') ??
+        false;
   }
 
   /// Whether reference [loc] to a class is a type pattern rather than a use.

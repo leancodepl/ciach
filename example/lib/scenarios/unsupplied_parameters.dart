@@ -53,6 +53,21 @@ class Box({final int width = 1, final int height = 1, String unit = 'cm'}) {
   final String label = unit;
 }
 
+/// A call passes `_weight` by its public name, `weight`.
+class Paint({final int _weight = 1}) {
+  String get description => '$_weight';
+}
+
+class Brush {
+  /// `_depth` -> UNSUPPLIED. A call passes `_color` as `color`.
+  Brush({this._color = 'red', this._depth = 1});
+
+  final String _color;
+  final int _depth;
+
+  String get description => '$_color$_depth';
+}
+
 extension Repeating on String {
   /// `separator` -> UNSUPPLIED in an extension method. The call of a
   /// `repeated` through `dynamic` below can't call this one.
@@ -102,6 +117,16 @@ class Square extends Shape {
   int sides({int factor = 4}) => factor;
 }
 
+/// `id` is only passed to `super(…)`, in the body of a primary constructor. The
+/// `id` of `renumber` is another parameter.
+// The long form is what this case covers.
+// ignore: use_super_parameters
+class Triangle({int id = 3}) extends Shape {
+  this : super.of(id: id);
+
+  int renumber(int id) => id + 1;
+}
+
 abstract interface class Sink {
   void put({int value});
 }
@@ -148,6 +173,15 @@ class Speaker {
 
 class LoudSpeaker = Speaker with Loud;
 
+class Whisperer {
+  /// The mixin application class `LoudWhisperer` copies this constructor too.
+  Whisperer({int volume = 1}) {
+    print(volume);
+  }
+}
+
+class LoudWhisperer = Whisperer /* a comment */ with Loud;
+
 /// Kept by a marker, with its parameters.
 // ciach:ignore
 void keptByMarker({int extra = 0}) => print(extra);
@@ -172,6 +206,8 @@ void useOptionalParameters({int code = 0}) {
   print(Circle.describe());
   print(Box(width: 2).label);
   print(Box().height);
+  print(Paint(weight: 2).description);
+  print(Brush(color: 'blue').description);
   print('a'.repeated());
   demand(amount: 1);
   tapped();
@@ -184,6 +220,7 @@ void useOptionalParameters({int code = 0}) {
   print(shape.sides(factor: 2) + shape.edge);
   print(Square.long().name);
   print(Shape.of().sides());
+  print(Triangle().renumber(1));
   Drain().put();
   final Sink sink = Both();
   sink.put(value: 1);
@@ -202,5 +239,7 @@ void useOptionalParameters({int code = 0}) {
   print(RealTarget());
   print(Speaker());
   print(LoudSpeaker(volume: 2));
+  print(Whisperer());
+  print(LoudWhisperer(volume: 2));
   keptByMarker();
 }
