@@ -8,6 +8,9 @@
  *     - mark-ai-provenance
  */
 
+/// @docImport 'package:ciach/src/settle/reference_classifier.dart';
+library;
+
 import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
@@ -250,7 +253,7 @@ class CrossLibraryReferences {
       const .empty();
 
   /// Whether the use at [site] sits inside the very declaration it resolved
-  /// to — a recursive call. `ReferenceClassifier.isSelfReference` discounts
+  /// to — a recursive call. [ReferenceClassifier.isSelfReference] discounts
   /// the same shape in the reference search; a probe must not recover it.
   static bool _isSelfUse(_Site site, Candidate declaration) {
     if (site.uri.toFilePath() != declaration.path) {

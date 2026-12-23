@@ -106,4 +106,50 @@ void main() {
       isEmpty,
     );
   });
+
+  test('passes an entry of five short sentences', () {
+    expect(
+      _errors(
+        '- Fix one. Fix two. Fix three. Fix four. Fix five. ([#7](https://github.com/leancodepl/ciach/pull/7))',
+      ),
+      isEmpty,
+    );
+  });
+
+  test(
+    'passes an entry of 60 words, with a code span as one word and no link target',
+    () {
+      expect(
+        _errors(
+          '- ${_words(58)} `a b c` [docs](https://a.b/c d). ([#7](https://github.com/leancodepl/ciach/pull/7))',
+        ),
+        isEmpty,
+      );
+    },
+  );
+
+  test('passes an entry of 60 words with a nested list', () {
+    expect(
+      _errors(
+        '- ${_words(30)}\n  - ${_words(30)} ([#7](https://github.com/leancodepl/ciach/pull/7))',
+      ),
+      isEmpty,
+    );
+  });
+
+  test('flags an entry of 61 words', () {
+    expect(
+      _errors(
+        '- ${_words(61)} ([#7](https://github.com/leancodepl/ciach/pull/7))',
+      ),
+      hasLength(1),
+    );
+  });
+
+  test('flags an entry of 61 words and a missing link twice', () {
+    expect(_errors('- ${_words(61)}'), hasLength(2));
+  });
 }
+
+/// [count] words, separated by spaces.
+String _words(int count) => List.filled(count, 'word').join(' ');
