@@ -37,9 +37,8 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/freezed.dart';
+import 'package:ciach/src/fetch/candidate_references.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
-import 'package:ciach/src/fetch/member_probe.dart';
-import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -65,7 +64,6 @@ import 'package:ciach/src/workspace/path_dependents.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
-import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 final _log = Logger('ciach.finder');
 
@@ -134,6 +132,14 @@ class Ciach {
   );
 
   late final _fetch = ReferenceFetch(options: options, sources: _sources);
+
+  late final _references = CandidateReferences(
+    sources: _sources,
+    fetch: _fetch,
+    publicApi: _publicApi,
+    rootPath: options.rootPath,
+    concurrency: options.concurrency,
+  );
 
   late final _unusedParameters = UnusedParameters(
     sources: _sources,
@@ -320,13 +326,12 @@ class Ciach {
 
       // Phase 2: check references for every candidate through a single global
       // pool, so the server stays saturated instead of stalling between files.
-      final fetched = await _references(
+      final fetched = await _references.of(
         client,
         exposedTypes,
         collected,
         scannedPaths: scannedPaths,
         totalFiles: files.length,
-        rootPath: rootPath,
       );
       final withImplicitUses = await _fetch.withImplicitUses(
         client,
@@ -433,85 +438,6 @@ class Ciach {
     '${candidate.symbol.name}: its namesake in another conditional-import '
     'variant is not checked.',
   );
-
-  /// The references of [collected], less the candidates left unchecked.
-  ///
-  /// Members of an unexported type wait until the types' references show
-  /// which ones another package can reach; the rest are settled by
-  /// [probeMembers] first, and the settling adds their full references to the
-  /// uses it found before calling one dead.
-  Future<
-    ({
-      List<Candidate> candidates,
-      List<List<Location>> refsByCandidate,
-      Set<Candidate> probed,
-    })
-  >
-  _references(
-    LspClient client,
-    ExposedTypes exposedTypes,
-    List<Candidate> collected, {
-    required Set<String> scannedPaths,
-    required int totalFiles,
-    required String rootPath,
-  }) async {
-    final api = _publicApi;
-    final gated = api == null
-        ? const <Candidate>{}
-        : collected.where(ReachableTypes.isGated).toSet();
-    final candidates = <Candidate>[];
-    final refsByCandidate = <List<Location>>[];
-    Future<void> fetch(List<Candidate> batch, int files) async {
-      _log.info(
-        'Checking references for ${plural(batch.length, 'declaration', 'declarations')}…',
-      );
-      final fetched = await _fetch.references(
-        client,
-        batch,
-        totalFiles: files,
-        rootPath: rootPath,
-      );
-      await _fetch.semanticTokensFor(client, fetched.refs);
-      candidates.addAll(fetched.checked);
-      refsByCandidate.addAll(fetched.refs);
-    }
-
-    await fetch(collected.whereNot(gated.contains).toList(), totalFiles);
-    if (api == null || gated.isEmpty) {
-      return (
-        candidates: candidates,
-        refsByCandidate: refsByCandidate,
-        probed: const <Candidate>{},
-      );
-    }
-    final types = await ReachableTypes.find(
-      exposedTypes: exposedTypes,
-      sources: _sources,
-      scannedPaths: scannedPaths,
-      api: api,
-      candidates: candidates,
-      refs: refsByCandidate,
-    );
-    final internal = gated.where(types.isInternal).toList();
-    _log.info(
-      'Looking up uses of ${plural(internal.length, 'member', 'members')} of unexported types…',
-    );
-    final probed = await probeMembers(
-      client: client,
-      sources: _sources,
-      types: types,
-      members: internal,
-      concurrency: options.concurrency,
-    );
-    candidates.addAll(probed.used);
-    refsByCandidate.addAll(probed.refs);
-    await fetch(probed.rest, probed.rest.map((c) => c.path).toSet().length);
-    return (
-      candidates: candidates,
-      refsByCandidate: refsByCandidate,
-      probed: probed.used.toSet(),
-    );
-  }
 
   /// Opens the files of the libraries of [files] that aren't [opened]. Their
   /// outlines show which private types of a scanned library a public
