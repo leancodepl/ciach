@@ -226,6 +226,23 @@ class DefaultFirebaseOptions {}
       expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
     });
 
+    test('a submodule is opened', () {
+      write('.github/sub/.git', 'gitdir: ../../.git/modules/worktrees/sub');
+      write('.github/sub/tool.dart', 'void main() {}');
+
+      final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
+
+      expect(rel(result.inDotDirs), contains('.github/sub/tool.dart'));
+    });
+
+    test('an excluded file is not opened', () {
+      final result = discoverDartFilesSplit(
+        .new(rootPath: tempDir.path, excludeGlobs: ['.github/**']),
+      );
+
+      expect(result.warmOnly, isEmpty);
+    });
+
     test('a worktree is scanned when it is the root', () {
       final result = discoverDartFilesSplit(
         .new(rootPath: p.join(tempDir.path, worktree)),
@@ -233,15 +250,6 @@ class DefaultFirebaseOptions {}
 
       expect(rel(result.candidates), {'$worktree/lib/a.dart'});
     });
-  });
-
-  test('a git submodule is scanned', () {
-    write('packages/sub/.git', 'gitdir: ../../.git/modules/sub');
-    write('packages/sub/lib/a.dart', 'class A {}');
-
-    final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
-
-    expect(rel(result.candidates), {'packages/sub/lib/a.dart'});
   });
 
   group('isGeneratedBanner', () {

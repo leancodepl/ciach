@@ -238,7 +238,10 @@ class Ciach {
 
     // Stop before analysis if a package hasn't had `pub get`: its imports
     // wouldn't resolve, so code it uses would be reported as unused.
-    final unresolved = unresolvedPackages(files, rootPath);
+    final unresolved = unresolvedPackages([
+      ...files,
+      ...discovered.inDotDirs,
+    ], rootPath);
     if (unresolved.isNotEmpty) {
       throw UnresolvedPackagesException([
         for (final package in unresolved) relativePosix(package, rootPath),

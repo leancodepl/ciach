@@ -78,7 +78,8 @@ List<String> discoverDartFiles(FinderOptions options) =>
 /// reference resolution.
 ///
 /// The warm-only set is deliberately not filtered by include/exclude globs — a
-/// reference can live in a generated file the user isn't scanning — though
+/// reference can live in a generated file the user isn't scanning — though the
+/// exclude globs leave out files in directories such as `.github`, and
 /// skipped directories (`build/`, `.dart_tool/`, …) are still excluded.
 DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   // Already absolute and normalized: `FinderOptions` is the only way in.
@@ -101,8 +102,10 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
     // In POSIX form so globs behave predictably.
     final relative = relativePosix(path, rootPath);
     if (_isInDotDir(relative)) {
-      warmOnly.add(path);
-      inDotDirs.add(path);
+      if (_isSelected(relative, const [], excludeGlobs)) {
+        warmOnly.add(path);
+        inDotDirs.add(path);
+      }
       continue;
     }
     // Read once, and only when a check needs it.
@@ -215,8 +218,8 @@ String _read(File file) {
 }
 
 /// Every file under [dir], never entering a skipped directory. Below a
-/// directory whose name starts with a dot, a git checkout is skipped as well:
-/// it is a copy of the repository, such as a worktree of Claude Code. Paths are
+/// directory whose name starts with a dot, a git worktree is skipped as well:
+/// it is a copy of the repository, such as one that Claude Code works in. Paths are
 /// absolute and normalized.
 ///
 /// {@template ciach.on_unlistable}
@@ -252,13 +255,19 @@ Iterable<String> _filesUnder(
         final name = p.basename(entity.path);
         final isInDotDir = inDotDir || _isDotDir(name);
         if (!_skippedDirs.contains(name) &&
-            !(isInDotDir && _isCheckout(entity))) {
+            !(isInDotDir && _isWorktree(entity))) {
           yield* _filesUnder(entity, onUnlistable, inDotDir: isInDotDir);
         }
     }
   }
 }
 
-/// Whether [dir] is the root of a git repository or worktree.
-bool _isCheckout(Directory dir) =>
-    FileSystemEntity.typeSync(p.join(dir.path, '.git')) != .notFound;
+/// Whether [dir] is a git worktree. A submodule also has a `.git` file, but one
+/// that names a directory in `modules/`.
+bool _isWorktree(Directory dir) =>
+    _worktreeGitFile.hasMatch(_read(.new(p.join(dir.path, '.git'))));
+
+final _worktreeGitFile = RegExp(
+  r'^gitdir: .*(?<!/modules)/worktrees/[^/]+$',
+  multiLine: true,
+);
