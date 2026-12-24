@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/definitions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:ciach/src/source/field_references.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -10,8 +11,12 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
 
-/// Splits [members] into those a definition lookup finds used, with that
-/// use, and the rest.
+/// Splits [members] into those that a definition lookup finds used, with the
+/// uses that it found, and the rest. [filesFor] returns the files to look in.
+///
+/// The lookup of a member stops at its first use. For a field, it stops at the
+/// first use that reads the field, so that a field that the constructor sets
+/// isn't taken for one that nothing reads.
 Future<
   ({List<Candidate> used, List<List<Location>> refs, List<Candidate> rest})
 >
@@ -40,23 +45,31 @@ probeMembers({
         1,
       ).then((found) => found[mention]!);
   final uses = await mapPooled(members, concurrency, (member) async {
+    final uses = <Location>[];
     for (final mention in mentionsOfMember[member]!) {
       if ((await definitionsAt(mention)).any(member.isNamedAt)) {
-        return mention;
+        final use = Location(
+          uri: '${File(mention.path).uri}',
+          range: mention.range,
+        );
+        uses.add(use);
+        if (member.reportedKind != .field || !sources.maySetOrCopyField(use)) {
+          break;
+        }
       }
     }
-    return null;
+    return uses;
   });
 
   final used = <Candidate>[];
   final refs = <List<Location>>[];
   final rest = <Candidate>[];
   for (final (i, member) in members.indexed) {
-    if (uses[i] case final use?) {
-      used.add(member);
-      refs.add([.new(uri: File(use.path).uri.toString(), range: use.range)]);
-    } else {
+    if (uses[i].isEmpty) {
       rest.add(member);
+    } else {
+      used.add(member);
+      refs.add(uses[i]);
     }
   }
   return (used: used, refs: refs, rest: rest);

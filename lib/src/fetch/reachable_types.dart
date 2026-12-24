@@ -16,7 +16,7 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 /// package, makes a type reachable too, and with it the types that it
 /// exposes.
 final class ReachableTypes {
-  ReachableTypes._(this._filesOf);
+  ReachableTypes._(this._internal);
 
   static Future<ReachableTypes> find({
     required ExposedTypes exposedTypes,
@@ -51,26 +51,18 @@ final class ReachableTypes {
       return ._(const {});
     }
     return ._({
-      for (final (:type, :refs) in types)
+      for (final (:type, refs: _) in types)
         if (!api.exposes(type.path, type.key.name) &&
             !reached.contains(nameOf(type)))
-          type.key: {
-            type.path,
-            for (final loc in refs) SourceIndex.pathOf(loc.uri),
-          },
+          type.key,
     });
   }
 
-  /// For each internal type, the files naming it, where its members are most
-  /// likely used.
-  final Map<DeclKey, Set<String>> _filesOf;
+  /// The types that no other package can hold an instance of.
+  final Set<DeclKey> _internal;
 
   /// Whether no other package can hold an instance of [member]'s type.
-  bool isInternal(Candidate member) =>
-      _filesOf.containsKey(member.containerKey);
-
-  /// The files where [member] of an internal type is most likely used.
-  Set<String> filesFor(Candidate member) => _filesOf[member.containerKey]!;
+  bool isInternal(Candidate member) => _internal.contains(member.containerKey);
 
   /// Whether [member] is reachable only if its type is. Members of
   /// extensions are reached only by importing them, and private members,
