@@ -133,6 +133,19 @@ void main() {
     );
   });
 
+  test('leaves out a package config above the one that applies', () {
+    write(inWorkspace, packageConfig({'ws': '.'}));
+    write(inNested, packageConfig({'nested': '.'}));
+
+    expect(
+      packageConfigsWithPath(
+        rootPath: path('ws/app/nested'),
+        analysisRoot: path('ws/app/nested'),
+      ).keys,
+      [path(inNested)],
+    );
+  });
+
   test('leaves out a package config that is not a JSON map', () {
     write(inWorkspace, 'not JSON');
     write(inNested, '[]');
@@ -150,6 +163,7 @@ void main() {
       required String depRoot,
       List<String> depDependencies = const [],
       String? pubCache = 'cache',
+      String? flutterRoot,
       bool inGraph = true,
     }) {
       write('$depRoot/lib/dep.dart', '');
@@ -160,6 +174,10 @@ void main() {
               as Map<String, Object?>,
           if (pubCache != null)
             'pubCache': Uri.directory(tmp.path).resolve(pubCache).toString(),
+          if (flutterRoot != null)
+            'flutterRoot': Uri.directory(
+              tmp.path,
+            ).resolve(flutterRoot).toString(),
         }),
       );
       write(
@@ -185,6 +203,10 @@ void main() {
     test('is left out when no package outside can use a package inside', () {
       expect(configsWith(depRoot: hosted), isEmpty);
       expect(configsWith(depRoot: 'ws/packages/dep'), isEmpty);
+      expect(
+        configsWith(depRoot: 'flutter/packages/dep', flutterRoot: 'flutter'),
+        isEmpty,
+      );
     });
 
     test('is returned when a hosted package depends on a package inside', () {
@@ -199,17 +221,27 @@ void main() {
     });
 
     test('is returned when it does not name the pub cache by a path', () {
-      for (final pubCache in const [null, 'https://pub.dev']) {
-        expect(configsWith(depRoot: hosted, pubCache: pubCache), [
-          path(inWorkspace),
-        ]);
-      }
+      expect(
+        {
+          for (final pubCache in const [null, 'https://pub.dev'])
+            pubCache: configsWith(depRoot: hosted, pubCache: pubCache),
+        },
+        {
+          null: [path(inWorkspace)],
+          'https://pub.dev': [path(inWorkspace)],
+        },
+      );
     });
 
     test('is returned when a file inside imports a file outside', () {
       write('ws/tool/a.dart', "import '../lib/a.dart';");
       expect(configsWith(depRoot: hosted), isEmpty);
       write('ws/tool/a.dart', "import '../../shared/a.dart';");
+      expect(configsWith(depRoot: hosted), [path(inWorkspace)]);
+      write(
+        'ws/tool/a.dart',
+        "/// @docImport '../../shared/a.dart';\nlibrary;",
+      );
       expect(configsWith(depRoot: hosted), [path(inWorkspace)]);
     });
 

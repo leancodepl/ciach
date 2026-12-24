@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:ciach/src/workspace/packages.dart';
@@ -47,7 +48,7 @@ Map<String, String> packageConfigsWithPath({
       for (final root in roots)
         for (final file in filesUnder(.new(root), onUnlistable: (_) {}))
           p.dirname(file),
-    }, (dir) => [p.dirname(dir)]),
+    }, (dir) => [if (!packageConfigFile(dir).existsSync()) p.dirname(dir)]),
   };
   return {
     for (final dir in directories)
@@ -87,13 +88,17 @@ List<FileSystemEntity> _entitiesIn(String dir) {
 
 /// The content of the package config at [path] with [path] added, or `null`
 /// when the content isn't a JSON map or doesn't need the path.
-String? _withPath(String path) {
+String? _withPath(String path) => switch (_readJson(path)) {
+  final Map<String, Object?> config when _isUsedFromOutside(path, config) =>
+    jsonEncode({...config, 'ciachPath': path}),
+  _ => null,
+};
+
+/// The decoded content of the JSON file at [path], or `null` when it can't be
+/// read or parsed.
+Object? _readJson(String path) {
   try {
-    return switch (readSource(path)?.let(jsonDecode)) {
-      final Map<String, Object?> config when _isUsedFromOutside(path, config) =>
-        jsonEncode({...config, 'ciachPath': path}),
-      _ => null,
-    };
+    return readSource(path)?.let(jsonDecode);
   } on FormatException {
     return null;
   }
@@ -148,16 +153,29 @@ bool _importsFromOutside(String dir) {
   final files = {
     for (final directory in _analyzedDirectories(dir, {}))
       for (final entity in _entitiesIn(directory))
-        if (entity is File && p.extension(entity.path) == '.dart') entity.path,
+        if (entity is File) entity.path,
     ...filesUnder(.new(dir), onUnlistable: (_) {}),
   };
-  return files.any(
-    (file) => Directive.allIn(readSource(file) ?? '')
-        .expand((directive) => directive.uris)
-        .map((uri) => Uri.file(file).resolve(uri.namedGroup('uri')!))
-        .any((uri) => uri.isScheme('file') && !p.isWithin(dir, p.fromUri(uri))),
-  );
+  return files
+      .where((file) => p.extension(file) == '.dart')
+      .any(
+        (file) => _uriLiteralsIn(readSource(file) ?? '')
+            .map((uri) => Uri.file(file).resolve(uri.namedGroup('uri')!))
+            .any(
+              (uri) => uri.isScheme('file') && !p.isWithin(dir, p.fromUri(uri)),
+            ),
+      );
 }
+
+/// The URIs that the directives in [content] name, with those of the doc
+/// imports, which the server follows too.
+Iterable<RegExpMatch> _uriLiteralsIn(String content) => [
+  for (final directive in Directive.allIn(content)) ...directive.uris,
+  for (final docImport in _docImport.allMatches(content))
+    ?uriLiteral.matchAsPrefix(content, docImport.end) as RegExpMatch?,
+];
+
+final _docImport = RegExp(r'@docImport\s+');
 
 /// The path of the `file:` URI [uri].
 ///
@@ -169,32 +187,21 @@ String _pathOf(String uri) => switch (Uri.parse(uri)) {
 
 /// The dependencies of each package in the `package_graph.json` at [path],
 /// which `dart pub get` writes next to the package config.
-Map<String, List<Object?>> _dependencies(String path) {
-  try {
-    return {
-      if (readSource(path)?.let(jsonDecode) case {
-        'packages': final List<Object?> packages,
+Map<String, List<Object?>> _dependencies(String path) => {
+  if (_readJson(path) case {'packages': final List<Object?> packages})
+    for (final package in packages)
+      if (package case {
+        'name': final String name,
+        'dependencies': final List<Object?> dependencies,
       })
-        for (final package in packages)
-          if (package case {
-            'name': final String name,
-            'dependencies': final List<Object?> dependencies,
-          })
-            name: dependencies,
-    };
-  } on FormatException {
-    return const {};
-  }
-}
+        name: dependencies,
+};
 
 /// Whether [path] is [dir] or in it, both as written and with symbolic links
 /// resolved.
-bool _isWithin(String dir, String path) {
-  bool holds(String dir, String path) =>
-      p.equals(dir, path) || p.isWithin(dir, path);
-  return holds(dir, path) &&
-      holds(
-        Directory(dir).resolveSymbolicLinksSync(),
-        Directory(path).resolveSymbolicLinksSync(),
-      );
-}
+bool _isWithin(String dir, String path) =>
+    analysisRootContains(dir, path) &&
+    analysisRootContains(
+      Directory(dir).resolveSymbolicLinksSync(),
+      Directory(path).resolveSymbolicLinksSync(),
+    );
