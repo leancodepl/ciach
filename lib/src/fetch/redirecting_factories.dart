@@ -45,9 +45,10 @@ final _target = RegExp(r'(?<=\)\s*=)(?![=>])[^;]*');
 final _identifier = RegExp(r'[\w$]+');
 
 /// The declaration of a mixin application class from its name on, such as
-/// `Mix = Base with M;` after `class `, up to the name of its superclass.
+/// `Mix = Base with M;` after `class `, up to the name of its superclass. Also
+/// matches a type alias, which the superclass can be.
 final _mixinApplication = RegExp(
-  r'(?<=\bclass\s+)[\w$]+\s*(?:<[^;]*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
+  r'(?<=\b(?:class|typedef)\s+)[\w$]+\s*(?:<[^;]*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
 );
 
 const _unresolvedTarget =

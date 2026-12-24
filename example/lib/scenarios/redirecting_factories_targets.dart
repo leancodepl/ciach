@@ -54,7 +54,9 @@ class MixedInBase {
 
 mixin EmptyMixin {}
 
-class MixedInMiddle = MixedInBase with EmptyMixin;
+typedef MixedInAlias = MixedInBase;
+
+class MixedInMiddle = MixedInAlias with EmptyMixin;
 
 class MixedInTarget<T extends ({int field})> = MixedInMiddle
     with EmptyMixin
