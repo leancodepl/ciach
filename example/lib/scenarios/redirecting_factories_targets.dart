@@ -54,7 +54,9 @@ class MixedInBase {
 
 mixin EmptyMixin {}
 
-class MixedInTarget<T extends ({int field})> = MixedInBase
+class MixedInMiddle = MixedInBase with EmptyMixin;
+
+class MixedInTarget<T extends ({int field})> = MixedInMiddle
     with EmptyMixin
     implements RedirectingClass;
 
