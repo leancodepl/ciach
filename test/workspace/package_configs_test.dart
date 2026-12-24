@@ -236,10 +236,15 @@ void main() {
 
     test('is returned when a file inside imports a file outside', () {
       final directives = {
-        "import '../lib/a.dart';": isEmpty,
+        "// ignore_for_file: type=lint\nimport '../lib/a.dart';": isEmpty,
+        "import 'dart:io';\nimport 'package:dep/dep.dart';": isEmpty,
         for (final outside in [
           "import '../../shared/a.dart';",
           "import '../' '../shared/a.dart';",
+          "import '../' // up; then\n'../shared/a.dart';",
+          // ciach doesn't read these files, so it can't tell what they import.
+          "import '../.dart_tool/a.dart';",
+          "import 'a.txt';",
           "import 'a.dart' if (dart.library.io) '../../shared/a.dart';",
           "import '${p.toUri(path('shared/a.dart'))}';",
           "import '${p.toUri(path('shared/a.dart')).path}';",
