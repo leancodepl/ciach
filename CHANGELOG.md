@@ -42,7 +42,7 @@
   ([#233](https://github.com/leancodepl/ciach/pull/233))
 - Fix `--remove` deleting a class that only a redirecting factory in another
   file, such as `factory Shape() = Circle;`, uses.
-  ([#231](https://github.com/leancodepl/ciach/pull/231))
+  ([#234](https://github.com/leancodepl/ciach/pull/234))
 
 ## 0.8.0
 
