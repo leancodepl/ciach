@@ -8,7 +8,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ciach/src/workspace/file_discovery.dart';
-import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
 
 /// Returns every `package_config.json` that applies to a file under [rootPath]
@@ -27,42 +26,52 @@ Map<String, String> packageConfigsWithPath({
   required String rootPath,
   required String analysisRoot,
 }) {
-  final packages = PackageResolver();
   final directories = {
-    for (final root in {rootPath, analysisRoot}) ...[
-      ..._analyzedDirectories(root, const {}),
+    for (final root in {rootPath, analysisRoot}) ...{
+      ..._withParents(root),
+      ..._analyzedDirectories(root, {}),
       // The server only gets the files in dot directories that ciach opens.
       // The scan reports the directories that can't be listed.
       for (final file in filesUnder(.new(root), onUnlistable: (_) {}))
-        p.dirname(file),
-    ],
+        ..._withParents(p.dirname(file)),
+    },
   };
   return {
-    for (final path in directories.map(packages.configPathOf).nonNulls.toSet())
-      path: ?_withPath(path),
+    for (final dir in directories)
+      if (p.join(dir, '.dart_tool', 'package_config.json') case final path
+          when File(path).existsSync())
+        path: ?_withPath(path),
   };
+}
+
+/// Returns [dir] and every directory above it.
+Iterable<String> _withParents(String dir) sync* {
+  yield dir;
+  final parent = p.dirname(dir);
+  if (parent != dir) {
+    yield* _withParents(parent);
+  }
 }
 
 /// Returns [dir] and the directories under it that the analysis server
 /// analyzes: unlike a scan, also `build/` and what symbolic links lead to, but
-/// no dot directories. [parents] has the resolved paths of the directories
-/// above [dir], which a link can lead back to.
-Iterable<String> _analyzedDirectories(String dir, Set<String> parents) sync* {
+/// no dot directories. Like the server, enters a directory that several links
+/// lead to only once: [entered] has the resolved paths of those that it
+/// entered.
+Iterable<String> _analyzedDirectories(String dir, Set<String> entered) sync* {
+  yield dir;
   final List<Directory> children;
-  final String resolved;
   try {
-    resolved = Directory(dir).resolveSymbolicLinksSync();
-    if (parents.contains(resolved)) {
+    if (!entered.add(Directory(dir).resolveSymbolicLinksSync())) {
       return;
     }
     children = Directory(dir).listSync().whereType<Directory>().toList();
   } on FileSystemException {
     return;
   }
-  yield dir;
   for (final child in children) {
     if (!p.basename(child.path).startsWith('.')) {
-      yield* _analyzedDirectories(child.path, {...parents, resolved});
+      yield* _analyzedDirectories(child.path, entered);
     }
   }
 }
