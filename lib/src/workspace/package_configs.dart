@@ -165,25 +165,42 @@ bool _mayImportFromOutside(String dir, Set<String> opened) {
         if (entity is File) entity.path,
     ...opened.where((file) => p.isWithin(dir, file)),
   };
-  return files.where((file) => p.extension(file) == '.dart').any((file) {
-    final content = readSource(file) ?? '';
-    final end = Directive.allIn(content).lastOrNull?.end ?? 0;
-    final depth = p.split(p.relative(file, from: dir)).length - 1;
-    // This counts `../` instead of reading the URIs, because a URI can also be
-    // in a doc import or in several strings.
-    return content
-        .substring(0, end)
-        .split(';')
-        .any(
-          (directive) =>
-              '../'.allMatches(directive).length > depth ||
-              _absolutePath.hasMatch(directive),
-        );
-  });
+  return files
+      .where(_isDart)
+      .any(
+        (file) => _mayLeave(
+          readSource(file) ?? '',
+          depth: p.split(p.relative(file, from: dir)).length - 1,
+        ),
+      );
 }
 
-/// The start of a URI with an absolute path.
-final _absolutePath = RegExp('''file:|['"]/''');
+/// Whether a directive in [content] may name a file that is [depth]
+/// directories up, or a file that [_mayImportFromOutside] doesn't read.
+///
+/// This looks for `../` in the text up to the end of each directive instead of
+/// reading the URIs, because a URI can also be in a doc import or in several
+/// strings.
+bool _mayLeave(String content, {required int depth}) {
+  var start = 0;
+  for (final directive in Directive.allIn(content)) {
+    final text = content.substring(start, directive.end);
+    if ('../'.allMatches(text).length > depth ||
+        _absoluteOrHiddenPath.hasMatch(text) ||
+        directive.uris
+            .map((uri) => uri.namedGroup('uri')!)
+            .any((uri) => !uri.contains(':') && !_isDart(uri))) {
+      return true;
+    }
+    start = directive.end;
+  }
+  return false;
+}
+
+/// The start of a URI with an absolute path, or a dot directory in a URI.
+final _absoluteOrHiddenPath = RegExp(r'''['"](?:file:|/)|['"/]\.[^./'"]''');
+
+bool _isDart(String path) => p.extension(path) == '.dart';
 
 /// The path of the `file:` URI [uri].
 ///
