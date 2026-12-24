@@ -288,9 +288,9 @@ class Ciach {
       await client.waitForAnalysisComplete();
 
       // Phase 0: open every file first, so the server analyzes them in one
-      // pass and keeps them resident. Generated files and
-      // files in dot directories are opened so that uses in them count, but no
-      // candidates are collected from them.
+      // pass and keeps them resident. Generated files and files in dot
+      // directories are opened so that uses in them count, but no candidates
+      // are collected from them.
       _log.info(
         'Opening ${plural(files.length + discovered.warmOnly.length, 'file', 'files')}…',
       );

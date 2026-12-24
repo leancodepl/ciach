@@ -24,7 +24,7 @@ jobs:
       - name: Set up Dart
         uses: dart-lang/setup-dart@v1.8.1
         with:
-          sdk: '3.13'
+          sdk: stable
 
       - name: Download pub dependencies
         run: dart pub get
@@ -37,8 +37,18 @@ jobs:
         run: dart pub get
         working-directory: tool/ciach_lints
 
+      # The packages are analyzed one by one. When Dart 3.14 analyzes them
+      # together, it sometimes ignores the lints that example/ turns off.
       - name: Run analyzer
+        run: dart analyze --fatal-infos bin lib test tool
+
+      - name: Run analyzer on the example
         run: dart analyze --fatal-infos
+        working-directory: example
+
+      - name: Run analyzer on the website
+        run: dart analyze --fatal-infos
+        working-directory: website
 
       - name: Run tests
         run: dart test
