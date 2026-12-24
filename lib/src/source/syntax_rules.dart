@@ -120,11 +120,11 @@ extension StructuralChecks on SourceIndex {
   /// range. `null` unless [ctor] is a `factory`.
   Position? redirectProbePosition(Candidate ctor) {
     final range = ctor.outline.codeRange;
-    final tokens = semanticTokens(ctor.path)?.between(range.start, range.end);
-    if (tokens == null || tokens.none((t) => t.isKeywordNamed('factory'))) {
-      return null;
-    }
-    return tokens.lastOrNull?.start;
+    return isFactory(ctor.path, ctor.outline)
+        ? semanticTokens(
+            ctor.path,
+          )?.between(range.start, range.end).lastOrNull?.start
+        : null;
   }
 
   /// Whether [candidate] is declared in its type's header: a primary
@@ -165,32 +165,68 @@ extension StructuralChecks on SourceIndex {
   }
 
   /// Whether [classCandidate] declares at least one `final` *instance* field
-  /// (not `static`/`const`). Such a field relies on a constructor to be
-  /// initialized, so removing the class's sole constructor would strand it
+  /// (not `static`). Such a field relies on a constructor to be initialized, so
+  /// removing the class's sole constructor would strand it
   /// (`final_not_initialized`).
+  bool classHasFinalInstanceField(Candidate classCandidate) => _instanceFields(
+    classCandidate.path,
+    classCandidate.outline,
+  ).any((field) => field.modifiers.contains('final'));
+
+  /// Returns the instance fields of [type] in [path] that have no value until a
+  /// constructor sets them, or that start as `null`: those without an
+  /// initializer that aren't `late`, `external` or `abstract`.
+  Iterable<({Outline field, bool isFinal})> fieldsWithoutValue(
+    String path,
+    Outline type,
+  ) => [
+    for (final (:field, :modifiers) in _instanceFields(path, type))
+      if (field.codeRange.end == field.element.range?.end &&
+          !modifiers.any(const {'late', 'external', 'abstract'}.contains))
+        (field: field, isFinal: modifiers.contains('final')),
+  ];
+
+  /// Returns the instance fields of [type] in [path], each with the keywords
+  /// that its statement starts with, such as `late` and `final`.
   ///
   /// Only the first declarator's outline range includes the statement's
   /// modifiers (`b` in `final int a, b;` starts at its name), so the modifiers
-  /// are read from that range.
-  bool classHasFinalInstanceField(Candidate classCandidate) {
-    final path = classCandidate.path;
-    Outline? statementStart;
-    for (final member in classCandidate.outline.children) {
+  /// are read from that range. A field counts as `final` when its tokens are
+  /// unknown, so that ciach keeps the constructor that sets it.
+  Iterable<({Outline field, Set<String> modifiers})> _instanceFields(
+    String path,
+    Outline type,
+  ) sync* {
+    var modifiers = const <String>{};
+    for (final member in type.children) {
       if (member.element.kind != .field) {
-        statementStart = null;
         continue;
       }
       if (member.hasLeadingMetadata) {
-        statementStart = member;
+        final tokens = leadingMetadata(path, member);
+        modifiers = tokens.isEmpty
+            ? const {'final'}
+            : {
+                for (final token in tokens)
+                  if (token.isKeyword) token.text,
+              };
       }
-      if (statementStart == null) {
-        continue;
-      }
-      if (_declaresFinalInstance(leadingMetadata(path, statementStart))) {
-        return true;
+      if (!modifiers.contains('static')) {
+        yield (field: member, modifiers: modifiers);
       }
     }
-    return false;
+  }
+
+  /// Whether [constructor] in [path] is a `factory`. Also true when the tokens
+  /// of [path] are unknown, so that ciach doesn't count on it to set fields.
+  bool isFactory(String path, Outline constructor) {
+    final start = constructor.codeRange.start;
+    // `factory() => …` has the keyword in place of a name.
+    final end = constructor.element.range?.end ?? constructor.codeRange.end;
+    final tokens = semanticTokens(path)?.between(start, end);
+    return tokens == null ||
+        tokens.isEmpty ||
+        tokens.any((token) => token.isKeywordNamed('factory'));
   }
 
   /// Whether [enumCandidate] uses a bare `values` inside its body, as in
@@ -290,19 +326,4 @@ extension StructuralChecks on SourceIndex {
         switchNode != null &&
         opensWith(switchNode, 'switch');
   }
-}
-
-/// Whether the keywords in [modifiers] make a `final` instance field: `final`,
-/// and neither `static` nor `const`.
-bool _declaresFinalInstance(Iterable<SemanticToken> modifiers) {
-  var isFinal = false;
-  for (final token in modifiers.where((token) => token.isKeyword)) {
-    if (token.text case 'static' || 'const') {
-      return false;
-    }
-    if (token.text == 'final') {
-      isFinal = true;
-    }
-  }
-  return isFinal;
 }

@@ -14,6 +14,7 @@ import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/emptied_containers.dart';
 import 'package:ciach/src/settle/inherited_uses.dart';
 import 'package:ciach/src/settle/late_references.dart';
+import 'package:ciach/src/settle/needed_constructors.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/overrides.dart';
 import 'package:ciach/src/settle/probed_references.dart';
@@ -149,6 +150,10 @@ final class Settler {
     Set<Candidate> probed = const {},
   }) async {
     final superclasses = SuperclassChecks(client);
+    final neededConstructors = NeededConstructors(
+      signatures: .new(client),
+      sources: _sources,
+    );
     final overrides = OverrideRemovals(
       client,
       _sources,
@@ -205,6 +210,7 @@ final class Settler {
         crossLib.whereNot(deadSpans.covers),
         deadSpans,
         superclasses,
+        neededConstructors,
         overrides,
         inheritedUses,
         scannedPaths,
@@ -213,48 +219,59 @@ final class Settler {
       );
       settled = result.settled;
       candidateOf = result.candidateOf;
-      if (!options.transitive) {
-        break;
-      }
       // A probed member's uses come only from the files that name its type, so
       // before the next round calls it dead, its full references are added.
       // The spans of round 1 are not checked this way: they count everything
       // that no live code reaches as dead, and most of that is alive again in
       // later rounds.
-      DeadSpans sweep() => _transitive.sweep(
-        candidates,
-        refs,
-        crossLib,
-        result.candidateOf,
-        rootPath,
-      );
-      refs = await probedRefs.withFullReferences(refs, sweep()) ?? refs;
-      // A dead member's coupled overrides make the spans larger than those
-      // of round 1, so a member can lack a live use for the first time here.
-      // When the lookup finds uses of one or keeps it, this round reported
-      // it, so the next round has to run even if the spans stay the same.
-      final spans = sweep();
-      final withInheritedUses = await inheritedUses.withUses(refs, spans);
-      final lookedUp = withInheritedUses != null;
-      refs = withInheritedUses ?? refs;
-      final next = lookedUp ? sweep() : spans;
-      if (next.sameAs(deadSpans) && !lookedUp) {
-        if (round > 1) {
+      DeadSpans sweep(Map<UnusedDeclaration, int> candidateOf) =>
+          _transitive.sweep(candidates, refs, crossLib, candidateOf, rootPath);
+      if (options.transitive) {
+        refs =
+            await probedRefs.withFullReferences(refs, sweep(candidateOf)) ??
+            refs;
+        // A dead member's coupled overrides make the spans larger than those
+        // of round 1, so a member can lack a live use for the first time here.
+        // When the lookup finds uses of one or keeps it, this round reported
+        // it, so the next round has to run even if the spans stay the same.
+        final spans = sweep(candidateOf);
+        final withInheritedUses = await inheritedUses.withUses(refs, spans);
+        final lookedUp = withInheritedUses != null;
+        refs = withInheritedUses ?? refs;
+        final next = lookedUp ? sweep(candidateOf) : spans;
+        final isSettled = next.sameAs(deadSpans) && !lookedUp;
+        if (!isSettled && round < _maxRounds) {
+          _log.info(
+            'Round ${round + 1}: checking what only the '
+            '${plural(next.length, 'removable finding', 'removable findings')} referenced…',
+          );
+          deadSpans = next;
+          continue;
+        }
+        if (!isSettled) {
+          _log.warning(
+            'Stopping after $_maxRounds rounds; later rounds may find more.',
+          );
+        } else if (round > 1) {
           _log.fine('Settled after ${plural(round, 'round', 'rounds')}.');
         }
+      }
+      // Only now is it known which fields stay. A constructor that one of them
+      // needs is kept from here on.
+      if (!await neededConstructors.keepIn(candidates, candidateOf, rootPath)) {
         break;
       }
-      if (round == _maxRounds) {
-        _log.warning(
-          'Stopping after $_maxRounds rounds; later rounds may find more.',
-        );
-        break;
+      // What the kept constructors use is alive again, so the rounds start
+      // over, and the group guards apply to it anew. This ends, because each
+      // restart keeps at least one more constructor.
+      _removableBefore.clear();
+      if (options.transitive) {
+        deadSpans = sweep({
+          for (final MapEntry(key: finding, value: i) in candidateOf.entries)
+            if (neededConstructors.hintFor(candidates[i]) == null) finding: i,
+        });
       }
-      _log.info(
-        'Round ${round + 1}: checking what only the '
-        '${plural(next.length, 'removable finding', 'removable findings')} referenced…',
-      );
-      deadSpans = next;
+      round = 0;
     }
     if (settled.recovered.isNotEmpty) {
       _log.fine(
@@ -301,6 +318,7 @@ final class Settler {
     CrossLibraryReferences crossLib,
     DeadSpans deadSpans,
     SuperclassChecks superclasses,
+    NeededConstructors neededConstructors,
     OverrideRemovals overrides,
     InheritedUses inheritedUses,
     Set<String> scannedPaths,
@@ -399,6 +417,7 @@ final class Settler {
             liveRefs: liveRefs,
             overridden: overridden[i],
             safety: safety,
+            neededHint: neededConstructors.hintFor(candidate),
             deadSpans: deadSpans,
             rootPath: rootPath,
           );
@@ -475,6 +494,7 @@ final class Settler {
     required List<List<Location>> liveRefs,
     required OverriddenMember? overridden,
     required RemoveSafety safety,
+    required String? neededHint,
     required DeadSpans deadSpans,
     required String rootPath,
   }) {
@@ -503,9 +523,11 @@ final class Settler {
             safety,
             groupGuards: !_removableBefore.contains(i),
           ) ||
+          neededHint != null ||
           blockedByOverride ||
           blockedByState,
       hint:
+          neededHint ??
           _verdict.hintFor(candidate) ??
           (blockedByOverride ? Verdict.overriddenHint : null) ??
           (blockedByState ? Verdict.pairedStateHint : null),
