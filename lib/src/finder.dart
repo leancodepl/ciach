@@ -348,7 +348,7 @@ class Ciach {
       final paths = dartFilesUnder(
         rootPath: rootPath,
         analysisRoot: analysisRoot,
-      ).toList();
+      );
       final mixinApplications = MixinApplications(
         client: client,
         sources: _sources,
