@@ -4,10 +4,17 @@ import 'package:sample_pkg/scenarios/mixin_applications_superclasses.dart'
 
 mixin AppliedMixin {}
 
+class Pair {
+  const Pair(this.first, this.second);
+
+  final Object first;
+  final Object second;
+}
+
 class CalledMixinApplication = prefixed.CalledBase with AppliedMixin;
 
 class GenericMixinApplication<
-  @Deprecated('=') T extends ({int field})
+  @Pair(1 == 2, {'>'}) T extends ({int field})
 > = AliasOfBase
     with AppliedMixin;
 

@@ -18,6 +18,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
+import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
@@ -25,18 +26,20 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
-/// The declaration of a mixin application class, such as
-/// `class Mix = Base with M;`, up to the name of its superclass. Also matches a
-/// type alias, which the superclass can be. The outline has no superclasses, so
-/// this reads the text. In the type parameters, a `{` starts the named fields
-/// of a record type, not the body of a class, and `=` can only be in a string of
-/// an annotation.
+/// The start of a declaration that can be a mixin application class, such as
+/// `class Mix = Base with M;`, or a type alias, which its superclass can be:
+/// the keyword and the name. The outline has no superclasses, so this reads the
+/// text.
 ///
 /// Matches the keyword instead of looking behind the name for it: a lookbehind
 /// scans a long blanked comment again from each of its characters.
-final _mixinApplication = RegExp(
-  r'(?<before>\b(?<keyword>class|typedef)\s+)(?<name>[\w$]+)\s*(?:<(?:[^;={\x27\x22]|\x27[^\x27\n]*\x27|\x22[^\x22\n]*\x22|(?<=[(,]\s*)\{)*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
+final _declaration = RegExp(
+  r'(?<before>\b(?<keyword>class|typedef)\s+)(?<name>[\w$]+)\s*',
 );
+
+/// What follows the name and the type parameters, up to the name of the
+/// superclass or of the aliased type.
+final _beforeSuperclass = RegExp(r'\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])');
 
 /// The `.named` of `Mix.named` or `Mix<int>.named`, after `Mix`.
 final _constructorName = RegExp(r'\s*(?:<[\w$\s,.?<>]*>)?\s*\.\s*[\w$]');
@@ -73,18 +76,22 @@ final class MixinApplications {
   final List<Candidate> _constructors;
 
   /// The mixin application classes and the type aliases in each file.
-  late final _declarations = CachedMap<String, List<_Declaration>>(
-    (path) => [
-      for (final match in _mixinApplication.allMatches(
-        _sources.codeWithoutComments(path),
-      ))
-        (
-          name: _nameIn(path, match),
-          isClass: match.namedGroup('keyword') == 'class',
-          superclassStart: match.end,
-        ),
-    ],
-  );
+  late final _declarations = CachedMap<String, List<_Declaration>>((path) {
+    final code = _sources.codeWithoutComments(path);
+    return [
+      for (final match in _declaration.allMatches(code))
+        if (code.startsWith('<', match.end)
+                ? bracketsEnd(code, match.end)
+                : match.end
+            case final end?)
+          if (_beforeSuperclass.matchAsPrefix(code, end) case final before?)
+            (
+              name: _nameIn(path, match),
+              isClass: match.namedGroup('keyword') == 'class',
+              superclassStart: before.end,
+            ),
+    ];
+  });
 
   /// Returns the uses of constructors through the mixin application classes in
   /// the files at [paths], by the position of the constructor.
