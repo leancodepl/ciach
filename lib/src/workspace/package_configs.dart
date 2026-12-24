@@ -11,20 +11,27 @@ import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:ciach/src/workspace/packages.dart';
+import 'package:collection/collection.dart';
+import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
 
-/// Returns every `package_config.json` that applies to a file under [rootPath]
-/// or [analysisRoot], with its own path added, keyed by path.
+/// Returns the `package_config.json` files that apply to a file under
+/// [rootPath] or [analysisRoot] and need their own path, with that path added,
+/// keyed by path.
 ///
 /// The analysis server keeps the references of each file in a cache on disk.
-/// The key has the content of the `package_config.json`, but not its path. A
-/// package names itself there by the relative path `../`, so a copy of the
-/// package gets the references that the server found at the first path, and
-/// its code looks unused. ciach sends the added path to the server as an
-/// unsaved edit, so each copy gets a key of its own, and the files on disk
-/// don't change.
+/// The key of a file has its own path and the content of the
+/// `package_config.json`, but not the path of the files that it imports. A
+/// package names itself there by the relative path `../`. So after a package
+/// is copied, a file outside the copy that uses it, such as one in a `path:`
+/// dependency, gets the references that the server found at the first path,
+/// and the code that it uses in the copy looks unused. ciach sends the added
+/// path to the server as an unsaved edit, so each copy gets a key of its own,
+/// and the files on disk don't change.
 ///
-/// Leaves out a file that can't be read or parsed.
+/// The server then analyzes every dependency again, so a package config that
+/// no such file can depend on is left out, and also one that can't be read or
+/// parsed.
 Map<String, String> packageConfigsWithPath({
   required String rootPath,
   required String analysisRoot,
@@ -70,18 +77,88 @@ Iterable<String> _analyzedDirectories(String dir, Set<String> entered) sync* {
   }
 }
 
-/// The content of the JSON file at [path] with [path] added, or `null` when
-/// the content isn't a JSON map.
+/// The content of the package config at [path] with [path] added, or `null`
+/// when the content isn't a JSON map or doesn't need the path.
 String? _withPath(String path) {
   try {
     return switch (readSource(path)?.let(jsonDecode)) {
-      final Map<String, Object?> config => jsonEncode({
-        ...config,
-        'ciachPath': path,
-      }),
+      final Map<String, Object?> config when _isUsedFromOutside(path, config) =>
+        jsonEncode({...config, 'ciachPath': path}),
       _ => null,
     };
   } on FormatException {
     return null;
   }
+}
+
+/// Whether a package outside the directory that [config] at [path] applies to
+/// may use a package in that directory. Also `true` when this can't be told.
+bool _isUsedFromOutside(String path, Map<String, Object?> config) {
+  final dartTool = p.dirname(path);
+  final dependencies = _dependencies(p.join(dartTool, 'package_graph.json'));
+  // Packages from pub and Flutter declare every package that they import. A
+  // package from a path or from git may leave one out.
+  final declaringRoots = [
+    if (config case {'pubCache': final String uri})
+      p.join(p.fromUri(uri), 'hosted'),
+    if (config case {'flutterRoot': final String uri}) p.fromUri(uri),
+  ];
+  try {
+    final rootOf = {
+      for (final package in PackageConfig.parseJson(
+        config,
+        .file(path),
+      ).packages)
+        package.name: p.fromUri(package.root),
+    };
+    final inside = {
+      for (final MapEntry(key: name, value: root) in rootOf.entries)
+        if (_isWithin(p.dirname(dartTool), root)) name,
+    };
+    return rootOf.entries.any(
+      (package) => switch (dependencies[package.key]) {
+        null => true,
+        _ when inside.contains(package.key) => false,
+        final names =>
+          names.any(inside.contains) ||
+              declaringRoots.none((root) => _isWithin(root, package.value)),
+      },
+    );
+  } on FormatException {
+    return true;
+  } on FileSystemException {
+    return true;
+  }
+}
+
+/// The dependencies of each package in the `package_graph.json` at [path],
+/// which `dart pub get` writes next to the package config.
+Map<String, List<Object?>> _dependencies(String path) {
+  try {
+    return {
+      if (readSource(path)?.let(jsonDecode) case {
+        'packages': final List<Object?> packages,
+      })
+        for (final package in packages)
+          if (package case {
+            'name': final String name,
+            'dependencies': final List<Object?> dependencies,
+          })
+            name: dependencies,
+    };
+  } on FormatException {
+    return const {};
+  }
+}
+
+/// Whether [path] is [dir] or in it, both as written and with symbolic links
+/// resolved.
+bool _isWithin(String dir, String path) {
+  bool holds(String dir, String path) =>
+      p.equals(dir, path) || p.isWithin(dir, path);
+  return holds(dir, path) &&
+      holds(
+        Directory(dir).resolveSymbolicLinksSync(),
+        Directory(path).resolveSymbolicLinksSync(),
+      );
 }
