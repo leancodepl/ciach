@@ -195,4 +195,24 @@ void show() => _Kept().run();
       );
     },
   );
+
+  test('lists every dead caller of an unused member', () async {
+    final result = await scan(
+      members: '  void run() {}',
+      named: '''
+void _firstDead() => _Kept().run();
+
+void _secondDead() => _Kept().run();
+
+void show() => print(_Kept());
+''',
+      calls: '  show();',
+    );
+
+    final member = result.unused.singleWhere((d) => d.name == 'run');
+    expect(member.onlyReferencedFrom.map((d) => d.qualifiedName), [
+      '_firstDead',
+      '_secondDead',
+    ]);
+  });
 }

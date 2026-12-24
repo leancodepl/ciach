@@ -207,6 +207,7 @@ final class Settler {
         superclasses,
         overrides,
         inheritedUses,
+        probedRefs,
         scannedPaths,
         rootPath,
         analysisRoot,
@@ -228,14 +229,16 @@ final class Settler {
         result.candidateOf,
         rootPath,
       );
-      refs = await probedRefs.withFullReferences(refs, sweep()) ?? refs;
+      final withFullRefs = await probedRefs.withFullReferences(refs, sweep());
+      refs = withFullRefs ?? refs;
       // A dead member's coupled overrides make the spans larger than those
       // of round 1, so a member can lack a live use for the first time here.
-      // When the lookup finds uses of one or keeps it, this round reported
-      // it, so the next round has to run even if the spans stay the same.
+      // When a lookup adds references to one or keeps it, this round reported
+      // it without them, so the next round has to run even if the spans stay
+      // the same.
       final spans = sweep();
       final withInheritedUses = await inheritedUses.withUses(refs, spans);
-      final lookedUp = withInheritedUses != null;
+      final lookedUp = withFullRefs != null || withInheritedUses != null;
       refs = withInheritedUses ?? refs;
       final next = lookedUp ? sweep() : spans;
       if (next.sameAs(deadSpans) && !lookedUp) {
@@ -303,13 +306,15 @@ final class Settler {
     SuperclassChecks superclasses,
     OverrideRemovals overrides,
     InheritedUses inheritedUses,
+    ProbedReferences probedRefs,
     Set<String> scannedPaths,
     String rootPath,
     String analysisRoot,
   ) async {
     final statuses = [
       for (final (i, candidate) in candidates.indexed)
-        if (inheritedUses.keeps(candidate))
+        if (inheritedUses.keeps(candidate) ||
+            probedRefs.fullReferencesFailed(candidate))
           RefStatus.used
         else
           _classifier.classify(candidate, liveRefs[i], crossLib),
