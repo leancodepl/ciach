@@ -179,13 +179,9 @@ void show(int value) => print(_Kept(value, 2, 3).readHere);
   final int read;
 
   _Kept copyWith({int? read}) =>
-      _KeptMore(copied: copied, read: read ?? this.read);
+      _Kept(copied: copied, read: read ?? this.read);
 ''',
           named: '''
-class _KeptMore extends _Kept {
-  _KeptMore({required super.copied, required super.read});
-}
-
 void show() => print(_Kept(copied: 1, read: 2).copyWith(read: 3).read);
 ''',
           calls: '  show();',
@@ -201,6 +197,42 @@ void show() => print(_Kept(copied: 1, read: 2).copyWith(read: 3).read);
       {('_Kept.copied', NeverReadFields.hint)},
     );
   });
+
+  test(
+    'finishes when the alternatives of a pattern declare a variable with the name of a field',
+    () async {
+      final result = await Ciach(
+        .new(
+          rootPath: writeLibrary(
+            members: '''
+  _Kept(this.value);
+
+  final int value;
+''',
+            named: '''
+class _Other {
+  _Other(this.value);
+
+  final int value;
+}
+
+void show(Object object) {
+  if (object case _Kept(:final value) || _Other(:final value)) {
+    print(value);
+  }
+}
+''',
+            calls: '''
+  show(_Kept(1));
+  show(_Other(2));
+''',
+          ),
+        ),
+      ).run();
+
+      expect(result.unused, isEmpty);
+    },
+  );
 
   test(
     'reports only the parameter that no call passes, not one that is passed only in a file that does not name its private type',
