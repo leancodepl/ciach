@@ -5,6 +5,7 @@ import 'package:sample_pkg/orphans.dart';
 import 'package:sample_pkg/private_ctors.dart';
 import 'package:sample_pkg/scenarios/doc_only_types.dart';
 import 'package:sample_pkg/scenarios/freezed_unions.dart';
+import 'package:sample_pkg/scenarios/local_functions.dart';
 import 'package:sample_pkg/scenarios/overrides.dart';
 import 'package:sample_pkg/scenarios/overrides_impl.dart';
 import 'package:sample_pkg/scenarios/overrides_static.dart';
@@ -104,6 +105,9 @@ void main() {
 
   // Keeps the serialization types alive without calling their fromJson/toJson.
   print(buildSerializable());
+
+  // The live anchor of the local functions scenario.
+  useLocalFunctions(Dinghy());
 
   // Live anchors of the transitive scenario.
   transitiveAnchor();

@@ -22,6 +22,7 @@ Set<int> removableIndices(Map<UnusedDeclaration, int> candidateOf) => {
 
 /// Returns, by key, each class, mixin or extension with a member in
 /// [removable]: its outline, and how many of its members are in [removable].
+/// A local function is not a member.
 Map<DeclKey, ({Outline? outline, int removable})> removableMembers(
   List<Candidate> candidates,
   Set<int> removable,
@@ -29,6 +30,7 @@ Map<DeclKey, ({Outline? outline, int removable})> removableMembers(
   for (final MapEntry(:key, value: members)
       in removable
           .map((i) => candidates[i])
+          .whereNot((candidate) => candidate.isLocalFunctionOfMember)
           .groupListsBy((candidate) => candidate.containerKey)
           .entries)
     ?key: (outline: members.first.containerOutline, removable: members.length),
