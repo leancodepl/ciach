@@ -2,8 +2,8 @@
 // member overrides nothing, so removing the one in `StaticBase` must keep the
 // one in `StaticSubclass`. Kept alive from bin/app.dart.
 
-/// Used as the superclass of `StaticSubclass`. None of its members is used ->
-/// each is UNUSED.
+/// The superclass of `StaticSubclass` -> USED. Nothing uses its members -> each
+/// is UNUSED.
 class StaticBase {
   static int field = 1;
   static const constant = 1;
@@ -13,7 +13,7 @@ class StaticBase {
   static int unusedInBoth() => 1;
 }
 
-/// Used by `useStaticSubclass`, and so is each member -> USED, except
+/// `useStaticSubclass` uses each member but `unusedInBoth` -> USED.
 /// `unusedInBoth` -> UNUSED, with a finding of its own.
 class StaticSubclass extends StaticBase {
   static int field = 2;
