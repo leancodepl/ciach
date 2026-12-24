@@ -1,0 +1,53 @@
+# AI-Provenance:
+#   model: claude-opus-5-6
+#   harness: Claude Code
+
+name: nightly
+
+# Runs the tests on the newest build of Dart's main branch, to find problems
+# before they are in a stable release. It doesn't run the analyzer or check the
+# formatting, because their rules can still change before the release.
+
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/nightly.yml'
+
+jobs:
+  test:
+    name: Test on Dart main
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@v1.8.1
+        with:
+          sdk: main
+          flavor: raw
+
+      - name: Download pub dependencies
+        run: dart pub get
+
+      - name: Download lint plugin pub dependencies
+        run: dart pub get
+        working-directory: tool/ciach_lints
+
+      - name: Run tests
+        run: dart test
+
+      # Runs also when the tests of ciach fail, so that one run shows all
+      # failures.
+      - name: Run lint plugin tests
+        if: ${{ !cancelled() }}
+        run: dart test
+        working-directory: tool/ciach_lints
