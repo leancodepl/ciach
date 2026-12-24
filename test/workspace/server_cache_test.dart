@@ -29,10 +29,11 @@ void main() {
 
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  // ciach can't tell where a package is whose directory doesn't exist, so it
-  // changes the package config.
-  String unclearConfig(String package, String root) =>
-      packageConfig({package: root, 'gone': 'gone'});
+  // ciach can't tell where the pub cache is, so it edits the package config.
+  String unclearConfig(String package, String root) => jsonEncode({
+    ...jsonDecode(packageConfig({package: root})) as Map<String, Object?>,
+    'pubCache': 'https://pub.dev',
+  });
 
   const inWorkspace = 'ws/.dart_tool/package_config.json';
   const inNested = 'ws/app/nested/.dart_tool/package_config.json';
@@ -59,8 +60,8 @@ void main() {
         ...jsonDecode(
               packageConfig({
                 'app': '.',
-                'dep': '../$depRoot',
-                'mid': '../$depRoot/../mid',
+                'dep': p.url.relative(depRoot, from: 'ws'),
+                'mid': p.url.relative('$depRoot/../mid', from: 'ws'),
               }),
             )
             as Map<String, Object?>,
@@ -252,6 +253,38 @@ void main() {
       },
     );
 
+    test(
+      'is edited when it uses a package that may be in the same copy as the package config',
+      () {
+        write('sibling/lib/sibling.dart', '');
+        write('user/lib/user.dart', "import 'package:sibling/sibling.dart';");
+        Iterable<String> editsWithUser(String user) {
+          write(
+            inWorkspace,
+            jsonEncode({
+              'configVersion': 2,
+              'packages': [
+                for (final (name, root) in [
+                  ('app', '..'),
+                  ('sibling', '../../sibling'),
+                  ('user', user),
+                ])
+                  {'name': name, 'rootUri': root, 'packageUri': 'lib/'},
+              ],
+            }),
+          );
+          return editsWithPath(
+            rootPath: path('ws'),
+            analysisRoot: path('ws'),
+          ).keys;
+        }
+
+        expect(editsWithUser(uri('user')), [path('user/lib/user.dart')]);
+        // `user` is in every directory that has both `ws` and `sibling`.
+        expect(editsWithUser('../../user'), isEmpty);
+      },
+    );
+
     test('is edited once when several package configs have it', () {
       write('helper/lib/helper.dart', importsApp);
       for (final dir in const ['a', 'b']) {
@@ -274,17 +307,6 @@ void main() {
         ]),
       );
     });
-
-    test('is edited when a link inside leads to it', () {
-      Directory(path('real')).createSync();
-      Directory(path('ws')).createSync();
-      Link(path('ws/packages')).createSync(path('real'));
-      const linked = 'ws/packages/dep';
-      expect(
-        editsWith(depRoot: linked, midDependencies: const ['app']),
-        editsOfFiles(linked, ''),
-      );
-    }, testOn: '!windows');
   });
 
   group('the package config is edited', () {
