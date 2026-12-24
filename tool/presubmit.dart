@@ -4,6 +4,7 @@
  *   harness: Claude Code
  */
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:config/config.dart';
@@ -18,7 +19,7 @@ Future<void> main(List<String> args) async {
   final base = options.value(_Option.base);
   final pr = options.optionalValue(_Option.pr);
   final failures = <String>[
-    ?_sdkMismatch(),
+    ?await _sdkMismatch(),
     for (final step in <_Step>[
       ..._steps,
       .new('.', [
@@ -51,22 +52,23 @@ final class _Step {
   final List<String> args;
 }
 
-/// The steps of the `test` workflow. The root analyzer reads `website/` and
-/// `tool/ciach_lints/` too, so it needs their dependencies.
+/// The steps of the `test` workflow. The analyzer also reads `website/` and
+/// `tool/ciach_lints/`, so it needs their dependencies.
 const _steps = <_Step>[
   .new('.', ['pub', 'get']),
   .new('website', ['pub', 'get']),
   .new('tool/ciach_lints', ['pub', 'get']),
-  .new('.', ['analyze', '--fatal-infos']),
+  .new('.', ['analyze', '--fatal-infos', 'bin', 'lib', 'test', 'tool']),
+  .new('example', ['analyze', '--fatal-infos']),
+  .new('website', ['analyze', '--fatal-infos']),
   .new('.', ['test']),
   .new('tool/ciach_lints', ['test']),
   .new('.', ['format', '--set-exit-if-changed', '.']),
   .new('.', ['run', 'ciach', '--set-exit-if-changed']),
 ];
 
-/// The steps of the `Website checks` workflow, after its `dart pub get`.
+/// The steps of the `Website checks` workflow that [_steps] doesn't have.
 const _websiteSteps = <_Step>[
-  .new('website', ['analyze', '--fatal-infos']),
   .new('website', ['format', '--set-exit-if-changed', '.']),
   .new('website', ['test']),
 ];
@@ -105,16 +107,26 @@ Future<String?> _run(_Step step) async {
   return await process.exitCode == 0 ? null : command;
 }
 
-/// A message when the running SDK is not on the line that CI installs, the
-/// `sdk:` of `.github/workflows/test.yml`, since another line can format and
-/// analyze differently.
-String? _sdkMismatch() {
-  final workflow = File('.github/workflows/test.yml').readAsStringSync();
-  final ci = RegExp(r"sdk: '(?<line>[\d.]+)'").firstMatch(workflow)!;
-  final line = ci.namedGroup('line')!;
-  return Platform.version.startsWith('$line.')
-      ? null
-      : 'The SDK is ${Platform.version.split(' ').first}; CI uses $line.x.';
+/// A message when the running SDK is not on the line of the latest stable Dart,
+/// which CI installs, since another line can format and analyze differently.
+Future<String?> _sdkMismatch() async {
+  final client = HttpClient();
+  try {
+    final request = await client.getUrl(
+      .https(
+        'storage.googleapis.com',
+        'dart-archive/channels/stable/release/latest/VERSION',
+      ),
+    );
+    final body = await utf8.decodeStream(await request.close());
+    final latest = (jsonDecode(body) as Map)['version'] as String;
+    final line = latest.substring(0, latest.lastIndexOf('.') + 1);
+    return Platform.version.startsWith(line)
+        ? null
+        : 'The SDK is ${Platform.version.split(' ').first}; CI uses $latest.';
+  } finally {
+    client.close();
+  }
 }
 
 /// Whether the branch, with its uncommitted changes, changes a file that
