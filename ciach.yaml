@@ -1,0 +1,3 @@
+# The scenarios in example/ hold unused code on purpose.
+exclude:
+  - example/**
