@@ -25,6 +25,9 @@ void main() {
     ..createSync(recursive: true)
     ..writeAsStringSync(contents);
 
+  Map<String, String> editsIn(String scanned) =>
+      editsWithPath(rootPath: path(scanned), analysisRoot: path(scanned));
+
   setUp(() => tmp = .systemTemp.createTempSync('ciach_server_cache_'));
 
   tearDown(() => tmp.deleteSync(recursive: true));
@@ -82,7 +85,7 @@ void main() {
         ],
       }),
     );
-    return editsWithPath(rootPath: path(scanned), analysisRoot: path(scanned));
+    return editsIn(scanned);
   }
 
   test(
@@ -98,9 +101,8 @@ void main() {
       write('ws/other/lib/a.dart', '');
 
       expect(
-        editsWithPath(
-          rootPath: path('ws/app'),
-          analysisRoot: path('ws/app'),
+        editsIn(
+          'ws/app',
         ).map((path, content) => .new(path, jsonDecode(content))),
         {
           path(inWorkspace): {
@@ -162,10 +164,7 @@ void main() {
       }
       write(inWorkspace, unclearConfig('ws', '.'));
 
-      expect(
-        editsWithPath(rootPath: path('ws'), analysisRoot: path('ws')).keys,
-        [path(inWorkspace)],
-      );
+      expect(editsIn('ws').keys, [path(inWorkspace)]);
     },
     testOn: '!windows',
     timeout: const .new(.new(seconds: 30)),
@@ -177,22 +176,14 @@ void main() {
       packageConfig({'ws': '.'}).replaceAll('../', 'http://[x'),
     );
 
-    expect(editsWithPath(rootPath: path('ws'), analysisRoot: path('ws')).keys, [
-      path(inWorkspace),
-    ]);
+    expect(editsIn('ws').keys, [path(inWorkspace)]);
   });
 
   test('leaves out a package config above the one that applies', () {
     write(inWorkspace, unclearConfig('ws', '.'));
     write(inNested, unclearConfig('nested', '.'));
 
-    expect(
-      editsWithPath(
-        rootPath: path('ws/app/nested'),
-        analysisRoot: path('ws/app/nested'),
-      ).keys,
-      [path(inNested)],
-    );
+    expect(editsIn('ws/app/nested').keys, [path(inNested)]);
   });
 
   test('leaves out a package config that is not a JSON map', () {
@@ -200,10 +191,7 @@ void main() {
     write(inNested, '[]');
     write('ws/app/nested/lib/a.dart', '');
 
-    expect(
-      editsWithPath(rootPath: path('ws'), analysisRoot: path('ws')),
-      isEmpty,
-    );
+    expect(editsIn('ws'), isEmpty);
   });
 
   group('a package outside the directory of the package config', () {
@@ -273,10 +261,7 @@ void main() {
               ],
             }),
           );
-          return editsWithPath(
-            rootPath: path('ws'),
-            analysisRoot: path('ws'),
-          ).keys;
+          return editsIn('ws').keys;
         }
 
         expect(editsWithUser(uri('user')), [path('user/lib/user.dart')]);
@@ -293,10 +278,7 @@ void main() {
           packageConfig({'app': '.', 'helper': '../../helper'}),
         );
       }
-      final edits = editsWithPath(
-        rootPath: path('ws'),
-        analysisRoot: path('ws'),
-      );
+      final edits = editsIn('ws');
       expect(edits.keys, [path('helper/lib/helper.dart')]);
       expect(
         edits.values.single,
