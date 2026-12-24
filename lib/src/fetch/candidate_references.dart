@@ -19,6 +19,14 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 final _log = Logger('ciach.finder');
 
+/// The candidates left to check, with the references of each one. The
+/// references of the `probed` candidates are some of their uses, not all.
+typedef FetchedCandidates = ({
+  List<Candidate> candidates,
+  List<List<Location>> refsByCandidate,
+  Set<Candidate> probed,
+});
+
 /// Finds the references of the collected candidates.
 ///
 /// The server searches the whole analysis root for a name without a leading
@@ -47,27 +55,21 @@ final class CandidateReferences {
   /// Returns the references of [collected], without the candidates that
   /// another package can reach or whose references the server failed to find.
   ///
-  /// The references of the `probed` candidates are some of their uses, not
-  /// all. A member that the lookup finds no use of gets the server's full
+  /// A member that the lookup finds no use of gets the server's full
   /// references.
-  Future<
-    ({
-      List<Candidate> candidates,
-      List<List<Location>> refsByCandidate,
-      Set<Candidate> probed,
-    })
-  >
-  of(
+  Future<FetchedCandidates> of(
     LspClient client,
     ExposedTypes exposedTypes,
     List<Candidate> collected, {
     required Set<String> scannedPaths,
     required int totalFiles,
   }) async {
-    final api = _publicApi;
     // These wait for the references of their types.
     final members = collected
-        .where((c) => c.isUsedThroughType && (api != null || c.isInPrivateType))
+        .where(
+          (c) =>
+              c.isUsedThroughType && (_publicApi != null || c.isInPrivateType),
+        )
         .toSet();
     final first = await _fetchAll(
       client,
@@ -82,7 +84,7 @@ final class CandidateReferences {
       );
     }
 
-    final reachable = await api?.let(
+    final reachable = await _publicApi?.let(
       (api) => ReachableTypes.find(
         exposedTypes: exposedTypes,
         sources: _sources,
