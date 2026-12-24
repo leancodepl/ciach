@@ -14,6 +14,7 @@ import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/emptied_containers.dart';
 import 'package:ciach/src/settle/inherited_uses.dart';
 import 'package:ciach/src/settle/late_references.dart';
+import 'package:ciach/src/settle/needed_constructors.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/overrides.dart';
 import 'package:ciach/src/settle/probed_references.dart';
@@ -149,6 +150,11 @@ final class Settler {
     Set<Candidate> probed = const {},
   }) async {
     final superclasses = SuperclassChecks(client);
+    final neededConstructors = NeededConstructors(
+      signatures: .new(client),
+      sources: _sources,
+      rootPath: rootPath,
+    );
     final overrides = OverrideRemovals(
       client,
       _sources,
@@ -205,6 +211,7 @@ final class Settler {
         crossLib.whereNot(deadSpans.covers),
         deadSpans,
         superclasses,
+        neededConstructors,
         overrides,
         inheritedUses,
         probedRefs,
@@ -214,51 +221,52 @@ final class Settler {
       );
       settled = result.settled;
       candidateOf = result.candidateOf;
-      if (!options.transitive) {
-        break;
-      }
-      DeadSpans sweep(List<List<Location>> refs) => _transitive.sweep(
-        candidates,
-        refs,
-        crossLib,
-        result.candidateOf,
-        rootPath,
-      );
-      final withLateRefs = await _withLateReferences(
-        refs,
-        sweep,
-        probedRefs,
-        inheritedUses,
-      );
-      refs = withLateRefs ?? refs;
-      final next = sweep(refs);
-      // When a lookup adds references to a member or keeps it, this round
-      // reported it without them, so the next round has to run even if the
-      // spans stay the same.
-      if (next.sameAs(deadSpans) && withLateRefs == null) {
-        if (round > 1) {
+      DeadSpans sweep(
+        List<List<Location>> refs,
+        Map<UnusedDeclaration, int> candidateOf,
+      ) => _transitive.sweep(candidates, refs, crossLib, candidateOf, rootPath);
+      if (options.transitive) {
+        final withLateRefs = await withLateReferences(
+          refs,
+          (refs) => sweep(refs, result.candidateOf),
+          probedRefs,
+          inheritedUses,
+        );
+        refs = withLateRefs ?? refs;
+        final next = sweep(refs, result.candidateOf);
+        // When a lookup adds references to a member or keeps it, this round
+        // reported it without them, so the next round has to run even if the
+        // spans stay the same.
+        final isSettled = next.sameAs(deadSpans) && withLateRefs == null;
+        if (!isSettled && round < _maxRounds) {
+          _log.info(
+            'Round ${round + 1}: checking what only the '
+            '${plural(next.length, 'removable finding', 'removable findings')} referenced…',
+          );
+          deadSpans = next;
+          continue;
+        }
+        if (!isSettled) {
+          _log.warning(
+            'Stopping after $_maxRounds rounds; later rounds may find more.',
+          );
+        } else if (round > 1) {
           _log.fine('Settled after ${plural(round, 'round', 'rounds')}.');
         }
+      }
+      final restart = await _spansWithKept(
+        neededConstructors,
+        candidates,
+        candidateOf,
+        (rest) => sweep(refs, rest),
+      );
+      if (restart == null) {
         break;
       }
-      if (round == _maxRounds) {
-        _log.warning(
-          'Stopping after $_maxRounds rounds; later rounds may find more.',
-        );
-        break;
-      }
-      _log.info(
-        'Round ${round + 1}: checking what only the '
-        '${plural(next.length, 'removable finding', 'removable findings')} referenced…',
-      );
-      deadSpans = next;
+      deadSpans = restart;
+      round = 0;
     }
-    if (settled.recovered.isNotEmpty) {
-      _log.fine(
-        'Kept ${plural(settled.recovered.length, 'declaration', 'declarations')} the reference '
-        'search called unused: the definition check found a use for each.',
-      );
-    }
+    ReferenceRecovery.logKept(settled.recovered);
     final testOnly = await _testOnly.findings(
       candidates,
       settled.used,
@@ -287,26 +295,23 @@ final class Settler {
     );
   }
 
-  /// Returns [refs] with the references that a lookup finds for the members
-  /// that the dead spans of [sweep] leave without a live use, or `null` when
-  /// no member needs a lookup.
-  Future<List<List<Location>>?> _withLateReferences(
-    List<List<Location>> refs,
-    DeadSpans Function(List<List<Location>> refs) sweep,
-    ProbedReferences probedRefs,
-    InheritedUses inheritedUses,
+  /// Keeps the constructors that a field needs, now that it is known which
+  /// fields stay, and returns the dead spans to start the rounds over with, or
+  /// `null` when every such constructor is kept already.
+  Future<DeadSpans?> _spansWithKept(
+    NeededConstructors neededConstructors,
+    List<Candidate> candidates,
+    Map<UnusedDeclaration, int> candidateOf,
+    DeadSpans Function(Map<UnusedDeclaration, int> candidateOf) sweep,
   ) async {
-    // A probed member's uses come only from the files that name its type, so
-    // before the next round calls it dead, its full references are added.
-    // The spans of round 1 are not checked this way: they count everything
-    // that no live code reaches as dead, and most of that is alive again in
-    // later rounds.
-    final withFullRefs = await probedRefs.withFullReferences(refs, sweep(refs));
-    final current = withFullRefs ?? refs;
-    // A dead member's coupled overrides make the spans larger than those of
-    // round 1, so a member can lack a live use for the first time here.
-    return await inheritedUses.withUses(current, sweep(current)) ??
-        withFullRefs;
+    final rest = await neededConstructors.keepIn(candidates, candidateOf);
+    if (rest == null) {
+      return null;
+    }
+    // What the kept constructors use is alive again, so the group guards apply
+    // to it anew. The restarts end, because each keeps another constructor.
+    _removableBefore.clear();
+    return options.transitive ? sweep(rest) : .empty;
   }
 
   /// One round, classifying from [liveRefs], with each unused finding's
@@ -320,6 +325,7 @@ final class Settler {
     CrossLibraryReferences crossLib,
     DeadSpans deadSpans,
     SuperclassChecks superclasses,
+    NeededConstructors neededConstructors,
     OverrideRemovals overrides,
     InheritedUses inheritedUses,
     ProbedReferences probedRefs,
@@ -420,6 +426,7 @@ final class Settler {
             liveRefs: liveRefs,
             overridden: overridden[i],
             safety: safety,
+            neededHint: neededConstructors.hintFor(candidate),
             deadSpans: deadSpans,
             rootPath: rootPath,
           );
@@ -496,6 +503,7 @@ final class Settler {
     required List<List<Location>> liveRefs,
     required OverriddenMember? overridden,
     required RemoveSafety safety,
+    required String? neededHint,
     required DeadSpans deadSpans,
     required String rootPath,
   }) {
@@ -524,9 +532,11 @@ final class Settler {
             safety,
             groupGuards: !_removableBefore.contains(i),
           ) ||
+          neededHint != null ||
           blockedByOverride ||
           blockedByState,
       hint:
+          neededHint ??
           _verdict.hintFor(candidate) ??
           (blockedByOverride ? Verdict.overriddenHint : null) ??
           (blockedByState ? Verdict.pairedStateHint : null),

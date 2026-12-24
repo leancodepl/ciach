@@ -54,6 +54,7 @@ Findings that cannot be removed without breaking the build are report-only, mark
 | A sealed member matched only by type patterns (`--also union-members`) | its `case` arms would need rewriting |
 | A used enum whose values are all unused | `enum E {}` doesn't compile |
 | The sole constructor of a live class with `final` fields, or whose superclass needs constructor arguments | the implicit default constructor can't replace it |
+| The last constructor that sets a field without an initializer, such as `int count;`, when the field stays | the field would have no value; the hint names the fields to change |
 | A primary constructor or its declaring parameters | only part of the class header |
 | A member whose override is a declaring parameter, or is in a file the run didn't scan | that override can't be deleted, and would be left overriding nothing |
 | An unused parameter in one of the cases that [Unused parameters](#unused-parameters) lists | ciach can't delete every argument for it safely |
