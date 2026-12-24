@@ -33,7 +33,6 @@ jobs:
         uses: dart-lang/setup-dart@v1.8.1
         with:
           sdk: main
-          flavor: raw
 
       - name: Download pub dependencies
         run: dart pub get
