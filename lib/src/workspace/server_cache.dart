@@ -29,12 +29,11 @@ import 'package:path/path.dart' as p;
 /// such as one in a `path:` dependency, gets the references that the server
 /// found at the first path, and the code that it uses in the copy looks unused.
 ///
-/// Each edit adds the path of the package to a key: to those of the files
-/// outside the copy that may use it, in a comment at their end, which moves no
-/// code.
-/// When ciach can't find all of those files, it changes the
-/// `package_config.json` instead. The server then analyzes every dependency
-/// again.
+/// Each edit adds the path of the package to a file whose content is in a key.
+/// When ciach can tell which files outside the copy may use it, and opens none
+/// of them itself, it adds a comment at the end of each one, which moves no
+/// code. Otherwise, it changes the `package_config.json`, and the server then
+/// analyzes every dependency again.
 Map<String, String> editsWithPath({
   required String rootPath,
   required String analysisRoot,
