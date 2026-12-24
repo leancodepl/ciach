@@ -25,13 +25,16 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
-/// The declaration of a mixin application class from its name on, such as
-/// `Mix = Base with M;` after `class `, up to the name of its superclass. Also
-/// matches a type alias, which the superclass can be. The outline has no
-/// superclasses, so this reads the text. In the type parameters, a `{` starts
-/// the named fields of a record type, not the body of a class.
+/// The declaration of a mixin application class, such as
+/// `class Mix = Base with M;`, up to the name of its superclass. Also matches a
+/// type alias, which the superclass can be. The outline has no superclasses, so
+/// this reads the text. In the type parameters, a `{` starts the named fields
+/// of a record type, not the body of a class.
+///
+/// Matches the keyword instead of looking behind the name for it: a lookbehind
+/// scans a long blanked comment again from each of its characters.
 final _mixinApplication = RegExp(
-  r'(?<=\b(?<keyword>class|typedef)\s+)(?<name>[\w$]+)\s*(?:<(?:[^;={]|(?<=[(,]\s*)\{)*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
+  r'(?<before>\b(?<keyword>class|typedef)\s+)(?<name>[\w$]+)\s*(?:<(?:[^;={]|(?<=[(,]\s*)\{)*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
 );
 
 /// The `.named` of `Mix.named` or `Mix<int>.named`, after `Mix`.
@@ -39,7 +42,7 @@ final _constructorName = RegExp(r'\s*(?:<[\w$\s,.?<>]*>)?\s*\.\s*[\w$]');
 
 /// A member that code reads from `super`, such as the constructor in
 /// `Sub() : super.named();`.
-final _superMember = RegExp(r'(?<=\bsuper\s*\.\s*)[\w$]+');
+final _superMember = RegExp(r'(?<before>\bsuper\s*\.\s*)(?<name>[\w$]+)');
 
 const _unresolvedUses =
     'Could not find how a mixin application class is used; the constructors it may copy are kept.';
@@ -75,11 +78,7 @@ final class MixinApplications {
         _sources.codeWithoutComments(path),
       ))
         (
-          name: _locationOf(
-            path,
-            match.start,
-            match.start + match.namedGroup('name')!.length,
-          ),
+          name: _nameIn(path, match),
           isClass: match.namedGroup('keyword') == 'class',
           superclassStart: match.end,
         ),
@@ -162,10 +161,8 @@ final class MixinApplications {
       _superMember
           .allMatches(_sources.codeWithoutComments(path))
           .map(
-            (match) => (
-              name: match[0]!,
-              use: _locationOf(path, match.start, match.end),
-            ),
+            (match) =>
+                (name: match.namedGroup('name')!, use: _nameIn(path, match)),
           );
 
   /// The references to the type named at [name] and to its type aliases.
@@ -245,6 +242,13 @@ final class MixinApplications {
         candidate.path == SourceIndex.pathOf(type.uri) &&
         candidate.containerSymbol!.selectionRange.contains(type.range.start),
   );
+
+  /// The location of the `name` group of [match], which follows its `before`
+  /// group.
+  Location _nameIn(String path, RegExpMatch match) {
+    final start = match.start + match.namedGroup('before')!.length;
+    return _locationOf(path, start, start + match.namedGroup('name')!.length);
+  }
 
   Location _locationOf(String path, int start, int end) => .new(
     uri: File(path).uri.toString(),
