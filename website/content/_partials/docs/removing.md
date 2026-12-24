@@ -57,5 +57,7 @@ Findings that cannot be removed without breaking the build are report-only, mark
 | A primary constructor or its declaring parameters | only part of the class header |
 | A member whose override is a declaring parameter, or is in a file the run didn't scan | that override can't be deleted, and would be left overriding nothing |
 | An unused parameter in one of the cases that [Unused parameters](#unused-parameters) lists | ciach can't delete every argument for it safely |
+| An optional parameter that no call passes | its default value has to replace it in the code |
+| A field that code sets but never reads | the code that sets it has to change |
 | A gen-l10n message | gen-l10n would generate it again from the ARB file |
 | A type that only doc comments mention | the links would dangle |

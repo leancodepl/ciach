@@ -9,16 +9,19 @@
  */
 
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
-import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/settle/function_calls.dart';
+import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
+import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
@@ -44,46 +47,70 @@ typedef ParameterCut = ({DeclarationRange cut, List<CoupledRemoval> arguments});
 /// only an instance method can get, so an instance method needs a private
 /// name, and its own library must hold no such call. An argument is deleted
 /// only when it has no side effect, which deleting it would drop.
+///
+/// A parameter also stays when something other than a call needs it: a
+/// constructor of a subclass that passes it on as `super.x`, or the other
+/// variants of a conditional import, which share the calls.
 final class ParameterRemoval {
   ParameterRemoval({
     required SourceIndex sources,
     required ReferenceFetch fetch,
+    required ConditionalImports conditionalImports,
+    required int concurrency,
   }) : _sources = sources,
-       _fetch = fetch;
+       _fetch = fetch,
+       _conditionalImports = conditionalImports,
+       _concurrency = concurrency;
 
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
+  final ConditionalImports _conditionalImports;
+  final int _concurrency;
 
-  /// Fetches the syntax nodes that [cutsOf] needs for the parameter lists of
-  /// [functions] and the arguments of their calls.
+  /// The parameters of constructors that no subclass passes on as `super.x`.
+  final _suppliedOnlyByCalls = <SemanticToken>{};
+
+  /// Fetches what [cutsOf] needs for [functions]: the syntax nodes of their
+  /// parameter lists and of the arguments of their calls, and which of their
+  /// parameters a subclass passes on as `super.x`, which [functionCalls] finds.
   Future<void> fetchSyntax(
     LspClient client,
+    FunctionCalls functionCalls,
     List<UnreadParameters> functions,
   ) async {
-    final removable = functions.where((f) => _hasOnlyKnownCalls(f.owner));
-    // The `)` of each call tells where its arguments are.
-    await _fetch.fetchSelectionRangesAt(client, [
-      for (final function in removable)
-        for (final call in function.calls)
-          if (_sources.closingParenthesisOf(call) case final position?)
-            (path: SourceIndex.pathOf(call.uri), position: position),
+    final removable = functions
+        .where((f) => _hasOnlyKnownCalls(f.owner))
+        .toList();
+    await mapPooled(
+      [
+        for (final (:owner, :parameters, calls: _) in removable)
+          if (owner.symbol.kind == .constructor)
+            for (final parameter in parameters) (owner, parameter),
+      ],
+      _concurrency,
+      (entry) async {
+        final (owner, parameter) = entry;
+        if (await functionCalls.referencesToParameter(owner, parameter) !=
+            null) {
+          _suppliedOnlyByCalls.add(parameter);
+        }
+      },
+    );
+    await _fetch.fetchArguments(client, [
+      for (final function in removable) ...function.calls,
     ]);
     await _fetch.fetchSelectionRangesAt(client, [
-      for (final (:owner, :parameters, :calls) in removable) ...[
+      for (final (:owner, :parameters, calls: _) in removable)
         if (_parameterListOf(owner, parameters) case final list?)
-          ..._tokenStarts(owner.path, list),
-        for (final call in calls)
-          if (_sources.argumentListOf(call) case final arguments?)
-            ..._tokenStarts(SourceIndex.pathOf(call.uri), arguments),
-      ],
+          ..._sources.tokenStartsIn(owner.path, list),
     ]);
   }
 
   /// Returns the text to delete for each of the parameters of [function] that
   /// `--remove` deletes. A parameter that a call outside [scannedPaths]
   /// passes stays, and so does one that the doc comment links to, such as
-  /// `[level]`, or whose argument at some call isn't a literal, a parameter or
-  /// a constant expression.
+  /// `[level]`, that a subclass passes on as `super.x`, or whose argument at
+  /// some call isn't a literal, a parameter or a constant expression.
   Map<SemanticToken, ParameterCut> cutsOf(
     UnreadParameters function,
     String rootPath,
@@ -107,13 +134,13 @@ final class ParameterRemoval {
       for (final parameter in parameters)
         parameter: entries.indexWhere((e) => e.range.contains(parameter.start)),
     };
-    final arguments = [for (final call in calls) ?_argumentsOf(call)];
-    if (arguments.length != calls.length) {
+    final arguments = _sources.argumentsOfAll(calls);
+    if (arguments == null) {
       return const {};
     }
     // The index of each parameter's argument at each call, or `null` when the
     // call passes none.
-    int? argumentOf(SemanticToken parameter, _Arguments call) =>
+    int? argumentOf(SemanticToken parameter, Arguments call) =>
         entries[entryOf[parameter]!].isNamed
         ? call.named[parameter.text]
         : call.positional.elementAtOrNull(entryOf[parameter]!);
@@ -122,6 +149,8 @@ final class ParameterRemoval {
           .leadingMetadata(path, owner.outline)
           .any((t) => t.type == 'parameter' && t.text == parameter.text);
       return !linked &&
+          (owner.symbol.kind != .constructor ||
+              _suppliedOnlyByCalls.contains(parameter)) &&
           !_namesInferredTypeParameter(
             owner,
             list,
@@ -190,33 +219,34 @@ final class ParameterRemoval {
     return named.any(own.contains);
   }
 
-  /// Whether every call of [owner] is a call that a reference search finds.
-  bool _hasOnlyKnownCalls(Candidate owner) => switch (owner.symbol.kind) {
-    .function || .constructor => true,
-    .method =>
-      _sources.isStatic(owner.path, owner.symbol) ||
-          // A member of an extension or an extension type is called by the
-          // static type of its receiver, never through `dynamic`.
-          const <OutlineKind>{
-            .extension,
-            .extensionType,
-          }.contains(owner.containerOutline?.element.kind) ||
-          (isPrivateName(owner.symbol.name) && _hasNoDynamicCallInFile(owner)),
-    _ => false,
-  };
+  /// Whether a reference search finds every call of [owner], and those calls
+  /// run no other function.
+  bool _hasOnlyKnownCalls(Candidate owner) =>
+      !_sharesCallsWithVariants(owner) &&
+      switch (owner.symbol.kind) {
+        .function || .constructor => true,
+        .method =>
+          !_sources.isUsableThroughDynamic(owner) ||
+              (isPrivateName(owner.symbol.name) &&
+                  _hasNoDynamicCallInFile(owner)),
+        _ => false,
+      };
 
-  /// Whether the file of [owner], a private method, holds no call of it
-  /// through `dynamic`. Only its library can call it, and the server marks
-  /// the name in such a call as a `source` token, as `_store` in
-  /// `d._store(1)`. A library with parts fails, because a part can hold such
-  /// a call too.
+  /// Whether another variant of a conditional import can hold a namesake of
+  /// [owner] that the same calls run. No other library can call a private
+  /// function, method or named constructor.
+  bool _sharesCallsWithVariants(Candidate owner) =>
+      _conditionalImports.contains(owner.path) && !owner.hasPrivateName;
+
+  /// Whether the file of [owner], a private method, holds no call of it on a
+  /// `dynamic` value. Only its library can call it. A library with parts
+  /// fails, because a part can hold such a call.
   bool _hasNoDynamicCallInFile(Candidate owner) =>
       _sources
           .semanticTokens(owner.path)
           ?.none(
             (t) =>
-                t.isKeywordNamed('part') ||
-                (t.type == 'source' && t.text == owner.symbol.name),
+                t.isKeywordNamed('part') || t.isDynamicUseOf(owner.symbol.name),
           ) ??
       false;
 
@@ -225,44 +255,11 @@ final class ParameterRemoval {
         (first) => _sources.parameterListOf(owner.path, owner.outline, first),
       );
 
-  /// The arguments of [call], or `null` when they can't be read.
-  _Arguments? _argumentsOf(Location call) {
-    final path = SourceIndex.pathOf(call.uri);
-    final list = _sources.argumentListOf(call);
-    final entries = list?.let(
-      (list) => _sources.entriesOf(path, list, isParameterList: false),
-    );
-    if (list == null || entries == null) {
-      return null;
-    }
-    final labels = [
-      for (final entry in entries) _labelOf(path, entry.range)?.text,
-    ];
-    return (
-      path: path,
-      list: list,
-      entries: entries,
-      named: {for (final (i, label) in labels.indexed) ?label: i},
-      positional: [
-        for (final (i, label) in labels.indexed)
-          if (label == null) i,
-      ],
-    );
-  }
-
-  /// The name of the named argument [argument] in [path], such as `tag` in
-  /// `tag: 1`.
-  SemanticToken? _labelOf(String path, Range argument) =>
-      switch (_sources.semanticTokens(path)?.startingAt(argument.start)) {
-        final token? when token.modifiers.contains('label') => token,
-        _ => null,
-      };
-
   /// Whether the value of [argument] in [path] can't have a side effect: it
   /// is a literal, such as `1`, `-1`, `'a'`, `true` or `null`, a parameter,
   /// or a constant expression, such as `const Duration(seconds: 1)`.
   bool _hasNoSideEffect(String path, Range argument) {
-    final label = _labelOf(path, argument);
+    final label = _sources.labelOf(path, argument);
     final tokens = _sources
         .semanticTokens(path)
         ?.between(argument.start, argument.end)
@@ -328,7 +325,7 @@ final class ParameterRemoval {
   };
 
   CoupledRemoval _argumentRemoval(
-    _Arguments call,
+    Arguments call,
     int argument,
     Range cut,
     String rootPath,
@@ -342,23 +339,4 @@ final class ParameterRemoval {
       cut: cut.toDeclarationRange,
     );
   }
-
-  Iterable<({String path, Position position})> _tokenStarts(
-    String path,
-    Range range,
-  ) => [
-    if (_sources.semanticTokens(path) case final tokens?)
-      for (final token in tokens.between(range.start, range.end))
-        (path: path, position: token.start),
-  ];
 }
-
-/// The arguments of a call in `path`, in `list`: the index of each named one
-/// by its name, and the indices of the positional ones in order.
-typedef _Arguments = ({
-  String path,
-  Range list,
-  List<ListEntry> entries,
-  Map<String, int> named,
-  List<int> positional,
-});

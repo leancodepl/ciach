@@ -11,14 +11,19 @@ paths:
   ("Returns …"), says what a parameter holds when that isn't obvious, and
   gives an example when a term is abstract. Write the example as a short
   snippet of its own, such as `class B extends _A`, not with the names of a
-  test fixture.
+  test fixture. When the snippet needs an explanation of its own, describe
+  the case in plain words instead: "a member used on a `dynamic` value", not
+  "as `d.save()` does".
 - A comment that contrasts two things shows a case where they differ:
   `@DarkPreview()` for a subclass of `Preview`.
 - Keep a doc comment about as short as those of its neighbors. Don't add doc
   comments that the member's siblings lack or that repeat the name, and don't
-  describe the internal steps or why a caller needs the member. Leave the
-  evidence for a claim, such as the SDK code that you read, to the pull
-  request.
+  restate the body, describe the internal steps or say why a caller needs the
+  member. Leave the evidence for a claim, such as the SDK code that you read,
+  to the pull request.
+- Don't send the reader to a declaration in another file ("See [filesUnder]
+  for …"). Repeat a shared fragment with `{@template ciach.name}` and
+  `{@macro ciach.name}`.
 - A class's doc comment says in a few sentences what the class decides; its
   special cases go on the members that handle them.
 - A file whose purpose isn't obvious gets a library doc comment.

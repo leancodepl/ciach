@@ -99,18 +99,65 @@ Found 4 unused declarations in 1 file (scanned 1 file, 14 declarations, 1.1s)
 - when a call passes an argument other than a literal, such as `-1`, `'a'` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`. Deleting any other argument could drop a side effect;
 - when the parameter's type names a type parameter that a call infers from the argument: one of the function, as `T` in `void add<T>(T item)`, or the class type parameter of a constructor;
 - when the doc comment links to the parameter, as `[level]` does;
+- when a subclass passes it on as `super.x`;
+- when the function is in a file that a conditional import chooses, because the same calls also run the function in the other files. A private function has no such calls;
 - when a call is in a file that the run doesn't scan.
 
 After you remove a report-only parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime.
 
-A parameter is not reported when something other than the calls fixes the signature, such as an interface or a function type, and in a few other cases:
+An optional parameter that the code uses but that no call passes is reported with the same kind. It always has its default value, or `null` without one:
 
-- in a member that overrides another one, also without `@override`, a member that another one overrides, a `call` method, and an abstract or `external` member;
+```console wrap=false
+lib/scenarios/unsupplied_parameters.dart
+  14:46  parameter  show.indent  (public)  (unsafe to auto-remove — remove manually)  (no call passes it: replace it with its default value)
+  18:49  parameter  count.last  (public)  (unsafe to auto-remove — remove manually)  (no call passes it: replace it with its default value)
+  22:47  parameter  run.onDone  (public)  (unsafe to auto-remove — remove manually)  (no call passes it: replace it with its default value)
+```
+
+This finding is always report-only, because the default value has to replace the parameter in the code. Such a parameter is not reported in these cases:
+
+- when a call that passes it may exist but ciach can't tell: a file uses a member of the same name through `dynamic`, a call has an argument such as `[]`, an annotation calls the constructor, or the function is in a file that a conditional import chooses;
+- when nothing calls the function;
+- when the constructor only passes the parameter to `super(…)`, as it does with `key` in `Button({Key? key}) : super(key: key)`;
+- when a subclass passes it as `super.x`.
+
+A parameter of either kind is not reported when something other than the calls fixes the signature, such as an interface or a function type, and in a few other cases:
+
+- in a member that overrides another one, also without `@override`, a member that another one overrides, a member that a subclass inherits to implement an interface, a `call` method, and an abstract or `external` member;
 - in a setter, which needs exactly one parameter;
 - in a constructor of a class that a mixin application class such as `class B = A with M;` extends;
+- in a constructor that a subclass calls without writing `super(…)`, or that an enum value without arguments calls;
 - in a function that code tears off, as `list.forEach(log)` does, and in an entry point;
-- a parameter named `_`, `this.x`, `super.x`, and a declaring parameter of a primary constructor, which is a field;
+- a parameter named `_` or `super.x`;
+- `this.x` and a declaring parameter of a primary constructor, which are fields, unless they are optional and no call passes them;
 - in a function that is reported as unused, also as a member of an unused class, or that a `// ciach:ignore` marker keeps.
+
+### Never-read fields
+
+A field that code sets but never reads is reported with the kind `field`:
+
+```console wrap=false
+lib/scenarios/never_read_fields.dart
+  19:17   field  Person.middleName  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
+  20:16   field  Person.suffix  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
+  35:13   field  Counter.initial  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
+```
+
+These uses of a field don't read it:
+
+- setting it: `this.x` or `super.x` in a constructor, `x = 1` in an initializer list, the argument `x: 1`, and a statement such as `a.x = 1;`, `x += 1;` or `x++;`;
+- copying it into the same field, as `x: x ?? this.x` does in a `copyWith` method, and `x = other.x;`;
+- a use in dead code or in a doc comment.
+
+Any other use reads the field, also in `==`, `hashCode`, `toString`, the `props` of `Equatable`, generated code or a test.
+
+This finding is always report-only, because the code that sets the field has to change too. ciach reports only the field, and not also its `this.x` parameter that no call passes. Such a field is not reported when something that ciach can't see may read it:
+
+- when it overrides or implements another member, or a subclass overrides it or inherits it to implement an interface;
+- when a file uses a member of the same name through `dynamic`;
+- when an annotation is, or holds, an instance of its class or of a subclass, which a code generator can read;
+- when its library names a `part` file that doesn't exist, such as a `.g.dart` file that isn't generated yet;
+- when it is `external`, or in a file that a conditional import chooses.
 
 ### Not analyzed
 

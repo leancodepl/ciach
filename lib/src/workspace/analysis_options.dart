@@ -18,7 +18,7 @@ import 'package:yaml/yaml.dart';
 /// so the server still decides which files to analyze and how to parse them.
 /// A file without lint rules or plugins is left out.
 ///
-/// See [filesUnder] for [onUnlistable].
+/// {@macro ciach.on_unlistable}
 Map<String, String> analysisOptionsWithoutLints(
   String root, {
   void Function(FileSystemException)? onUnlistable,

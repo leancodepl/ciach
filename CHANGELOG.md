@@ -12,6 +12,17 @@
   code that another member uses outside `lib/`. Such a scan can take longer
   now.
   ([#217](https://github.com/leancodepl/ciach/pull/217))
+- Report optional parameters that no call passes. `--remove` keeps them.
+  ([#218](https://github.com/leancodepl/ciach/pull/218))
+- Stop reporting an unused parameter that an interface of a subclass needs.
+  ([#218](https://github.com/leancodepl/ciach/pull/218))
+- Fix a scan waiting two minutes for a file that it doesn't cover.
+  ([#218](https://github.com/leancodepl/ciach/pull/218))
+- Fix `--remove` breaking the build by deleting a parameter that `super.x` or a
+  variant of a conditional import needs.
+  ([#220](https://github.com/leancodepl/ciach/pull/220))
+- Report fields that code sets but never reads. `--remove` keeps them.
+  ([#221](https://github.com/leancodepl/ciach/pull/221))
 - List under "Not analyzed" the files and directories whose uses ciach can't
   count because it can't read them.
 

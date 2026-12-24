@@ -182,6 +182,7 @@ class DeadLayer {
   /// Never used -> flagged.
   DeadLayer(this.depth);
 
+  /// Never read -> flagged.
   final Depth depth;
 }
 

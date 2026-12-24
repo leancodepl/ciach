@@ -37,6 +37,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/freezed.dart';
+import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
@@ -45,6 +46,7 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/settler.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
@@ -136,6 +138,7 @@ class Ciach {
   late final _unusedParameters = UnusedParameters(
     sources: _sources,
     fetch: _fetch,
+    conditionalImports: _conditionalImports,
     concurrency: options.concurrency,
   );
 
@@ -341,7 +344,16 @@ class Ciach {
       declarationsChecked = candidates.length;
       await _fetch.selectionRanges(client, candidates, refsByCandidate);
 
-      // Phase 3: settle the verdicts; with `transitive`, in rounds.
+      final dynamicUses = DynamicUses(
+        client: client,
+        sources: _sources,
+        rootPath: rootPath,
+        analysisRoot: analysisRoot,
+        concurrency: options.concurrency,
+      );
+
+      // Phase 3: settle the verdicts; with `transitive`, in rounds. The fields
+      // that code sets but never reads come last.
       final declarations = await _settler.settle(
         client,
         candidates,
@@ -349,24 +361,28 @@ class Ciach {
         scannedPaths: scannedPaths,
         rootPath: rootPath,
         analysisRoot: analysisRoot,
+        dynamicUses: dynamicUses,
         probed: fetched.probed,
       );
 
-      // Phase 4: the parameters that the bodies never read.
+      // Phase 4: the parameters that the bodies never read, and those that no
+      // call passes.
       final parameters = await _unusedParameters.findings(
         client,
         parameterOwners,
         [...declarations.unused, ...declarations.docOnly],
         rootPath,
+        dynamicUses: dynamicUses,
         scannedPaths: scannedPaths,
       );
       settled = (
         unused: [
           ...declarations.unused,
-          ...parameters,
+          ...withParameters(declarations.neverRead, parameters, rootPath),
         ].sorted(compareByLocation),
         docOnly: declarations.docOnly,
         testOnly: declarations.testOnly,
+        neverRead: declarations.neverRead,
         recovered: declarations.recovered,
         emptied: declarations.emptied,
       );
