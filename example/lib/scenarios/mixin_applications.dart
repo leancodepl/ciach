@@ -14,6 +14,10 @@ class NamedSuperCallSubclass extends SuperCallAlias {
   NamedSuperCallSubclass() : super.named();
 }
 
+class AliasedSuperCallSubclass extends AliasedSuperCallMixinApplication {
+  AliasedSuperCallSubclass(super.passed) : super.named();
+}
+
 class ImplicitSuperCallSubclass extends ImplicitSuperCallMixinApplication {}
 
 List<Object> useMixinApplications() => [
@@ -22,6 +26,8 @@ List<Object> useMixinApplications() => [
   OuterMixinApplication(1),
   SuperCallSubclass(1),
   NamedSuperCallSubclass(),
+  AliasedSuperCallSubclass(1),
+  ComparingMixinApplication(1),
   ImplicitSuperCallSubclass(),
   NamedCallMixinApplication<int>.named(),
   OuterNamedCallMixinApplication.named(),
