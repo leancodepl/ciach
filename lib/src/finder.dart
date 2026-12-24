@@ -288,7 +288,10 @@ class Ciach {
         Directory(analysisRoot).uri,
         unsavedEdits: {
           ...analysisOptions,
-          ...packageConfigsWithPath(analysisRoot),
+          ...packageConfigsWithPath(
+            rootPath: rootPath,
+            analysisRoot: analysisRoot,
+          ),
         },
       );
       _log.info('Waiting for initial analysis to complete…');
