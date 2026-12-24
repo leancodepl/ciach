@@ -172,7 +172,7 @@ int? _annotationEnd(String content, int from) {
     if (content.startsWith('.', next)) {
       end = _wordEnd(content, next + 1);
     } else if (content.startsWith('<', next) || content.startsWith('(', next)) {
-      end = _bracketsEnd(content, next);
+      end = bracketsEnd(content, next);
     } else {
       return end;
     }
@@ -189,7 +189,7 @@ int _wordEnd(String content, int from) {
 
 /// The index just past the bracket that closes the one at [from], or `null`
 /// when there is none.
-int? _bracketsEnd(String content, int from) {
+int? bracketsEnd(String content, int from) {
   final open = content[from];
   for (
     var i = skipCommentsAndWhitespace(content, from + 1);
@@ -203,7 +203,7 @@ int? _bracketsEnd(String content, int from) {
     final isOpening =
         _closing.containsKey(char) && (char != '<' || open == '<');
     final end = isOpening
-        ? _bracketsEnd(content, i)
+        ? bracketsEnd(content, i)
         : stringLiteralEnd(content, i) ?? i + 1;
     if (end == null) {
       return null;
