@@ -3,13 +3,13 @@
  *   harness: Claude Code
  */
 
-/// @docImport 'package:ciach/src/lsp/versioned_workarounds.dart';
-///
 /// Finds what redirecting factories, such as `factory Shape() = Circle;`, use.
 ///
-/// The reference search of an analysis server that needs
-/// [VersionedWorkaround.redirectingFactoryTargets] skips a file that names
-/// `Circle` only there, so `Circle` and its constructor would look unused.
+/// The reference search of the analysis server skips a file that names `Circle`
+/// only there, so `Circle` and its constructor would look unused. A server
+/// since Dart 3.14.0-75.0.dev finds them. But when `Circle` is a mixin
+/// application class, that server still misses the constructor of its
+/// superclass that the factory uses.
 library;
 
 import 'dart:io';

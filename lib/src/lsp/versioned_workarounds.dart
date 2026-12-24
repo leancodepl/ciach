@@ -19,13 +19,7 @@ enum VersionedWorkaround {
   ///
   /// - [dart-lang/sdk#64629](https://github.com/dart-lang/sdk/issues/64629)
   /// - [dart-lang/sdk#64630](https://github.com/dart-lang/sdk/issues/64630)
-  operatorRenaming('3.15.0-125.0.dev'),
-
-  /// Finds the targets of redirecting factories in the source, because the
-  /// reference search skips a file that names a class only as such a target.
-  /// The bug has no issue of its own. 3.14.0-75.0.dev is the first published
-  /// version without it, and 3.14.0-52.0.dev still has it.
-  redirectingFactoryTargets('3.14.0-75.0.dev');
+  operatorRenaming('3.15.0-125.0.dev');
 
   const VersionedWorkaround(this._fixedIn);
 
