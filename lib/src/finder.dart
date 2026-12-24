@@ -459,6 +459,12 @@ class Ciach {
     final gated = api == null
         ? const <Candidate>{}
         : collected.where(ReachableTypes.isGated).toSet();
+    final inPrivateTypes = collected
+        .where(
+          (c) => c.isInPrivateType && !c.hasPrivateName && !c.isExtensionMember,
+        )
+        .toSet();
+    final waiting = gated.union(inPrivateTypes);
     final candidates = <Candidate>[];
     final refsByCandidate = <List<Location>>[];
     Future<void> fetch(List<Candidate> batch, int files) async {
@@ -476,41 +482,78 @@ class Ciach {
       refsByCandidate.addAll(fetched.refs);
     }
 
-    await fetch(collected.whereNot(gated.contains).toList(), totalFiles);
-    if (api == null || gated.isEmpty) {
+    await fetch(collected.whereNot(waiting.contains).toList(), totalFiles);
+    if (waiting.isEmpty) {
       return (
         candidates: candidates,
         refsByCandidate: refsByCandidate,
         probed: const <Candidate>{},
       );
     }
-    final types = await ReachableTypes.find(
-      exposedTypes: exposedTypes,
-      sources: _sources,
-      scannedPaths: scannedPaths,
-      api: api,
-      candidates: candidates,
-      refs: refsByCandidate,
+    final types = api == null
+        ? null
+        : await ReachableTypes.find(
+            exposedTypes: exposedTypes,
+            sources: _sources,
+            scannedPaths: scannedPaths,
+            api: api,
+            candidates: candidates,
+            refs: refsByCandidate,
+          );
+    final filesOf = {
+      for (final (i, type) in candidates.indexed)
+        if (type.isType)
+          type.key: {
+            type.path,
+            for (final loc in refsByCandidate[i]) SourceIndex.pathOf(loc.uri),
+          },
+    };
+    // Members whose type is not a checked candidate get the full query.
+    final (:probe, :direct) = _split(
+      collected,
+      inPrivateTypes,
+      gated,
+      types,
+      filesOf,
     );
-    final internal = gated.where(types.isInternal).toList();
     _log.info(
-      'Looking up uses of ${plural(internal.length, 'member', 'members')} of unexported types…',
+      'Looking up uses of ${plural(probe.length, 'member', 'members')} of unexported types…',
     );
     final probed = await probeMembers(
       client: client,
       sources: _sources,
-      types: types,
-      members: internal,
+      filesFor: (member) => filesOf[member.containerKey]!,
+      members: probe,
       concurrency: options.concurrency,
     );
     candidates.addAll(probed.used);
     refsByCandidate.addAll(probed.refs);
-    await fetch(probed.rest, probed.rest.map((c) => c.path).toSet().length);
+    final rest = [...probed.rest, ...direct];
+    await fetch(rest, rest.map((c) => c.path).toSet().length);
     return (
       candidates: candidates,
       refsByCandidate: refsByCandidate,
       probed: probed.used.toSet(),
     );
+  }
+
+  static ({List<Candidate> probe, List<Candidate> direct}) _split(
+    List<Candidate> collected,
+    Set<Candidate> inPrivateTypes,
+    Set<Candidate> gated,
+    ReachableTypes? types,
+    Map<DeclKey, Set<String>> filesOf,
+  ) {
+    final probe = <Candidate>[];
+    final direct = <Candidate>[];
+    for (final c in collected) {
+      if (inPrivateTypes.contains(c)) {
+        (filesOf.containsKey(c.containerKey) ? probe : direct).add(c);
+      } else if (gated.contains(c) && types!.isInternal(c)) {
+        probe.add(c);
+      }
+    }
+    return (probe: probe, direct: direct);
   }
 
   /// Opens the files of the libraries of [files] that aren't [opened]. Their

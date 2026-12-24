@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/definitions.dart';
-import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -19,37 +18,45 @@ Future<
 probeMembers({
   required LspClient client,
   required SourceIndex sources,
-  required ReachableTypes types,
+  required Set<String> Function(Candidate) filesFor,
   required List<Candidate> members,
   required int concurrency,
 }) async {
-  final files = {for (final member in members) ...types.filesFor(member)};
+  final files = {for (final member in members) ...filesFor(member)};
   await _cacheSemanticTokens(client, sources, files, concurrency);
   final mentionsByFile = _mentionsByFile(sources, files);
   final mentionsOfMember = {
     for (final member in members)
-      member: _mentionsOf(member, types, mentionsByFile),
+      member: _mentionsOf(member, filesFor, mentionsByFile),
   };
-  final definitionsOf = await definitionsOrEmpty(
-    client,
-    {for (final mentions in mentionsOfMember.values) ...mentions},
-    (mention) => (uri: File(mention.path).uri, position: mention.range.start),
-    concurrency,
-  );
+  // Each mention is looked up at most once, also when members share it.
+  final definitions = <_Mention, Future<List<Location>>>{};
+  Future<List<Location>> definitionsAt(_Mention mention) =>
+      definitions[mention] ??= definitionsOrEmpty(
+        client,
+        [mention],
+        (mention) =>
+            (uri: File(mention.path).uri, position: mention.range.start),
+        1,
+      ).then((found) => found[mention]!);
+  final uses = await mapPooled(members, concurrency, (member) async {
+    for (final mention in mentionsOfMember[member]!) {
+      if ((await definitionsAt(mention)).any(member.isNamedAt)) {
+        return mention;
+      }
+    }
+    return null;
+  });
 
   final used = <Candidate>[];
   final refs = <List<Location>>[];
   final rest = <Candidate>[];
-  for (final MapEntry(key: member, value: mentions)
-      in mentionsOfMember.entries) {
-    final use = mentions.firstWhereOrNull(
-      (mention) => definitionsOf[mention]!.any(member.isNamedAt),
-    );
-    if (use == null) {
-      rest.add(member);
-    } else {
+  for (final (i, member) in members.indexed) {
+    if (uses[i] case final use?) {
       used.add(member);
       refs.add([.new(uri: File(use.path).uri.toString(), range: use.range)]);
+    } else {
+      rest.add(member);
     }
   }
   return (used: used, refs: refs, rest: rest);
@@ -94,10 +101,10 @@ Map<String, Map<String, List<_Mention>>> _mentionsByFile(
 /// declaration.
 List<_Mention> _mentionsOf(
   Candidate member,
-  ReachableTypes types,
+  Set<String> Function(Candidate) filesFor,
   Map<String, Map<String, List<_Mention>>> mentionsByFile,
 ) => [
-  for (final path in types.filesFor(member))
+  for (final path in filesFor(member))
     for (final spelling in _spellings(member))
       if (mentionsByFile[path]![spelling] case final mentions?)
         for (final mention in mentions)
