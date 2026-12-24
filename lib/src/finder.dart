@@ -61,6 +61,7 @@ import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/workspace/analysis_options.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
+import 'package:ciach/src/workspace/package_configs.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:ciach/src/workspace/path_dependents.dart';
 import 'package:ciach/src/workspace/public_api.dart';
@@ -285,7 +286,10 @@ class Ciach {
       }
       await client.initialize(
         Directory(analysisRoot).uri,
-        analysisOptions: analysisOptions,
+        unsavedEdits: {
+          ...analysisOptions,
+          ...packageConfigsWithPath(analysisRoot),
+        },
       );
       _log.info('Waiting for initial analysis to complete…');
       await client.waitForAnalysisComplete();

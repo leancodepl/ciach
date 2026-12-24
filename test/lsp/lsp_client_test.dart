@@ -114,14 +114,14 @@ exit $exitCode
   );
 
   test(
-    'rewritten analysis options reach the server before the workspace does',
+    'unsaved edits of analysis options and package configs reach the server before the workspace does',
     () async {
       final log = File(p.join(tmp.path, 'received.jsonl'));
       final options = p.join(tmp.path, 'analysis_options.yaml');
       final client = await LspClient.start(
         dartExecutable: recordingServer(tmp, log),
       );
-      await client.initialize(tmp.uri, analysisOptions: {options: '{}'});
+      await client.initialize(tmp.uri, unsavedEdits: {options: '{}'});
       final waited = Stopwatch()..start();
       await client.waitForAnalysisComplete();
       expect(
