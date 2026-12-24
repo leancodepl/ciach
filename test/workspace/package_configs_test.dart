@@ -18,6 +18,9 @@ void main() {
 
   String path(String relative) => p.normalize(p.join(tmp.path, relative));
 
+  String uri(String relative) =>
+      Uri.directory(tmp.path).resolve(relative).toString();
+
   void write(String relative, String contents) => File(path(relative))
     ..createSync(recursive: true)
     ..writeAsStringSync(contents);
@@ -173,12 +176,8 @@ void main() {
         jsonEncode({
           ...jsonDecode(packageConfig({'app': '.', 'dep': '../$depRoot'}))
               as Map<String, Object?>,
-          if (pubCache != null)
-            'pubCache': Uri.directory(tmp.path).resolve(pubCache).toString(),
-          if (flutterRoot != null)
-            'flutterRoot': Uri.directory(
-              tmp.path,
-            ).resolve(flutterRoot).toString(),
+          if (pubCache != null) 'pubCache': uri(pubCache),
+          if (flutterRoot != null) 'flutterRoot': uri(flutterRoot),
         }),
       );
       write(

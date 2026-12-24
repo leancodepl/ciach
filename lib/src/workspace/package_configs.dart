@@ -11,7 +11,6 @@ import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/reachability.dart';
-import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:package_config/package_config.dart';
@@ -39,11 +38,8 @@ Map<String, String> packageConfigsWithPath({
   required String analysisRoot,
 }) {
   final roots = {rootPath, analysisRoot};
-  // The server only gets the files in dot directories that ciach opens. The
-  // scan reports the directories that can't be listed.
-  final opened = {
-    for (final root in roots) ...filesUnder(.new(root), onUnlistable: (_) {}),
-  };
+  // The server only gets the files in dot directories that ciach opens.
+  final opened = dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot);
   final directories = {
     for (final root in roots) ..._analyzedDirectories(root, {}),
     ...reachableFrom({
@@ -109,7 +105,7 @@ Object? _readJson(String path) {
 
 /// Whether a file outside the directory that [config] at [path] applies to may
 /// use a package in that directory. Also `true` when this can't be told.
-/// [opened] has the files that ciach opens.
+/// [opened] has the Dart files that ciach opens.
 bool _isUsedFromOutside(
   String path,
   Map<String, Object?> config,
@@ -154,29 +150,27 @@ bool _isUsedFromOutside(
   }
 }
 
-/// Whether a Dart file in [dir], one of [opened] or another one that the server
-/// analyzes, may name a file outside [dir] by its path, such as in
-/// `import '../../shared.dart';`. That file uses the package config of [dir]
-/// too.
+/// Whether a Dart file in [dir] may name a file outside [dir] by its path, such
+/// as in `import '../../shared.dart';`. That file uses the package config of
+/// [dir] too. Reads the files that the server analyzes and those of [opened].
 bool _mayImportFromOutside(String dir, Set<String> opened) {
   final files = {
     for (final directory in _analyzedDirectories(dir, {}))
       for (final entity in _entitiesIn(directory))
-        if (entity is File) entity.path,
+        if (entity is File && _isDart(entity.path)) entity.path,
     ...opened.where((file) => p.isWithin(dir, file)),
   };
-  return files
-      .where(_isDart)
-      .any(
-        (file) => _mayLeave(
-          readSource(file) ?? '',
-          depth: p.split(p.relative(file, from: dir)).length - 1,
-        ),
-      );
+  return files.any(
+    (file) => _mayLeave(
+      readSource(file) ?? '',
+      depth: p.split(p.relative(file, from: dir)).length - 1,
+    ),
+  );
 }
 
-/// Whether a directive in [content] may name a file that is [depth]
-/// directories up, or a file that [_mayImportFromOutside] doesn't read.
+/// Whether a directive in [content], the text of a file that is [depth]
+/// directories below the directory of a package config, may name a file outside
+/// that directory, or a file that [_mayImportFromOutside] doesn't read.
 ///
 /// This looks for `../` in the text up to the end of each directive instead of
 /// reading the URIs, because a URI can also be in a doc import or in several
