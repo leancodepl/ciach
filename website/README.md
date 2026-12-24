@@ -15,10 +15,12 @@ jaspr serve
 through its GitHub App with `tool/netlify_build.sh`, which installs Dart and
 the Jaspr CLI and runs the same script: a Deploy Preview for each pull
 request, and production on every push to `main`.
-`dart test` renders the icons and the social card again, regenerates
-`favicon.svg` and the web manifest, and compares them all with the committed
-files (CI does this on every pull request); `UPDATE_GOLDENS=1 dart test`
-rewrites them after an intended change. Colors live in `lib/palette.dart`.
+
+`dart run tool/generate_assets.dart` writes the icons, the social card and the
+web manifest to `web/`. Run it after a change to any of them, and commit the
+result. `dart test` compares the committed files with what the script would
+write, and CI runs it on every pull request that changes the site. Colors live
+in `lib/palette.dart`.
 
 Each component's class names are scoped to it with
 [jaspr_class_scope](https://pub.dev/packages/jaspr_class_scope): a component
