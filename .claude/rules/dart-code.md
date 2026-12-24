@@ -22,8 +22,11 @@ it wants. These rules cover what they can't check.
 - A type that has its own name and meaning, such as `QualifiedMember`, is a
   class, not a record typedef. Never model data as a preformatted string
   whose format a comment describes, or as parallel lists indexed by an int.
-- Name the fields of a record type unless the types alone say what they hold,
-  and give a type that doesn't fit on one line a typedef.
+- Name the fields of a record type unless the types alone say what they hold.
+- Give a record a name in a typedef when its fields together mean something
+  that the field names don't say, such as `ProbedMembers` for the members that
+  a lookup found used and the rest, or when several signatures repeat it. How
+  long the type is doesn't matter.
 - Pass typed values, such as a `ClassName`, through an API, and turn them
   into strings only where they are printed. Group related constants in an
   enum.
