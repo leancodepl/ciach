@@ -28,6 +28,9 @@
 - List under "Not analyzed" the files and directories whose uses ciach can't
   count because it can't read them.
   ([#222](https://github.com/leancodepl/ciach/pull/222))
+- Fix `--remove` breaking the build by deleting a constructor that a field
+  without an initializer needs. The report names the field.
+  ([#226](https://github.com/leancodepl/ciach/pull/226))
 
 ## 0.8.0
 

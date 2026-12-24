@@ -13,6 +13,7 @@ import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
+import 'package:ciach/src/util/plural.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
@@ -130,6 +131,16 @@ final class ReferenceRecovery {
       return byLine != 0 ? byLine : a.column.compareTo(b.column);
     });
     return warnings;
+  }
+
+  /// Logs how many declarations the [recovered] references keep, if any.
+  static void logKept(List<RecoveredReference> recovered) {
+    if (recovered.isNotEmpty) {
+      _log.fine(
+        'Kept ${plural(recovered.length, 'declaration', 'declarations')} the reference '
+        'search called unused: the definition check found a use for each.',
+      );
+    }
   }
 
   /// The last-segment name — `bar` for a constructor reported as `Foo.bar` —

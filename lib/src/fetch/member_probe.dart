@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/fetch/definitions.dart';
+import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/field_references.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
@@ -43,10 +43,16 @@ Future<ProbedMembers> probeMembers({
     files,
     names: {for (final member in members) ..._spellings(member)},
   );
-  final definitions = CachedMap<Location, Future<List<Location>>>(
-    (mention) =>
-        definitionOrEmpty(client, .parse(mention.uri), mention.range.start),
-  );
+  final definitions = CachedMap<Location, Future<List<Location>>>((
+    mention,
+  ) async {
+    try {
+      return await client.definition(.parse(mention.uri), mention.range.start);
+    } on LspRequestException {
+      // A name that the server can't resolve proves no use.
+      return const [];
+    }
+  });
   final uses = await mapPooled(members, concurrency, (member) async {
     // The files are unknown when the type itself isn't checked, for example
     // because of `--kinds`.
@@ -58,19 +64,19 @@ Future<ProbedMembers> probeMembers({
     final isField = member.reportedKind == .field;
     bool maySet(Location mention) =>
         isField && sources.maySetOrCopyField(mention);
+    Future<bool> isNameOfMember(Location at) async =>
+        (await definitions[at]).any(member.isNamedAt);
     Future<bool> isUse(Location mention) async {
-      final definitionsOfMention = await definitions[mention];
-      if (definitionsOfMention.any(member.isNamedAt)) {
+      if (await isNameOfMember(mention)) {
         return true;
       }
-      // The argument name in `A(x: 1)` resolves to the parameter `this.x`,
-      // which sets the field.
-      for (final parameter in definitionsOfMention) {
-        if (isField &&
-            parameter != mention &&
-            mentions.contains(parameter) &&
-            await isUse(parameter)) {
-          return true;
+      if (maySet(mention)) {
+        // The argument name in `A(x: 1)` resolves to the parameter `this.x`,
+        // which sets the field.
+        for (final parameter in await definitions[mention]) {
+          if (mentions.contains(parameter) && await isNameOfMember(parameter)) {
+            return true;
+          }
         }
       }
       return false;
