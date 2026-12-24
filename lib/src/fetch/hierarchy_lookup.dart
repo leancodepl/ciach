@@ -118,6 +118,8 @@ final class HierarchyLookup {
     if (subtypes.isEmpty) {
       return const {};
     }
+    // Request them at the same time; the reads below find them cached.
+    await Future.wait([type, ...subtypes].map(_supertypes.get));
     final hierarchy = {type, ...subtypes, ...await _supertypes[type]};
     return {
       for (final subtype in subtypes)

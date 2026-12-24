@@ -63,6 +63,10 @@ final class FunctionCalls {
   Future<List<Location>?> of(Candidate owner) async {
     final name = owner.symbol.selectionRange.start;
     try {
+      final refs = await _fetch.referencesWithSyntax(_client, owner.uri, name);
+      if (refs.any(_tearsOff)) {
+        return null;
+      }
       if (switch (owner.symbol.kind) {
         // Without `@override`, only the server knows that a method overrides
         // another one.
@@ -77,10 +81,7 @@ final class FunctionCalls {
       }) {
         return null;
       }
-      final refs = await _fetch.referencesWithSyntax(_client, owner.uri, name);
-      return refs.any(_tearsOff)
-          ? null
-          : refs.whereNot(_sources.isDocReference).toList();
+      return refs.whereNot(_sources.isDocReference).toList();
     } on LspRequestException catch (e) {
       recordProblem(
         _unreportedParameters,

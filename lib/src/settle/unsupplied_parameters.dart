@@ -14,6 +14,7 @@ import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/concurrency.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
@@ -60,20 +61,41 @@ final class UnsuppliedParameters {
     List<OptionalParameters> functions,
   ) async {
     final called = functions.where((f) => f.calls.isNotEmpty).toList();
-    await _fetch.fetchArguments(_client, [
+    await _fetch.fetchArgumentLists(_client, [
       for (final function in called) ...function.calls,
     ]);
-    return await mapPooled(
-      called,
-      _concurrency,
-      (function) async => (
-        owner: function.owner,
-        parameters: await _unsupplied(function),
-        calls: function.calls,
-      ),
-    );
+    final passing = [
+      for (final (:owner, :parameters, :calls) in called)
+        (
+          owner: owner,
+          parameters: parameters,
+          calls: calls.where((call) => _mayPassAny(parameters, call)).toList(),
+        ),
+    ];
+    await _fetch.fetchArguments(_client, [
+      for (final function in passing) ...function.calls,
+    ]);
+    final unsupplied = await mapPooled(passing, _concurrency, _unsupplied);
+    return [
+      for (final (i, (:owner, parameters: _, :calls)) in called.indexed)
+        (owner: owner, parameters: unsupplied[i], calls: calls),
+    ];
   }
 
+  /// Whether [call] may pass one of [parameters]. It passes none when all of
+  /// them are named and the text of its arguments has none of their names. The
+  /// syntax of such arguments isn't requested, because a request for every
+  /// call takes long.
+  bool _mayPassAny(List<OptionalParameter> parameters, Location call) {
+    final text = _sources
+        .argumentListOf(call)
+        ?.let((list) => _sources.textOf(SourceIndex.pathOf(call.uri), list));
+    return text == null ||
+        parameters.any((p) => !p.isNamed || text.contains(p.label));
+  }
+
+  /// The parameters of [function] that none of its calls passes. The calls may
+  /// leave out those for which [_mayPassAny] is `false`.
   Future<List<OptionalParameter>> _unsupplied(
     OptionalParameters function,
   ) async {

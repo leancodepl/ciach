@@ -99,6 +99,91 @@ void main() => called();
     );
   });
 
+  test(
+    'finds the arguments in every form of a call, and reports a parameter whose name is elsewhere in the arguments',
+    () async {
+      expect(
+        await unsuppliedIn({
+          'lib/a.dart': '''
+void spaced({int a = 1, int never = 1}) => print(a + never);
+void commented({int a = 1, int never = 1}) => print(a + never);
+void multiline({int a = 1, int never = 1}) => print(a + never);
+int inner({int a = 1, int never = 1}) => a + never;
+void outer(int x, {int a = 1}) => print(x + a);
+void inText(String x, {int a = 1}) => print([x, a]);
+void emptyList(List<int> x, {int named = 1}) => print([x, named]);
+void positional([int a = 1, int never = 1]) => print(a + never);
+void tornOff({int a = 1}) => print(a);
+
+class Note {
+  const Note({this.a = 1, this.never = 1});
+  final int a;
+  final int never;
+  int get sum => a + never;
+}
+
+class Base {
+  Base({this.a = 1, this.b = 1, this.never = 1});
+  Base.long({this.a = 1, this.never = 1}) : b = 1;
+  final int a;
+  final int b;
+  final int never;
+  int get sum => a + b + never;
+  void cascaded({int a = 1, int never = 1}) => print(a + never);
+  void overridden({int a = 1}) => print(a);
+}
+
+class Sub extends Base {
+  Sub({super.b}) : super(a: 2);
+  Sub.long() : super.long(a: 2);
+  @override
+  void overridden({int a = 1}) => print(a);
+}
+
+typedef Alias = Base;
+''',
+          'bin/main.dart': '''
+import 'package:unsupplied/a.dart';
+
+@Note(a: 2)
+void main() {
+  spaced(a : 2);
+  commented(a /* the name */ : 2);
+  multiline(
+    a
+        :
+        2,
+  );
+  outer(inner(a: 2));
+  inText('a: 2');
+  emptyList([]);
+  positional(2);
+  tornOff();
+  print(tornOff);
+  print(Note().sum + Alias(a: 2).sum + Sub.long().sum);
+  Sub(b: 3)
+    ..cascaded(a: 2)
+    ..overridden(a: 2);
+}
+''',
+        }),
+        {
+          'spaced.never',
+          'commented.never',
+          'multiline.never',
+          'inner.never',
+          'outer.a',
+          'inText.a',
+          'emptyList.named',
+          'positional.never',
+          'Base.new.never',
+          'Base.long.never',
+          'Base.cascaded.never',
+        },
+      );
+    },
+  );
+
   test('counts a call through `dynamic` in another file', () async {
     expect(
       await unsuppliedIn({

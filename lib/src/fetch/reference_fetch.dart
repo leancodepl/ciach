@@ -295,18 +295,22 @@ final class ReferenceFetch {
   /// Fetches the selection ranges that `argumentsOf` needs for [calls], which
   /// already have the ones at their names.
   Future<void> fetchArguments(LspClient client, List<Location> calls) async {
-    // The `)` of each call tells where its arguments are.
-    await fetchSelectionRangesAt(client, [
-      for (final call in calls)
-        if (_sources.closingParenthesisOf(call) case final position?)
-          (path: SourceIndex.pathOf(call.uri), position: position),
-    ]);
+    await fetchArgumentLists(client, calls);
     await fetchSelectionRangesAt(client, [
       for (final call in calls)
         if (_sources.argumentListOf(call) case final arguments?)
           ..._sources.tokenStartsIn(SourceIndex.pathOf(call.uri), arguments),
     ]);
   }
+
+  /// Fetches the selection ranges that `argumentListOf` needs for [calls],
+  /// which already have the ones at their names.
+  Future<void> fetchArgumentLists(LspClient client, List<Location> calls) =>
+      fetchSelectionRangesAt(client, [
+        for (final call in calls)
+          if (_sources.closingParenthesisOf(call) case final position?)
+            (path: SourceIndex.pathOf(call.uri), position: position),
+      ]);
 
   /// Fetches and caches the selection ranges at [positionsByPath] not cached
   /// yet, one request per file.
