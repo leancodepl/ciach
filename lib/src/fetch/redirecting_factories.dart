@@ -25,8 +25,14 @@ import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
 /// The position of a declaration's name.
 typedef DeclarationPosition = ({String path, Position name});
 
-/// A name that the target of a redirecting factory consists of.
-typedef _TargetName = ({String path, String text, Range range});
+/// A name in the target of a redirecting factory, and the texts of all the
+/// names in that target.
+typedef _TargetName = ({
+  String path,
+  String text,
+  Range range,
+  Set<String> targetNames,
+});
 
 /// The target of a redirecting factory: what follows `=` after the parameter
 /// list, in code without comments. In a file with a `factory`, this also
@@ -83,7 +89,9 @@ Future<Map<DeclarationPosition, List<Location>>> findRedirectUses({
 Iterable<_TargetName> _targetNames(SourceIndex sources, String path) sync* {
   final code = stripComments(sources.content(path));
   for (final target in _target.allMatches(code)) {
-    for (final name in _identifier.allMatches(target[0]!)) {
+    final names = _identifier.allMatches(target[0]!).toList();
+    final targetNames = {for (final name in names) name[0]!};
+    for (final name in names) {
       yield (
         path: path,
         text: name[0]!,
@@ -91,6 +99,7 @@ Iterable<_TargetName> _targetNames(SourceIndex sources, String path) sync* {
           start: sources.positionOf(path, target.start + name.start),
           end: sources.positionOf(path, target.start + name.end),
         ),
+        targetNames: targetNames,
       );
     }
   }
@@ -109,14 +118,14 @@ Future<Set<DeclarationPosition>> _declarationsOf(
   final isMixinApplication = definitions.any(
     (location) => _isMixinApplication(sources, location),
   );
-  // The server answers with a mixin application class instead of the
-  // constructor of its superclass, which has the same name or none.
+  // A mixin application class has no constructors in the source. The target
+  // uses the constructor of its superclass with the same name, or without one.
   bool mayBeConstructor(Candidate constructor) =>
       !isResolved ||
       isMixinApplication &&
           {
             'new',
-            name.text,
+            ...name.targetNames,
           }.contains(constructor.symbol.declarationName(constructor.container));
   return {
     for (final definition in definitions)
