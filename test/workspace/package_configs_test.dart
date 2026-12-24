@@ -164,6 +164,7 @@ void main() {
       List<String> depDependencies = const [],
       String? pubCache = 'cache',
       String? flutterRoot,
+      String scanned = 'ws',
       bool inGraph = true,
     }) {
       write('$depRoot/lib/dep.dart', '');
@@ -193,8 +194,8 @@ void main() {
         }),
       );
       return packageConfigsWithPath(
-        rootPath: path('ws'),
-        analysisRoot: path('ws'),
+        rootPath: path(scanned),
+        analysisRoot: path(scanned),
       ).keys;
     }
 
@@ -234,16 +235,40 @@ void main() {
     });
 
     test('is returned when a file inside imports a file outside', () {
-      write('ws/tool/a.dart', "import '../lib/a.dart';");
-      expect(configsWith(depRoot: hosted), isEmpty);
-      write('ws/tool/a.dart', "import '../../shared/a.dart';");
-      expect(configsWith(depRoot: hosted), [path(inWorkspace)]);
-      write(
-        'ws/tool/a.dart',
-        "/// @docImport '../../shared/a.dart';\nlibrary;",
-      );
-      expect(configsWith(depRoot: hosted), [path(inWorkspace)]);
+      final directives = {
+        "import '../lib/a.dart';": isEmpty,
+        for (final outside in [
+          "import '../../shared/a.dart';",
+          "import '../' '../shared/a.dart';",
+          "import 'a.dart' if (dart.library.io) '../../shared/a.dart';",
+          "import '${p.toUri(path('shared/a.dart'))}';",
+          "import '${p.toUri(path('shared/a.dart')).path}';",
+          "/// @docImport '''../../shared/a.dart''';\nlibrary;",
+        ])
+          outside: [path(inWorkspace)],
+      };
+      expect({
+        for (final directive in directives.keys)
+          directive: () {
+            write('ws/tool/a.dart', directive);
+            return configsWith(depRoot: hosted);
+          }(),
+      }, directives);
     });
+
+    test(
+      'is returned when a file in a dot directory of the scanned package imports a file outside',
+      () {
+        write(
+          'ws/build/member/.github/a.dart',
+          "import '../../../../shared/a.dart';",
+        );
+        expect(configsWith(depRoot: hosted), isEmpty);
+        expect(configsWith(depRoot: hosted, scanned: 'ws/build/member'), [
+          path(inWorkspace),
+        ]);
+      },
+    );
 
     test('is returned when the graph does not have a package', () {
       expect(configsWith(depRoot: hosted, inGraph: false), [path(inWorkspace)]);
