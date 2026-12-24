@@ -156,12 +156,15 @@ final class Verdict {
         _translations(candidate) != null;
   }
 
-  /// Whether [candidate] is a member a subclass could override. A declaring
-  /// parameter is never removed anyway.
+  /// Whether [candidate] is a member a subclass could override. A static
+  /// member can't be overridden, though the server lists its namesakes in the
+  /// subclasses as implementations of it. A declaring parameter is never
+  /// removed anyway.
   bool canBeOverridden(Candidate candidate) => switch (candidate.symbol.kind) {
     .method || .property || .field =>
       candidate.container != null &&
           !candidate.isExtensionMember &&
+          !_sources.isStatic(candidate.path, candidate.symbol) &&
           !_isHeaderDeclaration(candidate),
     _ => false,
   };

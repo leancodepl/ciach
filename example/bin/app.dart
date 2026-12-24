@@ -8,6 +8,7 @@ import 'package:sample_pkg/scenarios/freezed_unions.dart';
 import 'package:sample_pkg/scenarios/local_functions.dart';
 import 'package:sample_pkg/scenarios/overrides.dart';
 import 'package:sample_pkg/scenarios/overrides_impl.dart';
+import 'package:sample_pkg/scenarios/overrides_static.dart';
 import 'package:sample_pkg/scenarios/self_references.dart';
 import 'package:sample_pkg/scenarios/serialization.dart';
 import 'package:sample_pkg/scenarios/transitive.dart';
@@ -54,6 +55,7 @@ void main() {
   Tap().drip();
   print([Dial(), Spigot(), const Meter(1), Pair()]);
   print(Mixed().live);
+  print(useStaticSubclass());
 
   // References ReferencedAsTypeOnly as a *type* only (never constructs it), so
   // the class stays USED while its constructor is reported unused.
