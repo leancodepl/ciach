@@ -43,7 +43,6 @@ import 'package:ciach/src/fetch/redirecting_factories.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
-import 'package:ciach/src/lsp/versioned_workarounds.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
@@ -337,17 +336,12 @@ class Ciach {
           .toList();
       _collector.reportSkipped();
       final scannedPaths = files.where(opened.contains).toSet();
-      if (client.needsWorkaround(.redirectingFactoryTargets)) {
-        _fetch.redirectUses =
-            await RedirectingFactories(
-              client: client,
-              sources: _sources,
-              candidates: perFile.flattened.toList(),
-              concurrency: options.concurrency,
-            ).usesIn(
-              dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot),
-            );
-      }
+      _fetch.redirectUses = await RedirectingFactories(
+        client: client,
+        sources: _sources,
+        candidates: perFile.flattened.toList(),
+        concurrency: options.concurrency,
+      ).usesIn(dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot));
 
       // Phase 2: check references for every candidate through a single global
       // pool, so the server stays saturated instead of stalling between files.

@@ -59,26 +59,6 @@ void main() {
       );
     },
   );
-
-  test(
-    '`redirectingFactoryTargets` is needed by a server before 3.14.0-75.0.dev',
-    () async {
-      expect(
-        await neededBy(.redirectingFactoryTargets, [
-          '3.13.7',
-          '3.14.0-52.0.dev',
-          '3.14.0-75.0.dev',
-          '3.14.0',
-        ]),
-        {
-          '3.13.7': true,
-          '3.14.0-52.0.dev': true,
-          '3.14.0-75.0.dev': false,
-          '3.14.0': false,
-        },
-      );
-    },
-  );
 }
 
 /// Whether a server that reports [version] needs [workaround].

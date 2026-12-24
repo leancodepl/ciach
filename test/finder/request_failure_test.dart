@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/verdict.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -42,12 +41,11 @@ environment:
 
   // The real language server, except that requests of [method] at line 1, or
   // at the zero-based [failingLines], fail like the Dart server's do (or, with
-  // [die], the server exits). With [version], it reports that version.
+  // [die], the server exits).
   String proxyDart({
     bool die = false,
     Set<int> failingLines = const {0},
     String method = 'textDocument/references',
-    String? version,
   }) {
     final proxy = File(p.join(tmp.path, 'proxy.dart'))
       ..writeAsStringSync('''
@@ -56,7 +54,6 @@ import 'dart:convert';
 import 'dart:io';
 
 const die = $die;
-const String? version = ${version?.let(_quoted)};
 
 /// Splits a Content-Length-framed stream into message bodies.
 Stream<String> frames(Stream<List<int>> input) async* {
@@ -78,15 +75,6 @@ Stream<String> frames(Stream<List<int>> input) async* {
   }
 }
 
-/// [body], with the version of the server replaced when it is the answer to
-/// `initialize`.
-String reporting(String body) => version == null
-    ? body
-    : body.replaceFirst(
-        RegExp(r'"serverInfo":\\{[^}]*\\}'),
-        '"serverInfo":{"name":"Dart","version":"\$version"}',
-      );
-
 void send(IOSink sink, String body) {
   final bytes = utf8.encode(body);
   sink.add(utf8.encode('Content-Length: \${bytes.length}\\r\\n\\r\\n'));
@@ -96,9 +84,7 @@ void send(IOSink sink, String body) {
 Future<void> main(List<String> args) async {
   final server = await Process.start(${_quoted(Platform.resolvedExecutable)}, args);
   server.stderr.listen(stderr.add);
-  unawaited(
-    frames(server.stdout).forEach((body) => send(stdout, reporting(body))),
-  );
+  unawaited(frames(server.stdout).forEach((body) => send(stdout, body)));
   unawaited(server.exitCode.then(exit));
   await for (final body in frames(stdin)) {
     final message = jsonDecode(body) as Map<String, Object?>;
@@ -171,8 +157,6 @@ class Unused {}
           dartExecutable: proxyDart(
             method: 'textDocument/definition',
             failingLines: const {2, 3},
-            // Later servers need no request to find the target.
-            version: '3.13.0',
           ),
         ),
       ).run();

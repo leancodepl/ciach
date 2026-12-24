@@ -71,6 +71,7 @@ void main() {
     RedirectingClass.implemented(),
     RedirectingClass.commented(),
     RedirectingClass.mixedIn(),
+    RedirectingClass.mixedInUnnamed(1),
     RedirectingClass.primary(1),
     RedirectingClass.sameNameAlias(),
     ImplementingClass(),

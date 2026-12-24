@@ -62,6 +62,18 @@ class MixedInTarget<T extends ({int field})> = MixedInMiddle
     with EmptyMixin
     implements RedirectingClass;
 
+/// The factory `RedirectingClass.mixedInUnnamed` uses the constructor through
+/// `MixedInUnnamedTarget` -> USED.
+class MixedInUnnamedBase {
+  MixedInUnnamedBase(int read) {
+    print(read);
+  }
+}
+
+class MixedInUnnamedTarget = MixedInUnnamedBase
+    with EmptyMixin
+    implements RedirectingClass;
+
 class CommentedTarget implements RedirectingClass {}
 
 class SameNameTarget implements RedirectingClass {}
