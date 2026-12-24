@@ -94,6 +94,11 @@ final class Candidate {
 
   bool get isExtensionMember => containerSymbol?.kind == .namespace;
 
+  /// Whether this is a function that a member of [container] declares in its
+  /// body. The server calls such a function a function, and a member a method.
+  bool get isLocalFunctionOfMember =>
+      container != null && outline.element.kind == .function;
+
   /// Whether this is a member that other code can use only when it can use the
   /// type that declares it. Code uses the members of an extension without
   /// naming it, and only the library of a private name can use it.
