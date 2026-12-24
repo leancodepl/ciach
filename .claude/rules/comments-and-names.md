@@ -18,9 +18,9 @@ paths:
   `@DarkPreview()` for a subclass of `Preview`.
 - Keep a doc comment about as short as those of its neighbors. Don't add doc
   comments that the member's siblings lack or that repeat the name, and don't
-  describe the internal steps or why a caller needs the member. Leave the
-  evidence for a claim, such as the SDK code that you read, to the pull
-  request.
+  restate the body, describe the internal steps or say why a caller needs the
+  member. Leave the evidence for a claim, such as the SDK code that you read,
+  to the pull request.
 - Don't send the reader to a declaration in another file ("See [filesUnder]
   for …"). Repeat a shared fragment with `{@template ciach.name}` and
   `{@macro ciach.name}`.
