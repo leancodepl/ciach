@@ -458,17 +458,7 @@ final class Settler {
       ..removeWhere(
         (i) => reportOnlyTypes.containsKey(candidates[i].containerKey),
       );
-    // Removing every value of an enum is safe only together with the enum, so
-    // it says nothing about a later round in which the enum stays.
-    final removableTypes = {
-      for (final i in removable)
-        if (candidates[i].isType) candidates[i].key,
-    };
-    _removableBefore.addAll(
-      removable.whereNot(
-        (i) => removableTypes.contains(candidates[i].containerKey),
-      ),
-    );
+    _removableBefore.addAll(removableWhileTypeStays(candidates, removable));
     for (final (:candidate, :finding) in await _clauseOnly.findings(
       client,
       candidates,
