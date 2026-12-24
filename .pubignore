@@ -8,7 +8,8 @@ pubspec.lock
 # The landing page is not part of the published package.
 website/
 
-# Repository-only analyzer plugin and changelog check.
+# Repository-only analyzer plugin, changelog check and ciach settings.
+/ciach.yaml
 tool/
 test/tool/check_changelog_test.dart
 CLAUDE.md
