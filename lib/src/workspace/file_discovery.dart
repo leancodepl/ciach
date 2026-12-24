@@ -48,11 +48,9 @@ typedef DiscoveredDartFiles = ({
   /// Files whose declarations are scanned and reported as candidates.
   List<String> candidates,
 
-  /// Generated files excluded from [candidates] but still opened to keep the
-  /// analysis server's units warm, so a declaration referenced *only* from
-  /// generated code isn't misreported as unused. Files marked
-  /// `// ciach:ignore-file` are among them, even when generated files are
-  /// candidates. So are the files of [inDotDirs].
+  /// Files that aren't scanned but still opened, so that a declaration used
+  /// only in them isn't reported as unused: generated files, unless they are
+  /// [candidates], and the files of [ignored] and [inDotDirs].
   List<String> warmOnly,
 
   /// The files of [warmOnly] that a `// ciach:ignore-file` marker put there.
@@ -73,8 +71,8 @@ typedef DiscoveredDartFiles = ({
 /// Results are returned as absolute file paths, sorted for stable output.
 ///
 /// The include/exclude globs deliberately don't filter the generated files: a
-/// reference can live in a generated file the user isn't scanning. The exclude
-/// globs do filter the files in directories such as `.github`. Skipped
+/// reference can live in a generated file the user isn't scanning. An exclude
+/// glob leaves out files in directories such as `.github` altogether. Skipped
 /// directories (`build/`, `.dart_tool/`, …) are left out of both.
 DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   // Already absolute and normalized: `FinderOptions` is the only way in.
