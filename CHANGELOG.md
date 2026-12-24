@@ -46,6 +46,9 @@
 - Stop reporting code in directories whose name starts with a dot, such as
   `.github`, and skip the git worktrees in them.
   ([#235](https://github.com/leancodepl/ciach/pull/235))
+- Stop listing an extension as referenced only from doc comments when one of its
+  members is used.
+  ([#236](https://github.com/leancodepl/ciach/pull/236))
 
 ## 0.8.0
 

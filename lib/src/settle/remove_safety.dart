@@ -30,12 +30,15 @@ typedef SuperclassNeedsArguments = Future<bool> Function(Candidate cls);
 ///   and is suppressed entirely rather than reported.
 /// * [deadExtensions] — extensions nothing names and every member of which is
 ///   dead: reported and removed whole, like a dead class.
+/// * [usedExtensions] — extensions with a member that code uses or that wasn't
+///   checked.
 class RemoveSafety {
   const RemoveSafety({
     required this.emptiedEnums,
     required this.blockedCtorClasses,
     required this.enumValuesIterated,
     required this.deadExtensions,
+    required this.usedExtensions,
   });
 
   static Future<RemoveSafety> analyze(
@@ -48,7 +51,7 @@ class RemoveSafety {
   ) async {
     final tally = _Tally(sources);
     for (final (i, candidate) in candidates.indexed) {
-      tally.add(candidate, refsByCandidate[i], unused: statuses[i] == .unused);
+      tally.add(candidate, refsByCandidate[i], statuses[i]);
     }
 
     // Conservative: if the enum-type candidate is missing we cannot prove the
@@ -87,6 +90,11 @@ class RemoveSafety {
       blockedCtorClasses: blockedCtorClasses,
       enumValuesIterated: tally.enumValuesIterated,
       deadExtensions: deadExtensions,
+      usedExtensions: {
+        for (final MapEntry(:key, value: total)
+            in tally.extensionMemberTotal.entries)
+          if ((tally.extensionMemberWithoutUse[key] ?? 0) != total) key,
+      },
     );
   }
 
@@ -94,6 +102,7 @@ class RemoveSafety {
   final Set<DeclKey> blockedCtorClasses;
   final Set<DeclKey> enumValuesIterated;
   final Set<DeclKey> deadExtensions;
+  final Set<DeclKey> usedExtensions;
 }
 
 final class _Tally {
@@ -109,13 +118,20 @@ final class _Tally {
   final extensionMemberTotal = <DeclKey, int>{};
   final extensionMemberDead = <DeclKey, int>{};
 
-  void add(Candidate candidate, List<Location> refs, {required bool unused}) {
+  /// Like [extensionMemberDead], with the members that doc comments mention.
+  final extensionMemberWithoutUse = <DeclKey, int>{};
+
+  void add(Candidate candidate, List<Location> refs, RefStatus status) {
     final symbol = candidate.symbol;
+    final unused = status == .unused;
     if (candidate.containerKey case final key?
         when candidate.isExtensionMember &&
             !candidate.isLocalFunctionOfMember &&
-            unused) {
-      extensionMemberDead.update(key, (n) => n + 1, ifAbsent: () => 1);
+            status != .used) {
+      extensionMemberWithoutUse.update(key, (n) => n + 1, ifAbsent: () => 1);
+      if (unused) {
+        extensionMemberDead.update(key, (n) => n + 1, ifAbsent: () => 1);
+      }
     }
     if (candidate.isExtension) {
       // Unnamed extensions on one type share a key; merging can only keep.
