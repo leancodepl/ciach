@@ -43,6 +43,10 @@ Set<String> dartFilesUnder({
     ...scanPackageTree(analysisRoot, skipUnlistable: true).dartFiles,
 };
 
+/// The package config that `dart pub get` writes for the package in [dir].
+File packageConfigFile(String dir) =>
+    .new(p.join(dir, '.dart_tool', 'package_config.json'));
+
 /// The text of the file at [path]; `null` when it cannot be read, after
 /// passing the exception to [onUnreadable].
 String? readSource(
@@ -91,7 +95,7 @@ final class PackageResolver {
   /// The package config of [dir] and the directory that holds it. The config is
   /// `null` when it can't be read.
   ({String dir, PackageConfig? config})? _findConfig(String dir) {
-    final file = _configFile(dir);
+    final file = packageConfigFile(dir);
     final parent = p.dirname(dir);
     return switch ((file.existsSync(), parent == dir)) {
       (true, _) => (dir: dir, config: _read(file)),
@@ -125,7 +129,7 @@ final class PackageResolver {
   /// lists it. A parent package's config doesn't count, because it doesn't
   /// include this package's dev_dependencies.
   bool isResolved(String root) =>
-      _configFile(root).existsSync() || workspaceRootOf(root) != null;
+      packageConfigFile(root).existsSync() || workspaceRootOf(root) != null;
 
   /// The root of the pub workspace that the package at [root] is a member of.
   /// In nested workspaces, this is the outermost one, the only one with a
@@ -147,9 +151,6 @@ final class PackageResolver {
       _ => null,
     };
   }
-
-  static File _configFile(String dir) =>
-      .new(p.join(dir, '.dart_tool', 'package_config.json'));
 
   /// [file] parsed, skipping malformed entries; `null` when unreadable.
   static PackageConfig? _read(File file) {
