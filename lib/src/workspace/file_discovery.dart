@@ -60,8 +60,8 @@ typedef DiscoveredDartFiles = ({
   List<String> ignored,
 
   /// The files of [warmOnly] below a directory whose name starts with a dot,
-  /// such as `.github`. Like `dart analyze`, ciach reports nothing in them, but
-  /// their uses count.
+  /// such as `.github`, that no include glob names. Like `dart analyze`, ciach
+  /// reports nothing in them, but their uses count.
   List<String> inDotDirs,
 });
 
@@ -83,6 +83,10 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   final context = p.Context(style: .posix);
 
   final includeGlobs = _globs(options.includeGlobs, context);
+  final dotIncludeGlobs = _globs(
+    options.includeGlobs.where(_dotDirPattern.hasMatch),
+    context,
+  );
   final excludeGlobs = _globs(options.excludeGlobs, context);
   final generatedGlobs = _globs(options.additionalGeneratedGlobs, context);
 
@@ -96,7 +100,8 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   for (final path in dartFiles) {
     // In POSIX form so globs behave predictably.
     final relative = relativePosix(path, rootPath);
-    if (_isInDotDir(relative)) {
+    if (_isInDotDir(relative) &&
+        dotIncludeGlobs.none((glob) => glob.matches(relative))) {
       if (excludeGlobs.none((glob) => glob.matches(relative))) {
         warmOnly.add(path);
         inDotDirs.add(path);
@@ -141,7 +146,7 @@ bool _isSelected(String relative, List<Glob> include, List<Glob> exclude) =>
     (include.isEmpty || include.any((glob) => glob.matches(relative))) &&
     exclude.none((glob) => glob.matches(relative));
 
-List<Glob> _globs(List<String> patterns, p.Context context) => [
+List<Glob> _globs(Iterable<String> patterns, p.Context context) => [
   for (final pattern in patterns) .new(pattern, context: context),
 ];
 
@@ -149,6 +154,11 @@ List<Glob> _globs(List<String> patterns, p.Context context) => [
 /// a dot.
 bool _isInDotDir(String relativePath) =>
     p.posix.split(p.posix.dirname(relativePath)).any(_isDotDir);
+
+/// Matches a glob that names a directory with a dot, such as `.github/**` or
+/// `{lib,.github}/**`. `**` alone matches such directories too, but doesn't ask
+/// for them.
+final _dotDirPattern = RegExp(r'(?:^|/)(?:\{(?:[^{}/]*,)?)?\.(?!\.?(?:/|$))');
 
 bool _isDotDir(String name) => name.startsWith('.') && name != '.';
 

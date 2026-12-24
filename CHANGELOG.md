@@ -31,9 +31,21 @@
 - Fix `--remove` breaking the build by deleting a constructor that a field
   without an initializer needs. The report names the field.
   ([#226](https://github.com/leancodepl/ciach/pull/226))
+- Fix `--remove` deleting a used extension, mixin or class when one of its
+  methods declares a function in its body.
+  ([#228](https://github.com/leancodepl/ciach/pull/228))
+- Fix `--remove` deleting a used static member of a subclass because it has the
+  name of an unused static member of the superclass.
+  ([#232](https://github.com/leancodepl/ciach/pull/232))
+- Fix `--remove` leaving an enum without values when only a constructor that it
+  keeps uses the enum.
+  ([#233](https://github.com/leancodepl/ciach/pull/233))
+- Fix `--remove` deleting a class that only a redirecting factory in another
+  file, such as `factory Shape() = Circle;`, uses.
+  ([#234](https://github.com/leancodepl/ciach/pull/234))
 - Stop reporting code in directories whose name starts with a dot, such as
   `.github`, and skip the git worktrees in them.
-  ([#228](https://github.com/leancodepl/ciach/pull/228))
+  ([#235](https://github.com/leancodepl/ciach/pull/235))
 
 ## 0.8.0
 

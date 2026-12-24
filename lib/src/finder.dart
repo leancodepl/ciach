@@ -39,6 +39,7 @@ import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/freezed.dart';
 import 'package:ciach/src/fetch/candidate_references.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
+import 'package:ciach/src/fetch/redirecting_factories.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -334,6 +335,13 @@ class Ciach {
           .toList();
       _collector.reportSkipped();
       final scannedPaths = files.where(opened.contains).toSet();
+      _fetch.redirectUses = await findRedirectUses(
+        client: client,
+        sources: _sources,
+        paths: dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot),
+        candidates: perFile.flattened.toList(),
+        concurrency: options.concurrency,
+      );
 
       // Phase 2: check references for every candidate through a single global
       // pool, so the server stays saturated instead of stalling between files.

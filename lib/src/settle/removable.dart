@@ -20,8 +20,24 @@ Set<int> removableIndices(Map<UnusedDeclaration, int> candidateOf) => {
     if (!finding.removalBlocked) i,
 };
 
+/// Returns the indices in [removable] except those of the members of a type
+/// that is in [removable] too. Removing every value of an enum is safe only
+/// together with the enum, so it says nothing about a round in which the enum
+/// stays.
+Iterable<int> removableWhileTypeStays(
+  List<Candidate> candidates,
+  Set<int> removable,
+) {
+  final types = {
+    for (final i in removable)
+      if (candidates[i].isType) candidates[i].key,
+  };
+  return removable.whereNot((i) => types.contains(candidates[i].containerKey));
+}
+
 /// Returns, by key, each class, mixin or extension with a member in
 /// [removable]: its outline, and how many of its members are in [removable].
+/// A local function is not a member.
 Map<DeclKey, ({Outline? outline, int removable})> removableMembers(
   List<Candidate> candidates,
   Set<int> removable,
@@ -29,6 +45,7 @@ Map<DeclKey, ({Outline? outline, int removable})> removableMembers(
   for (final MapEntry(:key, value: members)
       in removable
           .map((i) => candidates[i])
+          .whereNot((candidate) => candidate.isLocalFunctionOfMember)
           .groupListsBy((candidate) => candidate.containerKey)
           .entries)
     ?key: (outline: members.first.containerOutline, removable: members.length),

@@ -235,6 +235,27 @@ class DefaultFirebaseOptions {}
       expect(rel(result.inDotDirs), contains('.github/sub/tool.dart'));
     });
 
+    for (final pattern in ['.github/**', '{lib,.github}/**']) {
+      test('the include glob `$pattern` scans a file', () {
+        final result = discoverDartFilesSplit(
+          .new(rootPath: tempDir.path, includeGlobs: [pattern]),
+        );
+
+        expect(rel(result.candidates), contains('.github/scripts/check.dart'));
+        expect(result.inDotDirs, isEmpty);
+      });
+    }
+
+    for (final pattern in ['**', '**/*{.g,.dart}', '**/scripts/**']) {
+      test('the include glob `$pattern` does not scan a file', () {
+        final result = discoverDartFilesSplit(
+          .new(rootPath: tempDir.path, includeGlobs: [pattern]),
+        );
+
+        expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
+      });
+    }
+
     test('an excluded file is not opened', () {
       final result = discoverDartFilesSplit(
         .new(rootPath: tempDir.path, excludeGlobs: ['.github/**']),
