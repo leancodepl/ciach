@@ -23,6 +23,8 @@
   ([#220](https://github.com/leancodepl/ciach/pull/220))
 - Report fields that code sets but never reads. `--remove` keeps them.
   ([#221](https://github.com/leancodepl/ciach/pull/221))
+- Scan packages with many private types, such as Flutter apps, faster.
+  ([#223](https://github.com/leancodepl/ciach/pull/223))
 
 ## 0.8.0
 
