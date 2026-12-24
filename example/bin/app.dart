@@ -6,6 +6,8 @@ import 'package:sample_pkg/private_ctors.dart';
 import 'package:sample_pkg/scenarios/doc_only_types.dart';
 import 'package:sample_pkg/scenarios/freezed_unions.dart';
 import 'package:sample_pkg/scenarios/local_functions.dart';
+import 'package:sample_pkg/scenarios/mixin_applications.dart';
+import 'package:sample_pkg/scenarios/mixin_applications_superclasses.dart';
 import 'package:sample_pkg/scenarios/overrides.dart';
 import 'package:sample_pkg/scenarios/overrides_impl.dart';
 import 'package:sample_pkg/scenarios/overrides_static.dart';
@@ -59,6 +61,8 @@ void main() {
   print([Dial(), Spigot(), const Meter(1), Pair()]);
   print(Mixed().live);
   print(useStaticSubclass());
+  print(useMixinApplications());
+  UncalledBase.run();
 
   // Calls every redirecting factory but `RedirectingClass.dead`.
   print([

@@ -49,6 +49,9 @@
 - Stop listing an extension as referenced only from doc comments when one of its
   members is used.
   ([#236](https://github.com/leancodepl/ciach/pull/236))
+- Fix `--remove` deleting a constructor that code uses only through a class such
+  as `class Mix = Base with M;`.
+  ([#237](https://github.com/leancodepl/ciach/pull/237))
 
 ## 0.8.0
 
