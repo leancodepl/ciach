@@ -1,3 +1,5 @@
-# The scenarios in example/ hold unused code on purpose.
 exclude:
+  # The scenarios hold unused code on purpose.
   - example/**
+  # Claude Code keeps worktrees of this repository here.
+  - .claude/**
