@@ -124,8 +124,8 @@ final class Settler {
     concurrency: options.concurrency,
   );
 
-  /// Candidates an earlier round found removable, less the members of a type
-  /// that was removable itself. A group guard (every value of an enum, every
+  /// The candidates that an earlier round found removable, except the members
+  /// of a type that was removable in the same round. A group guard (every value of an enum, every
   /// constructor of a class) doesn't block them later: the members that joined
   /// the group since stay blocked, so the group isn't emptied, and removing
   /// these alone was safe. Otherwise blocking one would revive what only it
