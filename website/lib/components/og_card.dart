@@ -18,11 +18,13 @@ part 'og_card.scopes.dart';
 /// not part of any page, so it carries its own sizing rules instead of adding
 /// them to the site's stylesheet.
 @scopedCss
+// ciach:ignore
 class const OgCard({super.key}) extends StatelessComponent {
   static const width = 1200;
   static const height = 630;
 
   /// Font families the card must have loaded before it is rendered.
+  // ciach:ignore
   static const fonts = ['Space Grotesk', 'JetBrains Mono'];
 
   static const _class = _$OgCardScope;
