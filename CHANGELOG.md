@@ -25,6 +25,7 @@
   ([#221](https://github.com/leancodepl/ciach/pull/221))
 - List under "Not analyzed" the files and directories whose uses ciach can't
   count because it can't read them.
+  ([#222](https://github.com/leancodepl/ciach/pull/222))
 
 ## 0.8.0
 
