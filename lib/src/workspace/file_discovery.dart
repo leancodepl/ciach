@@ -61,15 +61,11 @@ typedef DiscoveredDartFiles = ({
 
 /// Discovers the `.dart` files under the configured root that should be
 /// scanned for declarations, honoring include/exclude globs and
-/// generated-file rules.
-///
-/// Results are returned as absolute file paths, sorted for stable output.
-List<String> discoverDartFiles(FinderOptions options) =>
-    discoverDartFilesSplit(options).candidates;
-
-/// Like [discoverDartFiles], but also returns the excluded generated files as
+/// generated-file rules. The excluded generated files are returned as
 /// `warmOnly` (see [DiscoveredDartFiles]) so the caller can open them for
 /// reference resolution.
+///
+/// Results are returned as absolute file paths, sorted for stable output.
 ///
 /// The warm-only set is deliberately not filtered by include/exclude globs — a
 /// reference can live in a generated file the user isn't scanning — though
