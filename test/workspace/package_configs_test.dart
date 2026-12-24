@@ -149,7 +149,7 @@ void main() {
     Iterable<String> configsWith({
       required String depRoot,
       List<String> depDependencies = const [],
-      String pubCache = 'cache',
+      bool namesPubCache = true,
       bool inGraph = true,
     }) {
       write('$depRoot/lib/dep.dart', '');
@@ -158,7 +158,7 @@ void main() {
         jsonEncode({
           ...jsonDecode(packageConfig({'app': '.', 'dep': '../$depRoot'}))
               as Map<String, Object?>,
-          'pubCache': p.toUri(path(pubCache)).toString(),
+          if (namesPubCache) 'pubCache': p.toUri(path('cache')).toString(),
         }),
       );
       write(
@@ -195,6 +195,12 @@ void main() {
     test('is returned when a package outside may not declare a package', () {
       expect(configsWith(depRoot: 'dep'), [path(inWorkspace)]);
       expect(configsWith(depRoot: 'cache/git/dep'), [path(inWorkspace)]);
+    });
+
+    test('is returned when it does not name the pub cache', () {
+      expect(configsWith(depRoot: hosted, namesPubCache: false), [
+        path(inWorkspace),
+      ]);
     });
 
     test('is returned when the graph does not have a package', () {
