@@ -28,7 +28,15 @@ void main() {
         'NamedCallBase.new',
         'UncalledBase.new',
         'UncalledMixinApplication',
+        'UncalledSubclass.new',
       });
+      expect(
+        result.unused
+            .where((d) => d.removalBlocked)
+            .map((d) => d.qualifiedName),
+        ['UncalledSubclass.new'],
+        reason: 'the superclass needs an argument',
+      );
     },
   );
 }
