@@ -20,6 +20,12 @@ class AliasedSuperCallSubclass extends AliasedSuperCallMixinApplication {
 
 class ImplicitSuperCallSubclass extends ImplicitSuperCallMixinApplication {}
 
+class UncalledSubclass extends SuperCallMixinApplication {
+  /// Nothing calls it -> UNUSED, but without it, the class doesn't compile,
+  /// because the superclass needs an argument.
+  UncalledSubclass() : super(1);
+}
+
 List<Object> useMixinApplications() => [
   CalledMixinApplication(1),
   GenericMixinApplication<({int field})>(1),
@@ -31,4 +37,5 @@ List<Object> useMixinApplications() => [
   ImplicitSuperCallSubclass(),
   NamedCallMixinApplication<int>.named(),
   OuterNamedCallMixinApplication.named(),
+  (Object object) => object is UncalledSubclass,
 ];

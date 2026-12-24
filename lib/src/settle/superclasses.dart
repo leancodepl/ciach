@@ -1,4 +1,5 @@
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/fetch/mixin_applications.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -6,6 +7,7 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Location, Position;
 
@@ -13,9 +15,10 @@ import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Location, Position;
 /// constructor that replaces them calls `super()`, which compiles only if the
 /// superclass's unnamed constructor takes no required arguments.
 final class SuperclassChecks {
-  SuperclassChecks(this._client);
+  SuperclassChecks(this._client, this._mixinApplications);
 
   final LspClient _client;
+  final MixinApplications _mixinApplications;
 
   static const _unreadSuperclass =
       'Could not read the superclass; constructors reported, not removed.';
@@ -30,10 +33,13 @@ final class SuperclassChecks {
   Future<bool> needsConstructorArguments(Candidate cls) async {
     final Location? superclass;
     try {
-      superclass = await _client.superOf(
+      final declared = await _client.superOf(
         cls.uri,
         cls.symbol.selectionRange.start,
       );
+      // The outline of a mixin application class has no constructors.
+      superclass =
+          await declared?.let(_mixinApplications.superclassOf) ?? declared;
     } on LspRequestException catch (e) {
       recordProblem(
         _unreadSuperclass,

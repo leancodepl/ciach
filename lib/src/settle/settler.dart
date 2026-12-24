@@ -4,6 +4,7 @@ import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/conventions/freezed.dart';
 import 'package:ciach/src/fetch/cross_library_refs.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
+import 'package:ciach/src/fetch/mixin_applications.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/model/finder_options.dart';
@@ -148,9 +149,10 @@ final class Settler {
     required String rootPath,
     required String analysisRoot,
     required DynamicUses dynamicUses,
+    required MixinApplications mixinApplications,
     Set<Candidate> probed = const {},
   }) async {
-    final superclasses = SuperclassChecks(client);
+    final superclasses = SuperclassChecks(client, mixinApplications);
     final neededConstructors = NeededConstructors(
       signatures: .new(client),
       sources: _sources,
