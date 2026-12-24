@@ -11,9 +11,9 @@ changelog, pull request descriptions and review replies.
 - Give a sentence one idea. Short means fewer ideas, not fewer words per idea:
   split a sentence that stacks clauses.
 - Say things literally. Avoid stilted or figurative phrases such as "X, less
-  the Y", "gives way to", "is dead with", "reads as unused" or "knows a CI
-  runner from a terminal", and don't let a phrase that you like spread through
-  the pull request.
+  the Y", "every X but Y" (write "except"), "gives way to", "is dead with",
+  "reads as unused" or "knows a CI runner from a terminal", and don't let a
+  phrase that you like spread through the pull request.
 - Don't add a case with "so does", "so do", "so is" or "so are", also not as a
   sentence at the end of an existing comment. Rewrite the text so that one
   sentence names the cases, or repeat the verb: "ciach keeps a file that
