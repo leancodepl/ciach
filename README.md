@@ -132,7 +132,7 @@ opts back in at that cost.
 | `@JSExport`, and the public members of a `@JSExport` class | JavaScript can call them | — |
 | `test_…` methods of a `@reflectiveTest` class | they run through `dart:mirrors` | — |
 | Generated files | by filename, by a generated-code banner, by the [project config][docs-skips] and by `--generated-glob`. Still read, so a declaration used only from a `.g.dart` is not misreported | `--generated` |
-| Directories whose name starts with a dot, such as `.github` | `dart analyze` skips them too. Uses in them still count, except in `.dart_tool`, `.fvm`, `.git`, `.widget_preview` and git worktrees, such as those of Claude Code. To scan such a directory, pass its path | — |
+| Directories whose name starts with a dot, such as `.github` | `dart analyze` skips them too. Uses in them [still count][docs-skips] | — |
 | `build` and `node_modules` directories | tools write them | — |
 | `toJson()` | `jsonEncode(obj)` calls it by dynamic dispatch, leaving no reference | `--also tojson` |
 | Type parameters | always used within their scope | — |

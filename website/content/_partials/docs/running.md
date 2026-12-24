@@ -19,7 +19,7 @@ $ ciach -f github --set-exit-if-changed  # CI: annotations, non-zero on finds
 $ ciach --remove                         # delete findings, asks first
 ```
 
-Run `dart pub get` first in every package ciach scans, nested ones and ones in directories such as `.github` included. Otherwise ciach stops with exit code `2` and names the package; `--exclude` skips a nested package instead. In a pub workspace, `pub get` in the root covers every member.
+Run `dart pub get` first in every package ciach scans, including nested packages and those in directories such as `.github`. Otherwise ciach stops with exit code `2` and names the package; `--exclude` skips a nested package instead. In a pub workspace, `pub get` in the root covers every member.
 
 The report goes to stdout. Progress, `-v` output, warnings, errors and the `--remove` prompt go to stderr, so `ciach -f json | jq` works.
 

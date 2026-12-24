@@ -53,7 +53,7 @@ typedef DiscoveredDartFiles = ({
   /// analysis server's units warm, so a declaration referenced *only* from
   /// generated code isn't misreported as unused. Files marked
   /// `// ciach:ignore-file` are among them, even when generated files are
-  /// candidates.
+  /// candidates. So are the files of [inDotDirs].
   List<String> warmOnly,
 
   /// The files of [warmOnly] that a `// ciach:ignore-file` marker put there.
@@ -67,20 +67,16 @@ typedef DiscoveredDartFiles = ({
 
 /// Discovers the `.dart` files under the configured root that should be
 /// scanned for declarations, honoring include/exclude globs and
-/// generated-file rules.
-///
-/// Results are returned as absolute file paths, sorted for stable output.
-List<String> discoverDartFiles(FinderOptions options) =>
-    discoverDartFilesSplit(options).candidates;
-
-/// Like [discoverDartFiles], but also returns the excluded generated files as
+/// generated-file rules. The excluded generated files are returned as
 /// `warmOnly` (see [DiscoveredDartFiles]) so the caller can open them for
 /// reference resolution.
 ///
-/// The warm-only set is deliberately not filtered by include/exclude globs — a
-/// reference can live in a generated file the user isn't scanning — though the
-/// exclude globs leave out files in directories such as `.github`, and
-/// skipped directories (`build/`, `.dart_tool/`, …) are still excluded.
+/// Results are returned as absolute file paths, sorted for stable output.
+///
+/// The include/exclude globs deliberately don't filter the generated files: a
+/// reference can live in a generated file the user isn't scanning. The exclude
+/// globs do filter the files in directories such as `.github`. Skipped
+/// directories (`build/`, `.dart_tool/`, …) are left out of both.
 DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   // Already absolute and normalized: `FinderOptions` is the only way in.
   final rootPath = options.rootPath;
@@ -94,15 +90,14 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   final warmOnly = <String>[];
   final ignored = <String>[];
   final inDotDirs = <String>[];
-  for (final path in filesUnder(.new(rootPath))) {
-    if (!path.endsWith('.dart')) {
-      continue;
-    }
-
+  final dartFiles = filesUnder(
+    .new(rootPath),
+  ).where((path) => path.endsWith('.dart'));
+  for (final path in dartFiles) {
     // In POSIX form so globs behave predictably.
     final relative = relativePosix(path, rootPath);
     if (_isInDotDir(relative)) {
-      if (_isSelected(relative, const [], excludeGlobs)) {
+      if (excludeGlobs.none((glob) => glob.matches(relative))) {
         warmOnly.add(path);
         inDotDirs.add(path);
       }
@@ -218,9 +213,8 @@ String _read(File file) {
 }
 
 /// Every file under [dir], never entering a skipped directory. Below a
-/// directory whose name starts with a dot, a git worktree is skipped as well:
-/// it is a copy of the repository, such as one that Claude Code works in. Paths are
-/// absolute and normalized.
+/// directory whose name starts with a dot, it also skips git worktrees, which
+/// are copies of the repository. Paths are absolute and normalized.
 ///
 /// {@template ciach.on_unlistable}
 /// Throws a [FileSystemException] at a directory that can't be listed, such as

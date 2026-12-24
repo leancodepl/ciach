@@ -123,7 +123,7 @@ void main() {
       );
     });
 
-    test('throws also for a package in a dot directory', () {
+    test('throws for a package in a dot directory', () {
       write(
         'packages/ds/.dart_tool/package_config.json',
         packageConfig({'ds': '.'}),
