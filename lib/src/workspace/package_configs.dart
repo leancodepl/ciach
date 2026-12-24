@@ -7,6 +7,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
@@ -61,19 +62,26 @@ Map<String, String> packageConfigsWithPath({
 /// entered.
 Iterable<String> _analyzedDirectories(String dir, Set<String> entered) sync* {
   yield dir;
-  final List<Directory> children;
   try {
     if (!entered.add(Directory(dir).resolveSymbolicLinksSync())) {
       return;
     }
-    children = Directory(dir).listSync().whereType<Directory>().toList();
   } on FileSystemException {
     return;
   }
-  for (final child in children) {
-    if (!p.basename(child.path).startsWith('.')) {
+  for (final child in _entitiesIn(dir)) {
+    if (child is Directory && !p.basename(child.path).startsWith('.')) {
       yield* _analyzedDirectories(child.path, entered);
     }
+  }
+}
+
+/// The files and directories in [dir], or none when it can't be listed.
+List<FileSystemEntity> _entitiesIn(String dir) {
+  try {
+    return Directory(dir).listSync();
+  } on FileSystemException {
+    return const [];
   }
 }
 
@@ -91,45 +99,73 @@ String? _withPath(String path) {
   }
 }
 
-/// Whether a package outside the directory that [config] at [path] applies to
-/// may use a package in that directory. Also `true` when this can't be told.
+/// Whether a file outside the directory that [config] at [path] applies to may
+/// use a package in that directory. Also `true` when this can't be told.
 bool _isUsedFromOutside(String path, Map<String, Object?> config) {
   final dartTool = p.dirname(path);
+  final dir = p.dirname(dartTool);
   final dependencies = _dependencies(p.join(dartTool, 'package_graph.json'));
-  // Packages from pub and Flutter declare every package that they import. A
-  // package from a path or from git may leave one out.
-  final declaringRoots = [
-    if (config case {'pubCache': final String uri})
-      p.join(p.fromUri(uri), 'hosted'),
-    if (config case {'flutterRoot': final String uri}) p.fromUri(uri),
-  ];
   try {
+    // Packages from pub and Flutter declare every package that they import. A
+    // package from a path or from git may leave one out.
+    final declaringRoots = [
+      if (config['pubCache'] case final String uri)
+        p.join(_pathOf(uri), 'hosted'),
+      if (config['flutterRoot'] case final String uri) _pathOf(uri),
+    ];
     final rootOf = {
       for (final package in PackageConfig.parseJson(
         config,
         .file(path),
       ).packages)
-        package.name: p.fromUri(package.root),
+        package.name: _pathOf('${package.root}'),
     };
     final inside = {
       for (final MapEntry(key: name, value: root) in rootOf.entries)
-        if (_isWithin(p.dirname(dartTool), root)) name,
+        if (_isWithin(dir, root)) name,
     };
     return rootOf.entries.any(
-      (package) => switch (dependencies[package.key]) {
-        null => true,
-        _ when inside.contains(package.key) => false,
-        final names =>
-          names.any(inside.contains) ||
-              declaringRoots.none((root) => _isWithin(root, package.value)),
-      },
-    );
+          (package) => switch (dependencies[package.key]) {
+            null => true,
+            _ when inside.contains(package.key) => false,
+            final names =>
+              names.any(inside.contains) ||
+                  declaringRoots.none((root) => _isWithin(root, package.value)),
+          },
+        ) ||
+        _importsFromOutside(dir);
   } on FormatException {
     return true;
   } on FileSystemException {
     return true;
   }
 }
+
+/// Whether a Dart file in [dir] names a file outside [dir] by its path, such as
+/// in `import '../../shared.dart';`. That file uses the package config of [dir]
+/// too.
+bool _importsFromOutside(String dir) {
+  final files = {
+    for (final directory in _analyzedDirectories(dir, {}))
+      for (final entity in _entitiesIn(directory))
+        if (entity is File && p.extension(entity.path) == '.dart') entity.path,
+    ...filesUnder(.new(dir), onUnlistable: (_) {}),
+  };
+  return files.any(
+    (file) => Directive.allIn(readSource(file) ?? '')
+        .expand((directive) => directive.uris)
+        .map((uri) => Uri.file(file).resolve(uri.namedGroup('uri')!))
+        .any((uri) => uri.isScheme('file') && !p.isWithin(dir, p.fromUri(uri))),
+  );
+}
+
+/// The path of the `file:` URI [uri].
+///
+/// Throws a [FormatException] for any other URI.
+String _pathOf(String uri) => switch (Uri.parse(uri)) {
+  final uri when uri.isScheme('file') => p.fromUri(uri),
+  _ => throw FormatException('Not a file: URI', uri),
+};
 
 /// The dependencies of each package in the `package_graph.json` at [path],
 /// which `dart pub get` writes next to the package config.
