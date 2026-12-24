@@ -38,7 +38,7 @@ final _identifier = RegExp(r'[\w$]+');
 
 /// The name in the declaration of a mixin application class, such as `Mix` in
 /// `class Mix = Base with M;`, and what follows up to the `=`.
-final _mixinApplication = RegExp(r'(?<=\bclass\s+)[\w$]+\s*(?:<[^{;]*>)?\s*=');
+final _mixinApplication = RegExp(r'(?<=\bclass\s+)[\w$]+\s*(?:<[^;]*>)?\s*=');
 
 const _unresolvedTarget =
     'Could not resolve the target of a redirecting factory; the declarations it may name are kept.';
