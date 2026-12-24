@@ -43,20 +43,15 @@ void main() {
     return node!;
   }
 
-  SemanticToken token(
-    int line,
-    int character,
-    String text,
-    String type, {
-    Set<String> modifiers = const {},
-  }) => .new(
-    line: line,
-    character: character,
-    length: text.length,
-    type: type,
-    modifiers: modifiers,
-    text: text,
-  );
+  SemanticToken token(int line, int character, String text, String type) =>
+      .new(
+        line: line,
+        character: character,
+        length: text.length,
+        type: type,
+        modifiers: const {},
+        text: text,
+      );
 
   /// Loads [source] into [sources] with the given tokens and node chains.
   void load(

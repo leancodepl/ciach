@@ -19,7 +19,6 @@ void main() {
     bool ansi = false,
     int? width,
     List<String> answers = const [],
-    bool interactive = true,
   }) {
     final pending = [...answers];
     return .new(
@@ -28,7 +27,7 @@ void main() {
       outSupportsAnsi: ansi,
       errSupportsAnsi: ansi,
       width: width,
-      interactive: interactive,
+      interactive: true,
       readLine: () => pending.isEmpty ? null : pending.removeAt(0),
     );
   }
