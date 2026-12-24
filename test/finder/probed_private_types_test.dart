@@ -6,11 +6,14 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:io';
+
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
 import 'package:test/test.dart';
 
+import '../support/ciach_kernel.dart';
 import '../support/temp_package.dart';
 
 /// Runs the finder on a library in three files. `lib/kept.dart` declares the
@@ -201,15 +204,13 @@ void show() => print(_Kept(copied: 1, read: 2).copyWith(read: 3).read);
   test(
     'finishes when the alternatives of a pattern declare a variable with the name of a field',
     () async {
-      final result = await Ciach(
-        .new(
-          rootPath: writeLibrary(
-            members: '''
+      final rootPath = writeLibrary(
+        members: '''
   _Kept(this.value);
 
   final int value;
 ''',
-            named: '''
+        named: '''
 class _Other {
   _Other(this.value);
 
@@ -222,15 +223,33 @@ void show(Object object) {
   }
 }
 ''',
-            calls: '''
+        calls: '''
   show(_Kept(1));
   show(_Other(2));
 ''',
-          ),
-        ),
-      ).run();
+      );
 
-      expect(result.unused, isEmpty);
+      // A scan that never ends blocks its isolate, and a timeout in that
+      // isolate never fires. A separate process can be killed.
+      final process = await Process.start(Platform.resolvedExecutable, [
+        await compileCiachKernel(),
+        rootPath,
+        '--set-exit-if-changed',
+      ]);
+      final output = Future.wait([
+        process.stdout.transform(systemEncoding.decoder).join(),
+        process.stderr.transform(systemEncoding.decoder).join(),
+      ]);
+      const limit = Duration(seconds: 60);
+      final exitCode = await process.exitCode.timeout(
+        limit,
+        onTimeout: () {
+          process.kill(.sigkill);
+          fail('The scan did not end in ${limit.inSeconds} seconds.');
+        },
+      );
+
+      expect(exitCode, 0, reason: (await output).join('\n'));
     },
   );
 
