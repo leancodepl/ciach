@@ -15,19 +15,11 @@ Span? spanFor(
   List<String> lines,
   int Function(int line, int column) offsetOf,
 ) {
-  final range = decl.range;
-  final baseEnd = offsetOf(range.endLine, range.endColumn);
-  final fullStart = startWithIndentation(decl.fullRange, lines, offsetOf);
-
-  var start = fullStart;
-  var end = baseEnd;
+  var start = startWithIndentation(decl.fullRange, lines, offsetOf);
+  var end = offsetOf(decl.range.endLine, decl.range.endColumn);
 
   if (decl.isEnumValue) {
-    (:start, :end) = _extendEnumValue(
-      content,
-      valueStart: fullStart,
-      baseEnd: baseEnd,
-    );
+    (:start, :end) = _extendEnumValue(content, valueStart: start, baseEnd: end);
   } else if (end < content.length && content[end] == ';') {
     // Some whole-node kinds (bodyless constructors, arrow-bodied members)
     // don't include their terminating `;` in the range.
