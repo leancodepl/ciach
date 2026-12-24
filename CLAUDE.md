@@ -29,10 +29,9 @@ comment that says why.
 
 Run `dart run tool/presubmit.dart` before you push. It runs the checks that CI
 runs in the root, in `tool/ciach_lints/` and, when the branch changes it, in
-`website/`, and the changelog check. Use the
-newest patch of the SDK line in the `sdk:` of `.github/workflows/test.yml`;
-the script fails on another line. A hook formats each Dart file that you
-edit.
+`website/`, and the changelog check. Use the latest stable Dart, which CI
+installs; the script fails on another minor version. A hook formats each Dart
+file that you edit.
 
 ## What ciach must never do
 
