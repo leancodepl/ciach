@@ -64,43 +64,43 @@ final class UnsuppliedParameters {
     await _fetch.fetchArgumentLists(_client, [
       for (final function in called) ...function.calls,
     ]);
-    final passing = [
-      for (final (:owner, :parameters, :calls) in called)
-        (
-          owner: owner,
-          parameters: parameters,
-          calls: calls.where((call) => _mayPassAny(parameters, call)).toList(),
-        ),
-    ];
     await _fetch.fetchArguments(_client, [
-      for (final function in passing) ...function.calls,
+      for (final function in called) ..._callsThatMayPassAny(function),
     ]);
-    final unsupplied = await mapPooled(passing, _concurrency, _unsupplied);
-    return [
-      for (final (i, (:owner, parameters: _, :calls)) in called.indexed)
-        (owner: owner, parameters: unsupplied[i], calls: calls),
-    ];
+    return await mapPooled(
+      called,
+      _concurrency,
+      (function) async => (
+        owner: function.owner,
+        parameters: await _unsupplied(function),
+        calls: function.calls,
+      ),
+    );
   }
 
-  /// Whether [call] may pass one of [parameters]. It passes none when all of
-  /// them are named and the text of its arguments has none of their names. The
-  /// syntax of such arguments isn't requested, because a request for every
-  /// call takes long.
-  bool _mayPassAny(List<OptionalParameter> parameters, Location call) {
-    final text = _sources
-        .argumentListOf(call)
-        ?.let((list) => _sources.textOf(SourceIndex.pathOf(call.uri), list));
-    return text == null ||
-        parameters.any((p) => !p.isNamed || text.contains(p.label));
+  /// The calls of [function] that may pass one of its parameters. A call
+  /// passes none of them when they are all named and the text of its arguments
+  /// contains none of their names, so the syntax of those arguments isn't
+  /// needed.
+  List<Location> _callsThatMayPassAny(OptionalParameters function) {
+    final (owner: _, :parameters, :calls) = function;
+    if (!parameters.every((parameter) => parameter.isNamed)) {
+      return calls;
+    }
+    return calls.where((call) {
+      final arguments = _sources
+          .argumentListOf(call)
+          ?.let((list) => _sources.textOf(SourceIndex.pathOf(call.uri), list));
+      return arguments == null ||
+          parameters.any((parameter) => arguments.contains(parameter.label));
+    }).toList();
   }
 
-  /// The parameters of [function] that none of its calls passes. The calls may
-  /// leave out those for which [_mayPassAny] is `false`.
   Future<List<OptionalParameter>> _unsupplied(
     OptionalParameters function,
   ) async {
-    final (:owner, :parameters, :calls) = function;
-    final arguments = _sources.argumentsOfAll(calls);
+    final (:owner, :parameters, calls: _) = function;
+    final arguments = _sources.argumentsOfAll(_callsThatMayPassAny(function));
     if (arguments == null) {
       return const [];
     }
