@@ -22,6 +22,9 @@ it wants. These rules cover what they can't check.
 - A type that has its own name and meaning, such as `QualifiedMember`, is a
   class, not a record typedef. Never model data as a preformatted string
   whose format a comment describes, or as parallel lists indexed by an int.
+- Give a record type with more than two fields a typedef with named fields,
+  also when it is only a map's key: `<_ProblemKey, AnalysisProblem>{}`, not
+  `<(String, String, int?), AnalysisProblem>{}`.
 - Pass typed values, such as a `ClassName`, through an API, and turn them
   into strings only where they are printed. Group related constants in an
   enum.

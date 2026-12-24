@@ -14,6 +14,16 @@ final _log = Logger('ciach.finder');
 /// read, so that code that only they use is reported as unused.
 const usesNotCounted = 'Could not read these; uses in them are not counted.';
 
+/// The fields of an [AnalysisProblem] that tell it from another one.
+typedef _ProblemKey = ({
+  String summary,
+  String cause,
+  String filePath,
+  int? line,
+  int? column,
+  String? name,
+});
+
 /// Collects the [AnalysisProblem]s of one run. Code inside [collect] reports
 /// through [recordProblem]; concurrent runs stay separate.
 final class ProblemCollector {
@@ -22,8 +32,7 @@ final class ProblemCollector {
   /// Problem paths are relative to this.
   final String rootPath;
 
-  final _problems =
-      <(String, String, String, int?, int?, String?), AnalysisProblem>{};
+  final _problems = <_ProblemKey, AnalysisProblem>{};
 
   /// The problems, in order. One that is recorded several times, such as a
   /// file that can't be read at two stages of the run, is listed once.
@@ -65,12 +74,12 @@ void recordProblem(
     name: name,
   );
   collector?._problems.putIfAbsent((
-    problem.summary,
-    problem.cause,
-    problem.filePath,
-    problem.line,
-    problem.column,
-    problem.name,
+    summary: problem.summary,
+    cause: problem.cause,
+    filePath: problem.filePath,
+    line: problem.line,
+    column: problem.column,
+    name: problem.name,
   ), () => problem);
   _log.fine(problem);
 }
