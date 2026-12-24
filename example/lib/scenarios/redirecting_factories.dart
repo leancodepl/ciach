@@ -1,6 +1,6 @@
 // Redirecting factories to classes that this file names nowhere else. The
 // analysis server doesn't report such a use, so ciach has to find it. Every
-// factory but `RedirectingClass.dead` is called from bin/app.dart.
+// factory except `RedirectingClass.dead` is called from bin/app.dart.
 
 import 'package:sample_pkg/scenarios/redirecting_factories_alias.dart';
 import 'package:sample_pkg/scenarios/redirecting_factories_prefixed.dart'
