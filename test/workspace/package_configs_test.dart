@@ -143,4 +143,73 @@ void main() {
       isEmpty,
     );
   });
+
+  group('a package config with a package graph', () {
+    // `app` is in the directory of the package config, `dep` isn't.
+    Iterable<String> configsWith({
+      required String depRoot,
+      List<String> depDependencies = const [],
+      String pubCache = 'cache',
+      bool inGraph = true,
+    }) {
+      write('$depRoot/lib/dep.dart', '');
+      write(
+        inWorkspace,
+        jsonEncode({
+          ...jsonDecode(packageConfig({'app': '.', 'dep': '../$depRoot'}))
+              as Map<String, Object?>,
+          'pubCache': p.toUri(path(pubCache)).toString(),
+        }),
+      );
+      write(
+        'ws/.dart_tool/package_graph.json',
+        jsonEncode({
+          'packages': [
+            {
+              'name': 'app',
+              'dependencies': ['dep'],
+            },
+            if (inGraph) {'name': 'dep', 'dependencies': depDependencies},
+          ],
+        }),
+      );
+      return packageConfigsWithPath(
+        rootPath: path('ws'),
+        analysisRoot: path('ws'),
+      ).keys;
+    }
+
+    const hosted = 'cache/hosted/pub.dev/dep-1.0.0';
+
+    test('is left out when no package outside can use a package inside', () {
+      expect(configsWith(depRoot: hosted), isEmpty);
+      expect(configsWith(depRoot: 'ws/packages/dep'), isEmpty);
+    });
+
+    test('is returned when a hosted package depends on a package inside', () {
+      expect(configsWith(depRoot: hosted, depDependencies: const ['app']), [
+        path(inWorkspace),
+      ]);
+    });
+
+    test('is returned when a package outside may not declare a package', () {
+      expect(configsWith(depRoot: 'dep'), [path(inWorkspace)]);
+      expect(configsWith(depRoot: 'cache/git/dep'), [path(inWorkspace)]);
+    });
+
+    test('is returned when the graph does not have a package', () {
+      expect(configsWith(depRoot: hosted, inGraph: false), [path(inWorkspace)]);
+    });
+
+    test(
+      'is returned when a package inside is a link to a directory outside',
+      () {
+        write('real/dep/lib/dep.dart', '');
+        Directory(path('ws')).createSync();
+        Link(path('ws/packages')).createSync(path('real'));
+        expect(configsWith(depRoot: 'ws/packages/dep'), [path(inWorkspace)]);
+      },
+      testOn: '!windows',
+    );
+  });
 }
