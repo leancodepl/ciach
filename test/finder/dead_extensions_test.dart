@@ -92,6 +92,7 @@ void main() {
         'LinkedWithLinkedMember',
         'LinkedWithLinkedMember.linked',
         'LinkedEmpty',
+        'LinkedNamesake.LinkedWithUse',
       ]);
       expect(result.unused.map((d) => d.qualifiedName), [
         'LinkedWithUse.stale',

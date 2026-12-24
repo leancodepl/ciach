@@ -30,8 +30,7 @@ typedef SuperclassNeedsArguments = Future<bool> Function(Candidate cls);
 ///   and is suppressed entirely rather than reported.
 /// * [deadExtensions] — extensions nothing names and every member of which is
 ///   dead: reported and removed whole, like a dead class.
-/// * [usedExtensions] — extensions with a member that code uses or that wasn't
-///   checked.
+/// * [usedExtensions] — extensions with a member that code uses.
 class RemoveSafety {
   const RemoveSafety({
     required this.emptiedEnums,
@@ -90,11 +89,7 @@ class RemoveSafety {
       blockedCtorClasses: blockedCtorClasses,
       enumValuesIterated: tally.enumValuesIterated,
       deadExtensions: deadExtensions,
-      usedExtensions: {
-        for (final MapEntry(:key, value: total)
-            in tally.extensionMemberTotal.entries)
-          if ((tally.extensionMemberWithoutUse[key] ?? 0) != total) key,
-      },
+      usedExtensions: tally.usedExtensions,
     );
   }
 
@@ -103,6 +98,11 @@ class RemoveSafety {
   final Set<DeclKey> enumValuesIterated;
   final Set<DeclKey> deadExtensions;
   final Set<DeclKey> usedExtensions;
+
+  /// Whether [candidate] is one of the [usedExtensions]. A declaration of
+  /// another kind in the same file can share its key.
+  bool isUsedExtension(Candidate candidate) =>
+      candidate.isExtension && usedExtensions.contains(candidate.key);
 }
 
 final class _Tally {
@@ -117,20 +117,18 @@ final class _Tally {
   final extensionUnreferenced = <DeclKey, bool>{};
   final extensionMemberTotal = <DeclKey, int>{};
   final extensionMemberDead = <DeclKey, int>{};
-
-  /// Like [extensionMemberDead], with the members that doc comments mention.
-  final extensionMemberWithoutUse = <DeclKey, int>{};
+  final usedExtensions = <DeclKey>{};
 
   void add(Candidate candidate, List<Location> refs, RefStatus status) {
     final symbol = candidate.symbol;
     final unused = status == .unused;
     if (candidate.containerKey case final key?
         when candidate.isExtensionMember &&
-            !candidate.isLocalFunctionOfMember &&
-            status != .used) {
-      extensionMemberWithoutUse.update(key, (n) => n + 1, ifAbsent: () => 1);
+            !candidate.isLocalFunctionOfMember) {
       if (unused) {
         extensionMemberDead.update(key, (n) => n + 1, ifAbsent: () => 1);
+      } else if (status == .used) {
+        usedExtensions.add(key);
       }
     }
     if (candidate.isExtension) {

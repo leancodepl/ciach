@@ -20,7 +20,15 @@ extension LinkedWithLinkedMember on int {
 /// No members -> DOC-ONLY.
 extension LinkedEmpty on int {}
 
-/// Links [LinkedWithUse], [LinkedWithDeadMembers],
-/// [LinkedWithLinkedMember.linked], [LinkedWithLinkedMember] and
-/// [LinkedEmpty], and is called from nowhere -> UNUSED (function).
-int useLinkedExtensions() => 21.alive();
+/// Has a member with the name of a used extension.
+class LinkedNamesake {
+  /// Only a doc comment mentions it -> DOC-ONLY.
+  // ignore: non_constant_identifier_names
+  int LinkedWithUse() => 1;
+}
+
+/// Links [LinkedWithUse], [LinkedWithDeadMembers], [LinkedWithLinkedMember],
+/// [LinkedWithLinkedMember.linked], [LinkedEmpty] and
+/// [LinkedNamesake.LinkedWithUse], and is called from nowhere -> UNUSED
+/// (function).
+int useLinkedExtensions(LinkedNamesake namesake) => namesake.hashCode.alive();
