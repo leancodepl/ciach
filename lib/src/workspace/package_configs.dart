@@ -26,23 +26,23 @@ Map<String, String> packageConfigsWithPath({
   required String rootPath,
   required String analysisRoot,
 }) {
-  final directories = {
+  final packages = {
     for (final root in {rootPath, analysisRoot}) ...{
-      ..._withParents(root),
-      ..._analyzedDirectories(root, {}),
+      ..._withParents(root).where(_hasConfig),
+      ..._analyzedPackages(root),
       // The server only gets the files in dot directories that ciach opens.
       // The scan reports the directories that can't be listed.
       for (final file in filesUnder(.new(root), onUnlistable: (_) {}))
-        ..._withParents(p.dirname(file)),
+        ..._withParents(p.dirname(file)).where(_hasConfig),
     },
   };
-  return {
-    for (final dir in directories)
-      if (p.join(dir, '.dart_tool', 'package_config.json') case final path
-          when File(path).existsSync())
-        path: ?_withPath(path),
-  };
+  return {for (final path in packages.map(_configPath)) path: ?_withPath(path)};
 }
+
+String _configPath(String dir) =>
+    p.join(dir, '.dart_tool', 'package_config.json');
+
+bool _hasConfig(String dir) => File(_configPath(dir)).existsSync();
 
 /// Returns [dir] and every directory above it.
 Iterable<String> _withParents(String dir) sync* {
@@ -53,27 +53,46 @@ Iterable<String> _withParents(String dir) sync* {
   }
 }
 
-/// Returns [dir] and the directories under it that the analysis server
-/// analyzes: unlike a scan, also `build/` and what symbolic links lead to, but
-/// no dot directories. Like the server, enters a directory that several links
-/// lead to only once: [entered] has the resolved paths of those that it
-/// entered.
-Iterable<String> _analyzedDirectories(String dir, Set<String> entered) sync* {
-  yield dir;
-  final List<Directory> children;
-  try {
-    if (!entered.add(Directory(dir).resolveSymbolicLinksSync())) {
-      return;
+/// Returns the directories with a package config in [root] that the analysis
+/// server may analyze: unlike a scan, also those in `build/` and behind
+/// symbolic links, but not those in dot directories.
+///
+/// Lists a directory that several links lead to only once, and returns the
+/// packages in it at the path of each link, because the options of the server
+/// can exclude any of these paths.
+Set<String> _analyzedPackages(String root) {
+  final pathByResolved = <String, String>{};
+  final otherPaths = <({String path, String listed})>[];
+  final packages = <String>{};
+  final pending = [root];
+  while (pending.isNotEmpty) {
+    final dir = pending.removeLast();
+    try {
+      final resolved = Directory(dir).resolveSymbolicLinksSync();
+      if (pathByResolved[resolved] case final listed?) {
+        otherPaths.add((path: dir, listed: listed));
+        continue;
+      }
+      pathByResolved[resolved] = dir;
+      if (_hasConfig(dir)) {
+        packages.add(dir);
+      }
+      pending.addAll([
+        for (final entity in Directory(dir).listSync())
+          if (entity is Directory && !p.basename(entity.path).startsWith('.'))
+            entity.path,
+      ]);
+    } on FileSystemException {
+      // The server can't list the directory either.
     }
-    children = Directory(dir).listSync().whereType<Directory>().toList();
-  } on FileSystemException {
-    return;
   }
-  for (final child in children) {
-    if (!p.basename(child.path).startsWith('.')) {
-      yield* _analyzedDirectories(child.path, entered);
-    }
-  }
+  return {
+    ...packages,
+    for (final (:path, :listed) in otherPaths)
+      for (final package in packages)
+        if (package == listed || p.isWithin(listed, package))
+          p.normalize(p.join(path, p.relative(package, from: listed))),
+  };
 }
 
 /// The content of the JSON file at [path] with [path] added, or `null` when
