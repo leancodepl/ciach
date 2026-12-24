@@ -18,6 +18,10 @@ class SuperCallMixinApplication = SuperCallBase with AppliedMixin;
 class ImplicitSuperCallMixinApplication = ImplicitSuperCallBase
     with AppliedMixin;
 
+class AliasedSuperCallMixinApplication = AliasOfSuperCallBase with AppliedMixin;
+
+class ComparingMixinApplication = ComparingBase<int> with AppliedMixin;
+
 class NamedCallMixinApplication<T> = NamedCallBase with AppliedMixin;
 
 class OuterNamedCallMixinApplication = NamedCallMixinApplication<int>

@@ -53,6 +53,11 @@ final class ReferenceFetch {
   /// its result.
   List<Map<DeclarationPosition, List<Location>>> unreportedUses = const [];
 
+  /// Whether [unreportedUses] has a use of [candidate].
+  bool hasUnreportedUse(Candidate candidate) => unreportedUses.any(
+    (uses) => uses.containsKey(MixinApplications.positionOf(candidate)),
+  );
+
   /// The references to the name at [position] in [uri], with [unreportedUses].
   Future<List<Location>> _allReferences(
     LspClient client,

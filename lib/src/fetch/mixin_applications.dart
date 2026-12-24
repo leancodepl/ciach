@@ -32,9 +32,10 @@ typedef DeclarationPosition = ({String path, Position name});
 /// The declaration of a mixin application class from its name on, such as
 /// `Mix = Base with M;` after `class `, up to the name of its superclass. Also
 /// matches a type alias, which the superclass can be. The outline has no
-/// superclasses, so this reads the text.
+/// superclasses, so this reads the text. In the type parameters, a `{` starts
+/// the named fields of a record type, not the body of a class.
 final _mixinApplication = RegExp(
-  r'(?<=\b(?<keyword>class|typedef)\s+)(?<name>[\w$]+)\s*(?:<(?:(?!\b(?:class|typedef)\s)[^;])*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
+  r'(?<=\b(?<keyword>class|typedef)\s+)(?<name>[\w$]+)\s*(?:<(?:[^;={]|(?<=[(,]\s*)\{)*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
 );
 
 /// The `.named` of `Mix.named` or `Mix<int>.named`, after `Mix`.

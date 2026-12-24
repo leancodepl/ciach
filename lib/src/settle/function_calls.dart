@@ -58,8 +58,8 @@ final class FunctionCalls {
   /// Returns the calls of [owner], or `null` when something other than its
   /// calls fixes its signature: a member that it overrides, that overrides it
   /// or that a subtype inherits along with it, a mixin application class that
-  /// copies its constructor, or a reference that tears it off. `null` also
-  /// when the server can't tell.
+  /// copies its constructor, a redirecting factory, or a reference that tears it
+  /// off. `null` also when the server can't tell.
   Future<List<Location>?> of(Candidate owner) async {
     final name = owner.symbol.selectionRange.start;
     try {
@@ -70,7 +70,9 @@ final class FunctionCalls {
           (await _client.implementations(owner.uri, name)).isNotEmpty ||
               await _client.superOf(owner.uri, name) != null ||
               await _isInheritedAlongWithAnother(owner),
-        .constructor => await _isMixinApplicationSuperclass(owner),
+        .constructor =>
+          _fetch.hasUnreportedUse(owner) ||
+              await _isMixinApplicationSuperclass(owner),
         _ => false,
       }) {
         return null;
