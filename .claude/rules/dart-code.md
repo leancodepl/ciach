@@ -22,6 +22,8 @@ it wants. These rules cover what they can't check.
 - A type that has its own name and meaning, such as `QualifiedMember`, is a
   class, not a record typedef. Never model data as a preformatted string
   whose format a comment describes, or as parallel lists indexed by an int.
+- Name a record type with a typedef when it doesn't fit on one line of a
+  signature.
 - Pass typed values, such as a `ClassName`, through an API, and turn them
   into strings only where they are printed. Group related constants in an
   enum.
@@ -35,8 +37,9 @@ it wants. These rules cover what they can't check.
 - Catch the exception that the call throws (`LspRequestException`,
   `FileSystemException`).
 - Inline a local or a helper that is used once when its name adds nothing;
-  keep one whose name says what a step does. Return names and offsets from a
-  regex match rather than a `RegExpMatch`.
+  keep one whose name says what a step does. Don't copy a field into a local
+  when nothing needs the null promotion that the copy allows. Return names and
+  offsets from a regex match rather than a `RegExpMatch`.
 
 ## Patterns
 

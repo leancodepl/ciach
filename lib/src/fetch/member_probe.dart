@@ -12,6 +12,14 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
+/// The members that a lookup finds used, with the uses that it found of each
+/// one, and the rest.
+typedef ProbedMembers = ({
+  List<Candidate> used,
+  List<List<Location>> refs,
+  List<Candidate> rest,
+});
+
 /// Splits [members] into those that a definition lookup finds used, with the
 /// uses that it found, and the rest. [filesByType] holds the files that name
 /// each type, where the uses of its members are looked for.
@@ -19,10 +27,7 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 /// The lookup of a member stops at its first use. A use that only sets a field
 /// doesn't stop it, which saves fetching the full references of the field to
 /// check whether anything reads it.
-Future<
-  ({List<Candidate> used, List<List<Location>> refs, List<Candidate> rest})
->
-probeMembers({
+Future<ProbedMembers> probeMembers({
   required LspClient client,
   required SourceIndex sources,
   required List<Candidate> members,
