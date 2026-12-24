@@ -39,6 +39,9 @@ environment:
 
   tearDown(() => tmp.deleteSync(recursive: true));
 
+  void write(String name, String contents) =>
+      File(p.join(packagePath, 'lib', name)).writeAsStringSync(contents);
+
   // The real language server, except that requests of [method] at line 1, or
   // at the zero-based [failingLines], fail like the Dart server's do (or, with
   // [die], the server exits).
@@ -129,8 +132,6 @@ exec ${_quoted(Platform.resolvedExecutable)} ${_quoted(proxy.path)} "\$@"
   test(
     'keeps the classes and constructors that a redirecting factory may name when the server cannot resolve it',
     () async {
-      void write(String name, String contents) =>
-          File(p.join(packagePath, 'lib', name)).writeAsStringSync(contents);
       write('a.dart', '''
 import 'b.dart';
 abstract class Shape {
@@ -175,8 +176,6 @@ class Unused {}
   test(
     'keeps every constructor when the server cannot find the superclass of a mixin application class',
     () async {
-      void write(String name, String contents) =>
-          File(p.join(packagePath, 'lib', name)).writeAsStringSync(contents);
       write('a.dart', '''
 import 'b.dart';
 class Mix = Base with M;

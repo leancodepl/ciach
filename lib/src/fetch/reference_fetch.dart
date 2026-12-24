@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/implicit_calls.dart';
-import 'package:ciach/src/fetch/mixin_applications.dart';
 import 'package:ciach/src/fetch/operator_uses.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
@@ -54,9 +53,8 @@ final class ReferenceFetch {
   List<Map<DeclarationPosition, List<Location>>> unreportedUses = const [];
 
   /// Whether [unreportedUses] has a use of [candidate].
-  bool hasUnreportedUse(Candidate candidate) => unreportedUses.any(
-    (uses) => uses.containsKey(MixinApplications.positionOf(candidate)),
-  );
+  bool hasUnreportedUse(Candidate candidate) =>
+      unreportedUses.any((uses) => uses.containsKey(candidate.namePosition));
 
   /// The references to the name at [position] in [uri], with [unreportedUses].
   Future<List<Location>> _allReferences(

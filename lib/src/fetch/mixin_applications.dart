@@ -18,16 +18,12 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
-
-/// The position of a declaration's name.
-typedef DeclarationPosition = ({String path, Position name});
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// The declaration of a mixin application class from its name on, such as
 /// `Mix = Base with M;` after `class `, up to the name of its superclass. Also
@@ -45,14 +41,15 @@ final _constructorName = RegExp(r'\s*(?:<[\w$\s,.?<>]*>)?\s*\.\s*[\w$]');
 /// `Sub() : super.named();`.
 final _superMember = RegExp(r'(?<=\bsuper\s*\.\s*)[\w$]+');
 
-const _unresolvedSuperclass =
+const _unresolvedUses =
     'Could not find how a mixin application class is used; the constructors it may copy are kept.';
 
 /// A mixin application class or a type alias, and the offset at which the name
 /// of its superclass or of the aliased type starts.
 typedef _Declaration = ({Location name, bool isClass, int superclassStart});
 
-/// Finds the mixin application classes and their superclasses.
+/// Finds the superclasses of mixin application classes, and the uses of
+/// constructors through those classes.
 final class MixinApplications {
   MixinApplications({
     required LspClient client,
@@ -71,15 +68,12 @@ final class MixinApplications {
   final int _concurrency;
   final List<Candidate> _constructors;
 
-  /// The content of each file, with its comments blanked.
-  late final code = CachedMap<String, String>(
-    (path) => stripComments(_sources.content(path)),
-  );
-
   /// The mixin application classes and the type aliases in each file.
   late final _declarations = CachedMap<String, List<_Declaration>>(
     (path) => [
-      for (final match in _mixinApplication.allMatches(code[path]))
+      for (final match in _mixinApplication.allMatches(
+        _sources.codeWithoutComments(path),
+      ))
         (
           name: _locationOf(
             path,
@@ -111,39 +105,36 @@ final class MixinApplications {
         return await _usesThrough(name);
       } on LspRequestException catch (e) {
         recordProblem(
-          _unresolvedSuperclass,
+          _unresolvedUses,
           e,
           path: SourceIndex.pathOf(name.uri),
           position: name.range.start,
           name: _sources.textOf(SourceIndex.pathOf(name.uri), name.range),
         );
-        return [
+        return {
           for (final constructor in _constructors)
-            (declaration: positionOf(constructor), use: name),
-        ];
+            constructor.namePosition: [name],
+        };
       }
     });
-    return usesByClass.flattened
-        .groupListsBy((use) => use.declaration)
-        .map(
-          (declaration, uses) => .new(declaration, [
-            for (final (:use, declaration: _) in uses) use,
-          ]),
-        );
+    return usesByClass.fold<Map<DeclarationPosition, List<Location>>>(
+      {},
+      (all, uses) => mergeMaps(all, uses, value: (a, b) => [...a, ...b]),
+    );
   }
 
   /// The uses of constructors through the mixin application class named at
   /// [name].
-  Future<List<({DeclarationPosition declaration, Location use})>> _usesThrough(
+  Future<Map<DeclarationPosition, List<Location>>> _usesThrough(
     Location name,
   ) async {
     final superclass = await superclassOf(name);
     if (superclass == null) {
-      return const [];
+      return const {};
     }
     final constructors = constructorsOf(superclass).toList();
     if (constructors.isEmpty) {
-      return const [];
+      return const {};
     }
     final references = await _referencesTo(name, {});
     final unnamedUses = references.where(_mayUseUnnamedConstructor).toList();
@@ -152,25 +143,24 @@ final class MixinApplications {
     final superMembers = {
       for (final reference in references) SourceIndex.pathOf(reference.uri),
     }.expand(_superMembersIn).toList();
-    return [
+    return {
       for (final constructor in constructors)
-        for (final use in switch (constructor.symbol.declarationName(
-          constructor.container,
-        )) {
-          'new' => unnamedUses,
-          final constructorName => [
-            for (final (:name, :use) in superMembers)
-              if (name == constructorName) use,
-          ],
-        })
-          (declaration: positionOf(constructor), use: use),
-    ];
+        if (switch (constructor.symbol.declarationName(constructor.container)) {
+              'new' => unnamedUses,
+              final constructorName => [
+                for (final (:name, :use) in superMembers)
+                  if (name == constructorName) use,
+              ],
+            }
+            case final uses when uses.isNotEmpty)
+          constructor.namePosition: uses,
+    };
   }
 
   /// The names after `super.` in the file at [path].
   Iterable<({String name, Location use})> _superMembersIn(String path) =>
       _superMember
-          .allMatches(code[path])
+          .allMatches(_sources.codeWithoutComments(path))
           .map(
             (match) => (
               name: match[0]!,
@@ -210,7 +200,8 @@ final class MixinApplications {
     }
     final path = SourceIndex.pathOf(reference.uri);
     final end = _sources.offsetOf(path, reference.range.end);
-    return end == null || !code[path].startsWith(_constructorName, end);
+    return end == null ||
+        !_sources.codeWithoutComments(path).startsWith(_constructorName, end);
   }
 
   /// The mixin application class whose superclass, or the type alias whose
@@ -254,10 +245,6 @@ final class MixinApplications {
         candidate.path == SourceIndex.pathOf(type.uri) &&
         candidate.containerSymbol!.selectionRange.contains(type.range.start),
   );
-
-  /// The position of the name of [candidate].
-  static DeclarationPosition positionOf(Candidate candidate) =>
-      (path: candidate.path, name: candidate.symbol.selectionRange.start);
 
   Location _locationOf(String path, int start, int end) => .new(
     uri: File(path).uri.toString(),
