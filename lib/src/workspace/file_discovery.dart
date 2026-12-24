@@ -18,7 +18,7 @@ import 'package:collection/collection.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
-/// Directory names that never contain source worth analyzing.
+/// Directories that never contain source worth analyzing, at any depth.
 const _skippedDirs = {
   '.dart_tool',
   '.git',
@@ -26,8 +26,9 @@ const _skippedDirs = {
   '.fvm',
   'node_modules',
   '.widget_preview',
-  // Claude Code keeps whole copies of the repository in it, as git worktrees.
-  '.claude',
+  // Claude Code keeps git worktrees of the repository here. The rest of
+  // `.claude` can hold scripts that use the project's code.
+  '.claude/worktrees',
 };
 
 /// Filename suffixes produced by common Dart/Flutter code generators.
@@ -100,7 +101,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
       p.split(p.relative(absolute, from: rootPath)),
     );
 
-    if (isInSkippedDir(relative)) {
+    if (_isInSkippedDir(relative)) {
       continue;
     }
     // Read once, and only when a check needs it.
@@ -139,8 +140,10 @@ List<Glob> _globs(List<String> patterns, p.Context context) => [
   for (final pattern in patterns) .new(pattern, context: context),
 ];
 
-bool isInSkippedDir(String relativePath) =>
-    p.split(relativePath).any(_skippedDirs.contains);
+bool _isInSkippedDir(String relativePath) {
+  final path = '/${p.split(relativePath).join('/')}/';
+  return _skippedDirs.any((dir) => path.contains('/$dir/'));
+}
 
 /// Whether the file at [relativePath] is generated: by its name, or by the
 /// banner atop its [source].
@@ -213,7 +216,13 @@ String _read(File file) {
 Iterable<String> filesUnder(
   Directory dir, {
   void Function(FileSystemException)? onUnlistable,
-}) sync* {
+}) => _filesUnder(dir, dir.path, onUnlistable);
+
+Iterable<String> _filesUnder(
+  Directory dir,
+  String rootPath,
+  void Function(FileSystemException)? onUnlistable,
+) sync* {
   final List<FileSystemEntity> entries;
   try {
     entries = dir.listSync(followLinks: false);
@@ -228,8 +237,9 @@ Iterable<String> filesUnder(
     switch (entity) {
       case File():
         yield p.normalize(entity.absolute.path);
-      case Directory() when !isInSkippedDir(p.basename(entity.path)):
-        yield* filesUnder(entity, onUnlistable: onUnlistable);
+      case Directory()
+          when !_isInSkippedDir(p.relative(entity.path, from: rootPath)):
+        yield* _filesUnder(entity, rootPath, onUnlistable);
     }
   }
 }

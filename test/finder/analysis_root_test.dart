@@ -110,7 +110,7 @@ void main() => usedByApp();
     expect(result.unused.map((d) => d.filePath), everyElement('lib/core.dart'));
   });
 
-  group('with a worktree of the repository in `.claude`', () {
+  group('with a worktree of the repository in `.claude/worktrees`', () {
     const worktree = '.claude/worktrees/fix';
 
     setUp(() {

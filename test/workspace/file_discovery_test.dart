@@ -208,7 +208,7 @@ class DefaultFirebaseOptions {}
     expect(result.warmOnly, isEmpty);
   });
 
-  group('a worktree in `.claude`', () {
+  group('a worktree in `.claude/worktrees`', () {
     const worktree = '.claude/worktrees/fix';
 
     setUp(() {
@@ -222,16 +222,29 @@ class DefaultFirebaseOptions {}
 
       expect(rel(result.candidates), {'lib/a.dart'});
       expect(result.warmOnly, isEmpty);
+      expect(filesUnder(tempDir), result.candidates);
     });
 
     test('is scanned when it is the root', () {
-      final result = discoverDartFilesSplit(
-        .new(rootPath: p.join(tempDir.path, worktree)),
-      );
+      final root = p.join(tempDir.path, worktree);
+      final result = discoverDartFilesSplit(.new(rootPath: root));
 
       expect(rel(result.candidates), {'$worktree/lib/a.dart'});
       expect(rel(result.warmOnly), {'$worktree/lib/a.g.dart'});
+      expect(
+        filesUnder(Directory(root)),
+        unorderedEquals([...result.candidates, ...result.warmOnly]),
+      );
     });
+  });
+
+  test('a script elsewhere in `.claude` is scanned', () {
+    write('.claude/hooks/check.dart', 'void main() {}');
+
+    final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
+
+    expect(rel(result.candidates), {'.claude/hooks/check.dart'});
+    expect(filesUnder(tempDir), result.candidates);
   });
 
   group('isGeneratedBanner', () {
