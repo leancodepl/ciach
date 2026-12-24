@@ -64,19 +64,19 @@ Future<ProbedMembers> probeMembers({
     final isField = member.reportedKind == .field;
     bool maySet(Location mention) =>
         isField && sources.maySetOrCopyField(mention);
+    Future<bool> isNameOfMember(Location at) async =>
+        (await definitions[at]).any(member.isNamedAt);
     Future<bool> isUse(Location mention) async {
-      final definitionsOfMention = await definitions[mention];
-      if (definitionsOfMention.any(member.isNamedAt)) {
+      if (await isNameOfMember(mention)) {
         return true;
       }
-      // The argument name in `A(x: 1)` resolves to the parameter `this.x`,
-      // which sets the field.
-      for (final parameter in definitionsOfMention) {
-        if (isField &&
-            parameter != mention &&
-            mentions.contains(parameter) &&
-            await isUse(parameter)) {
-          return true;
+      if (maySet(mention)) {
+        // The argument name in `A(x: 1)` resolves to the parameter `this.x`,
+        // which sets the field.
+        for (final parameter in await definitions[mention]) {
+          if (mentions.contains(parameter) && await isNameOfMember(parameter)) {
+            return true;
+          }
         }
       }
       return false;
