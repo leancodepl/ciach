@@ -40,6 +40,9 @@
 - Fix `--remove` leaving an enum without values when only a constructor that it
   keeps uses the enum.
   ([#230](https://github.com/leancodepl/ciach/pull/230))
+- Fix `--remove` deleting a class that only a redirecting factory in another
+  file, such as `factory Shape() = Circle;`, uses.
+  ([#231](https://github.com/leancodepl/ciach/pull/231))
 
 ## 0.8.0
 
