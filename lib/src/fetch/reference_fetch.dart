@@ -48,43 +48,18 @@ final class ReferenceFetch {
   /// comments may mention them.
   final uncheckedTypes = <Candidate>[];
 
-  /// The uses in redirecting factories, which the server may not report.
-  Map<DeclarationPosition, List<Location>> _redirectUses = const {};
+  /// The uses in redirecting factories, which the server may not report. Every
+  /// request for references adds them to its result.
+  Map<DeclarationPosition, List<Location>> redirectUses = const {};
 
-  /// Finds what the redirecting factories in the opened files use, so that
-  /// every later request for references includes those uses. [candidates] holds
-  /// the type aliases that a factory may name.
-  Future<void> findRedirectUses(
-    LspClient client,
-    List<Candidate> candidates,
-  ) async {
-    final factories = await factoryConstructors(
-      client,
-      _sources,
-      options.concurrency,
-    );
-    await fetchSelectionRangesAt(client, [
-      for (final (:path, :outline) in factories)
-        (path: path, position: _sources.lastTokenOfFactory(path, outline)!),
-    ]);
-    _redirectUses = await redirectUses(
-      client,
-      _sources,
-      factories: factories,
-      candidates: candidates,
-      concurrency: options.concurrency,
-    );
-  }
-
-  /// The references to the name at [position] in [uri], with the uses in
-  /// redirecting factories that the server missed.
+  /// The references to the name at [position] in [uri], with [redirectUses].
   Future<List<Location>> _allReferences(
     LspClient client,
     Uri uri,
     Position position,
   ) async => {
     ...await client.references(uri, position),
-    ...?_redirectUses[(path: uri.toFilePath(), name: position)],
+    ...?redirectUses[(path: uri.toFilePath(), name: position)],
   }.toList();
 
   /// Queries `textDocument/references` for every candidate through one global
@@ -329,6 +304,11 @@ final class ReferenceFetch {
     if (isEnumType) {
       for (final token in _sources.valuesTokensIn(candidate)) {
         yield (path: candidate.path, position: token.start);
+      }
+    }
+    if (kind == .constructor) {
+      if (_sources.redirectProbePosition(candidate) case final position?) {
+        yield (path: candidate.path, position: position);
       }
     }
   }

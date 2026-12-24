@@ -39,10 +39,14 @@ environment:
 
   tearDown(() => tmp.deleteSync(recursive: true));
 
-  // The real language server, except that references at line 1, or at the
-  // zero-based [failingLines], fail like the Dart server's do (or, with [die],
-  // the server exits).
-  String proxyDart({bool die = false, Set<int> failingLines = const {0}}) {
+  // The real language server, except that requests of [method] at line 1, or
+  // at the zero-based [failingLines], fail like the Dart server's do (or, with
+  // [die], the server exits).
+  String proxyDart({
+    bool die = false,
+    Set<int> failingLines = const {0},
+    String method = 'textDocument/references',
+  }) {
     final proxy = File(p.join(tmp.path, 'proxy.dart'))
       ..writeAsStringSync('''
 import 'dart:async';
@@ -85,7 +89,7 @@ Future<void> main(List<String> args) async {
   await for (final body in frames(stdin)) {
     final message = jsonDecode(body) as Map<String, Object?>;
     final params = message['params'];
-    if (message['method'] == 'textDocument/references' &&
+    if (message['method'] == '$method' &&
         params is Map &&
         const $failingLines.contains((params['position'] as Map)['line'])) {
       if (die) {
@@ -93,7 +97,7 @@ Future<void> main(List<String> args) async {
         exit(3);
       }
       const error = 'An error occurred while handling '
-          'textDocument/references request';
+          '$method request';
       send(stdout, jsonEncode({
         'jsonrpc': '2.0',
         'id': message['id'],
@@ -121,6 +125,44 @@ exec ${_quoted(Platform.resolvedExecutable)} ${_quoted(proxy.path)} "\$@"
     Process.runSync('chmod', ['+x', script.path]);
     return script.path;
   }
+
+  test(
+    'keeps the classes and constructors with the name that a redirecting factory uses when the server cannot resolve it',
+    () async {
+      void write(String name, String contents) =>
+          File(p.join(packagePath, 'lib', name)).writeAsStringSync(contents);
+      write('a.dart', '''
+import 'b.dart';
+abstract class Shape {
+  factory Shape() = Circle;
+}
+void main() => print(Shape());
+''');
+      write('b.dart', '''
+import 'a.dart';
+class Circle implements Shape {
+  Circle();
+}
+class Square {}
+''');
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(
+            method: 'textDocument/definition',
+            failingLines: const {2},
+          ),
+        ),
+      ).run();
+
+      expect(result.unused.map((d) => d.name), ['Square']);
+      expect(
+        result.problems.map((problem) => (problem.name, problem.location)),
+        contains(('Circle', 'lib/a.dart:3:21')),
+      );
+    },
+  );
 
   test(
     'a declaration the server fails on is kept and reported as a problem, and the run goes on',

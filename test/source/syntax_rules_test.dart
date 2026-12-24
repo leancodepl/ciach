@@ -297,13 +297,8 @@ class Foo {
         range(2, 14, 2, 15),
         fullRange: range(1, 2, 2, 30),
       );
-      expect(sources.lastTokenOfFactory(a.path, a.outline), at(2, 24));
+      expect(sources.redirectProbePosition(a), at(2, 24));
       expect(sources.isRedirectingFactory(a), isTrue);
-      expect(
-        sources.redirectTargetOf(a.path, a.outline),
-        range(2, 20, 2, 29),
-        reason: 'the whole of `Bar.named`',
-      );
     });
 
     test('`isFactory` reads the keyword, and is true without tokens', () {
@@ -319,7 +314,7 @@ class Foo {
       final b = ctor('Foo.b', range(3, 2, 3, 27), range(3, 14, 3, 15));
       expect(sources.isRedirectingFactory(b), isFalse);
       final c = ctor('Foo.c', range(4, 2, 4, 21), range(4, 6, 4, 7));
-      expect(sources.lastTokenOfFactory(c.path, c.outline), isNull);
+      expect(sources.redirectProbePosition(c), isNull);
       expect(sources.isRedirectingFactory(c), isFalse);
     });
   });

@@ -69,6 +69,8 @@ void main() {
     RedirectingClass.generic(),
     RedirectingClass.alias(),
     RedirectingClass.implemented(),
+    RedirectingClass.commented(),
+    RedirectingClass.sameNameAlias(),
     ImplementingClass(),
     RedirectingExtensionType.other(1),
   ]);

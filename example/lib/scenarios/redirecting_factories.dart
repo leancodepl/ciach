@@ -2,9 +2,11 @@
 // analysis server doesn't report such a use, so ciach has to find it. Every
 // factory but `RedirectingClass.dead` is called from bin/app.dart.
 
+import 'package:sample_pkg/scenarios/redirecting_factories_alias.dart';
 import 'package:sample_pkg/scenarios/redirecting_factories_prefixed.dart'
     as prefixed;
-import 'package:sample_pkg/scenarios/redirecting_factories_targets.dart';
+import 'package:sample_pkg/scenarios/redirecting_factories_targets.dart'
+    hide SameNameTarget;
 
 abstract class RedirectingClass {
   factory RedirectingClass.unnamed(int read, int unread) = UnnamedTarget;
@@ -14,6 +16,9 @@ abstract class RedirectingClass {
   factory RedirectingClass.generic() = GenericTarget<int>;
   factory RedirectingClass.alias() = TargetAlias;
   factory RedirectingClass.implemented() = ImplementedTarget;
+
+  factory RedirectingClass.commented() = CommentedTarget /* a comment */;
+  factory RedirectingClass.sameNameAlias() = SameNameTarget;
 
   /// Never called -> UNUSED, and with it `DeadTarget`.
   factory RedirectingClass.dead() = DeadTarget;

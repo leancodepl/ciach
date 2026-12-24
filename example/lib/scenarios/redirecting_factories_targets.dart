@@ -5,6 +5,7 @@
 // ignore_for_file: avoid_unused_constructor_parameters
 
 import 'package:sample_pkg/scenarios/redirecting_factories.dart';
+import 'package:sample_pkg/scenarios/unscanned_redirecting_factory.dart';
 
 /// `unread` is never read, but the factory needs the constructor to have it.
 class UnnamedTarget implements RedirectingClass {
@@ -39,6 +40,13 @@ class ImplementedTarget implements RedirectingClass {}
 
 /// Constructed in bin/app.dart -> USED.
 class ImplementingClass implements ImplementedTarget {}
+
+class CommentedTarget implements RedirectingClass {}
+
+class SameNameTarget implements RedirectingClass {}
+
+/// The factory in unscanned_redirecting_factory.dart names it -> USED.
+class TargetOfUnscannedFactory implements UnscannedRedirectingClass {}
 
 /// Only the factory `RedirectingClass.dead` uses it -> UNUSED.
 class DeadTarget implements RedirectingClass {

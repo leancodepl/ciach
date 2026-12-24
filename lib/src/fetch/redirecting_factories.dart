@@ -19,119 +19,135 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/concurrency.dart';
-import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
 
 /// The position of a declaration's name.
 typedef DeclarationPosition = ({String path, Position name});
 
-/// A `factory` constructor in the file at `path`, redirecting or not.
-typedef FactoryConstructor = ({String path, Outline outline});
+/// A name that the target of a redirecting factory consists of.
+typedef _TargetName = ({String path, String text, Range range});
+
+/// The target of a redirecting factory: what follows `=` after the parameter
+/// list. In a file with a `factory`, this also matches the right side of an
+/// assignment such as `(a, b) = c;`, whose names are uses too.
+final _target = RegExp(r'(?<=\)(?:\s|//.*|/\*[^]*?\*/)*=)(?![=>])[^;]*(?=;)');
+
+final _identifier = RegExp(r'[\w$]+');
 
 const _unresolvedTarget =
-    'Could not resolve the target of a redirecting factory; check findings before removing.';
+    'Could not resolve the target of a redirecting factory; every declaration with its name is kept.';
 
-/// Returns the factory constructors in the files opened for this run, and
-/// fetches the tokens of their files.
-Future<List<FactoryConstructor>> factoryConstructors(
-  LspClient client,
-  SourceIndex sources,
-  int concurrency,
-) async {
-  // Only saves requests: the tokens then tell a keyword from other text.
-  final paths = sources.scannedPaths
-      .where((path) => sources.content(path).contains('factory'))
-      .toList();
-  final perFile = await mapPooled(paths, concurrency, (path) async {
-    await sources.semanticTokensOf(client, path);
-    try {
-      final outline = await client.outline(File(path).uri);
-      return [
-        for (final node in outline.descendants)
-          if (sources.lastTokenOfFactory(path, node) != null)
-            (path: path, outline: node),
-      ];
-    } on LspRequestException catch (e) {
-      recordProblem(_unresolvedTarget, e, path: path);
-      return const <FactoryConstructor>[];
-    }
-  });
-  return perFile.flattened.toList();
-}
-
-/// Returns the places where the redirecting ones among [factories] name each
-/// class, constructor and type alias, by the position of its declaration. The
-/// selection ranges at the last tokens of [factories] must be cached.
-/// [candidates] holds the type aliases to look for.
-Future<Map<DeclarationPosition, List<Location>>> redirectUses(
-  LspClient client,
-  SourceIndex sources, {
-  required List<FactoryConstructor> factories,
+/// Returns the places in the files at [paths] where redirecting factories name
+/// each class, constructor and type alias, by the position of its declaration.
+///
+/// When the server can't resolve a name, it counts as a use of each of
+/// [candidates] with that name.
+Future<Map<DeclarationPosition, List<Location>>> findRedirectUses({
+  required LspClient client,
+  required SourceIndex sources,
+  required Iterable<String> paths,
   required List<Candidate> candidates,
   required int concurrency,
 }) async {
-  final aliases = candidates
-      .where((candidate) => candidate.isTypeAlias)
-      .groupListsBy((alias) => alias.symbol.name);
   final names = [
-    for (final (:path, :outline) in factories)
-      if (sources.redirectTargetOf(path, outline) case final target?)
-        for (final token
-            in sources
-                    .semanticTokens(path)
-                    ?.between(target.start, target.end)
-                    .whereNot((token) => token.isKeyword) ??
-                const <SemanticToken>[])
-          (path: path, token: token),
+    for (final names in await mapPooled(
+      paths.where((path) => sources.content(path).contains('factory')).toList(),
+      concurrency,
+      (path) => _targetNames(client, sources, path),
+    ))
+      ...names,
   ];
-  final declarations = await mapPooled(names, concurrency, (name) async {
-    final (:path, :token) = name;
-    try {
-      return [
-        for (final location in await client.definition(
-          File(path).uri,
-          token.start,
-        )) ...[
-          ..._declarationsAt(client, location),
-          // The server looks through a type alias, so the name of what it
-          // answers with differs from the alias.
-          if (sources.textOf(SourceIndex.pathOf(location.uri), location.range)
-              case final text when text != token.text)
-            for (final alias in aliases[token.text] ?? const <Candidate>[])
-              (path: alias.path, name: alias.symbol.selectionRange.start),
-        ],
-      ];
-    } on LspRequestException catch (e) {
-      recordProblem(
-        _unresolvedTarget,
-        e,
-        path: path,
-        position: token.start,
-        name: token.text,
-      );
-      return const <DeclarationPosition>[];
-    }
-  });
+  final declarations = await mapPooled(
+    names,
+    concurrency,
+    (name) => _declarationsOf(client, candidates, name),
+  );
   final uses = <DeclarationPosition, List<Location>>{};
-  for (final (i, (:path, :token)) in names.indexed) {
+  for (final (i, name) in names.indexed) {
+    final use = Location(
+      uri: File(name.path).uri.toString(),
+      range: name.range,
+    );
     for (final declaration in declarations[i]) {
-      uses
-          .putIfAbsent(declaration, () => [])
-          .add(
-            .new(
-              uri: File(path).uri.toString(),
-              range: .new(
-                start: token.start,
-                end: .new(line: token.line, character: token.end),
-              ),
-            ),
-          );
+      uses.putIfAbsent(declaration, () => []).add(use);
     }
   }
   return uses;
 }
+
+/// The names in the targets of the redirecting factories in the file at
+/// [path]. Without the tokens of the file, a name in a comment counts too.
+Future<List<_TargetName>> _targetNames(
+  LspClient client,
+  SourceIndex sources,
+  String path,
+) async {
+  final targets = _target.allMatches(sources.content(path)).toList();
+  if (targets.isEmpty) {
+    return const [];
+  }
+  final tokens = await sources.semanticTokensOf(client, path);
+  return [
+    for (final target in targets)
+      for (final name in _identifier.allMatches(target[0]!))
+        if (Range(
+              start: sources.positionOf(path, target.start + name.start),
+              end: sources.positionOf(path, target.start + name.end),
+            )
+            case final range
+            when tokens.isEmpty ||
+                tokens
+                    .between(range.start, range.end)
+                    .any((token) => !token.isComment && !token.isKeyword))
+          (path: path, text: name[0]!, range: range),
+  ];
+}
+
+/// The declarations that [name] uses.
+Future<Set<DeclarationPosition>> _declarationsOf(
+  LspClient client,
+  List<Candidate> candidates,
+  _TargetName name,
+) async {
+  final definitions = await _definitionsOf(client, name);
+  return {
+    for (final definition in definitions)
+      ..._declarationsAt(client, definition),
+    for (final candidate in candidates)
+      // The server looks through a type alias, so it never answers with one.
+      if (candidate.isTypeAlias && candidate.symbol.name == name.text ||
+          definitions.isEmpty && _isNamed(candidate, name.text))
+        (path: candidate.path, name: candidate.symbol.selectionRange.start),
+  };
+}
+
+/// The definitions of [name], or none when the server can't tell.
+Future<List<Location>> _definitionsOf(
+  LspClient client,
+  _TargetName name,
+) async {
+  try {
+    return await client.definition(File(name.path).uri, name.range.start);
+  } on LspRequestException catch (e) {
+    recordProblem(
+      _unresolvedTarget,
+      e,
+      path: name.path,
+      position: name.range.start,
+      name: name.text,
+    );
+    return const [];
+  }
+}
+
+/// Whether [candidate] is a type named [name], or a constructor that is named
+/// [name] or belongs to such a type.
+bool _isNamed(Candidate candidate, String name) =>
+    candidate.symbol.kind == .constructor
+    ? candidate.container == name ||
+          candidate.symbol.declarationName(candidate.container) == name
+    : candidate.isType && candidate.symbol.name == name;
 
 /// The declaration named at [location], and the type that it belongs to when it
 /// is a constructor.
