@@ -217,31 +217,25 @@ final class Settler {
       if (!options.transitive) {
         break;
       }
-      // A probed member's uses come only from the files that name its type, so
-      // before the next round calls it dead, its full references are added.
-      // The spans of round 1 are not checked this way: they count everything
-      // that no live code reaches as dead, and most of that is alive again in
-      // later rounds.
-      DeadSpans sweep() => _transitive.sweep(
+      DeadSpans sweep(List<List<Location>> refs) => _transitive.sweep(
         candidates,
         refs,
         crossLib,
         result.candidateOf,
         rootPath,
       );
-      final withFullRefs = await probedRefs.withFullReferences(refs, sweep());
-      refs = withFullRefs ?? refs;
-      // A dead member's coupled overrides make the spans larger than those
-      // of round 1, so a member can lack a live use for the first time here.
-      // When a lookup adds references to one or keeps it, this round reported
-      // it without them, so the next round has to run even if the spans stay
-      // the same.
-      final spans = sweep();
-      final withInheritedUses = await inheritedUses.withUses(refs, spans);
-      final lookedUp = withFullRefs != null || withInheritedUses != null;
-      refs = withInheritedUses ?? refs;
-      final next = lookedUp ? sweep() : spans;
-      if (next.sameAs(deadSpans) && !lookedUp) {
+      final withLateRefs = await _withLateReferences(
+        refs,
+        sweep,
+        probedRefs,
+        inheritedUses,
+      );
+      refs = withLateRefs ?? refs;
+      final next = sweep(refs);
+      // When a lookup adds references to a member or keeps it, this round
+      // reported it without them, so the next round has to run even if the
+      // spans stay the same.
+      if (next.sameAs(deadSpans) && withLateRefs == null) {
         if (round > 1) {
           _log.fine('Settled after ${plural(round, 'round', 'rounds')}.');
         }
@@ -291,6 +285,28 @@ final class Settler {
       recovered: settled.recovered,
       emptied: emptiedContainers(candidates, candidateOf, rootPath),
     );
+  }
+
+  /// Returns [refs] with the references that a lookup finds for the members
+  /// that the dead spans of [sweep] leave without a live use, or `null` when
+  /// no member needs a lookup.
+  Future<List<List<Location>>?> _withLateReferences(
+    List<List<Location>> refs,
+    DeadSpans Function(List<List<Location>> refs) sweep,
+    ProbedReferences probedRefs,
+    InheritedUses inheritedUses,
+  ) async {
+    // A probed member's uses come only from the files that name its type, so
+    // before the next round calls it dead, its full references are added.
+    // The spans of round 1 are not checked this way: they count everything
+    // that no live code reaches as dead, and most of that is alive again in
+    // later rounds.
+    final withFullRefs = await probedRefs.withFullReferences(refs, sweep(refs));
+    final current = withFullRefs ?? refs;
+    // A dead member's coupled overrides make the spans larger than those of
+    // round 1, so a member can lack a live use for the first time here.
+    return await inheritedUses.withUses(current, sweep(current)) ??
+        withFullRefs;
   }
 
   /// One round, classifying from [liveRefs], with each unused finding's

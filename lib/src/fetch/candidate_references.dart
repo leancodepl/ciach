@@ -10,6 +10,7 @@ import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/workspace/public_api.dart';
@@ -81,16 +82,16 @@ final class CandidateReferences {
       );
     }
 
-    final reachable = api == null
-        ? null
-        : await ReachableTypes.find(
-            exposedTypes: exposedTypes,
-            sources: _sources,
-            scannedPaths: scannedPaths,
-            api: api,
-            candidates: first.checked,
-            refs: first.refs,
-          );
+    final reachable = await api?.let(
+      (api) => ReachableTypes.find(
+        exposedTypes: exposedTypes,
+        sources: _sources,
+        scannedPaths: scannedPaths,
+        api: api,
+        candidates: first.checked,
+        refs: first.refs,
+      ),
+    );
     final unsettled = members
         .where((m) => m.isInPrivateType || (reachable?.isInternal(m) ?? false))
         .toList();

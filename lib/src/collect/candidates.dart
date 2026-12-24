@@ -98,7 +98,10 @@ final class Candidate {
   /// type that declares it. Code uses the members of an extension without
   /// naming it, and only the library of a private name can use it.
   bool get isUsedThroughType =>
-      container != null && !isExtensionMember && !hasPrivateName;
+      container != null &&
+      // [isExtensionMember] is true for the members of an extension type too.
+      containerOutline?.element.kind != .extension &&
+      !hasPrivateName;
 
   /// Whether this is a member of a class or a mixin. A constructor isn't a
   /// member.

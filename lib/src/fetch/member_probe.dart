@@ -40,7 +40,7 @@ probeMembers({
   );
   final definitions = CachedMap<Location, Future<List<Location>>>(
     (mention) =>
-        definitionOrEmpty(client, Uri.parse(mention.uri), mention.range.start),
+        definitionOrEmpty(client, .parse(mention.uri), mention.range.start),
   );
   final uses = await mapPooled(members, concurrency, (member) async {
     // The files are unknown when the type itself isn't checked, for example
