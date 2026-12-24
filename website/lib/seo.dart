@@ -22,6 +22,7 @@ final siteMeta = {
 
 /// `web/site.webmanifest`, written by `test/assets_test.dart` so its colors
 /// follow the palette.
+// ciach:ignore
 final webManifest =
     '${const JsonEncoder.withIndent('  ').convert({
       'name': '$siteName — $tagline',
