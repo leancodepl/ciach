@@ -335,13 +335,12 @@ class Ciach {
           .toList();
       _collector.reportSkipped();
       final scannedPaths = files.where(opened.contains).toSet();
-      _fetch.redirectUses = await findRedirectUses(
+      _fetch.redirectUses = await RedirectingFactories(
         client: client,
         sources: _sources,
-        paths: dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot),
         candidates: perFile.flattened.toList(),
         concurrency: options.concurrency,
-      );
+      ).usesIn(dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot));
 
       // Phase 2: check references for every candidate through a single global
       // pool, so the server stays saturated instead of stalling between files.
