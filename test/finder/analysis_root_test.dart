@@ -12,6 +12,7 @@ import 'package:ciach/src/remove/remover.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/copy_tree.dart';
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
 
@@ -107,6 +108,50 @@ void main() => usedByApp();
     // Only `core` is scanned, so paths stay relative to it.
     expect(result.filesScanned, 1);
     expect(result.unused.map((d) => d.filePath), everyElement('lib/core.dart'));
+  });
+
+  group('with a worktree of the repository in `.claude`', () {
+    const worktree = '.claude/worktrees/fix';
+
+    setUp(() {
+      write('pkgs/core/lib/greeter.dart', '''
+class Greeter {
+  Greeter(this.name);
+  final String name;
+}
+
+void greet() => Greeter('Ann');
+''');
+      write('pkgs/app/lib/greet.dart', '''
+import 'package:core/greeter.dart';
+
+void main() => greet();
+''');
+      copyTree(
+        Directory(p.join(repo.path, 'pkgs')),
+        Directory(p.join(repo.path, worktree, 'pkgs')),
+      );
+      // Only the worktree has this use.
+      write(
+        '$worktree/pkgs/app/lib/dynamic.dart',
+        'void printName(dynamic greeter) => print(greeter.name);',
+      );
+    });
+
+    test('its uses do not count', () async {
+      final result = await run(analysisRoot: repo.path);
+
+      expect(namesOf(result), {'deadEverywhere', 'name'});
+    });
+
+    test('a scan of the worktree counts its own uses', () async {
+      final root = p.join(repo.path, worktree);
+      final result = await Ciach(
+        .new(rootPath: p.join(root, 'pkgs', 'core'), analysisRootPath: root),
+      ).run();
+
+      expect(namesOf(result), {'deadEverywhere'});
+    });
   });
 
   test('the analysis root may be the package itself', () async {

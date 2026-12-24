@@ -26,6 +26,8 @@ const _skippedDirs = {
   '.fvm',
   'node_modules',
   '.widget_preview',
+  // Claude Code keeps whole copies of the repository in it, as git worktrees.
+  '.claude',
 };
 
 /// Filename suffixes produced by common Dart/Flutter code generators.

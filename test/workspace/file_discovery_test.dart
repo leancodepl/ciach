@@ -208,6 +208,32 @@ class DefaultFirebaseOptions {}
     expect(result.warmOnly, isEmpty);
   });
 
+  group('a worktree in `.claude`', () {
+    const worktree = '.claude/worktrees/fix';
+
+    setUp(() {
+      write('lib/a.dart', 'class A {}');
+      write('$worktree/lib/a.dart', 'class A {}');
+      write('$worktree/lib/a.g.dart', '// generated');
+    });
+
+    test('is neither scanned nor opened', () {
+      final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
+
+      expect(rel(result.candidates), {'lib/a.dart'});
+      expect(result.warmOnly, isEmpty);
+    });
+
+    test('is scanned when it is the root', () {
+      final result = discoverDartFilesSplit(
+        .new(rootPath: p.join(tempDir.path, worktree)),
+      );
+
+      expect(rel(result.candidates), {'$worktree/lib/a.dart'});
+      expect(rel(result.warmOnly), {'$worktree/lib/a.g.dart'});
+    });
+  });
+
   group('isGeneratedBanner', () {
     test('recognizes how each generator words it', () {
       for (final banner in [
