@@ -1,8 +1,8 @@
 /// The LeanCode palette, named as the design system names it. Every color on
 /// the site derives from these swatches: the `:root` tokens in `styles.dart`,
 /// the alpha variants for glows and borders, `favicon.svg` and the web
-/// manifest. Change a value here and `UPDATE_GOLDENS=1 dart test` regenerates
-/// the assets in `web/`.
+/// manifest. After changing a value here, regenerate the assets in `web/` with
+/// `dart run tool/generate_assets.dart`.
 library;
 
 import 'package:jaspr/dom.dart';
