@@ -6,7 +6,9 @@ mixin AppliedMixin {}
 
 class CalledMixinApplication = prefixed.CalledBase with AppliedMixin;
 
-class GenericMixinApplication<T extends ({int field})> = AliasOfBase
+class GenericMixinApplication<
+  @Deprecated('=') T extends ({int field})
+> = AliasOfBase
     with AppliedMixin;
 
 class ChainedMixinApplication = ChainedBase with AppliedMixin;

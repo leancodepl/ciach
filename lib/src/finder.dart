@@ -403,7 +403,7 @@ class Ciach {
         rootPath: rootPath,
         analysisRoot: analysisRoot,
         dynamicUses: dynamicUses,
-        mixinApplications: mixinApplications,
+        superclasses: .new(client, mixinApplications),
         probed: fetched.probed,
       );
 
