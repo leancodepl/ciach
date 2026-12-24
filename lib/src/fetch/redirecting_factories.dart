@@ -3,9 +3,12 @@
  *   harness: Claude Code
  */
 
+/// @docImport 'package:ciach/src/lsp/versioned_workarounds.dart';
+///
 /// Finds what redirecting factories, such as `factory Shape() = Circle;`, use.
 ///
-/// The reference search of the analysis server skips a file that names
+/// The reference search of an analysis server that needs
+/// [VersionedWorkaround.redirectingFactoryTargets] skips a file that names
 /// `Circle` only there, so `Circle` and its constructor would look unused.
 library;
 
@@ -21,6 +24,7 @@ import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
 
@@ -200,9 +204,9 @@ final class RedirectingFactories {
     while (seen.add(type)) {
       final path = SourceIndex.pathOf(type.uri);
       final start = _sources.offsetOf(path, type.range.start);
-      final match = start == null
-          ? null
-          : _mixinApplication.matchAsPrefix(_code[path], start);
+      final match = start?.let(
+        (start) => _mixinApplication.matchAsPrefix(_code[path], start),
+      );
       if (match == null) {
         break;
       }
