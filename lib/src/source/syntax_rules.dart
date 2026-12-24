@@ -21,29 +21,36 @@ import 'package:pro_lsp/pro_lsp.dart'
 /// server's semantic tokens and selection ranges cached in [SourceIndex]. When
 /// a check cannot confirm a shape, it answers in the direction that keeps code.
 extension StructuralChecks on SourceIndex {
-  /// Whether [ctor] is a redirecting factory, `factory X(..) = Target;`.
+  /// Whether [ctor] is a redirecting factory, `factory X(..) = Target;`, which
+  /// `ReferenceFetch.findRedirectUses` fetches the syntax for.
+  bool isRedirectingFactory(Candidate ctor) =>
+      redirectTargetOf(ctor.path, ctor.outline) != null;
+
+  /// The range of `Target` in the redirecting factory [ctor],
+  /// `factory X(..) = Target;`, or `null` when [ctor] is anything else.
   ///
   /// Walks outwards from the constructor's last token. In a redirecting
   /// factory that reaches the declaration node directly; in a factory with a
   /// body it hits the body node first, which ends where the declaration ends.
-  bool isRedirectingFactory(Candidate ctor) {
-    final outline = ctor.outline;
-    final range = outline.codeRange;
-    final last = redirectProbePosition(ctor);
+  Range? redirectTargetOf(String path, Outline ctor) {
+    final Outline(:range, :codeRange) = ctor;
+    final last = lastTokenOfFactory(path, ctor);
     if (last == null) {
-      return false;
+      return null;
     }
-    var node = selectionRangeAt(ctor.path, last)?.parent;
-    while (node != null) {
-      if (node.range == outline.range || node.range == range) {
-        return true;
+    var node = selectionRangeAt(path, last);
+    var parent = node?.parent;
+    while (node != null && parent != null) {
+      if (parent.range == range || parent.range == codeRange) {
+        return node.range;
       }
-      if (node.range.end == range.end) {
-        return false; // a function body, so `=>`/`{` follows the signature
+      if (parent.range.end == codeRange.end) {
+        return null; // a function body, so `=>`/`{` follows the signature
       }
-      node = node.parent;
+      node = parent;
+      parent = node.parent;
     }
-    return false;
+    return null;
   }
 
   /// Whether [symbol] in [path] is a static member.
@@ -116,11 +123,14 @@ extension StructuralChecks on SourceIndex {
   /// `@` and the start of the annotation's name, or all of it.
   static final _annotationStart = RegExp(r'^@[\w$.]*$');
 
-  /// The last token of [ctor], where [isRedirectingFactory] needs a selection
-  /// range. `null` unless [ctor] is a `factory`.
-  Position? redirectProbePosition(Candidate ctor) {
-    final range = ctor.outline.codeRange;
-    final tokens = semanticTokens(ctor.path)?.between(range.start, range.end);
+  /// The last token of the declaration [ctor], where [redirectTargetOf] needs a
+  /// selection range. `null` unless [ctor] is a `factory`.
+  Position? lastTokenOfFactory(String path, Outline ctor) {
+    if (ctor.element.kind != .constructor) {
+      return null;
+    }
+    final range = ctor.codeRange;
+    final tokens = semanticTokens(path)?.between(range.start, range.end);
     if (tokens == null || tokens.none((t) => t.isKeywordNamed('factory'))) {
       return null;
     }

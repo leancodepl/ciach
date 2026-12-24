@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/implicit_calls.dart';
 import 'package:ciach/src/fetch/operator_uses.dart';
+import 'package:ciach/src/fetch/redirecting_factories.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -39,6 +40,45 @@ final class ReferenceFetch {
   /// The types whose references the server failed to find, so that only doc
   /// comments may mention them.
   final uncheckedTypes = <Candidate>[];
+
+  /// The uses in redirecting factories, which the server may not report.
+  Map<DeclarationPosition, List<Location>> _redirectUses = const {};
+
+  /// Finds what the redirecting factories in the opened files use, so that
+  /// every later request for references includes those uses. [candidates] holds
+  /// the type aliases that a factory may name.
+  Future<void> findRedirectUses(
+    LspClient client,
+    List<Candidate> candidates,
+  ) async {
+    final factories = await factoryConstructors(
+      client,
+      _sources,
+      options.concurrency,
+    );
+    await fetchSelectionRangesAt(client, [
+      for (final (:path, :outline) in factories)
+        (path: path, position: _sources.lastTokenOfFactory(path, outline)!),
+    ]);
+    _redirectUses = await redirectUses(
+      client,
+      _sources,
+      factories: factories,
+      candidates: candidates,
+      concurrency: options.concurrency,
+    );
+  }
+
+  /// The references to the name at [position] in [uri], with the uses in
+  /// redirecting factories that the server missed.
+  Future<List<Location>> _allReferences(
+    LspClient client,
+    Uri uri,
+    Position position,
+  ) async => {
+    ...await client.references(uri, position),
+    ...?_redirectUses[(path: uri.toFilePath(), name: position)],
+  }.toList();
 
   /// Queries `textDocument/references` for every candidate through one global
   /// pool, reporting `[done/total]` progress as each file's last query lands.
@@ -138,7 +178,7 @@ final class ReferenceFetch {
   ) async {
     final start = candidate.symbol.selectionRange.start;
     try {
-      return await client.references(candidate.uri, start);
+      return await _allReferences(client, candidate.uri, start);
     } on LspRequestException catch (e) {
       final name = candidate.symbol.declarationName(candidate.container);
       recordProblem(
@@ -195,7 +235,7 @@ final class ReferenceFetch {
     Uri uri,
     Position position,
   ) async {
-    final refs = await client.references(uri, position);
+    final refs = await _allReferences(client, uri, position);
     await semanticTokensFor(client, [refs]);
     await fetchSelectionRangesAt(client, [
       for (final ref in refs)
@@ -283,11 +323,6 @@ final class ReferenceFetch {
     if (isEnumType) {
       for (final token in _sources.valuesTokensIn(candidate)) {
         yield (path: candidate.path, position: token.start);
-      }
-    }
-    if (kind == .constructor) {
-      if (_sources.redirectProbePosition(candidate) case final position?) {
-        yield (path: candidate.path, position: position);
       }
     }
   }

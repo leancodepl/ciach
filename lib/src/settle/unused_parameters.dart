@@ -156,7 +156,6 @@ final class UnusedParameters {
       for (final owner in owners)
         for (final position in [
           owner.symbol.selectionRange.start,
-          ?_sources.redirectProbePosition(owner),
           for (final parameter in _sources.parameterDeclarations(
             owner.path,
             owner.outline,

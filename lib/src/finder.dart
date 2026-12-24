@@ -318,6 +318,8 @@ class Ciach {
       _collector.reportSkipped();
       final scannedPaths = files.where(opened.contains).toSet();
 
+      await _fetch.findRedirectUses(client, collected);
+
       // Phase 2: check references for every candidate through a single global
       // pool, so the server stays saturated instead of stalling between files.
       final fetched = await _references(
