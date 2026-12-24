@@ -88,10 +88,6 @@ final class PackageResolver {
   /// pub workspace.
   PackageConfig? configOf(String dir) => _configByDir[dir]?.config;
 
-  /// The path of the package config of [dir], as [configOf] finds it.
-  String? configPathOf(String dir) =>
-      _configByDir[dir]?.dir.let((dir) => _configFile(dir).path);
-
   /// The package config of [dir] and the directory that holds it. The config is
   /// `null` when it can't be read.
   ({String dir, PackageConfig? config})? _findConfig(String dir) {

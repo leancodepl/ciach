@@ -94,6 +94,45 @@ void main() {
     testOn: '!windows',
   );
 
+  test(
+    'enters a directory once when directories link to each other',
+    () {
+      const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
+      for (final name in names) {
+        write('ws/$name/a.dart', '');
+        for (final other in names) {
+          Link(path('ws/$name/to_$other')).createSync(path('ws/$other'));
+        }
+      }
+      write(inWorkspace, packageConfig({'ws': '.'}));
+
+      expect(
+        packageConfigsWithPath(
+          rootPath: path('ws'),
+          analysisRoot: path('ws'),
+        ).keys,
+        [path(inWorkspace)],
+      );
+    },
+    testOn: '!windows',
+    timeout: const .new(Duration(seconds: 30)),
+  );
+
+  test('finds a package config with an invalid root', () {
+    write(
+      inWorkspace,
+      packageConfig({'ws': '.'}).replaceAll('../', 'http://[x'),
+    );
+
+    expect(
+      packageConfigsWithPath(
+        rootPath: path('ws'),
+        analysisRoot: path('ws'),
+      ).keys,
+      [path(inWorkspace)],
+    );
+  });
+
   test('leaves out a package config that is not a JSON map', () {
     write(inWorkspace, 'not JSON');
     write(inNested, '[]');
