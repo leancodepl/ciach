@@ -25,7 +25,8 @@ Each of these is a known source of false positives. Where there is a flag, it op
 | `@JSExport`, and the public members of a `@JSExport` class | JavaScript can call them | — |
 | `test_…` methods of a `@reflectiveTest` class | they run through `dart:mirrors` | — |
 | Generated files | by filename, by a generated-code banner, by the project config and by `--generated-glob`. Still read, so a declaration used only from a `.g.dart` is not misreported | `--generated` |
-| Files in `.claude/worktrees`, `.dart_tool`, `.fvm`, `.git`, `.widget_preview`, `build` and `node_modules` | tools write them. A scan of a path inside such a directory works as usual | — |
+| Directories whose name starts with a dot, such as `.github` | `dart analyze` skips them too. Uses in them still count, except in `.dart_tool`, `.fvm`, `.git`, `.widget_preview` and git worktrees, such as those of Claude Code. To scan such a directory, pass its path | — |
+| `build` and `node_modules` directories | tools write them | — |
 | `toJson()` | `jsonEncode(obj)` calls it by dynamic dispatch, leaving no reference | `--also tojson` |
 | Type parameters | always used within their scope | — |
 | dartdoc `[Xxx]` links | not a code reference; reported as doc-only instead | — |

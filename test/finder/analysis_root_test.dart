@@ -110,7 +110,24 @@ void main() => usedByApp();
     expect(result.unused.map((d) => d.filePath), everyElement('lib/core.dart'));
   });
 
-  group('with a worktree of the repository in `.claude/worktrees`', () {
+  test(
+    'a script in a dot directory is not scanned, but its uses count',
+    () async {
+      write('pkgs/core/.github/scripts/check.dart', '''
+import 'package:core/core.dart';
+
+void main() => usedByApp();
+
+void deadInScript() {}
+''');
+
+      final result = await run();
+
+      expect(namesOf(result), {'deadEverywhere'});
+    },
+  );
+
+  group('with a git worktree in a dot directory', () {
     const worktree = '.claude/worktrees/fix';
 
     setUp(() {
@@ -128,9 +145,10 @@ import 'package:core/greeter.dart';
 void main() => greet();
 ''');
       copyTree(
-        Directory(p.join(repo.path, 'pkgs')),
-        Directory(p.join(repo.path, worktree, 'pkgs')),
+        .new(p.join(repo.path, 'pkgs')),
+        .new(p.join(repo.path, worktree, 'pkgs')),
       );
+      write('$worktree/.git', 'gitdir: ../../../.git/worktrees/fix');
       // Only the worktree has this use.
       write(
         '$worktree/pkgs/app/lib/dynamic.dart',

@@ -31,7 +31,8 @@
 - Fix `--remove` breaking the build by deleting a constructor that a field
   without an initializer needs. The report names the field.
   ([#226](https://github.com/leancodepl/ciach/pull/226))
-- Skip `.claude/worktrees`, where Claude Code keeps copies of the repository.
+- Stop reporting code in directories whose name starts with a dot, such as
+  `.github`, and skip the git worktrees in them.
   ([#228](https://github.com/leancodepl/ciach/pull/228))
 
 ## 0.8.0

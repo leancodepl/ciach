@@ -297,6 +297,13 @@ class Ciach {
           if (_openFile(client, path, checkEmpty: true)) path,
       };
       _openOtherLibraryFiles(client, files, opened);
+      // The server finds no uses in a file in a dot directory until a request
+      // makes it analyze that file.
+      await mapPooled(
+        discovered.inDotDirs.where(opened.contains).toList(),
+        options.concurrency,
+        (path) => _sources.semanticTokensOf(client, path),
+      );
       empty = _emptyFiles();
 
       // Phase 1: collect candidate declarations, concurrently.

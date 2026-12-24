@@ -14,11 +14,12 @@ import 'dart:math';
 
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
-/// Directories that never contain source worth analyzing, at any depth.
+/// Directory names that never contain source worth analyzing.
 const _skippedDirs = {
   '.dart_tool',
   '.git',
@@ -26,9 +27,6 @@ const _skippedDirs = {
   '.fvm',
   'node_modules',
   '.widget_preview',
-  // Claude Code keeps git worktrees of the repository here. The rest of
-  // `.claude` can hold scripts that use the project's code.
-  '.claude/worktrees',
 };
 
 /// Filename suffixes produced by common Dart/Flutter code generators.
@@ -60,6 +58,11 @@ typedef DiscoveredDartFiles = ({
 
   /// The files of [warmOnly] that a `// ciach:ignore-file` marker put there.
   List<String> ignored,
+
+  /// The files of [warmOnly] below a directory whose name starts with a dot,
+  /// such as `.github`. Like `dart analyze`, ciach reports nothing in them, but
+  /// their uses count.
+  List<String> inDotDirs,
 });
 
 /// Discovers the `.dart` files under the configured root that should be
@@ -80,7 +83,6 @@ List<String> discoverDartFiles(FinderOptions options) =>
 DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   // Already absolute and normalized: `FinderOptions` is the only way in.
   final rootPath = options.rootPath;
-  final root = Directory(rootPath);
   final context = p.Context(style: .posix);
 
   final includeGlobs = _globs(options.includeGlobs, context);
@@ -90,44 +92,49 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   final candidates = <String>[];
   final warmOnly = <String>[];
   final ignored = <String>[];
-  for (final entity in root.listSync(recursive: true, followLinks: false)) {
-    if (entity is! File || !entity.path.endsWith('.dart')) {
+  final inDotDirs = <String>[];
+  for (final path in filesUnder(.new(rootPath))) {
+    if (!path.endsWith('.dart')) {
       continue;
     }
 
-    final absolute = p.normalize(entity.absolute.path);
-    // Path relative to root, in POSIX form so globs behave predictably.
-    final relative = context.joinAll(
-      p.split(p.relative(absolute, from: rootPath)),
-    );
-
-    if (_isInSkippedDir(relative)) {
+    // In POSIX form so globs behave predictably.
+    final relative = relativePosix(path, rootPath);
+    if (_isInDotDir(relative)) {
+      warmOnly.add(path);
+      inDotDirs.add(path);
       continue;
     }
     // Read once, and only when a check needs it.
-    late final source = _read(entity);
+    late final source = _read(.new(path));
     if (!options.includeGenerated &&
         (generatedGlobs.any((glob) => glob.matches(relative)) ||
             _isGenerated(relative, () => source))) {
-      warmOnly.add(absolute);
+      warmOnly.add(path);
       continue;
     }
     if (!_isSelected(relative, includeGlobs, excludeGlobs)) {
       continue;
     }
     if (IgnoreMarkers.parse(source).ignoresFile) {
-      warmOnly.add(absolute);
-      ignored.add(absolute);
+      warmOnly.add(path);
+      ignored.add(path);
       continue;
     }
 
-    candidates.add(absolute);
+    candidates.add(path);
   }
 
   candidates.sort();
   warmOnly.sort();
   ignored.sort();
-  return (candidates: candidates, warmOnly: warmOnly, ignored: ignored);
+  inDotDirs.sort();
+  return (
+    candidates: candidates,
+    warmOnly: warmOnly,
+    ignored: ignored,
+    inDotDirs: inDotDirs,
+  );
 }
 
 /// Whether [relative] matches an [include] glob, when there are any, and no
@@ -140,10 +147,12 @@ List<Glob> _globs(List<String> patterns, p.Context context) => [
   for (final pattern in patterns) .new(pattern, context: context),
 ];
 
-bool _isInSkippedDir(String relativePath) {
-  final path = '/${p.split(relativePath).join('/')}/';
-  return _skippedDirs.any((dir) => path.contains('/$dir/'));
-}
+/// Whether the file at [relativePath] is in a directory whose name starts with
+/// a dot.
+bool _isInDotDir(String relativePath) =>
+    p.posix.split(p.posix.dirname(relativePath)).any(_isDotDir);
+
+bool _isDotDir(String name) => name.startsWith('.') && name != '.';
 
 /// Whether the file at [relativePath] is generated: by its name, or by the
 /// banner atop its [source].
@@ -205,7 +214,9 @@ String _read(File file) {
   }
 }
 
-/// Every file under [dir], never entering a skipped directory. Paths are
+/// Every file under [dir], never entering a skipped directory. Below a
+/// directory whose name starts with a dot, a git checkout is skipped as well:
+/// it is a copy of the repository, such as a worktree of Claude Code. Paths are
 /// absolute and normalized.
 ///
 /// {@template ciach.on_unlistable}
@@ -216,13 +227,13 @@ String _read(File file) {
 Iterable<String> filesUnder(
   Directory dir, {
   void Function(FileSystemException)? onUnlistable,
-}) => _filesUnder(dir, dir.path, onUnlistable);
+}) => _filesUnder(dir, onUnlistable, inDotDir: false);
 
 Iterable<String> _filesUnder(
   Directory dir,
-  String rootPath,
-  void Function(FileSystemException)? onUnlistable,
-) sync* {
+  void Function(FileSystemException)? onUnlistable, {
+  required bool inDotDir,
+}) sync* {
   final List<FileSystemEntity> entries;
   try {
     entries = dir.listSync(followLinks: false);
@@ -237,9 +248,17 @@ Iterable<String> _filesUnder(
     switch (entity) {
       case File():
         yield p.normalize(entity.absolute.path);
-      case Directory()
-          when !_isInSkippedDir(p.relative(entity.path, from: rootPath)):
-        yield* _filesUnder(entity, rootPath, onUnlistable);
+      case Directory():
+        final name = p.basename(entity.path);
+        final isInDotDir = inDotDir || _isDotDir(name);
+        if (!_skippedDirs.contains(name) &&
+            !(isInDotDir && _isCheckout(entity))) {
+          yield* _filesUnder(entity, onUnlistable, inDotDir: isInDotDir);
+        }
     }
   }
 }
+
+/// Whether [dir] is the root of a git repository or worktree.
+bool _isCheckout(Directory dir) =>
+    FileSystemEntity.typeSync(p.join(dir.path, '.git')) != .notFound;

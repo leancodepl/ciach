@@ -208,43 +208,40 @@ class DefaultFirebaseOptions {}
     expect(result.warmOnly, isEmpty);
   });
 
-  group('a worktree in `.claude/worktrees`', () {
+  group('in a directory whose name starts with a dot', () {
     const worktree = '.claude/worktrees/fix';
 
     setUp(() {
       write('lib/a.dart', 'class A {}');
+      write('.github/scripts/check.dart', 'void main() {}');
+      write('$worktree/.git', 'gitdir: ../../../.git/worktrees/fix');
       write('$worktree/lib/a.dart', 'class A {}');
-      write('$worktree/lib/a.g.dart', '// generated');
     });
 
-    test('is neither scanned nor opened', () {
+    test('a file is opened but not scanned, and a worktree is skipped', () {
       final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
       expect(rel(result.candidates), {'lib/a.dart'});
-      expect(result.warmOnly, isEmpty);
-      expect(filesUnder(tempDir), result.candidates);
+      expect(rel(result.warmOnly), {'.github/scripts/check.dart'});
+      expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
     });
 
-    test('is scanned when it is the root', () {
-      final root = p.join(tempDir.path, worktree);
-      final result = discoverDartFilesSplit(.new(rootPath: root));
+    test('a worktree is scanned when it is the root', () {
+      final result = discoverDartFilesSplit(
+        .new(rootPath: p.join(tempDir.path, worktree)),
+      );
 
       expect(rel(result.candidates), {'$worktree/lib/a.dart'});
-      expect(rel(result.warmOnly), {'$worktree/lib/a.g.dart'});
-      expect(
-        filesUnder(Directory(root)),
-        unorderedEquals([...result.candidates, ...result.warmOnly]),
-      );
     });
   });
 
-  test('a script elsewhere in `.claude` is scanned', () {
-    write('.claude/hooks/check.dart', 'void main() {}');
+  test('a git submodule is scanned', () {
+    write('packages/sub/.git', 'gitdir: ../../.git/modules/sub');
+    write('packages/sub/lib/a.dart', 'class A {}');
 
     final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
-    expect(rel(result.candidates), {'.claude/hooks/check.dart'});
-    expect(filesUnder(tempDir), result.candidates);
+    expect(rel(result.candidates), {'packages/sub/lib/a.dart'});
   });
 
   group('isGeneratedBanner', () {
