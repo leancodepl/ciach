@@ -112,7 +112,9 @@ final class _Tally {
   void add(Candidate candidate, List<Location> refs, {required bool unused}) {
     final symbol = candidate.symbol;
     if (candidate.containerKey case final key?
-        when candidate.isExtensionMember && unused) {
+        when candidate.isExtensionMember &&
+            !candidate.isLocalFunctionOfMember &&
+            unused) {
       extensionMemberDead.update(key, (n) => n + 1, ifAbsent: () => 1);
     }
     if (candidate.isExtension) {
