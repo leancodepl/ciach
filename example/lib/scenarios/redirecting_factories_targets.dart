@@ -1,6 +1,7 @@
 // The targets of the factories in redirecting_factories.dart. Each is USED
 // because of its factory alone, unless its comment says otherwise.
 
+// Some factories need a constructor parameter that nothing reads.
 // ignore_for_file: avoid_unused_constructor_parameters
 
 import 'package:sample_pkg/scenarios/redirecting_factories.dart';
