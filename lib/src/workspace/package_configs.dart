@@ -39,20 +39,22 @@ Map<String, String> packageConfigsWithPath({
   required String analysisRoot,
 }) {
   final roots = {rootPath, analysisRoot};
+  // The server only gets the files in dot directories that ciach opens. The
+  // scan reports the directories that can't be listed.
+  final opened = {
+    for (final root in roots) ...filesUnder(.new(root), onUnlistable: (_) {}),
+  };
   final directories = {
     for (final root in roots) ..._analyzedDirectories(root, {}),
-    // The server only gets the files in dot directories that ciach opens.
-    // The scan reports the directories that can't be listed.
     ...reachableFrom({
       ...roots,
-      for (final root in roots)
-        for (final file in filesUnder(.new(root), onUnlistable: (_) {}))
-          p.dirname(file),
+      ...opened.map(p.dirname),
     }, (dir) => [if (!packageConfigFile(dir).existsSync()) p.dirname(dir)]),
   };
   return {
     for (final dir in directories)
-      if (packageConfigFile(dir).path case final path) path: ?_withPath(path),
+      if (packageConfigFile(dir).path case final path)
+        path: ?_withPath(path, opened),
   };
 }
 
@@ -88,8 +90,9 @@ List<FileSystemEntity> _entitiesIn(String dir) {
 
 /// The content of the package config at [path] with [path] added, or `null`
 /// when the content isn't a JSON map or doesn't need the path.
-String? _withPath(String path) => switch (_readJson(path)) {
-  final Map<String, Object?> config when _isUsedFromOutside(path, config) =>
+String? _withPath(String path, Set<String> opened) => switch (_readJson(path)) {
+  final Map<String, Object?> config
+      when _isUsedFromOutside(path, config, opened) =>
     jsonEncode({...config, 'ciachPath': path}),
   _ => null,
 };
@@ -106,7 +109,12 @@ Object? _readJson(String path) {
 
 /// Whether a file outside the directory that [config] at [path] applies to may
 /// use a package in that directory. Also `true` when this can't be told.
-bool _isUsedFromOutside(String path, Map<String, Object?> config) {
+/// [opened] has the files that ciach opens.
+bool _isUsedFromOutside(
+  String path,
+  Map<String, Object?> config,
+  Set<String> opened,
+) {
   final dartTool = p.dirname(path);
   final dir = p.dirname(dartTool);
   final dependencies = _dependencies(p.join(dartTool, 'package_graph.json'));
@@ -138,7 +146,7 @@ bool _isUsedFromOutside(String path, Map<String, Object?> config) {
                   declaringRoots.none((root) => _isWithin(root, package.value)),
           },
         ) ||
-        _importsFromOutside(dir);
+        _mayImportFromOutside(dir, opened);
   } on FormatException {
     return true;
   } on FileSystemException {
@@ -146,36 +154,36 @@ bool _isUsedFromOutside(String path, Map<String, Object?> config) {
   }
 }
 
-/// Whether a Dart file in [dir] names a file outside [dir] by its path, such as
-/// in `import '../../shared.dart';`. That file uses the package config of [dir]
+/// Whether a Dart file in [dir], one of [opened] or another one that the server
+/// analyzes, may name a file outside [dir] by its path, such as in
+/// `import '../../shared.dart';`. That file uses the package config of [dir]
 /// too.
-bool _importsFromOutside(String dir) {
+bool _mayImportFromOutside(String dir, Set<String> opened) {
   final files = {
     for (final directory in _analyzedDirectories(dir, {}))
       for (final entity in _entitiesIn(directory))
         if (entity is File) entity.path,
-    ...filesUnder(.new(dir), onUnlistable: (_) {}),
+    ...opened.where((file) => p.isWithin(dir, file)),
   };
-  return files
-      .where((file) => p.extension(file) == '.dart')
-      .any(
-        (file) => _uriLiteralsIn(readSource(file) ?? '')
-            .map((uri) => Uri.file(file).resolve(uri.namedGroup('uri')!))
-            .any(
-              (uri) => uri.isScheme('file') && !p.isWithin(dir, p.fromUri(uri)),
-            ),
-      );
+  return files.where((file) => p.extension(file) == '.dart').any((file) {
+    final content = readSource(file) ?? '';
+    final end = Directive.allIn(content).lastOrNull?.end ?? 0;
+    final depth = p.split(p.relative(file, from: dir)).length - 1;
+    // This counts `../` instead of reading the URIs, because a URI can also be
+    // in a doc import or in several strings.
+    return content
+        .substring(0, end)
+        .split(';')
+        .any(
+          (directive) =>
+              '../'.allMatches(directive).length > depth ||
+              _absolutePath.hasMatch(directive),
+        );
+  });
 }
 
-/// The URIs that the directives in [content] name, with those of the doc
-/// imports, which the server follows too.
-Iterable<RegExpMatch> _uriLiteralsIn(String content) => [
-  for (final directive in Directive.allIn(content)) ...directive.uris,
-  for (final docImport in _docImport.allMatches(content))
-    ?uriLiteral.matchAsPrefix(content, docImport.end) as RegExpMatch?,
-];
-
-final _docImport = RegExp(r'@docImport\s+');
+/// The start of a URI with an absolute path.
+final _absolutePath = RegExp('''file:|['"]/''');
 
 /// The path of the `file:` URI [uri].
 ///
