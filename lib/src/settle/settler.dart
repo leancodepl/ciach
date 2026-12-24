@@ -213,33 +213,33 @@ final class Settler {
         neededConstructors,
         overrides,
         inheritedUses,
+        probedRefs,
         scannedPaths,
         rootPath,
         analysisRoot,
       );
       settled = result.settled;
       candidateOf = result.candidateOf;
-      // A probed member's uses come only from the files that name its type, so
-      // before the next round calls it dead, its full references are added.
-      // The spans of round 1 are not checked this way: they count everything
-      // that no live code reaches as dead, and most of that is alive again in
-      // later rounds.
-      DeadSpans sweep(Map<UnusedDeclaration, int> candidateOf) =>
-          _transitive.sweep(candidates, refs, crossLib, candidateOf, rootPath);
       if (options.transitive) {
-        refs =
-            await probedRefs.withFullReferences(refs, sweep(candidateOf)) ??
-            refs;
-        // A dead member's coupled overrides make the spans larger than those
-        // of round 1, so a member can lack a live use for the first time here.
-        // When the lookup finds uses of one or keeps it, this round reported
-        // it, so the next round has to run even if the spans stay the same.
-        final spans = sweep(candidateOf);
-        final withInheritedUses = await inheritedUses.withUses(refs, spans);
-        final lookedUp = withInheritedUses != null;
-        refs = withInheritedUses ?? refs;
-        final next = lookedUp ? sweep(candidateOf) : spans;
-        final isSettled = next.sameAs(deadSpans) && !lookedUp;
+        DeadSpans sweep(List<List<Location>> refs) => _transitive.sweep(
+          candidates,
+          refs,
+          crossLib,
+          result.candidateOf,
+          rootPath,
+        );
+        final withLateRefs = await withLateReferences(
+          refs,
+          sweep,
+          probedRefs,
+          inheritedUses,
+        );
+        refs = withLateRefs ?? refs;
+        final next = sweep(refs);
+        // When a lookup adds references to a member or keeps it, this round
+        // reported it without them, so the next round has to run even if the
+        // spans stay the same.
+        final isSettled = next.sameAs(deadSpans) && withLateRefs == null;
         if (!isSettled && round < _maxRounds) {
           _log.info(
             'Round ${round + 1}: checking what only the '
@@ -266,10 +266,10 @@ final class Settler {
       // restart keeps at least one more constructor.
       _removableBefore.clear();
       if (options.transitive) {
-        deadSpans = sweep({
+        deadSpans = _transitive.sweep(candidates, refs, crossLib, {
           for (final MapEntry(key: finding, value: i) in candidateOf.entries)
             if (neededConstructors.hintFor(candidates[i]) == null) finding: i,
-        });
+        }, rootPath);
       }
       round = 0;
     }
@@ -321,13 +321,15 @@ final class Settler {
     NeededConstructors neededConstructors,
     OverrideRemovals overrides,
     InheritedUses inheritedUses,
+    ProbedReferences probedRefs,
     Set<String> scannedPaths,
     String rootPath,
     String analysisRoot,
   ) async {
     final statuses = [
       for (final (i, candidate) in candidates.indexed)
-        if (inheritedUses.keeps(candidate))
+        if (inheritedUses.keeps(candidate) ||
+            probedRefs.fullReferencesFailed(candidate))
           RefStatus.used
         else
           _classifier.classify(candidate, liveRefs[i], crossLib),

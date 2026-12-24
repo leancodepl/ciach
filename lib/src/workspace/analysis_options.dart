@@ -18,10 +18,10 @@ import 'package:yaml/yaml.dart';
 /// so the server still decides which files to analyze and how to parse them.
 /// A file without lint rules or plugins is left out.
 ///
-/// {@macro ciach.skip_unlistable}
+/// {@macro ciach.on_unlistable}
 Map<String, String> analysisOptionsWithoutLints(
   String root, {
-  bool skipUnlistable = false,
+  void Function(FileSystemException)? onUnlistable,
 }) {
   final packages = PackageResolver();
   final rewritten = <String, String>{};
@@ -50,7 +50,7 @@ Map<String, String> analysisOptionsWithoutLints(
     }
   }
 
-  for (final path in filesUnder(.new(root), skipUnlistable: skipUnlistable)) {
+  for (final path in filesUnder(.new(root), onUnlistable: onUnlistable)) {
     if (p.basename(path) == 'analysis_options.yaml') {
       visit(path, path);
     }

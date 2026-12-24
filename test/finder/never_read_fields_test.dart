@@ -25,6 +25,7 @@ void main() {
     bool includePublic = true,
     bool transitive = true,
     List<String> exportedPackages = const [],
+    List<String> excludeGlobs = const [],
     Set<SymbolKind> kinds = FinderOptions.defaultKinds,
   }) => Ciach(
     .new(
@@ -32,6 +33,7 @@ void main() {
       includePublic: includePublic,
       transitive: transitive,
       exportedPackages: exportedPackages,
+      excludeGlobs: excludeGlobs,
       kinds: kinds,
     ),
   ).run();
@@ -148,6 +150,38 @@ void main() => print(Config(1, 2, 3, 4).tested);
       {'Config.never'},
     );
   });
+
+  test(
+    'counts a read in an excluded file that does not name the unexported type of the field',
+    () async {
+      final result = await runOn(
+        {
+          'lib/src/counter.dart': '''
+class Counter {
+  Counter(this.read, this.unread);
+
+  final int read;
+  final int unread;
+}
+''',
+          'bin/make.dart': '''
+import 'package:never_read/src/counter.dart';
+
+Counter make() => Counter(1, 2);
+''',
+          'bin/main.dart': '''
+import 'make.dart';
+
+void main() => print(make().read);
+''',
+        },
+        exportedPackages: const ['**'],
+        excludeGlobs: const ['bin/**'],
+      );
+
+      expect(neverRead(result), {'Counter.unread'});
+    },
+  );
 
   test('leaves out a library whose generated part is missing', () async {
     const model = '''
