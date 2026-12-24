@@ -77,8 +77,7 @@ enum Icon(final List<String> paths) {
 /// The favicon: [Icon.ciach] in the CTA yellow on a black square, [size]
 /// pixels on a side with corners of [radius] in the 64-unit viewBox. Written
 /// to `web/favicon.svg` and rasterized into the other icons by
-/// `test/assets_test.dart`.
-// ciach:ignore
+/// `tool/generate_assets.dart`.
 String faviconSvg({int size = 64, int radius = 14}) =>
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" '
     'width="$size" height="$size">'
