@@ -12,7 +12,11 @@ import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Location, SymbolKind;
+import 'package:pro_lsp/pro_lsp.dart'
+    show DocumentSymbol, Location, Position, SymbolKind;
+
+/// The position of a declaration's name.
+typedef DeclarationPosition = ({String path, Position name});
 
 /// A file path paired with a declaration name, used as a map key to look up
 /// per-declaration facts gathered by the remove-safety pre-pass.
@@ -182,6 +186,10 @@ final class Candidate {
 
   /// This candidate's own `(path, name)` key.
   DeclKey get key => .new(path, symbol.name);
+
+  /// The position of this declaration's name.
+  DeclarationPosition get namePosition =>
+      (path: path, name: symbol.selectionRange.start);
 
   /// The `(path, container)` key of this candidate's enclosing declaration,
   /// or `null` when it has no container.

@@ -26,7 +26,7 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
 
 /// A name in the target of a redirecting factory, and the texts of all the
-/// names in that target.
+/// names in that target, with `new`, the name of an unnamed constructor.
 typedef _TargetName = ({
   String path,
   String text,
@@ -108,9 +108,11 @@ final class RedirectingFactories {
   /// The names in the targets of the redirecting factories in the file at
   /// [path].
   Iterable<_TargetName> _targetNames(String path) sync* {
-    for (final target in _target.allMatches(_mixinApplications.code[path])) {
+    for (final target in _target.allMatches(
+      _sources.codeWithoutComments(path),
+    )) {
       final names = _identifier.allMatches(target[0]!).toList();
-      final targetNames = {for (final name in names) name[0]!};
+      final targetNames = {'new', for (final name in names) name[0]!};
       for (final name in names) {
         yield (
           path: path,
@@ -139,15 +141,15 @@ final class RedirectingFactories {
           for (final constructor in _mixinApplications.constructorsOf(
             superclass,
           ))
-            if ({'new', ...name.targetNames}.contains(
+            if (name.targetNames.contains(
               constructor.symbol.declarationName(constructor.container),
             ))
-              MixinApplications.positionOf(constructor),
+              constructor.namePosition,
       ],
       // The server looks through a type alias, so it never answers with one.
       for (final candidate in _candidates)
         if (candidate.isTypeAlias && candidate.symbol.name == name.text)
-          MixinApplications.positionOf(candidate),
+          candidate.namePosition,
     };
   }
 
@@ -159,7 +161,7 @@ final class RedirectingFactories {
       if (candidate.symbol.kind == .constructor ||
           (candidate.isType || candidate.isTypeAlias) &&
               candidate.symbol.name == name.text)
-        MixinApplications.positionOf(candidate),
+        candidate.namePosition,
   };
 
   /// The declaration named at [location], and the type that it belongs to when
