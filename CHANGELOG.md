@@ -34,6 +34,9 @@
 - Fix `--remove` deleting a used extension, mixin or class when one of its
   methods declares a function in its body.
   ([#228](https://github.com/leancodepl/ciach/pull/228))
+- Fix `--remove` deleting a used static member of a subclass because it has the
+  name of an unused static member of the superclass.
+  ([#232](https://github.com/leancodepl/ciach/pull/232))
 
 ## 0.8.0
 
