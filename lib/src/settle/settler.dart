@@ -123,11 +123,12 @@ final class Settler {
     concurrency: options.concurrency,
   );
 
-  /// Candidates an earlier round found removable. A group guard (every value
-  /// of an enum, every constructor of a class) doesn't block them later: the
-  /// members that joined the group since stay blocked, so the group isn't
-  /// emptied, and removing these alone was safe. Otherwise blocking one would
-  /// revive what only it referenced, unblock it, and so on every other round.
+  /// Candidates an earlier round found removable, less the members of a type
+  /// that was removable itself. A group guard (every value of an enum, every
+  /// constructor of a class) doesn't block them later: the members that joined
+  /// the group since stay blocked, so the group isn't emptied, and removing
+  /// these alone was safe. Otherwise blocking one would revive what only it
+  /// referenced, unblock it, and so on every other round.
   final _removableBefore = <int>{};
 
   /// Only a guard: each round deletes more of a finite source than the last,
@@ -429,7 +430,17 @@ final class Settler {
       ..removeWhere(
         (i) => reportOnlyTypes.containsKey(candidates[i].containerKey),
       );
-    _removableBefore.addAll(removable);
+    // Removing every value of an enum is safe only together with the enum, so
+    // it says nothing about a later round in which the enum stays.
+    final removableTypes = {
+      for (final i in removable)
+        if (candidates[i].isType) candidates[i].key,
+    };
+    _removableBefore.addAll(
+      removable.whereNot(
+        (i) => removableTypes.contains(candidates[i].containerKey),
+      ),
+    );
     for (final (:candidate, :finding) in await _clauseOnly.findings(
       client,
       candidates,

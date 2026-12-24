@@ -10,6 +10,7 @@ import 'package:sample_pkg/scenarios/overrides_impl.dart';
 import 'package:sample_pkg/scenarios/self_references.dart';
 import 'package:sample_pkg/scenarios/serialization.dart';
 import 'package:sample_pkg/scenarios/transitive.dart';
+import 'package:sample_pkg/scenarios/transitive_kept_constructors.dart';
 import 'package:sample_pkg/scenarios/unions.dart';
 import 'package:sample_pkg/scenarios/widgets.dart';
 import 'package:sample_pkg/scenarios/xref_dead_cycles.dart';
@@ -95,4 +96,9 @@ void main() {
   print(lone?.arg);
   const Token? token = null;
   print(token?.value);
+
+  // Keeps `KeptConstructor` alive without calling its constructor.
+  const KeptConstructor? kept = null;
+  print(kept?.code);
+  print(PartlyUsedEnum.used);
 }
