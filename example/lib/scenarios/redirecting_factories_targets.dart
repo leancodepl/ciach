@@ -41,6 +41,8 @@ class ImplementedTarget implements RedirectingClass {}
 /// Constructed in bin/app.dart -> USED.
 class ImplementingClass implements ImplementedTarget {}
 
+class PrimaryTarget.named(int read) implements RedirectingClass;
+
 class CommentedTarget implements RedirectingClass {}
 
 class SameNameTarget implements RedirectingClass {}

@@ -70,6 +70,7 @@ void main() {
     RedirectingClass.alias(),
     RedirectingClass.implemented(),
     RedirectingClass.commented(),
+    RedirectingClass.primary(1),
     RedirectingClass.sameNameAlias(),
     ImplementingClass(),
     RedirectingExtensionType.other(1),

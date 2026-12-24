@@ -153,12 +153,21 @@ Iterable<DeclarationPosition> _declarationsAt(
   Location location,
 ) sync* {
   final path = SourceIndex.pathOf(location.uri);
-  final start = location.range.start;
-  yield (path: path, name: start);
-  if (client.cachedOutline(.parse(location.uri))?.namedAt(start) case (
-    node: Outline(element: OutlineElement(kind: .constructor)),
-    parent: Outline(element: OutlineElement(range: final type?)),
-  )) {
-    yield (path: path, name: type.start);
+  final position = location.range.start;
+  yield (path: path, name: position);
+  for (final type
+      in client.cachedOutline(.parse(location.uri))?.children ??
+          const <Outline>[]) {
+    for (final member in type.children) {
+      // The name of `class C.named();` starts at the `.` in the outline, and
+      // after it in [location].
+      if (member.element case OutlineElement(
+        kind: .constructor,
+        range: final name?,
+      ) when name.contains(position)) {
+        yield (path: path, name: name.start);
+        yield (path: path, name: type.element.range!.start);
+      }
+    }
   }
 }
