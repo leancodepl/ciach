@@ -149,7 +149,7 @@ void main() {
     Iterable<String> configsWith({
       required String depRoot,
       List<String> depDependencies = const [],
-      bool namesPubCache = true,
+      String? pubCache = 'cache',
       bool inGraph = true,
     }) {
       write('$depRoot/lib/dep.dart', '');
@@ -158,7 +158,8 @@ void main() {
         jsonEncode({
           ...jsonDecode(packageConfig({'app': '.', 'dep': '../$depRoot'}))
               as Map<String, Object?>,
-          if (namesPubCache) 'pubCache': p.toUri(path('cache')).toString(),
+          if (pubCache != null)
+            'pubCache': Uri.directory(tmp.path).resolve(pubCache).toString(),
         }),
       );
       write(
@@ -197,10 +198,19 @@ void main() {
       expect(configsWith(depRoot: 'cache/git/dep'), [path(inWorkspace)]);
     });
 
-    test('is returned when it does not name the pub cache', () {
-      expect(configsWith(depRoot: hosted, namesPubCache: false), [
-        path(inWorkspace),
-      ]);
+    test('is returned when it does not name the pub cache by a path', () {
+      for (final pubCache in const [null, 'https://pub.dev']) {
+        expect(configsWith(depRoot: hosted, pubCache: pubCache), [
+          path(inWorkspace),
+        ]);
+      }
+    });
+
+    test('is returned when a file inside imports a file outside', () {
+      write('ws/tool/a.dart', "import '../lib/a.dart';");
+      expect(configsWith(depRoot: hosted), isEmpty);
+      write('ws/tool/a.dart', "import '../../shared/a.dart';");
+      expect(configsWith(depRoot: hosted), [path(inWorkspace)]);
     });
 
     test('is returned when the graph does not have a package', () {
