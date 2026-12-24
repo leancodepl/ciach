@@ -129,7 +129,7 @@ final class CandidateReferences {
 
   /// Returns the server's full references of [candidates], with the semantic
   /// tokens of the files that they are in cached.
-  Future<({List<Candidate> checked, List<List<Location>> refs})> _fetchAll(
+  Future<FetchedReferences> _fetchAll(
     LspClient client,
     List<Candidate> candidates, {
     required int totalFiles,
