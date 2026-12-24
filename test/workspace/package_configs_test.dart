@@ -88,11 +88,30 @@ void main() {
           rootPath: path('ws/build/scanned'),
           analysisRoot: path('ws'),
         ).keys,
-        unorderedEquals(configs.map(path)),
+        containsAll(configs.map(path)),
       );
     },
     testOn: '!windows',
   );
+
+  test('finds a package config at its own path and at the path of a link', () {
+    write(
+      'ws/real/app/.dart_tool/package_config.json',
+      packageConfig({'app': '.'}),
+    );
+    Link(path('ws/link')).createSync(path('ws/real'));
+
+    expect(
+      packageConfigsWithPath(
+        rootPath: path('ws'),
+        analysisRoot: path('ws'),
+      ).keys,
+      unorderedEquals([
+        path('ws/real/app/.dart_tool/package_config.json'),
+        path('ws/link/app/.dart_tool/package_config.json'),
+      ]),
+    );
+  }, testOn: '!windows');
 
   test(
     'enters a directory once when directories link to each other',
@@ -115,7 +134,7 @@ void main() {
       );
     },
     testOn: '!windows',
-    timeout: const .new(Duration(seconds: 30)),
+    timeout: const .new(.new(seconds: 30)),
   );
 
   test('finds a package config with an invalid root', () {

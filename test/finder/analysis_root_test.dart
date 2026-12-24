@@ -473,6 +473,9 @@ final class _UnlistableDirectory implements Directory {
   Uri get uri => .directory(path);
 
   @override
+  String resolveSymbolicLinksSync() => path;
+
+  @override
   Never listSync({bool recursive = false, bool followLinks = true}) =>
       throw FileSystemException('Directory listing failed', path);
 
