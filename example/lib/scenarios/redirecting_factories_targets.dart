@@ -43,6 +43,19 @@ class ImplementingClass implements ImplementedTarget {}
 
 class PrimaryTarget.named(int read) implements RedirectingClass;
 
+/// The factory `RedirectingClass.mixedIn` uses `named` through
+/// `MixedInTarget` -> USED.
+class MixedInBase {
+  MixedInBase.named();
+
+  /// Never called -> UNUSED.
+  MixedInBase.other();
+}
+
+mixin EmptyMixin {}
+
+class MixedInTarget = MixedInBase with EmptyMixin implements RedirectingClass;
+
 class CommentedTarget implements RedirectingClass {}
 
 class SameNameTarget implements RedirectingClass {}

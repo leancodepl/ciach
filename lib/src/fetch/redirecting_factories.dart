@@ -36,6 +36,10 @@ final _target = RegExp(r'(?<=\)\s*=)(?![=>])[^;]*');
 
 final _identifier = RegExp(r'[\w$]+');
 
+/// What follows the name of a mixin application class: its type parameters and
+/// `=`.
+final _equalsAfterName = RegExp(r'\s*(?:<[^{;]*>)?\s*=');
+
 const _unresolvedTarget =
     'Could not resolve the target of a redirecting factory; the declarations it may name are kept.';
 
@@ -59,7 +63,7 @@ Future<Map<DeclarationPosition, List<Location>>> findRedirectUses({
   final declarations = await mapPooled(
     names,
     concurrency,
-    (name) => _declarationsOf(client, candidates, name),
+    (name) => _declarationsOf(client, sources, candidates, name),
   );
   final uses = <DeclarationPosition, List<Location>>{};
   for (final (i, name) in names.indexed) {
@@ -95,28 +99,49 @@ Iterable<_TargetName> _targetNames(SourceIndex sources, String path) sync* {
 /// The declarations that [name] uses.
 Future<Set<DeclarationPosition>> _declarationsOf(
   LspClient client,
+  SourceIndex sources,
   List<Candidate> candidates,
   _TargetName name,
 ) async {
   final definitions = await _definitionsOf(client, name);
-  // The server looks through a type alias, so it never answers with one.
-  final aliases = candidates.where(
-    (candidate) => candidate.isTypeAlias && candidate.symbol.name == name.text,
+  final isResolved = definitions.isNotEmpty;
+  final isMixinApplication = definitions.any(
+    (location) => _isMixinApplication(sources, location),
   );
-  final unresolved = definitions.isNotEmpty
-      ? const <Candidate>[]
-      // The constructor of an aliased type can have any name.
-      : candidates.where(
-          (candidate) =>
-              _isNamed(candidate, name.text) ||
-              aliases.isNotEmpty && candidate.symbol.kind == .constructor,
-        );
+  // The server answers with a mixin application class instead of the
+  // constructor of its superclass, which has the same name or none.
+  bool mayBeConstructor(Candidate constructor) =>
+      !isResolved ||
+      isMixinApplication &&
+          {
+            'new',
+            name.text,
+          }.contains(constructor.symbol.declarationName(constructor.container));
   return {
     for (final definition in definitions)
       ..._declarationsAt(client, definition),
-    for (final candidate in aliases.followedBy(unresolved))
-      (path: candidate.path, name: candidate.symbol.selectionRange.start),
+    for (final candidate in candidates)
+      if (candidate.symbol.kind == .constructor
+          ? mayBeConstructor(candidate)
+          // The server looks through a type alias, so it never answers with
+          // one.
+          : (candidate.isTypeAlias || !isResolved && candidate.isType) &&
+                candidate.symbol.name == name.text)
+        (path: candidate.path, name: candidate.symbol.selectionRange.start),
   };
+}
+
+/// Whether [location] is the name of a mixin application class, such as
+/// `class Mix = Base with M;`.
+bool _isMixinApplication(SourceIndex sources, Location location) {
+  final path = SourceIndex.pathOf(location.uri);
+  final end = sources.offsetOf(path, location.range.end);
+  return end != null &&
+      _equalsAfterName.matchAsPrefix(
+            stripComments(sources.content(path)),
+            end,
+          ) !=
+          null;
 }
 
 /// The definitions of [name], or none when the server can't tell.
@@ -137,14 +162,6 @@ Future<List<Location>> _definitionsOf(
     return const [];
   }
 }
-
-/// Whether [candidate] is a type named [name], or a constructor that is named
-/// [name] or belongs to such a type.
-bool _isNamed(Candidate candidate, String name) =>
-    candidate.symbol.kind == .constructor
-    ? candidate.container == name ||
-          candidate.symbol.declarationName(candidate.container) == name
-    : candidate.isType && candidate.symbol.name == name;
 
 /// The declaration named at [location], and the type that it belongs to when it
 /// is a constructor.

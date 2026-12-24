@@ -23,6 +23,8 @@ abstract class RedirectingClass {
 
   factory RedirectingClass.primary(int read) = PrimaryTarget.named;
 
+  factory RedirectingClass.mixedIn() = MixedInTarget.named;
+
   /// Never called -> UNUSED, and with it `DeadTarget`.
   factory RedirectingClass.dead() = DeadTarget;
 }

@@ -31,6 +31,7 @@ void main() {
         'RedirectingClass.dead',
         'DeadTarget',
         'NamedTarget.unused',
+        'MixedInBase.other',
       });
     });
 
