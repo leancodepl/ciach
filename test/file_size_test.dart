@@ -29,7 +29,15 @@ const _longFiles = {
 
 /// The directories whose Dart files are checked. `example/` is left out: it
 /// holds the fixtures that ciach scans.
-const _roots = ['bin', 'lib', 'test', 'tool', 'website/lib', 'website/test'];
+const _roots = [
+  'bin',
+  'lib',
+  'test',
+  'tool',
+  'website/lib',
+  'website/test',
+  'website/tool',
+];
 
 void main() {
   test('Dart files stay under the line limit', () {

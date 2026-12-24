@@ -17,8 +17,9 @@ the Jaspr CLI and runs the same script: a Deploy Preview for each pull
 request, and production on every push to `main`.
 
 `dart run tool/generate_assets.dart` writes the icons, the social card and the
-web manifest to `web/`. Run it after a change to any of them, and commit the
-result. `dart test` compares the committed files with what the script would
+web manifest to `web/`. Run it after a change to the code that they are made
+from, such as the palette, `Icon.ciach`, `OgCard` or `webManifest`, and commit
+the result. `dart test` compares the committed files with what the script would
 write, and CI runs it on every pull request that changes the site. Colors live
 in `lib/palette.dart`.
 
