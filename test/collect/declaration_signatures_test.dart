@@ -39,6 +39,10 @@ T generic<T>() => throw 0;
 final inferred = [1];
 dynamic dynamicVariable = 0;
 int typedVariable = 0;
+typedef Maybe = int?;
+Maybe aliasVariable;
+int Function()? callbackVariable;
+int? Function() callbackToNullable = () => null;
 class Box<T> {
   int get size => 0;
 }
@@ -118,4 +122,29 @@ class Box<T> {
       );
     },
   );
+
+  test('`isNullable` reads the type that the server resolves', () async {
+    final signatures = DeclarationSignatures(client);
+    expect(
+      {
+        for (final name in [
+          'inferred',
+          'dynamicVariable',
+          'typedVariable',
+          'aliasVariable',
+          'callbackVariable',
+          'callbackToNullable',
+        ])
+          name: await signatures.isNullable(path, declaration(name).element),
+      },
+      {
+        'inferred': false,
+        'dynamicVariable': true,
+        'typedVariable': false,
+        'aliasVariable': true,
+        'callbackVariable': true,
+        'callbackToNullable': false,
+      },
+    );
+  });
 }

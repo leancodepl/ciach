@@ -40,6 +40,14 @@ final class DeclarationSignatures {
           [?typeParameters, ?parameters, ?returnType].join(' '),
       };
 
+  /// Whether [variable] in [path] can hold `null`, by the type that the server
+  /// resolves for it, which spells out a type alias. `false` when the server
+  /// gives no type.
+  Future<bool> isNullable(String path, OutlineElement variable) async {
+    final signature = await _resolved[(path, variable.range!.start)];
+    return signature != null && _nullableVariable.hasMatch(signature);
+  }
+
   /// Whether a caller of [node], a member of [owner] or a top-level
   /// declaration, may receive a value of any type. That holds when
   /// [signature] is unknown or names `dynamic` or a bare `Function`, when
@@ -81,6 +89,12 @@ final class DeclarationSignatures {
 /// Types that let a caller receive a value of any type: `dynamic`, and a bare
 /// `Function`, whose call returns `dynamic`.
 final _anyType = RegExp(r'\bdynamic\b|\bFunction\b(?!\s*[(<])');
+
+/// The signature of a variable whose type allows `null`, such as `int? x` or
+/// `dynamic x`.
+final _nullableVariable = RegExp(
+  r'(?:\?|(?<![\w$])(?:dynamic|void|Null)) [\w$]+$',
+);
 
 /// The first fenced code block of a hover: the signature.
 final _fencedCode = RegExp(r'```dart\n(?<signature>[^`]*?)\n```');

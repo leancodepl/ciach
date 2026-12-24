@@ -203,29 +203,31 @@ String _read(File file) {
 /// Every file under [dir], never entering a skipped directory. Paths are
 /// absolute and normalized.
 ///
-/// {@template ciach.skip_unlistable}
+/// {@template ciach.on_unlistable}
 /// Throws a [FileSystemException] at a directory that can't be listed, such as
-/// one of another user, unless [skipUnlistable] leaves it out.
+/// one of another user. If [onUnlistable] is given, passes the exception to it
+/// instead and leaves the directory out.
 /// {@endtemplate}
 Iterable<String> filesUnder(
   Directory dir, {
-  bool skipUnlistable = false,
+  void Function(FileSystemException)? onUnlistable,
 }) sync* {
   final List<FileSystemEntity> entries;
   try {
     entries = dir.listSync(followLinks: false);
-  } on FileSystemException {
-    if (skipUnlistable) {
-      return;
+  } on FileSystemException catch (e) {
+    if (onUnlistable == null) {
+      rethrow;
     }
-    rethrow;
+    onUnlistable(e);
+    return;
   }
   for (final entity in entries) {
     switch (entity) {
       case File():
         yield p.normalize(entity.absolute.path);
       case Directory() when !isInSkippedDir(p.basename(entity.path)):
-        yield* filesUnder(entity, skipUnlistable: skipUnlistable);
+        yield* filesUnder(entity, onUnlistable: onUnlistable);
     }
   }
 }

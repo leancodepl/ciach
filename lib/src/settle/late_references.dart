@@ -6,6 +6,9 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
+import 'package:ciach/src/settle/dead_spans.dart';
+import 'package:ciach/src/settle/inherited_uses.dart';
+import 'package:ciach/src/settle/probed_references.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
@@ -53,4 +56,25 @@ final class LateReferences {
         {...refs, ...?all[i]}.toList(),
     ];
   }
+}
+
+/// Returns [refs] with the references that a lookup finds for the members
+/// that the dead spans of [sweep] leave without a live use, or `null` when
+/// no member needs a lookup.
+Future<List<List<Location>>?> withLateReferences(
+  List<List<Location>> refs,
+  DeadSpans Function(List<List<Location>> refs) sweep,
+  ProbedReferences probedRefs,
+  InheritedUses inheritedUses,
+) async {
+  // A probed member's uses come only from the files that name its type, so
+  // before the next round calls it dead, its full references are added.
+  // The spans of round 1 are not checked this way: they count everything
+  // that no live code reaches as dead, and most of that is alive again in
+  // later rounds.
+  final withFullRefs = await probedRefs.withFullReferences(refs, sweep(refs));
+  final current = withFullRefs ?? refs;
+  // A dead member's coupled overrides make the spans larger than those of
+  // round 1, so a member can lack a live use for the first time here.
+  return await inheritedUses.withUses(current, sweep(current)) ?? withFullRefs;
 }

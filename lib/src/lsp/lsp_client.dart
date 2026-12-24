@@ -102,15 +102,13 @@ class LspClient {
   final _stderrBuffer = StringBuffer();
   bool _shuttingDown = false;
 
+  /// The legend for `semanticTokens` responses. Empty until [initialize].
   SemanticTokensLegend _semanticTokensLegend = .empty;
 
   Version? _serverVersion;
 
   /// Everything the server wrote to stderr (useful when things go wrong).
   String get stderr => _stderrBuffer.toString();
-
-  /// The legend for `semanticTokens` responses. Empty until [initialize].
-  SemanticTokensLegend get semanticTokensLegend => _semanticTokensLegend;
 
   /// The Dart SDK version that the server reports, such as `3.14.2`. `null`
   /// until [initialize], and when the server reports none or one that isn't
@@ -525,22 +523,16 @@ class LspClient {
     }
   }
 
-  /// Returns all references to the symbol at [position] within [uri].
-  ///
-  /// When [includeDeclaration] is false (the default), the declaration site
-  /// itself is excluded, so an empty result means "never referenced".
-  Future<List<lsp.Location>> references(
-    Uri uri,
-    lsp.Position position, {
-    bool includeDeclaration = false,
-  }) async {
+  /// Returns all references to the symbol at [position] within [uri], without
+  /// its declaration, so an empty result means "never referenced".
+  Future<List<lsp.Location>> references(Uri uri, lsp.Position position) async {
     final result = await _guard(
       lsp.RequestMethod.references.value,
       () => _client.server.textDocument.references(
         .new(
           textDocument: .new(uri: uri.toString()),
           position: position,
-          context: .new(includeDeclaration: includeDeclaration),
+          context: const .new(includeDeclaration: false),
         ),
       ),
     );

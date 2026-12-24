@@ -175,7 +175,7 @@ final class ExposedTypes {
     if (hidden.isEmpty) {
       return const {};
     }
-    final scope = _Scope(isVisible, hidden.keys.toSet());
+    final scope = _Scope(hidden.keys.toSet());
     final reached = <TopLevelName, ExposedMembers>{};
     for (
       Iterable<_Mention> mentions = [
@@ -443,14 +443,9 @@ final class ExposedTypes {
   }
 }
 
-/// The declarations that a scan looks for, and which declarations outside
-/// code can name.
+/// The declarations that a scan looks for.
 final class _Scope {
-  _Scope(this.isVisible, this.hidden);
-
-  /// Whether outside code can name a top-level declaration of a file by its
-  /// name.
-  final bool Function(String path, String name) isVisible;
+  _Scope(this.hidden);
 
   /// The declarations in the scanned files that outside code can't name.
   final Set<TopLevelName> hidden;

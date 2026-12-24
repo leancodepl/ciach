@@ -1,9 +1,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ciach/src/finder.dart';
+import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/remove/remover.dart';
@@ -76,6 +78,11 @@ void main() => usedByApp();
   Future<FinderResult> run({String? analysisRoot}) =>
       Ciach(.new(rootPath: corePath, analysisRootPath: analysisRoot)).run();
 
+  List<({String summary, String path})> problemsOf(FinderResult result) => [
+    for (final problem in result.problems)
+      (summary: problem.summary, path: problem.filePath),
+  ];
+
   Set<String> namesOf(FinderResult result) => {
     for (final decl in result.unused) decl.name,
   };
@@ -131,12 +138,9 @@ void main() => usedByApp();
   test(
     'a directory under a given analysis root that cannot be listed stops the scan',
     () {
-      // Not `chmod`: the superuser can list a directory without permissions.
-      final scan = IOOverrides.runZoned(
+      final scan = withUnlistable(
+        repo.path,
         () => run(analysisRoot: repo.path),
-        createDirectory: (path) => path == repo.path
-            ? _UnlistableDirectory(path)
-            : IOOverrides.runWithIOOverrides(() => .new(path), _NoOverrides()),
       );
 
       expect(
@@ -315,6 +319,48 @@ dependencies:
     );
 
     test(
+      'a file of another member that cannot be read is listed as a problem',
+      () async {
+        final file = File(p.join(workspace, 'app', 'bin', 'm.dart'));
+        // Not `chmod`: the superuser can read a file without permissions.
+        file.writeAsBytesSync([
+          ...file.readAsBytesSync(),
+          ...latin1.encode('// é'),
+        ]);
+
+        for (final analysisRoot in [null, workspace]) {
+          final result = await runCore(analysisRoot: analysisRoot);
+
+          expect(problemsOf(result), [
+            (summary: usesNotCounted, path: '../app/bin/m.dart'),
+          ]);
+          expect(namesOf(result), {'A', 'Dead'});
+        }
+      },
+    );
+
+    test('a scanned file that cannot be read is listed once', () async {
+      File(
+        p.join(workspace, 'core', 'lib', 'b.dart'),
+      ).writeAsBytesSync(latin1.encode('// é'));
+
+      final result = await runCore();
+
+      expect(problemsOf(result), [
+        (summary: usesNotCounted, path: 'lib/b.dart'),
+      ]);
+    });
+
+    test(
+      'a directory outside the scanned member that cannot be listed is listed as a problem',
+      () async {
+        final result = await withUnlistable(workspace, runCore);
+
+        expect(problemsOf(result), [(summary: usesNotCounted, path: '..')]);
+      },
+    );
+
+    test(
       '--remove keeps an empty file that another member exports, unless the analysis root is the member itself',
       () async {
         write('ws/core/lib/gone.dart', 'class Gone {}\n');
@@ -341,6 +387,16 @@ dependencies:
     );
   });
 }
+
+/// Runs [body] with the directory at [unlistable] failing to list. `chmod`
+/// wouldn't do, because the superuser can list a directory without permissions.
+T withUnlistable<T>(String unlistable, T Function() body) =>
+    IOOverrides.runZoned(
+      body,
+      createDirectory: (path) => path == unlistable
+          ? _UnlistableDirectory(path)
+          : IOOverrides.runWithIOOverrides(() => .new(path), _NoOverrides()),
+    );
 
 final class _NoOverrides extends IOOverrides {}
 

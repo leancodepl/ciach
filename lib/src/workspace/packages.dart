@@ -13,12 +13,14 @@ import 'package:path/path.dart' as p;
 /// The Dart files under a root, and the `lib/` of every package there.
 typedef PackageTree = ({Set<String> dartFiles, Set<String> libDirs});
 
-/// Walks [root], never entering a skipped directory. Paths are absolute and
-/// normalized.
-///
-/// {@macro ciach.skip_unlistable}
+/// Walks [root], never entering a skipped directory. Throws at a directory
+/// that can't be listed, unless [skipUnlistable] leaves it out. Paths are
+/// absolute and normalized.
 PackageTree scanPackageTree(String root, {bool skipUnlistable = false}) {
-  final files = filesUnder(.new(root), skipUnlistable: skipUnlistable).toList();
+  final files = filesUnder(
+    .new(root),
+    onUnlistable: skipUnlistable ? (_) {} : null,
+  ).toList();
   return (
     dartFiles: files.where((file) => file.endsWith('.dart')).toSet(),
     libDirs: {
@@ -41,11 +43,16 @@ Set<String> dartFilesUnder({
     ...scanPackageTree(analysisRoot, skipUnlistable: true).dartFiles,
 };
 
-/// The text of the file at [path]; `null` when it cannot be read.
-String? readSource(String path) {
+/// The text of the file at [path]; `null` when it cannot be read, after
+/// passing the exception to [onUnreadable].
+String? readSource(
+  String path, {
+  void Function(FileSystemException)? onUnreadable,
+}) {
   try {
     return File(path).readAsStringSync();
-  } on FileSystemException {
+  } on FileSystemException catch (e) {
+    onUnreadable?.call(e);
     return null;
   }
 }
