@@ -99,6 +99,9 @@ final class UnusedParameters {
             when parameters.unread.isNotEmpty || parameters.optional.isNotEmpty)
           (owner: owner, parameters: parameters),
     ];
+    await _fetch.prefetchReferencesWithSyntax(client, [
+      for (final function in reportable) function.owner,
+    ]);
     final functionCalls = FunctionCalls(
       client: client,
       sources: _sources,

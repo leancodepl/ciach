@@ -62,10 +62,30 @@ final class ReferenceFetch {
     Uri uri,
     Position position,
   ) async => {
-    ...await client.references(uri, position),
+    ...await _serverReferences(client, uri, position),
     for (final uses in unreportedUses)
       ...?uses[(path: uri.toFilePath(), name: position)],
   }.toList();
+
+  /// The server's references to each name, so that later stages don't request
+  /// them again. The operator and `call` lookups, which send unsaved changes to
+  /// the server, request theirs from [LspClient] instead.
+  final _requested = <(Uri, Position), Future<List<Location>>>{};
+
+  Future<List<Location>> _serverReferences(
+    LspClient client,
+    Uri uri,
+    Position position,
+  ) async {
+    final key = (uri, position);
+    try {
+      return await (_requested[key] ??= client.references(uri, position));
+    } on LspRequestException {
+      // A failed request is sent again the next time.
+      _requested.remove(key)?.ignore();
+      rethrow;
+    }
+  }
 
   /// Queries `textDocument/references` for every candidate through one global
   /// pool, reporting `[done/total]` progress as each file's last query lands.
@@ -214,6 +234,29 @@ final class ReferenceFetch {
       ..._probes(candidate, refsByCandidate[i]),
   ]);
 
+  /// Fetches what [referencesWithSyntax] returns for the names of [candidates],
+  /// with one request for the syntax nodes of each file. A request that fails
+  /// is left to [referencesWithSyntax], which sends it again.
+  Future<void> prefetchReferencesWithSyntax(
+    LspClient client,
+    List<Candidate> candidates,
+  ) async {
+    final refs = await mapPooled(candidates, options.concurrency, (
+      candidate,
+    ) async {
+      try {
+        return await _allReferences(
+          client,
+          candidate.uri,
+          candidate.symbol.selectionRange.start,
+        );
+      } on LspRequestException {
+        return const <Location>[];
+      }
+    });
+    await _fetchSyntaxAt(client, refs);
+  }
+
   /// Returns the references to the name at [position] in [uri], and fetches
   /// the tokens and the syntax node at each one.
   Future<List<Location>> referencesWithSyntax(
@@ -222,12 +265,20 @@ final class ReferenceFetch {
     Position position,
   ) async {
     final refs = await _allReferences(client, uri, position);
-    await semanticTokensFor(client, [refs]);
+    await _fetchSyntaxAt(client, [refs]);
+    return refs;
+  }
+
+  /// Fetches the tokens and the syntax node at each of [refs].
+  Future<void> _fetchSyntaxAt(
+    LspClient client,
+    List<List<Location>> refs,
+  ) async {
+    await semanticTokensFor(client, refs);
     await fetchSelectionRangesAt(client, [
-      for (final ref in refs)
+      for (final ref in refs.flattened)
         (path: SourceIndex.pathOf(ref.uri), position: ref.range.start),
     ]);
-    return refs;
   }
 
   /// Fetches and caches the selection ranges at [positions] not cached yet,
