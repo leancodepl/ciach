@@ -5,6 +5,7 @@
  */
 
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/settle/function_calls.dart';
@@ -12,9 +13,7 @@ import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
-import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
-import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
@@ -39,28 +38,21 @@ final class UnsuppliedParameters {
     required SourceIndex sources,
     required ReferenceFetch fetch,
     required FunctionCalls functionCalls,
-    required String analysisRoot,
+    required DynamicUses dynamicUses,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
        _fetch = fetch,
        _functionCalls = functionCalls,
-       _analysisRoot = analysisRoot,
+       _dynamicUses = dynamicUses,
        _concurrency = concurrency;
 
   final LspClient _client;
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
   final FunctionCalls _functionCalls;
-  final String _analysisRoot;
+  final DynamicUses _dynamicUses;
   final int _concurrency;
-
-  late final _analyzedFiles = scanPackageTree(_analysisRoot).dartFiles;
-
-  /// Whether an analyzed file uses each name through `dynamic`.
-  late final _isUsedThroughDynamic = CachedMap<String, Future<bool>>(
-    _findDynamicUse,
-  );
 
   /// Returns [functions], each with only those of its parameters that no call
   /// passes.
@@ -109,8 +101,8 @@ final class UnsuppliedParameters {
       ];
     }
     return owner.symbol.kind == .method &&
-            _sources.isCallableThroughDynamic(owner) &&
-            await _isUsedThroughDynamic[owner.symbol.name]
+            _sources.isUsableThroughDynamic(owner) &&
+            await _dynamicUses.hasUseOf(owner.symbol.name)
         ? const []
         : unsupplied;
   }
@@ -154,20 +146,5 @@ final class UnsuppliedParameters {
     ]);
     return reads.isNotEmpty &&
         reads.every((read) => _sources.isPassedToSuper(path, read));
-  }
-
-  /// Whether an analyzed file uses a member named [name] on a `dynamic` value.
-  /// A file whose tokens the server failed to send counts as one that does.
-  Future<bool> _findDynamicUse(String name) async {
-    final tokens = await mapPooled(
-      _analyzedFiles
-          .where((path) => _sources.content(path).contains(name))
-          .toList(),
-      _concurrency,
-      (path) => _sources.semanticTokensOf(_client, path),
-    );
-    return tokens.any(
-      (inFile) => inFile.isEmpty || inFile.any((t) => t.isDynamicUseOf(name)),
-    );
   }
 }

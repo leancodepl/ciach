@@ -210,6 +210,23 @@ class SourceIndex {
         _ => null,
       };
 
+  /// Returns the text at [range] in [path]'s content, or `null` if it is out
+  /// of range.
+  String? textOf(String path, Range range) => switch (offsetsOf(path, range)) {
+    (:final start, :final end) => content(path).substring(start, end),
+    null => null,
+  };
+
+  /// Whether [keyword] is in [range] of [path], or `null` when the tokens of
+  /// [path] are unknown.
+  bool? hasKeyword(
+    String keyword, {
+    required String path,
+    required Range range,
+  }) => semanticTokens(path)
+      ?.between(range.start, range.end)
+      .any((token) => token.isKeywordNamed(keyword));
+
   /// Returns [path]'s content with each of [replacements] written over the
   /// text at its offset, so that no position moves.
   String contentWith(

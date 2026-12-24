@@ -10,6 +10,7 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
@@ -42,6 +43,10 @@ void main() {
     (name: 'UnrelatedMixin.viaMixin', hint: null),
     (name: 'UnrelatedClauseOnlyMixin', hint: Verdict.namedOnlyInClausesHint),
     (name: 'UnrelatedSdkNamesakeClass.message', hint: null),
+    (
+      name: 'UnrelatedInitializingFormalClass.message',
+      hint: NeverReadFields.hint,
+    ),
   };
 
   /// Returns the name and the hint of each of [unused].
@@ -144,18 +149,20 @@ void main() {
         );
       });
 
-      test(
-        'is kept when it is a field that an initializing formal sets, as is such a field without an interface',
-        () {
-          expect(
-            findingsAmong({
-              'InitializingFormalSuperclass.message',
-              'UnrelatedInitializingFormalClass.message',
-            }),
-            isEmpty,
-          );
-        },
-      );
+      test('is kept when it is a field that an initializing formal sets', () {
+        expect(
+          findingsAmong({
+            'InitializingFormalSuperclass.message',
+            'UnrelatedInitializingFormalClass.message',
+          }),
+          {
+            (
+              name: 'UnrelatedInitializingFormalClass.message',
+              hint: NeverReadFields.hint,
+            ),
+          },
+        );
+      });
 
       test('is kept when it is an operator', () {
         expect(

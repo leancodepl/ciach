@@ -95,6 +95,8 @@ void main() {
         'operator $operator',
         container: 'NoneUsed',
       ),
+    // Only the dead operators read the field.
+    declaredAt('NoneUsed.value', 'final int value;', container: 'NoneUsed'),
     declaredAt('UnaryMinusOnly.-', 'UnaryMinusOnly operator -(UnaryMinusOnly'),
     declaredAt('Ordered.>', 'bool operator >(Ordered other)'),
     declaredAt('Shape.+', 'Shape operator +(Shape other);'),

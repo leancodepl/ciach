@@ -10,6 +10,7 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
+import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
@@ -70,9 +71,9 @@ final class UnusedParameters {
           .none((t) => t.isAnnotationNamed('override'));
 
   /// Returns a finding for each parameter of [owners] that is never read, and
-  /// for each optional one that no call under [analysisRoot] passes. An owner
-  /// that one of [findings] reports, alone or as part of an enclosing
-  /// declaration, is left out.
+  /// for each optional one that no analyzed call passes. An owner that one of
+  /// [findings] reports, alone or as part of an enclosing declaration, is left
+  /// out.
   ///
   /// `--remove` deletes the never-read parameters that [ParameterRemoval]
   /// accepts, given the files in [scannedPaths]; the others are report-only.
@@ -81,7 +82,7 @@ final class UnusedParameters {
     List<Candidate> owners,
     List<UnusedDeclaration> findings,
     String rootPath, {
-    required String analysisRoot,
+    required DynamicUses dynamicUses,
     required Set<String> scannedPaths,
   }) async {
     final reported = DeadSpans.of(findings, rootPath, withReportOnly: true);
@@ -124,7 +125,7 @@ final class UnusedParameters {
       sources: _sources,
       fetch: _fetch,
       functionCalls: functionCalls,
-      analysisRoot: analysisRoot,
+      dynamicUses: dynamicUses,
       concurrency: _concurrency,
     ).among(optional);
     return [

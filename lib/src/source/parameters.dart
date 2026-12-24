@@ -269,9 +269,11 @@ extension Parameters on SourceIndex {
   /// Whether [function] in [path], whose own parameter list is at
   /// [parameterList], is `external`.
   bool isExternal(String path, Outline function, Range parameterList) =>
-      semanticTokens(path)
-          ?.between(function.codeRange.start, parameterList.start)
-          .any((t) => t.isKeywordNamed('external')) ??
+      hasKeyword(
+        'external',
+        path: path,
+        range: .new(start: function.codeRange.start, end: parameterList.start),
+      ) ??
       false;
 
   /// Whether the reference [loc] calls what it names, as in `f(1)`, `c.m(1)`

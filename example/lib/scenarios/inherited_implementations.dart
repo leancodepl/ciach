@@ -123,8 +123,8 @@ class InitializingFormalSubclass extends InitializingFormalSuperclass
   InitializingFormalSubclass(super.message);
 }
 
-/// Nothing reads its field, but the initializing formal `this.message`
-/// counts as a use of it -> USED.
+/// Nothing reads its field, which the initializing formal `this.message` sets
+/// -> NEVER READ.
 class UnrelatedInitializingFormalClass implements Exception {
   UnrelatedInitializingFormalClass(this.message);
 

@@ -47,9 +47,12 @@ final class FunctionCalls {
   /// its name, as its superclass.
   late final _mixinApplicationSuperclasses =
       CachedMap<({Uri uri, Position name}), Future<bool>>(
-        (type) async => (await _referencesAt(type.uri, type.name))
-            .whereNot(_sources.isDocReference)
-            .any((ref) => _sources.isMixinApplicationSuperclass(ref) ?? true),
+        (type) async =>
+            (await _fetch.referencesWithSyntax(_client, type.uri, type.name))
+                .whereNot(_sources.isDocReference)
+                .any(
+                  (ref) => _sources.isMixinApplicationSuperclass(ref) ?? true,
+                ),
       );
 
   /// Returns the calls of [owner], or `null` when something other than its
@@ -72,7 +75,7 @@ final class FunctionCalls {
       }) {
         return null;
       }
-      final refs = await _referencesAt(owner.uri, name);
+      final refs = await _fetch.referencesWithSyntax(_client, owner.uri, name);
       return refs.any(_tearsOff)
           ? null
           : refs.whereNot(_sources.isDocReference).toList();
@@ -110,18 +113,6 @@ final class FunctionCalls {
       );
       return null;
     }
-  }
-
-  /// Returns the references to the declaration named at [name] in [uri], and
-  /// fetches the tokens and the syntax node at each one.
-  Future<List<Location>> _referencesAt(Uri uri, Position name) async {
-    final refs = await _client.references(uri, name);
-    await _fetch.semanticTokensFor(_client, [refs]);
-    await _fetch.fetchSelectionRangesAt(_client, [
-      for (final ref in refs)
-        (path: SourceIndex.pathOf(ref.uri), position: ref.range.start),
-    ]);
-    return refs;
   }
 
   /// Whether a subtype inherits the method [owner] along with a method of

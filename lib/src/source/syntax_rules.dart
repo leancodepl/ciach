@@ -12,6 +12,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/source/symbols.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Location, Position, Range, SelectionRange;
@@ -53,15 +54,67 @@ extension StructuralChecks on SourceIndex {
           .contains('static') ??
       false;
 
-  /// Whether code can call [method] through `dynamic`, which leaves no
+  /// Whether code can use [member] through `dynamic`, which leaves no
   /// reference to it. A static member and a member of an extension or an
-  /// extension type are always called by the static type of their receiver.
-  bool isCallableThroughDynamic(Candidate method) =>
-      !isStatic(method.path, method.symbol) &&
+  /// extension type are always found by the static type of their receiver.
+  bool isUsableThroughDynamic(Candidate member) =>
+      !isStatic(member.path, member.symbol) &&
       !const <OutlineKind>{
         .extension,
         .extensionType,
-      }.contains(method.containerOutline?.element.kind);
+      }.contains(member.containerOutline?.element.kind);
+
+  /// Whether [field] is `external`, as the fields of an FFI struct are: native
+  /// code or JavaScript can read it. Also true when the server sent no syntax
+  /// node for its name, so that a field that may be `external` isn't reported.
+  bool isExternalField(Candidate field) {
+    final path = field.path;
+    final name = field.symbol.selectionRange.start;
+    var node = selectionRangeAt(path, name);
+    if (node == null) {
+      return true;
+    }
+    // The first node that ends with `;` holds the whole declaration.
+    while (node != null && textOf(path, node.range)?.endsWith(';') != true) {
+      node = node.parent;
+    }
+    // A declaring parameter has no such node inside its type, and can't be
+    // `external`.
+    final type = field.containerSymbol?.selectionRange.start;
+    if (node == null || (type != null && node.range.start.atOrBefore(type))) {
+      return false;
+    }
+    return hasKeyword(
+          'external',
+          path: path,
+          range: .new(start: node.range.start, end: name),
+        ) ??
+        true;
+  }
+
+  /// Whether [ref] is in an annotation, as its name or in its arguments. Also
+  /// true when the selection range at [ref] isn't cached.
+  bool isInAnnotation(Location ref) {
+    final path = SourceIndex.pathOf(ref.uri);
+    final node = selectionRangeAt(path, ref.range.start);
+    if (node == null) {
+      return true;
+    }
+    var start = node.range.start;
+    for (var parent = node.parent; parent != null; parent = parent.parent) {
+      // The node of an annotated declaration starts with `@` too, but the text
+      // before the declaration's name or body is more than the annotation's.
+      final before = textOf(path, .new(start: parent.range.start, end: start));
+      if (before != null && _annotationStart.hasMatch(before)) {
+        return true;
+      }
+      start = parent.range.start;
+    }
+    return false;
+  }
+
+  /// `@` and the start of the annotation's name, or all of it.
+  static final _annotationStart = RegExp(r'^@[\w$.]*$');
 
   /// The last token of [ctor], where [isRedirectingFactory] needs a selection
   /// range. `null` unless [ctor] is a `factory`.

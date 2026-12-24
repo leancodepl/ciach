@@ -226,7 +226,7 @@ final class ParameterRemoval {
       switch (owner.symbol.kind) {
         .function || .constructor => true,
         .method =>
-          !_sources.isCallableThroughDynamic(owner) ||
+          !_sources.isUsableThroughDynamic(owner) ||
               (isPrivateName(owner.symbol.name) &&
                   _hasNoDynamicCallInFile(owner)),
         _ => false,

@@ -132,6 +132,33 @@ A parameter of either kind is not reported when something other than the calls f
 - `this.x` and a declaring parameter of a primary constructor, which are fields, unless they are optional and no call passes them;
 - in a function that is reported as unused, also as a member of an unused class, or that a `// ciach:ignore` marker keeps.
 
+### Never-read fields
+
+A field that code sets but never reads is reported with the kind `field`:
+
+```console wrap=false
+lib/scenarios/never_read_fields.dart
+  19:17   field  Person.middleName  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
+  20:16   field  Person.suffix  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
+  35:13   field  Counter.initial  (public)  (unsafe to auto-remove — remove manually)  (set but never read)
+```
+
+These uses of a field don't read it:
+
+- setting it: `this.x` or `super.x` in a constructor, `x = 1` in an initializer list, the argument `x: 1`, and a statement such as `a.x = 1;`, `x += 1;` or `x++;`;
+- copying it into the same field, as `x: x ?? this.x` does in a `copyWith` method, and `x = other.x;`;
+- a use in dead code or in a doc comment.
+
+Any other use reads the field, also in `==`, `hashCode`, `toString`, the `props` of `Equatable`, generated code or a test.
+
+This finding is always report-only, because the code that sets the field has to change too. ciach reports only the field, and not also its `this.x` parameter that no call passes. Such a field is not reported when something that ciach can't see may read it:
+
+- when it overrides or implements another member, or a subclass overrides it or inherits it to implement an interface;
+- when a file uses a member of the same name through `dynamic`;
+- when an annotation is, or holds, an instance of its class or of a subclass, which a code generator can read;
+- when its library names a `part` file that doesn't exist, such as a `.g.dart` file that isn't generated yet;
+- when it is `external`, or in a file that a conditional import chooses.
+
 ### Not analyzed
 
 If the analysis server fails on a declaration or a file, the run goes on. That code is kept and listed under "Not analyzed" (`problems` in JSON); `-v` adds the stack traces. When the server fails on a type, the members of the type are kept too.
