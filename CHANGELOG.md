@@ -30,7 +30,7 @@
   ([#222](https://github.com/leancodepl/ciach/pull/222))
 - Fix `--remove` breaking the build by deleting a constructor that a field
   without an initializer needs. The report names the field.
-  ([#225](https://github.com/leancodepl/ciach/pull/225))
+  ([#226](https://github.com/leancodepl/ciach/pull/226))
 
 ## 0.8.0
 
