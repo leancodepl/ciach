@@ -72,8 +72,7 @@ final class SemanticToken {
 
   bool get isDeclaration => modifiers.contains('declaration');
 
-  /// Whether this is a use of a member named [name] on a `dynamic` value. The
-  /// server marks these names as `source` tokens.
+  /// Whether this is a use of a member named [name] on a `dynamic` value.
   bool isDynamicUseOf(String name) => type == 'source' && text == name;
 
   /// Whether this is the name of an `@[name]` annotation.
