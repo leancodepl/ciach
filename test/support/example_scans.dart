@@ -80,8 +80,8 @@ Future<Set<String>> findUnused({
   return result.unused.map((d) => d.qualifiedName).toSet();
 }
 
-Future<Set<String>> findDocOnly({bool includePublic = true}) async {
-  final result = await runFinder(includePublic: includePublic);
+Future<Set<String>> findDocOnly() async {
+  final result = await runFinder();
   return result.docOnly.map((d) => d.qualifiedName).toSet();
 }
 

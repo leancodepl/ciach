@@ -191,6 +191,34 @@ void main() => Helper()
     },
   );
 
+  test(
+    'a probed member that dead code uses and whose full references the server fails to find is kept, with what it uses',
+    () async {
+      // The proxy fails the references of `run`, on line 2.
+      File(p.join(packagePath, 'lib', 'a.dart')).writeAsStringSync('''
+class _Helper {
+  void run() => _usedByRun();
+}
+
+void _usedByRun() {}
+
+void _dead() => _Helper().run();
+
+void main() => print(_Helper());
+''');
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(failingLines: const {1}),
+        ),
+      ).run();
+
+      expect(result.unused.map((d) => d.qualifiedName), ['_dead']);
+      expect(result.problems.single.name, '_Helper.run');
+    },
+  );
+
   for (final transitive in [false, true]) {
     test(
       'the members of a type that the server fails on are kept, and so is a member that one of them overrides (transitive: $transitive)',

@@ -16,7 +16,6 @@ Span? spanFor(
   int Function(int line, int column) offsetOf,
 ) {
   final range = decl.range;
-  final baseStart = offsetOf(range.startLine, range.startColumn);
   final baseEnd = offsetOf(range.endLine, range.endColumn);
   final fullStart = startWithIndentation(decl.fullRange, lines, offsetOf);
 
@@ -27,7 +26,6 @@ Span? spanFor(
     (:start, :end) = _extendEnumValue(
       content,
       valueStart: fullStart,
-      baseStart: baseStart,
       baseEnd: baseEnd,
     );
   } else if (end < content.length && content[end] == ';') {
@@ -47,7 +45,6 @@ Span? spanFor(
 ({int start, int end}) _extendEnumValue(
   String content, {
   required int valueStart,
-  required int baseStart,
   required int baseEnd,
 }) {
   final forward = nextNonWhitespace(content, baseEnd);

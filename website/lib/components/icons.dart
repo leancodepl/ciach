@@ -55,8 +55,7 @@ enum Icon(final List<String> paths) {
   @encoder
   String toName() => name;
 
-  Component build({int size = 20, String? classes}) => svg(
-    classes: classes,
+  Component build({int size = 20}) => svg(
     attributes: {
       'viewBox': '0 0 24 24',
       'width': '$size',
