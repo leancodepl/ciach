@@ -1,7 +1,7 @@
 /// Writes the generated assets in `web/`: the icons, the social card,
 /// `favicon.svg` and the web manifest. Run it from `website/` after a change
-/// to the palette, the `Icon.ciach` mark, the `OgCard` component or the styles
-/// that the card uses, and commit the result:
+/// to the palette, the `Icon.ciach` mark, `webManifest`, the `OgCard` component
+/// or the styles that the card uses, and commit the result:
 ///
 ///     dart run tool/generate_assets.dart
 ///
