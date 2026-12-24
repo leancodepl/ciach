@@ -12,6 +12,12 @@
   code that another member uses outside `lib/`. Such a scan can take longer
   now.
   ([#217](https://github.com/leancodepl/ciach/pull/217))
+- Report optional parameters that no call passes. `--remove` keeps them.
+  ([#218](https://github.com/leancodepl/ciach/pull/218))
+- Stop reporting an unused parameter that an interface of a subclass needs.
+  ([#218](https://github.com/leancodepl/ciach/pull/218))
+- Fix a scan waiting two minutes for a file that it doesn't cover.
+  ([#218](https://github.com/leancodepl/ciach/pull/218))
 
 ## 0.8.0
 

@@ -117,37 +117,37 @@ void main() {
   });
 
   test(
-    'passes an entry of 60 words, with a code span as one word and no link target',
+    'passes an entry of 40 words, with a code span as one word and no link target',
     () {
       expect(
         _errors(
-          '- ${_words(58)} `a b c` [docs](https://a.b/c d). ([#7](https://github.com/leancodepl/ciach/pull/7))',
+          '- ${_words(38)} `a b c` [docs](https://a.b/c d). ([#7](https://github.com/leancodepl/ciach/pull/7))',
         ),
         isEmpty,
       );
     },
   );
 
-  test('passes an entry of 60 words with a nested list', () {
+  test('passes an entry of 40 words with a nested list', () {
     expect(
       _errors(
-        '- ${_words(30)}\n  - ${_words(30)} ([#7](https://github.com/leancodepl/ciach/pull/7))',
+        '- ${_words(20)}\n  - ${_words(20)} ([#7](https://github.com/leancodepl/ciach/pull/7))',
       ),
       isEmpty,
     );
   });
 
-  test('flags an entry of 61 words', () {
+  test('flags an entry of 41 words', () {
     expect(
       _errors(
-        '- ${_words(61)} ([#7](https://github.com/leancodepl/ciach/pull/7))',
+        '- ${_words(41)} ([#7](https://github.com/leancodepl/ciach/pull/7))',
       ),
       hasLength(1),
     );
   });
 
-  test('flags an entry of 61 words and a missing link twice', () {
-    expect(_errors('- ${_words(61)}'), hasLength(2));
+  test('flags an entry of 41 words and a missing link twice', () {
+    expect(_errors('- ${_words(41)}'), hasLength(2));
   });
 }
 
