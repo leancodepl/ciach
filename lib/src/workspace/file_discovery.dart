@@ -15,7 +15,6 @@ import 'dart:math';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/util/paths.dart';
-import 'package:collection/collection.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
@@ -60,8 +59,8 @@ typedef DiscoveredDartFiles = ({
   List<String> ignored,
 
   /// The files of [warmOnly] below a directory whose name starts with a dot,
-  /// such as `.github`, that no include glob names. Like `dart analyze`, ciach
-  /// reports nothing in them, but their uses count.
+  /// such as `.github`. Like `dart analyze`, ciach reports nothing in such a
+  /// directory unless an include glob names it, but the uses in it count.
   List<String> inDotDirs,
 });
 
@@ -93,25 +92,22 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   final candidates = <String>[];
   final warmOnly = <String>[];
   final ignored = <String>[];
-  final inDotDirs = <String>[];
   final dartFiles = filesUnder(
     .new(rootPath),
   ).where((path) => path.endsWith('.dart'));
   for (final path in dartFiles) {
     // In POSIX form so globs behave predictably.
     final relative = relativePosix(path, rootPath);
-    if (_isInDotDir(relative) &&
-        dotIncludeGlobs.none((glob) => glob.matches(relative))) {
-      if (excludeGlobs.none((glob) => glob.matches(relative))) {
+    if (_isInDotDir(relative) && !_matchesAny(dotIncludeGlobs, relative)) {
+      if (!_matchesAny(excludeGlobs, relative)) {
         warmOnly.add(path);
-        inDotDirs.add(path);
       }
       continue;
     }
     // Read once, and only when a check needs it.
     late final source = _read(.new(path));
     if (!options.includeGenerated &&
-        (generatedGlobs.any((glob) => glob.matches(relative)) ||
+        (_matchesAny(generatedGlobs, relative) ||
             _isGenerated(relative, () => source))) {
       warmOnly.add(path);
       continue;
@@ -131,20 +127,24 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   candidates.sort();
   warmOnly.sort();
   ignored.sort();
-  inDotDirs.sort();
   return (
     candidates: candidates,
     warmOnly: warmOnly,
     ignored: ignored,
-    inDotDirs: inDotDirs,
+    inDotDirs: warmOnly
+        .where((path) => _isInDotDir(relativePosix(path, rootPath)))
+        .toList(),
   );
 }
 
 /// Whether [relative] matches an [include] glob, when there are any, and no
 /// [exclude] glob.
 bool _isSelected(String relative, List<Glob> include, List<Glob> exclude) =>
-    (include.isEmpty || include.any((glob) => glob.matches(relative))) &&
-    exclude.none((glob) => glob.matches(relative));
+    (include.isEmpty || _matchesAny(include, relative)) &&
+    !_matchesAny(exclude, relative);
+
+bool _matchesAny(List<Glob> globs, String relative) =>
+    globs.any((glob) => glob.matches(relative));
 
 List<Glob> _globs(Iterable<String> patterns, p.Context context) => [
   for (final pattern in patterns) .new(pattern, context: context),
@@ -158,7 +158,7 @@ bool _isInDotDir(String relativePath) =>
 /// Matches a glob that names a directory with a dot, such as `.github/**` or
 /// `{lib,.github}/**`. `**` alone matches such directories too, but doesn't ask
 /// for them.
-final _dotDirPattern = RegExp(r'(?:^|/)(?:\{(?:[^{}/]*,)?)?\.(?!\.?(?:/|$))');
+final _dotDirPattern = RegExp(r'(?:^|/)(?:\{(?:[^{}]*,)?)?\.(?!\.?(?:/|$))');
 
 bool _isDotDir(String name) => name.startsWith('.') && name != '.';
 
@@ -267,11 +267,11 @@ Iterable<String> _filesUnder(
 }
 
 /// Whether [dir] is a git worktree. A submodule also has a `.git` file, but one
-/// that names a directory in `modules/`.
+/// that names a directory in `.git/modules/`.
 bool _isWorktree(Directory dir) =>
     _worktreeGitFile.hasMatch(_read(.new(p.join(dir.path, '.git'))));
 
 final _worktreeGitFile = RegExp(
-  r'^gitdir: .*(?<!/modules)/worktrees/[^/]+$',
+  r'^gitdir: (?!.*\.git/modules/).*/worktrees/[^/]+$',
   multiLine: true,
 );

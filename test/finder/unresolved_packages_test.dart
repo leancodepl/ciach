@@ -143,6 +143,18 @@ void main() {
       );
     });
 
+    test('runs when include globs leave the unresolved packages out', () {
+      write('.github/tool/pubspec.yaml', 'name: tool\n');
+      write('.github/tool/bin/tool.dart', 'void main() {}\n');
+
+      expect(
+        Ciach(.new(rootPath: root.path, includeGlobs: ['lib/**'])).run(),
+        completion(
+          isA<FinderResult>().having((r) => r.filesScanned, 'filesScanned', 1),
+        ),
+      );
+    });
+
     test('runs when the unresolved package is excluded', () {
       expect(
         Ciach(

@@ -226,16 +226,36 @@ class DefaultFirebaseOptions {}
       expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
     });
 
+    test('a generated file is opened when an include glob names it', () {
+      write('.github/scripts/check.g.dart', '');
+
+      final result = discoverDartFilesSplit(
+        .new(rootPath: tempDir.path, includeGlobs: ['.github/**']),
+      );
+
+      expect(rel(result.inDotDirs), {'.github/scripts/check.g.dart'});
+    });
+
     test('a submodule is opened', () {
-      write('.github/sub/.git', 'gitdir: ../../.git/modules/worktrees/sub');
-      write('.github/sub/tool.dart', 'void main() {}');
+      write(
+        '.github/worktrees/sub/.git',
+        'gitdir: ../../../.git/modules/.github/worktrees/sub',
+      );
+      write('.github/worktrees/sub/tool.dart', 'void main() {}');
 
       final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
-      expect(rel(result.inDotDirs), contains('.github/sub/tool.dart'));
+      expect(
+        rel(result.inDotDirs),
+        contains('.github/worktrees/sub/tool.dart'),
+      );
     });
 
-    for (final pattern in ['.github/**', '{lib,.github}/**']) {
+    for (final pattern in [
+      '.github/**',
+      '{lib,.github}/**',
+      '{lib/**,.github/**}',
+    ]) {
       test('the include glob `$pattern` scans a file', () {
         final result = discoverDartFilesSplit(
           .new(rootPath: tempDir.path, includeGlobs: [pattern]),

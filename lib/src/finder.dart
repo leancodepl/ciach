@@ -238,10 +238,11 @@ class Ciach {
     }
 
     // Stop before analysis if a package hasn't had `pub get`: its imports
-    // wouldn't resolve, so code it uses would be reported as unused.
+    // wouldn't resolve, so code it uses would be reported as unused. A scan
+    // that include globs limit doesn't need the packages that they leave out.
     final unresolved = unresolvedPackages([
       ...files,
-      ...discovered.inDotDirs,
+      if (options.includeGlobs.isEmpty) ...discovered.inDotDirs,
     ], rootPath);
     if (unresolved.isNotEmpty) {
       throw UnresolvedPackagesException([
