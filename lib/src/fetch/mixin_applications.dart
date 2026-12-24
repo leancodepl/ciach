@@ -29,12 +29,13 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 /// `class Mix = Base with M;`, up to the name of its superclass. Also matches a
 /// type alias, which the superclass can be. The outline has no superclasses, so
 /// this reads the text. In the type parameters, a `{` starts the named fields
-/// of a record type, not the body of a class.
+/// of a record type, not the body of a class, and `=` can only be in a string of
+/// an annotation.
 ///
 /// Matches the keyword instead of looking behind the name for it: a lookbehind
 /// scans a long blanked comment again from each of its characters.
 final _mixinApplication = RegExp(
-  r'(?<before>\b(?<keyword>class|typedef)\s+)(?<name>[\w$]+)\s*(?:<(?:[^;={]|(?<=[(,]\s*)\{)*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
+  r'(?<before>\b(?<keyword>class|typedef)\s+)(?<name>[\w$]+)\s*(?:<(?:[^;={\x27\x22]|\x27[^\x27\n]*\x27|\x22[^\x22\n]*\x22|(?<=[(,]\s*)\{)*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
 );
 
 /// The `.named` of `Mix.named` or `Mix<int>.named`, after `Mix`.
