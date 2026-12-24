@@ -128,6 +128,38 @@ void main() {
       expect(names, isNot(contains('Piston.start')));
     });
 
+    test(
+      'keeps the static namesakes that a subclass declares and uses',
+      () async {
+        final result = await runFinder(
+          include: ['lib/scenarios/overrides_static.dart'],
+          exclude: const [],
+        );
+        expect(
+          {
+            for (final d in result.unused)
+              (
+                name: d.qualifiedName,
+                blocked: d.removalBlocked,
+                coupled: d.coupledRemovals.length,
+              ),
+          },
+          {
+            for (final name in const [
+              'StaticBase.field',
+              'StaticBase.constant',
+              'StaticBase.method',
+              'StaticBase.getter',
+              'StaticBase.setter',
+              'StaticSubclass.unusedInBoth',
+              'StaticBase.unusedInBoth',
+            ])
+              (name: name, blocked: false, coupled: 0),
+          },
+        );
+      },
+    );
+
     test('couples the override of a dead method in the default run', () async {
       // `Dog.sound` overrides the dead `Animal.sound`; `--remove` takes both.
       final sound = finding(await runFinder(), 'Animal.sound');
