@@ -37,6 +37,9 @@
 - Fix `--remove` deleting a used static member of a subclass because it has the
   name of an unused static member of the superclass.
   ([#229](https://github.com/leancodepl/ciach/pull/229))
+- Fix `--remove` leaving an enum without values when only a constructor that it
+  keeps uses the enum.
+  ([#230](https://github.com/leancodepl/ciach/pull/230))
 
 ## 0.8.0
 
