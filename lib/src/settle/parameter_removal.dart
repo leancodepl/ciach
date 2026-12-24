@@ -9,16 +9,19 @@
  */
 
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
+import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
@@ -44,23 +47,55 @@ typedef ParameterCut = ({DeclarationRange cut, List<CoupledRemoval> arguments});
 /// only an instance method can get, so an instance method needs a private
 /// name, and its own library must hold no such call. An argument is deleted
 /// only when it has no side effect, which deleting it would drop.
+///
+/// A parameter also stays when something other than a call needs it: a
+/// constructor of a subclass that passes it on as `super.x`, or the other
+/// variants of a conditional import, which share the calls.
 final class ParameterRemoval {
   ParameterRemoval({
     required SourceIndex sources,
     required ReferenceFetch fetch,
+    required ConditionalImports conditionalImports,
+    required int concurrency,
   }) : _sources = sources,
-       _fetch = fetch;
+       _fetch = fetch,
+       _conditionalImports = conditionalImports,
+       _concurrency = concurrency;
 
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
+  final ConditionalImports _conditionalImports;
+  final int _concurrency;
 
-  /// Fetches the syntax nodes that [cutsOf] needs for the parameter lists of
-  /// [functions] and the arguments of their calls.
+  /// The parameters of constructors that no subclass passes on as `super.x`.
+  final _suppliedOnlyByCalls = <SemanticToken>{};
+
+  /// Fetches what [cutsOf] needs for [functions]: the syntax nodes of their
+  /// parameter lists and of the arguments of their calls, and which of their
+  /// parameters a subclass passes on as `super.x`, which [functionCalls] finds.
   Future<void> fetchSyntax(
     LspClient client,
+    FunctionCalls functionCalls,
     List<UnreadParameters> functions,
   ) async {
-    final removable = functions.where((f) => _hasOnlyKnownCalls(f.owner));
+    final removable = functions
+        .where((f) => _hasOnlyKnownCalls(f.owner))
+        .toList();
+    await mapPooled(
+      [
+        for (final (:owner, :parameters, calls: _) in removable)
+          if (owner.symbol.kind == .constructor)
+            for (final parameter in parameters) (owner, parameter),
+      ],
+      _concurrency,
+      (entry) async {
+        final (owner, parameter) = entry;
+        if (await functionCalls.referencesToParameter(owner, parameter) !=
+            null) {
+          _suppliedOnlyByCalls.add(parameter);
+        }
+      },
+    );
     await _fetch.fetchArguments(client, [
       for (final function in removable) ...function.calls,
     ]);
@@ -74,8 +109,8 @@ final class ParameterRemoval {
   /// Returns the text to delete for each of the parameters of [function] that
   /// `--remove` deletes. A parameter that a call outside [scannedPaths]
   /// passes stays, and so does one that the doc comment links to, such as
-  /// `[level]`, or whose argument at some call isn't a literal, a parameter or
-  /// a constant expression.
+  /// `[level]`, that a subclass passes on as `super.x`, or whose argument at
+  /// some call isn't a literal, a parameter or a constant expression.
   Map<SemanticToken, ParameterCut> cutsOf(
     UnreadParameters function,
     String rootPath,
@@ -114,6 +149,8 @@ final class ParameterRemoval {
           .leadingMetadata(path, owner.outline)
           .any((t) => t.type == 'parameter' && t.text == parameter.text);
       return !linked &&
+          (owner.symbol.kind != .constructor ||
+              _suppliedOnlyByCalls.contains(parameter)) &&
           !_namesInferredTypeParameter(
             owner,
             list,
@@ -182,14 +219,24 @@ final class ParameterRemoval {
     return named.any(own.contains);
   }
 
-  /// Whether every call of [owner] is a call that a reference search finds.
-  bool _hasOnlyKnownCalls(Candidate owner) => switch (owner.symbol.kind) {
-    .function || .constructor => true,
-    .method =>
-      !_sources.isCallableThroughDynamic(owner) ||
-          (isPrivateName(owner.symbol.name) && _hasNoDynamicCallInFile(owner)),
-    _ => false,
-  };
+  /// Whether a reference search finds every call of [owner], and those calls
+  /// run no other function.
+  bool _hasOnlyKnownCalls(Candidate owner) =>
+      !_sharesCallsWithVariants(owner) &&
+      switch (owner.symbol.kind) {
+        .function || .constructor => true,
+        .method =>
+          !_sources.isCallableThroughDynamic(owner) ||
+              (isPrivateName(owner.symbol.name) &&
+                  _hasNoDynamicCallInFile(owner)),
+        _ => false,
+      };
+
+  /// Whether another variant of a conditional import can hold a namesake of
+  /// [owner] that the same calls run. No other library can call a private
+  /// function, method or named constructor.
+  bool _sharesCallsWithVariants(Candidate owner) =>
+      _conditionalImports.contains(owner.path) && !owner.hasPrivateName;
 
   /// Whether the file of [owner], a private method, holds no call of it on a
   /// `dynamic` value. Only its library can call it. A library with parts

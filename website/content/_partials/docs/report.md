@@ -99,6 +99,8 @@ Found 4 unused declarations in 1 file (scanned 1 file, 14 declarations, 1.1s)
 - when a call passes an argument other than a literal, such as `-1`, `'a'` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`. Deleting any other argument could drop a side effect;
 - when the parameter's type names a type parameter that a call infers from the argument: one of the function, as `T` in `void add<T>(T item)`, or the class type parameter of a constructor;
 - when the doc comment links to the parameter, as `[level]` does;
+- when a subclass passes it on as `super.x`;
+- when the function is in a file that a conditional import chooses, because the same calls also run the function in the other files. A private function has no such calls;
 - when a call is in a file that the run doesn't scan.
 
 After you remove a report-only parameter, the analyzer flags each call that still passes the argument, except a call through `dynamic`, which fails at runtime.

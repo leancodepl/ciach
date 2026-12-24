@@ -6,9 +6,8 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
-import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
-import 'package:ciach/src/lsp/problems.dart';
+import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -17,10 +16,7 @@ import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
-
-const _unreportedParameter =
-    'Could not find what passes this parameter; it is not reported.';
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// A function, method or constructor with some of its optional parameters,
 /// and with every call of it that has a reference.
@@ -42,17 +38,20 @@ final class UnsuppliedParameters {
     required LspClient client,
     required SourceIndex sources,
     required ReferenceFetch fetch,
+    required FunctionCalls functionCalls,
     required String analysisRoot,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
        _fetch = fetch,
+       _functionCalls = functionCalls,
        _analysisRoot = analysisRoot,
        _concurrency = concurrency;
 
   final LspClient _client;
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
+  final FunctionCalls _functionCalls;
   final String _analysisRoot;
   final int _concurrency;
 
@@ -123,22 +122,11 @@ final class UnsuppliedParameters {
     Candidate owner,
     OptionalParameter parameter,
   ) async {
-    final Position start = parameter.name.start;
-    try {
-      final refs = await _client.references(owner.uri, start);
-      await _fetch.semanticTokensFor(_client, [refs]);
-      return refs.any(_sources.isSuperParameter) ||
-          await _isOnlyPassedToSuper(owner, parameter, refs);
-    } on LspRequestException catch (e) {
-      recordProblem(
-        _unreportedParameter,
-        e,
-        path: owner.path,
-        position: start,
-        name: parameter.name.text,
-      );
-      return true;
-    }
+    final refs = await _functionCalls.referencesToParameter(
+      owner,
+      parameter.name,
+    );
+    return refs == null || await _isOnlyPassedToSuper(owner, parameter, refs);
   }
 
   /// Whether the constructor [owner] does nothing with [parameter] but pass it
