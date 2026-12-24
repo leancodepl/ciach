@@ -182,7 +182,7 @@ extension StructuralChecks on SourceIndex {
   ) => [
     for (final (:field, :modifiers) in _instanceFields(path, type))
       if (field.codeRange.end == field.element.range?.end &&
-          !modifiers.any(const {'late', 'external', 'abstract'}.contains))
+          modifiers.none(const {'late', 'external', 'abstract'}.contains))
         (field: field, isFinal: modifiers.contains('final')),
   ];
 

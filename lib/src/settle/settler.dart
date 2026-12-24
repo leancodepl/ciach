@@ -153,6 +153,7 @@ final class Settler {
     final neededConstructors = NeededConstructors(
       signatures: .new(client),
       sources: _sources,
+      rootPath: rootPath,
     );
     final overrides = OverrideRemovals(
       client,
@@ -220,22 +221,19 @@ final class Settler {
       );
       settled = result.settled;
       candidateOf = result.candidateOf;
+      DeadSpans sweep(
+        List<List<Location>> refs,
+        Map<UnusedDeclaration, int> candidateOf,
+      ) => _transitive.sweep(candidates, refs, crossLib, candidateOf, rootPath);
       if (options.transitive) {
-        DeadSpans sweep(List<List<Location>> refs) => _transitive.sweep(
-          candidates,
-          refs,
-          crossLib,
-          result.candidateOf,
-          rootPath,
-        );
         final withLateRefs = await withLateReferences(
           refs,
-          sweep,
+          (refs) => sweep(refs, result.candidateOf),
           probedRefs,
           inheritedUses,
         );
         refs = withLateRefs ?? refs;
-        final next = sweep(refs);
+        final next = sweep(refs, result.candidateOf);
         // When a lookup adds references to a member or keeps it, this round
         // reported it without them, so the next round has to run even if the
         // spans stay the same.
@@ -256,29 +254,19 @@ final class Settler {
           _log.fine('Settled after ${plural(round, 'round', 'rounds')}.');
         }
       }
-      // Only now is it known which fields stay. A constructor that one of them
-      // needs is kept from here on.
-      if (!await neededConstructors.keepIn(candidates, candidateOf, rootPath)) {
+      final restart = await _spansWithKept(
+        neededConstructors,
+        candidates,
+        candidateOf,
+        (rest) => sweep(refs, rest),
+      );
+      if (restart == null) {
         break;
       }
-      // What the kept constructors use is alive again, so the rounds start
-      // over, and the group guards apply to it anew. This ends, because each
-      // restart keeps at least one more constructor.
-      _removableBefore.clear();
-      if (options.transitive) {
-        deadSpans = _transitive.sweep(candidates, refs, crossLib, {
-          for (final MapEntry(key: finding, value: i) in candidateOf.entries)
-            if (neededConstructors.hintFor(candidates[i]) == null) finding: i,
-        }, rootPath);
-      }
+      deadSpans = restart;
       round = 0;
     }
-    if (settled.recovered.isNotEmpty) {
-      _log.fine(
-        'Kept ${plural(settled.recovered.length, 'declaration', 'declarations')} the reference '
-        'search called unused: the definition check found a use for each.',
-      );
-    }
+    ReferenceRecovery.logKept(settled.recovered);
     final testOnly = await _testOnly.findings(
       candidates,
       settled.used,
@@ -305,6 +293,25 @@ final class Settler {
       recovered: settled.recovered,
       emptied: emptiedContainers(candidates, candidateOf, rootPath),
     );
+  }
+
+  /// Keeps the constructors that a field needs, now that it is known which
+  /// fields stay, and returns the dead spans to start the rounds over with, or
+  /// `null` when every such constructor is kept already.
+  Future<DeadSpans?> _spansWithKept(
+    NeededConstructors neededConstructors,
+    List<Candidate> candidates,
+    Map<UnusedDeclaration, int> candidateOf,
+    DeadSpans Function(Map<UnusedDeclaration, int> candidateOf) sweep,
+  ) async {
+    final rest = await neededConstructors.keepIn(candidates, candidateOf);
+    if (rest == null) {
+      return null;
+    }
+    // What the kept constructors use is alive again, so the group guards apply
+    // to it anew. The restarts end, because each keeps another constructor.
+    _removableBefore.clear();
+    return options.transitive ? sweep(rest) : .empty;
   }
 
   /// One round, classifying from [liveRefs], with each unused finding's

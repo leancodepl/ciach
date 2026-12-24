@@ -36,10 +36,7 @@ void main() {
       '${analysis.stdout}\n${analysis.stderr}',
       isNot(contains('error - ')),
     );
-    return [
-      for (final finding in unused)
-        if (finding.kind == .constructor) finding,
-    ];
+    return unused.where((finding) => finding.kind == .constructor).toList();
   }
 
   Map<String, bool> keptByName(List<UnusedDeclaration> findings) => {

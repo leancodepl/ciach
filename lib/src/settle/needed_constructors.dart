@@ -11,6 +11,7 @@ import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/removable.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
+import 'package:ciach/src/util/extensions.dart';
 
 /// Keeps the unused constructors that a class can't lose, because a field that
 /// stays gets its value only from them, as `x` does in
@@ -19,11 +20,14 @@ final class NeededConstructors {
   NeededConstructors({
     required DeclarationSignatures signatures,
     required SourceIndex sources,
+    required String rootPath,
   }) : _signatures = signatures,
-       _sources = sources;
+       _sources = sources,
+       _rootPath = rootPath;
 
   final DeclarationSignatures _signatures;
   final SourceIndex _sources;
+  final String _rootPath;
 
   final _hints = <Candidate, String>{};
 
@@ -32,14 +36,13 @@ final class NeededConstructors {
   String? hintFor(Candidate constructor) => _hints[constructor];
 
   /// Keeps each constructor among the removable findings that a field needs,
-  /// and returns whether there are any. [candidateOf] maps each finding to its
-  /// index in [candidates].
-  Future<bool> keepIn(
+  /// and returns the findings without them, or `null` when there are none to
+  /// keep. [candidateOf] maps each finding to its index in [candidates].
+  Future<Map<UnusedDeclaration, int>?> keepIn(
     List<Candidate> candidates,
     Map<UnusedDeclaration, int> candidateOf,
-    String rootPath,
   ) async {
-    final removed = DeadSpans.of(candidateOf.keys, rootPath);
+    final removed = DeadSpans.of(candidateOf.keys, _rootPath);
     final fieldsOf = <DeclKey, List<String>>{};
     final kept = <Candidate, String>{};
     for (final i in removableIndices(candidateOf)) {
@@ -59,7 +62,12 @@ final class NeededConstructors {
       }
     }
     _hints.addAll(kept);
-    return kept.isNotEmpty;
+    return kept.isEmpty
+        ? null
+        : {
+            for (final MapEntry(key: finding, value: i) in candidateOf.entries)
+              if (!kept.containsKey(candidates[i])) finding: i,
+          };
   }
 
   /// Returns the names of the fields of [type] in [path] that would stay
@@ -70,10 +78,11 @@ final class NeededConstructors {
     Outline type,
     DeadSpans removed,
   ) async {
-    bool stays(Outline member) => switch (member.element.range?.start) {
-      final name? => !removed.covers(path, name),
-      null => true,
-    };
+    bool stays(Outline member) =>
+        member.element.range?.start.let(
+          (name) => !removed.covers(path, name),
+        ) ??
+        true;
     if (type.children.any(
       (member) =>
           member.element.kind == .constructor &&
