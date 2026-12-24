@@ -14,54 +14,67 @@ import 'package:path/path.dart' as p;
 final _log = Logger('ciach.remover');
 
 /// Deletes the [paths] (absolute) left with only `library`/`import`/`part of`
-/// directives, dropping the directives naming them under [rootPath]. One that
-/// `export`s, owns a `part`, or sits in a conditional import stays.
-List<DeletedFile> deleteEmptiedFiles(Set<String> paths, String rootPath) {
+/// directives, dropping the directives naming them under [rootPath]. Keeps one
+/// that `export`s, owns a `part`, sits in a conditional import, or is named by
+/// a directive whose annotations would be lost.
+///
+/// `--remove` changes only the scanned package, so a file stays when one
+/// outside [rootPath] but under [analysisRootPath] names it; `kept` lists it.
+({List<DeletedFile> deleted, List<KeptFile> kept}) deleteEmptiedFiles(
+  Set<String> paths,
+  String rootPath, {
+  String? analysisRootPath,
+}) {
   if (paths.isEmpty) {
-    return const [];
+    return (deleted: const [], kept: const []);
   }
   final root = rootPath.absoluteNormalized;
-  final package = _Package(root);
+  final analysisRoot = (analysisRootPath ?? rootPath).absoluteNormalized;
+  final package = _Package(root, analysisRoot);
   final pending = paths.map(p.normalize).toSet();
   final deleted = <DeletedFile>[];
+  final kept = <String, KeptFile>{};
 
   // Dropping a `part`/`export` line can empty that file in turn, and a deleted
   // file no longer keeps the files it names in a conditional import.
   var progressed = true;
   while (progressed) {
     progressed = false;
-    for (final path in pending.sorted()) {
-      if (_deleteIfEmptied(package, path, pending, root) case final file?) {
+    final emptied = pending.where(package.isEmptied);
+    for (final path in emptied.whereNot(kept.containsKey).sorted()) {
+      final outside = package.outsideFilesNaming(path);
+      if (outside.isNotEmpty) {
+        kept[path] = (
+          filePath: relativePosix(path, root),
+          namedIn: [
+            for (final path in outside)
+              relativeUsagePosix(path, root, analysisRoot),
+          ],
+        );
+      } else if (_deleteUnlessBlocked(package, path, pending, root)
+          case final file?) {
         deleted.add(file);
         progressed = true;
       }
     }
   }
-  return deleted;
+  return (deleted: deleted, kept: [...kept.values]);
 }
 
-/// Deletes [path] if nothing but directives is left in it, dropping the
-/// directives naming it and queueing their files in [pending].
-DeletedFile? _deleteIfEmptied(
+/// Deletes the emptied file at [path], dropping the directives naming it and
+/// queueing their files in [pending]. `null` when a directive blocks that.
+DeletedFile? _deleteUnlessBlocked(
   _Package package,
   String path,
   Set<String> pending,
   String root,
 ) {
-  final content = package.content(path);
-  if (content == null) {
-    pending.remove(path);
-    return null;
-  }
-  if (!isDirectiveOnly(content)) {
-    return null;
-  }
   final links = package.linksTo(path);
   if (links == null) {
     return null;
   }
-  for (final MapEntry(key: importer, value: spans) in links.entries) {
-    package.dropSpans(importer, spans);
+  for (final MapEntry(key: importer, value: directives) in links.entries) {
+    package.drop(importer, directives);
     pending.add(importer);
   }
   package.delete(path);
@@ -82,15 +95,22 @@ DeletedFile? _deleteIfEmptied(
   return file;
 }
 
-typedef _Span = ({int start, int end});
-
 enum _Link { none, droppable, blocking }
 
-/// The package's Dart files, contents cached across the rewrites.
+/// The Dart files of the package at a root, contents cached across the
+/// rewrites, and the ones outside it that the analysis root holds.
 final class _Package {
-  _Package(String root) : _files = scanPackageTree(root).dartFiles;
+  _Package(String root, String analysisRoot)
+    : _files = scanPackageTree(root).dartFiles,
+      _outsideFiles = {
+        // Scanned on its own: the root may be in a directory that a scan of
+        // the analysis root skips, such as `build`.
+        for (final path in scanPackageTree(analysisRoot).dartFiles)
+          if (!p.isWithin(root, path)) path,
+      };
 
   final Set<String> _files;
+  final Set<String> _outsideFiles;
   final _packages = PackageResolver();
   final _contents = CachedMap<String, String?>(readSource);
   late final _directives = CachedMap<String, List<Directive>>(
@@ -102,10 +122,21 @@ final class _Package {
   /// The directives in [path], none when it can't be read.
   List<Directive> directives(String path) => _directives[path];
 
-  /// Spans to drop per file, or `null` when a directive naming [target] can't
-  /// be dropped.
-  Map<String, List<_Span>>? linksTo(String target) {
-    final spans = <String, List<_Span>>{};
+  /// Whether [isDirectiveOnly] holds for the file at [path].
+  bool isEmptied(String path) => content(path)?.let(isDirectiveOnly) ?? false;
+
+  /// The files outside the package with a directive that names [target],
+  /// sorted.
+  List<String> outsideFilesNaming(String target) => _outsideFiles
+      .where(
+        (path) => directives(path).any((d) => _link(d, path, target) != .none),
+      )
+      .sorted();
+
+  /// The directives that name [target], by file, or `null` when one can't be
+  /// dropped.
+  Map<String, List<Directive>>? linksTo(String target) {
+    final links = <String, List<Directive>>{};
     for (final path in _files) {
       if (path == target) {
         continue;
@@ -117,14 +148,19 @@ final class _Package {
           case .blocking:
             return null;
           case .droppable:
-            spans.putIfAbsent(path, () => []).add((
-              start: directive.start,
-              end: directive.end,
-            ));
+            links.putIfAbsent(path, () => []).add(directive);
+        }
+      }
+      if (links[path] case final named?) {
+        // Only a directive may take over the annotations of an `import`: they
+        // would change what a declaration means, as `@internal` does.
+        final isLast = identical(named.last, directives(path).last);
+        if (named.any((d) => d.isAnnotated && (!d.isImport || isLast))) {
+          return null;
         }
       }
     }
-    return spans;
+    return links;
   }
 
   _Link _link(Directive directive, String from, String target) {
@@ -153,21 +189,31 @@ final class _Package {
     return p.posix.joinAll(p.split(target)).endsWith('/lib/$libRelative');
   }
 
-  /// Drops [spans] from the file at [path]. They don't overlap, and they are in
-  /// the order in which the file holds them.
-  void dropSpans(String path, List<_Span> spans) {
+  /// Drops [dropped], in source order, from the file at [path]. A line goes
+  /// with its last directive. Annotations stay, because `@TestOn('vm')` above
+  /// the first `import` applies to the whole file.
+  void drop(String path, List<Directive> dropped) {
     final source = content(path);
     if (source == null) {
       return;
     }
-    final buffer = StringBuffer();
-    var cursor = 0;
-    for (final span in spans) {
-      buffer.write(source.substring(cursor, span.start));
-      cursor = consumeLineEnd(source, span.end);
+    var updated = source;
+    // From the last one on, so that the offsets before it stay valid.
+    for (final Directive(:start, :end, :isAnnotated) in dropped.reversed) {
+      var before = updated.substring(0, start);
+      if (!isAnnotated) {
+        before = before.replaceFirst(_blankAtEnd, '');
+      }
+      var next = end;
+      if (isAnnotated || before.isEmpty || before.endsWith('\n')) {
+        next = consumeLineEnd(updated, end);
+        // Another directive follows on the same line.
+        if (next == end) {
+          next = skipSameLineBlank(updated, end);
+        }
+      }
+      updated = '$before${updated.substring(next)}';
     }
-    buffer.write(source.substring(cursor));
-    final updated = buffer.toString();
     File(path).writeAsStringSync(updated);
     _contents[path] = updated;
     _directives.invalidate(path);
@@ -180,3 +226,6 @@ final class _Package {
     _directives[path] = const [];
   }
 }
+
+/// The spaces and tabs at the end of a text.
+final _blankAtEnd = RegExp(r'[ \t]+$');

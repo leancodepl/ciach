@@ -41,6 +41,14 @@ import 'stub.dart'
     expect(counterpartsOf('stub.dart'), {'io.dart', 'web.dart'});
   });
 
+  test('a conditional import after another directive on the line counts', () {
+    write('lib/a.dart', '''
+import 'dart:io'; import 'io.dart' if (dart.library.js_interop) 'web.dart';
+''');
+
+    expect(counterpartsOf('web.dart'), {'io.dart'});
+  });
+
   test('the variants of one directive are not counterparts of another', () {
     write('lib/a.dart', '''
 export 'io.dart' if (dart.library.js_interop) "web.dart" show f;

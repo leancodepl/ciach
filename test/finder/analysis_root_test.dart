@@ -152,4 +152,71 @@ void main() => usedByApp();
     // The sibling package is analyzed, never edited.
     expect(File(appFile).readAsStringSync(), before);
   });
+
+  test(
+    '--remove keeps an empty file that a sibling package exports, and deletes one that only the package names',
+    () async {
+      write('pkgs/core/lib/exported.dart', 'void deadExported() {}\n');
+      write('pkgs/core/lib/own.dart', 'void deadOwn() {}\n');
+      write('pkgs/core/lib/barrel.dart', "export 'own.dart';\n");
+      write(
+        'pkgs/app/lib/barrel.dart',
+        "export 'package:core/exported.dart';\n",
+      );
+      final result = await run(analysisRoot: repo.path);
+
+      final removal = removeDeclarations(
+        result.unused,
+        corePath,
+        analysisRootPath: repo.path,
+      );
+
+      expect(removal.keptFiles.single.filePath, 'lib/exported.dart');
+      expect(removal.keptFiles.single.namedIn, ['pkgs/app/lib/barrel.dart']);
+      expect(File(p.join(corePath, 'lib', 'exported.dart')).existsSync(), true);
+      expect(removal.deletedFiles.map((d) => d.filePath), [
+        'lib/own.dart',
+        'lib/barrel.dart',
+      ]);
+    },
+  );
+
+  test('a kept file that names a deleted one is listed once', () async {
+    write('pkgs/core/lib/a.dart', '''
+import 'b.dart';
+void deadA() {}
+''');
+    write('pkgs/core/lib/b.dart', 'void deadB() {}\n');
+    write('pkgs/app/lib/barrel.dart', "export 'package:core/a.dart';\n");
+    final result = await run(analysisRoot: repo.path);
+
+    final removal = removeDeclarations(
+      result.unused,
+      corePath,
+      analysisRootPath: repo.path,
+    );
+
+    expect(removal.keptFiles.map((k) => k.filePath), ['lib/a.dart']);
+    expect(removal.deletedFiles.single.filePath, 'lib/b.dart');
+  });
+
+  test('--remove edits a package in a directory named build', () {
+    write('build/lib/dead.dart', '');
+    write('build/lib/barrel.dart', '''
+export 'dead.dart';
+void f() {}
+''');
+
+    removeDeclarations(
+      const [],
+      p.join(repo.path, 'build'),
+      analysisRootPath: repo.path,
+      emptyFiles: const ['lib/dead.dart'],
+    );
+
+    expect(
+      File(p.join(repo.path, 'build/lib/barrel.dart')).readAsStringSync(),
+      'void f() {}\n',
+    );
+  });
 }

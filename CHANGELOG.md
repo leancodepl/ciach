@@ -1,3 +1,13 @@
+## Unreleased
+
+- Fix ciach misreading several directives on one line, directives with
+  annotations, and directives inside strings, which made `--remove` break the
+  code.
+  ([#215](https://github.com/leancodepl/ciach/pull/215))
+- `--remove` with `--analysis-root` keeps an empty file that another package
+  imports or exports, and lists it.
+  ([#215](https://github.com/leancodepl/ciach/pull/215))
+
 ## 0.8.0
 
 - **Breaking:** The command line is stricter: `-j4`, an option that takes one
