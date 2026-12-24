@@ -36,9 +36,9 @@ final _target = RegExp(r'(?<=\)\s*=)(?![=>])[^;]*');
 
 final _identifier = RegExp(r'[\w$]+');
 
-/// What follows the name of a mixin application class: its type parameters and
-/// `=`.
-final _equalsAfterName = RegExp(r'\s*(?:<[^{;]*>)?\s*=');
+/// The name in the declaration of a mixin application class, such as `Mix` in
+/// `class Mix = Base with M;`, and what follows up to the `=`.
+final _mixinApplication = RegExp(r'(?<=\bclass\s+)[\w$]+\s*(?:<[^{;]*>)?\s*=');
 
 const _unresolvedTarget =
     'Could not resolve the target of a redirecting factory; the declarations it may name are kept.';
@@ -46,7 +46,7 @@ const _unresolvedTarget =
 /// Returns the places in the files at [paths] where redirecting factories name
 /// each class, constructor and type alias, by the position of its declaration.
 ///
-/// When the server can't resolve a name, it counts as a use of each of
+/// When the request to resolve a name fails, the name counts as a use of each of
 /// [candidates] that it may name.
 Future<Map<DeclarationPosition, List<Location>>> findRedirectUses({
   required LspClient client,
@@ -103,8 +103,9 @@ Future<Set<DeclarationPosition>> _declarationsOf(
   List<Candidate> candidates,
   _TargetName name,
 ) async {
-  final definitions = await _definitionsOf(client, name);
-  final isResolved = definitions.isNotEmpty;
+  final resolved = await _definitionsOf(client, name);
+  final isResolved = resolved != null;
+  final definitions = resolved ?? const <Location>[];
   final isMixinApplication = definitions.any(
     (location) => _isMixinApplication(sources, location),
   );
@@ -135,17 +136,18 @@ Future<Set<DeclarationPosition>> _declarationsOf(
 /// `class Mix = Base with M;`.
 bool _isMixinApplication(SourceIndex sources, Location location) {
   final path = SourceIndex.pathOf(location.uri);
-  final end = sources.offsetOf(path, location.range.end);
-  return end != null &&
-      _equalsAfterName.matchAsPrefix(
+  final start = sources.offsetOf(path, location.range.start);
+  return start != null &&
+      _mixinApplication.matchAsPrefix(
             stripComments(sources.content(path)),
-            end,
+            start,
           ) !=
           null;
 }
 
-/// The definitions of [name], or none when the server can't tell.
-Future<List<Location>> _definitionsOf(
+/// The definitions of [name], none for a word such as `dynamic`, or `null` when
+/// the request fails.
+Future<List<Location>?> _definitionsOf(
   LspClient client,
   _TargetName name,
 ) async {
@@ -159,7 +161,7 @@ Future<List<Location>> _definitionsOf(
       position: name.range.start,
       name: name.text,
     );
-    return const [];
+    return null;
   }
 }
 

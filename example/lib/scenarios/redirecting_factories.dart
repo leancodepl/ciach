@@ -13,7 +13,7 @@ abstract class RedirectingClass {
   factory RedirectingClass.implicit() = ImplicitTarget;
   factory RedirectingClass.named() = NamedTarget.named;
   factory RedirectingClass.prefixed() = prefixed.PrefixedTarget.named;
-  factory RedirectingClass.generic() = GenericTarget<int>;
+  factory RedirectingClass.generic() = GenericTarget<dynamic>;
   factory RedirectingClass.alias() = TargetAlias;
   factory RedirectingClass.implemented() = ImplementedTarget;
 
