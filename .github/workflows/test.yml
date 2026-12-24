@@ -60,6 +60,9 @@ jobs:
       - name: Check formatting
         run: dart format --set-exit-if-changed .
 
+      - name: Check for unused code with ciach
+        run: dart run ciach --set-exit-if-changed
+
       - name: Dry run pub publish
         uses: leancodepl/mobile-tools/.github/actions/pub-release@pub-release-v1
         with:
