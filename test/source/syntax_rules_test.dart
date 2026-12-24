@@ -306,6 +306,15 @@ class Foo {
       );
     });
 
+    test('`isFactory` reads the keyword, and is true without tokens', () {
+      final a = ctor('Foo.a', range(2, 2, 2, 30), range(2, 14, 2, 15)).outline;
+      final c = ctor('Foo.c', range(4, 2, 4, 21), range(4, 6, 4, 7)).outline;
+      expect(sources.isFactory(path, a), isTrue);
+      expect(sources.isFactory(path, c), isFalse);
+      load(source, const [], const {});
+      expect(sources.isFactory(path, c), isTrue);
+    });
+
     test('an expression body does not, nor does a generative constructor', () {
       final b = ctor('Foo.b', range(3, 2, 3, 27), range(3, 14, 3, 15));
       expect(sources.isRedirectingFactory(b), isFalse);
@@ -313,6 +322,26 @@ class Foo {
       expect(sources.lastTokenOfFactory(c.path, c.outline), isNull);
       expect(sources.isRedirectingFactory(c), isFalse);
     });
+  });
+
+  test('`fieldsWithoutValue` treats a field as `final` without tokens', () {
+    Outline outline(OutlineKind kind, Range range, Range name) => .new(
+      element: .new(kind: kind, name: 'x', range: name),
+      range: range,
+      codeRange: name,
+      children: const [],
+    );
+    final type = Outline(
+      element: const .new(kind: .class$, name: 'C'),
+      range: range(0, 0, 0, 19),
+      codeRange: range(0, 0, 0, 19),
+      children: [outline(.field, range(0, 10, 0, 17), range(0, 15, 0, 16))],
+    );
+    const source = 'class C { int? x; }';
+    load(source, [token(0, 10, 'int', 'class')], const {});
+    expect(sources.fieldsWithoutValue(path, type).single.isFinal, isFalse);
+    load(source, const [], const {});
+    expect(sources.fieldsWithoutValue(path, type).single.isFinal, isTrue);
   });
 
   group('isStatic', () {

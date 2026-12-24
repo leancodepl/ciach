@@ -226,7 +226,6 @@ class const Terminal({
   /// Reveal lines sequentially with a CSS animation (respects
   /// `prefers-reduced-motion`).
   final bool animated = false,
-  final String copyText = '',
   super.key,
 }) extends StatelessComponent {
   @override
@@ -245,7 +244,6 @@ class const Terminal({
             const [span([]), span([]), span([])],
           ),
           figcaption(classes: CodeBlock._title.name, [.text(title)]),
-          if (copyText.isNotEmpty) CopyButton(text: copyText),
         ]),
         pre(
           attributes: const {'tabindex': '0'},

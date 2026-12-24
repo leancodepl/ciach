@@ -157,6 +157,29 @@ void main() {
       },
     );
 
+    test(
+      'flag ON: an enum that only a report-only constructor names keeps its values',
+      () async {
+        final result = await runFinder(
+          include: const ['lib/scenarios/transitive_kept_constructors.dart'],
+          exclude: const [],
+          transitive: true,
+        );
+        expect(
+          {
+            for (final d in result.unused)
+              (name: d.qualifiedName, blocked: d.removalBlocked),
+          },
+          {
+            (name: 'KeptConstructor.new', blocked: true),
+            (name: 'PlainEnum', blocked: true),
+            (name: 'EnhancedEnum', blocked: true),
+            (name: 'PartlyUsedEnum.unused', blocked: false),
+          },
+        );
+      },
+    );
+
     test('flag ON: each member of a dead cycle names the others', () async {
       final result = await runTransitive();
       List<DeadReferrer> via(String name) =>

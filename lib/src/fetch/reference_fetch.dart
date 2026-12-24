@@ -27,6 +27,13 @@ const _uncheckedDeclaration = 'Could not find references; kept.';
 const _noSelectionRanges =
     'Could not read the syntax here; review findings before removing.';
 
+/// The candidates whose references the server found, with the references of
+/// each one.
+typedef FetchedReferences = ({
+  List<Candidate> checked,
+  List<List<Location>> refs,
+});
+
 /// Requests what the verdict needs from the analysis server: each candidate's
 /// references, plus the semantic tokens and selection ranges the structural
 /// checks read, which it caches in the [SourceIndex].
@@ -84,7 +91,7 @@ final class ReferenceFetch {
   /// pool, reporting `[done/total]` progress as each file's last query lands.
   /// A candidate whose request failed is left out, so it is never reported.
   /// The members of such a type are left out too.
-  Future<({List<Candidate> checked, List<List<Location>> refs})> references(
+  Future<FetchedReferences> references(
     LspClient client,
     List<Candidate> candidates, {
     required int totalFiles,
@@ -135,8 +142,7 @@ final class ReferenceFetch {
   /// operator. An operator whose uses can't be found, such as `==`, is left
   /// out, and so is every `call` method or operator when its lookup fails, so
   /// that they are never reported.
-  Future<({List<Candidate> checked, List<List<Location>> refs})>
-  withImplicitUses(
+  Future<FetchedReferences> withImplicitUses(
     LspClient client,
     List<Candidate> candidates,
     List<List<Location>> refs, {
