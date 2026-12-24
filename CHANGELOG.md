@@ -23,6 +23,9 @@
   ([#220](https://github.com/leancodepl/ciach/pull/220))
 - Report fields that code sets but never reads. `--remove` keeps them.
   ([#221](https://github.com/leancodepl/ciach/pull/221))
+- Fix `--remove` breaking the build by deleting a constructor that a field
+  without an initializer needs. The report names the field.
+  ([#225](https://github.com/leancodepl/ciach/pull/225))
 
 ## 0.8.0
 
