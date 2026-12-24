@@ -67,8 +67,6 @@ import 'package:path/path.dart' as p;
 
 final _log = Logger('ciach.finder');
 
-const _unreadableFile = 'Could not read these files; skipped.';
-
 /// Finds declarations that are never referenced by driving the Dart analysis
 /// server over LSP.
 ///
@@ -272,7 +270,9 @@ class Ciach {
         // analysis root that the user chose must be listed completely. The
         // default one is wider than the scanned path, and must not stop a scan
         // because of a directory outside that path.
-        skipUnlistable: options.analysisRootPath == null,
+        onUnlistable: options.analysisRootPath == null
+            ? (e) => recordProblem(usesNotCounted, e, path: e.path!)
+            : null,
       );
       if (analysisOptions.isNotEmpty) {
         _log.config('Analyzing without lint rules and analyzer plugins.');
@@ -459,11 +459,11 @@ class Ciach {
   /// Opens [path] in the server, noting it in [_directiveOnly] if [checkEmpty]
   /// and it has nothing but directives. `false` if the file cannot be read.
   bool _openFile(LspClient client, String path, {bool checkEmpty = false}) {
-    final String content;
-    try {
-      content = File(path).readAsStringSync();
-    } on FileSystemException catch (e) {
-      recordProblem(_unreadableFile, e, path: path);
+    final content = readSource(
+      path,
+      onUnreadable: (e) => recordProblem(usesNotCounted, e, path: path),
+    );
+    if (content == null) {
       return false;
     }
     client.didOpen(File(path).uri, content);

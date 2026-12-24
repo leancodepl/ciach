@@ -22,6 +22,7 @@ it wants. These rules cover what they can't check.
 - A type that has its own name and meaning, such as `QualifiedMember`, is a
   class, not a record typedef. Never model data as a preformatted string
   whose format a comment describes, or as parallel lists indexed by an int.
+- Name the fields of a record type unless the types alone say what they hold.
 - Give a record a name in a typedef when its fields together mean something
   that the field names don't say, such as `ProbedMembers` for the members that
   a lookup found used and the rest, or when several signatures repeat it. How
