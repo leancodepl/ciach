@@ -64,6 +64,7 @@ const _steps = <_Step>[
   .new('.', ['test']),
   .new('tool/ciach_lints', ['test']),
   .new('.', ['format', '--set-exit-if-changed', '.']),
+  .new('.', ['run', 'ciach', '--set-exit-if-changed']),
 ];
 
 /// The steps of the `Website checks` workflow that [_steps] doesn't have.

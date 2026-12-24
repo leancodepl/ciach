@@ -20,8 +20,8 @@ final siteMeta = {
   'generator': 'Jaspr',
 };
 
-/// `web/site.webmanifest`, written by `test/assets_test.dart` so its colors
-/// follow the palette.
+/// `web/site.webmanifest`, written by `tool/generate_assets.dart` so its
+/// colors follow the palette.
 final webManifest =
     '${const JsonEncoder.withIndent('  ').convert({
       'name': '$siteName — $tagline',

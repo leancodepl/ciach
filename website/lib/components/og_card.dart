@@ -13,10 +13,9 @@ part 'og_card.scopes.dart';
 /// 1200×630 link preview.
 ///
 /// It is built from the same pieces as [Hero] and styled by the same rules, so
-/// it changes with the design. `test/assets_test.dart` renders it to
-/// `web/images/og.png` and checks the committed file against it. The card is
-/// not part of any page, so it carries its own sizing rules instead of adding
-/// them to the site's stylesheet.
+/// it changes with the design. `tool/generate_assets.dart` renders it to
+/// `web/images/og.png`. The card is not part of any page, so it carries its
+/// own sizing rules instead of adding them to the site's stylesheet.
 @scopedCss
 class const OgCard({super.key}) extends StatelessComponent {
   static const width = 1200;

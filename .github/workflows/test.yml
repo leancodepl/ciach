@@ -65,6 +65,9 @@ jobs:
         with:
           dry-run: true
 
+      - name: Check for unused code with ciach
+        run: dart run ciach --set-exit-if-changed
+
       - name: Score package with pana
         uses: leancodepl/mobile-tools/.github/actions/pana-score@pana-score-v1.3
         continue-on-error: true

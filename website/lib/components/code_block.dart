@@ -26,7 +26,6 @@ class const CodeBlock({
   /// Whether console output wraps like a terminal. Pass false for a report
   /// with aligned columns, which scrolls instead.
   final bool wrap = true,
-  final bool lineNumbers = false,
   final ClassName? classes,
   super.key,
 }) extends StatelessComponent {
@@ -39,7 +38,6 @@ class const CodeBlock({
   static final _title = _class('title');
   static final _terminal = _class('terminal');
   static final _animated = _class('animated');
-  static final _numbered = _class('numbered');
 
   @css
   static List<StyleRule> get styles => [
@@ -188,7 +186,6 @@ class const CodeBlock({
         _root.name,
         // Console output wraps like a terminal unless its columns matter.
         if (language == .console && wrap) _terminal.name,
-        if (lineNumbers) _numbered.name,
         ?classes?.name,
       ].join(' '),
       [
@@ -226,7 +223,6 @@ class const Terminal({
   /// Reveal lines sequentially with a CSS animation (respects
   /// `prefers-reduced-motion`).
   final bool animated = false,
-  final String copyText = '',
   super.key,
 }) extends StatelessComponent {
   @override
@@ -245,7 +241,6 @@ class const Terminal({
             const [span([]), span([]), span([])],
           ),
           figcaption(classes: CodeBlock._title.name, [.text(title)]),
-          if (copyText.isNotEmpty) CopyButton(text: copyText),
         ]),
         pre(
           attributes: const {'tabindex': '0'},

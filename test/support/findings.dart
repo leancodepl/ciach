@@ -49,22 +49,17 @@ FinderResult resultWith(
 
 RecoveredReference warning({
   String name = 'baz',
-  String? container = 'A',
   String filePath = 'lib/a.dart',
   int line = 4,
-  int column = 7,
-  String usageFilePath = 'lib/b.dart',
-  int usageLine = 9,
-  int usageColumn = 2,
 }) => .new(
   name: name,
-  container: container,
+  container: 'A',
   filePath: filePath,
   line: line,
-  column: column,
-  usageFilePath: usageFilePath,
-  usageLine: usageLine,
-  usageColumn: usageColumn,
+  column: 7,
+  usageFilePath: 'lib/b.dart',
+  usageLine: 9,
+  usageColumn: 2,
 );
 
 AnalysisProblem problem({
