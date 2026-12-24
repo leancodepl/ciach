@@ -168,6 +168,40 @@ void show(int value) => print(_Kept(value, 2, 3).readHere);
     },
   );
 
+  test('reports a field that is only set and copied by `copyWith`', () async {
+    final result = await Ciach(
+      .new(
+        rootPath: writeLibrary(
+          members: '''
+  _Kept({required this.copied, required this.read});
+
+  final int copied;
+  final int read;
+
+  _Kept copyWith({int? read}) =>
+      _KeptMore(copied: copied, read: read ?? this.read);
+''',
+          named: '''
+class _KeptMore extends _Kept {
+  _KeptMore({required super.copied, required super.read});
+}
+
+void show() => print(_Kept(copied: 1, read: 2).copyWith(read: 3).read);
+''',
+          calls: '  show();',
+        ),
+      ),
+    ).run();
+
+    expect(
+      {
+        for (final finding in result.unused)
+          (finding.qualifiedName, finding.hint),
+      },
+      {('_Kept.copied', NeverReadFields.hint)},
+    );
+  });
+
   test(
     'reports only the parameter that no call passes, not one that is passed only in a file that does not name its private type',
     () async {
