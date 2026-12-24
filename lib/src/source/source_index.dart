@@ -92,13 +92,14 @@ class SourceIndex {
     LspClient client,
     String path,
   ) async {
+    var tokens = const <SemanticToken>[];
     try {
-      final tokens = await client.semanticTokens(File(path).uri, lines(path));
-      return _semanticTokens[path] = tokens;
+      tokens = await client.semanticTokens(File(path).uri, lines(path));
     } on LspRequestException catch (e) {
       recordProblem(_noSemanticTokens, e, path: path);
-      return _semanticTokens[path] = const [];
     }
+    cacheSemanticTokens(path, tokens);
+    return tokens;
   }
 
   bool hasSemanticTokens(String path) => _semanticTokens.containsKey(path);

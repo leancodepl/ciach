@@ -21,7 +21,7 @@ jobs:
       - name: Set up Dart
         uses: dart-lang/setup-dart@v1.8.1
         with:
-          sdk: '3.13'
+          sdk: stable
 
       - name: Download pub dependencies
         run: dart pub get
