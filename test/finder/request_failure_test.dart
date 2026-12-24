@@ -173,6 +173,47 @@ class Unused {}
   );
 
   test(
+    'keeps every constructor when the server cannot find the superclass of a mixin application class',
+    () async {
+      void write(String name, String contents) =>
+          File(p.join(packagePath, 'lib', name)).writeAsStringSync(contents);
+      write('a.dart', '''
+import 'b.dart';
+class Mix = Base with M;
+''');
+      write('b.dart', '''
+mixin M {}
+class Base {
+  Base(int x) {
+    print(x);
+  }
+}
+class Unused {}
+''');
+      write('c.dart', '''
+import 'a.dart';
+void main() => print(Mix(1));
+''');
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(
+            method: 'textDocument/definition',
+            failingLines: const {1},
+          ),
+        ),
+      ).run();
+
+      expect(result.unused.map((d) => d.name), ['Unused']);
+      expect(
+        result.problems.map((problem) => (problem.name, problem.location)),
+        [('Mix', 'lib/a.dart:2:7')],
+      );
+    },
+  );
+
+  test(
     'a declaration the server fails on is kept and reported as a problem, and the run goes on',
     () async {
       final result = await Ciach(
