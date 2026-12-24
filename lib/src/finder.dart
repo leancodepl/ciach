@@ -114,9 +114,15 @@ class Ciach {
       ? null
       : _exportedApi();
 
+  /// The directory whose references count: [FinderOptions.analysisRootPath], or
+  /// its default when it is `null`. Absolute and normalized.
+  late final String analysisRoot =
+      options.analysisRootPath ?? defaultAnalysisRoot(options.rootPath);
+
   /// The variants of the conditional imports under the analysis root.
   late final _conditionalImports = ConditionalImports.scan(
-    options.analysisRootPath ?? options.rootPath,
+    rootPath: options.rootPath,
+    analysisRoot: analysisRoot,
   );
 
   late final _collector = CandidateCollector(
@@ -155,18 +161,19 @@ class Ciach {
     return problems.collect(() => _run(problems));
   }
 
-  /// Notes, for `-v`, the packages outside [rootPath] that depend on it by
-  /// `path:`: their uses are not counted, so what only they use reads as dead.
-  /// Not a warning, as scanning a package on its own can be the point; an
-  /// explicit --analysis-root, even the package itself, says it is.
+  /// Notes, for `-v`, the packages outside the [analysisRoot] that depend on
+  /// the package at [rootPath] by `path:`: their uses are not counted, so what
+  /// only they use is reported as unused. Not a warning, as scanning a
+  /// package on its own can be the point; an explicit --analysis-root, even the
+  /// package itself, says it is.
   void _notePathDependents(String rootPath) {
-    final dependents = pathDependentsOutside(rootPath, rootPath);
+    final dependents = pathDependentsOutside(rootPath, analysisRoot);
     if (dependents.isEmpty) {
       return;
     }
-    final common = commonAncestor([rootPath, ...dependents]);
+    final common = commonAncestor([analysisRoot, ...dependents]);
     _log.config(
-      'Not counting uses in ${dependents.map(p.relative).join(', ')}, which depend on this package by `path:`: `--analysis-root ${p.relative(common)}` counts them, `--analysis-root ${p.relative(rootPath)}` silences this.',
+      'Not counting uses in ${dependents.map(p.relative).join(', ')}, which depend on this package by `path:`: `--analysis-root ${p.relative(common)}` counts them, `--analysis-root ${p.relative(analysisRoot)}` silences this.',
     );
   }
 
@@ -192,10 +199,10 @@ class Ciach {
   Future<FinderResult> _run(ProblemCollector problems) async {
     final stopwatch = Stopwatch()..start();
     final rootPath = options.rootPath;
-    final analysisRoot = options.analysisRootPath ?? rootPath;
-    if (!analysisRootContains(analysisRoot, rootPath)) {
+    if (options.analysisRootPath case final path?
+        when !analysisRootContains(path, rootPath)) {
       throw ArgumentError.value(
-        options.analysisRootPath,
+        path,
         'analysisRootPath',
         'must contain $rootPath',
       );
@@ -230,7 +237,9 @@ class Ciach {
         for (final package in unresolved) relativePosix(package, rootPath),
       ]);
     }
-    if (options.includePublic && options.analysisRootPath == null) {
+    if (options.includePublic &&
+        options.analysisRootPath == null &&
+        _log.isLoggable(.CONFIG)) {
       _notePathDependents(rootPath);
     }
 
@@ -248,7 +257,14 @@ class Ciach {
           'Analyzing within $analysisRoot: references outside the scanned package count.',
         );
       }
-      final analysisOptions = analysisOptionsWithoutLints(analysisRoot);
+      final analysisOptions = analysisOptionsWithoutLints(
+        analysisRoot,
+        // The uses in a directory that can't be listed don't count, so an
+        // analysis root that the user chose must be listed completely. The
+        // default one is wider than the scanned path, and must not stop a scan
+        // because of a directory outside that path.
+        skipUnlistable: options.analysisRootPath == null,
+      );
       if (analysisOptions.isNotEmpty) {
         _log.config('Analyzing without lint rules and analyzer plugins.');
       }

@@ -208,7 +208,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
       configKey: '/analysis-root',
       valueHelp: 'path',
       helpText:
-          'Count references from this whole directory, not just the scanned package — for a monorepo where sibling packages depend on it by `path:`. Must contain the scanned path; what is scanned, reported and removed is unchanged. A pub workspace needs no setting.',
+          'Count references from this whole directory, not just the scanned package — for a monorepo where sibling packages depend on it by `path:`. Must contain the scanned path; what is scanned, reported and removed is unchanged. Defaults to the root of the pub workspace for a workspace member, and to the scanned path otherwise.',
     ),
   ),
   generated(

@@ -19,6 +19,9 @@ paths:
   describe the internal steps or why a caller needs the member. Leave the
   evidence for a claim, such as the SDK code that you read, to the pull
   request.
+- Don't send the reader to a declaration in another file ("See [filesUnder]
+  for …"). Repeat a shared fragment with `{@template ciach.name}` and
+  `{@macro ciach.name}`.
 - A class's doc comment says in a few sentences what the class decides; its
   special cases go on the members that handle them.
 - A file whose purpose isn't obvious gets a library doc comment.

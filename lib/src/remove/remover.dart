@@ -29,7 +29,9 @@ final _log = Logger('ciach.remover');
 ///
 /// A rewritten file left with nothing but directives is then deleted, as are
 /// the [emptyFiles]; see `deleteEmptiedFiles`. One that a file under
-/// [analysisRootPath] but outside [rootPath] names is kept.
+/// [analysisRootPath] but outside [rootPath] names is kept. When
+/// [analysisRootPath] is `null`, it is the root of the pub workspace for a
+/// workspace member, and [rootPath] otherwise.
 RemovalResult removeDeclarations(
   List<UnusedDeclaration> declarations,
   String rootPath, {

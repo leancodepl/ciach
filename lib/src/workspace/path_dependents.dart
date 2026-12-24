@@ -7,10 +7,9 @@ import 'package:path/path.dart' as p;
 /// The packages in the git repository holding [rootPath], outside the
 /// [analysisRoot], that depend on the package at [rootPath] by `path:`: their
 /// uses of it are invisible to the run. Both paths are absolute and
-/// normalized. Empty for a member of a pub workspace, whose analysis covers
-/// the workspace, and outside a git repository.
+/// normalized. Empty outside a git repository.
 List<String> pathDependentsOutside(String rootPath, String analysisRoot) {
-  if (readPubspec(rootPath).yaml case null || {'resolution': 'workspace'}) {
+  if (readPubspec(rootPath).yaml == null) {
     return const [];
   }
   final repository = _repositoryOf(rootPath);
@@ -20,25 +19,16 @@ List<String> pathDependentsOutside(String rootPath, String analysisRoot) {
     return const [];
   }
   return [
-    for (final libDir in scanPackageTree(repository).libDirs.toList()..sort())
+    for (final libDir in scanPackageTree(
+      repository,
+      skipUnlistable: true,
+    ).libDirs.toList()..sort())
       if (p.dirname(libDir) case final dir
           when !p.equals(dir, analysisRoot) &&
               !p.isWithin(analysisRoot, dir) &&
               _dependsByPath(dir, rootPath))
         dir,
   ];
-}
-
-/// The nearest directory that is or contains each of [dirs], absolute and
-/// normalized.
-String commonAncestor(List<String> dirs) {
-  var common = dirs.first;
-  for (final dir in dirs.skip(1)) {
-    while (!p.equals(common, dir) && !p.isWithin(common, dir)) {
-      common = p.dirname(common);
-    }
-  }
-  return common;
 }
 
 /// The nearest directory at or above [dir] with a `.git`.

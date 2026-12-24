@@ -40,3 +40,13 @@ String relativeUsagePosix(
 /// analysis root has to meet. Both must be absolute and normalized.
 bool analysisRootContains(String analysisRoot, String rootPath) =>
     p.equals(analysisRoot, rootPath) || p.isWithin(analysisRoot, rootPath);
+
+/// The nearest directory that is or contains each of [dirs], absolute and
+/// normalized.
+String commonAncestor(List<String> dirs) => dirs.reduce((common, dir) {
+  var ancestor = common;
+  while (!analysisRootContains(ancestor, dir)) {
+    ancestor = p.dirname(ancestor);
+  }
+  return ancestor;
+});

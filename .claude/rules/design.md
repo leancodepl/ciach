@@ -40,6 +40,9 @@ paths:
 - Make every combination of an API's options work instead of forbidding one
   with an assert, and keep the API to the fewest options that its callers
   need.
+- Name the parameters of a function that takes two values of the same type that
+  a call could swap or repeat, such as two paths:
+  `scan(rootPath: …, analysisRoot: …)`.
 - Don't put one caller's special case into a general function's result, such
   as a `null` placeholder in a list; handle it in that caller.
 - When a later step adds to data that an earlier step combined, such as the

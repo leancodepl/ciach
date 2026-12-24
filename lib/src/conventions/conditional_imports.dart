@@ -19,12 +19,18 @@ import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Location;
 final class ConditionalImports {
   ConditionalImports._(this._counterparts);
 
-  /// Reads the conditional directives in every Dart file under [rootPath].
-  /// The files of each variant get the files of the other variants of the
-  /// same directive as counterparts.
-  factory ConditionalImports.scan(String rootPath) {
+  /// Reads the conditional directives in every Dart file under [rootPath] and
+  /// [analysisRoot]. The files of each variant get the files of the other
+  /// variants of the same directive as counterparts.
+  factory ConditionalImports.scan({
+    required String rootPath,
+    required String analysisRoot,
+  }) {
+    final index = _DirectiveIndex(
+      dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot),
+    );
     final counterparts = <String, Set<String>>{};
-    for (final variants in _DirectiveIndex(rootPath).conditionalVariants()) {
+    for (final variants in index.conditionalVariants()) {
       for (final (i, files) in variants.indexed) {
         final otherFiles = {
           for (final (j, other) in variants.indexed)
@@ -172,10 +178,10 @@ final class ConditionalImports {
       : null;
 }
 
-/// The directives of the Dart files under a root, each file parsed once. Paths
-/// are absolute and normalized.
+/// The directives of a set of Dart files, each file parsed once. Paths are
+/// absolute and normalized.
 final class _DirectiveIndex {
-  _DirectiveIndex(String root) : _files = scanPackageTree(root).dartFiles;
+  _DirectiveIndex(this._files);
 
   final Set<String> _files;
   final _packages = PackageResolver();
@@ -196,7 +202,7 @@ final class _DirectiveIndex {
 
   /// The files whose declarations importing [library] gives: [library], its
   /// parts and the files it exports, through further exports. Files outside
-  /// the root are left out.
+  /// the set are left out.
   Set<String> libraryFiles(String library) => reachableFrom(
     [library],
     (path) => [

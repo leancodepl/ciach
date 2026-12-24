@@ -20,6 +20,7 @@ final _log = Logger('ciach.remover');
 ///
 /// `--remove` changes only the scanned package, so a file stays when one
 /// outside [rootPath] but under [analysisRootPath] names it; `kept` lists it.
+/// When [analysisRootPath] is `null`, it is the [defaultAnalysisRoot].
 ({List<DeletedFile> deleted, List<KeptFile> kept}) deleteEmptiedFiles(
   Set<String> paths,
   String rootPath, {
@@ -29,7 +30,8 @@ final _log = Logger('ciach.remover');
     return (deleted: const [], kept: const []);
   }
   final root = rootPath.absoluteNormalized;
-  final analysisRoot = (analysisRootPath ?? rootPath).absoluteNormalized;
+  final analysisRoot =
+      analysisRootPath?.absoluteNormalized ?? defaultAnalysisRoot(root);
   final package = _Package(root, analysisRoot);
   final pending = paths.map(p.normalize).toSet();
   final deleted = <DeletedFile>[];
@@ -100,14 +102,13 @@ enum _Link { none, droppable, blocking }
 /// The Dart files of the package at a root, contents cached across the
 /// rewrites, and the ones outside it that the analysis root holds.
 final class _Package {
-  _Package(String root, String analysisRoot)
-    : _files = scanPackageTree(root).dartFiles,
-      _outsideFiles = {
-        // Scanned on its own: the root may be in a directory that a scan of
-        // the analysis root skips, such as `build`.
-        for (final path in scanPackageTree(analysisRoot).dartFiles)
-          if (!p.isWithin(root, path)) path,
-      };
+  factory _Package(String root, String analysisRoot) {
+    final files = dartFilesUnder(rootPath: root, analysisRoot: analysisRoot);
+    final inside = files.where((path) => p.isWithin(root, path)).toSet();
+    return ._(inside, files.difference(inside));
+  }
+
+  _Package._(this._files, this._outsideFiles);
 
   final Set<String> _files;
   final Set<String> _outsideFiles;

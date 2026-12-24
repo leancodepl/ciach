@@ -17,7 +17,12 @@ import 'package:yaml/yaml.dart';
 /// `dart analyze` sees the same options as before. The rest of each file stays,
 /// so the server still decides which files to analyze and how to parse them.
 /// A file without lint rules or plugins is left out.
-Map<String, String> analysisOptionsWithoutLints(String root) {
+///
+/// {@macro ciach.skip_unlistable}
+Map<String, String> analysisOptionsWithoutLints(
+  String root, {
+  bool skipUnlistable = false,
+}) {
   final packages = PackageResolver();
   final rewritten = <String, String>{};
   final visited = <String>{};
@@ -45,34 +50,12 @@ Map<String, String> analysisOptionsWithoutLints(String root) {
     }
   }
 
-  for (final path in _optionsFilesUnder(root)) {
-    visit(path, path);
+  for (final path in filesUnder(.new(root), skipUnlistable: skipUnlistable)) {
+    if (p.basename(path) == 'analysis_options.yaml') {
+      visit(path, path);
+    }
   }
   return rewritten;
-}
-
-/// The `analysis_options.yaml` files under [root], skipping the directories
-/// file discovery skips.
-Iterable<String> _optionsFilesUnder(String root) sync* {
-  final pending = [Directory(root)];
-  while (pending.isNotEmpty) {
-    final List<FileSystemEntity> entries;
-    try {
-      entries = pending.removeLast().listSync(followLinks: false);
-    } on FileSystemException {
-      continue;
-    }
-    for (final entity in entries) {
-      if (entity is Directory) {
-        if (!isInSkippedDir(p.basename(entity.path))) {
-          pending.add(entity);
-        }
-      } else if (entity is File &&
-          p.basename(entity.path) == 'analysis_options.yaml') {
-        yield p.normalize(entity.absolute.path);
-      }
-    }
-  }
 }
 
 /// [path] as plain maps and lists; `null` when it can't be read or parsed.

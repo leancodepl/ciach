@@ -4,9 +4,14 @@
   annotations, and directives inside strings, which made `--remove` break the
   code.
   ([#215](https://github.com/leancodepl/ciach/pull/215))
-- `--remove` with `--analysis-root` keeps an empty file that another package
-  imports or exports, and lists it.
-  ([#215](https://github.com/leancodepl/ciach/pull/215))
+- `--remove` with `--analysis-root`, or in a pub workspace, keeps an empty file
+  that another package imports or exports, and lists it.
+  ([#215](https://github.com/leancodepl/ciach/pull/215),
+  [#217](https://github.com/leancodepl/ciach/pull/217))
+- Fix a scan of one pub workspace member reporting, and `--remove` deleting,
+  code that another member uses outside `lib/`. Such a scan can take longer
+  now.
+  ([#217](https://github.com/leancodepl/ciach/pull/217))
 
 ## 0.8.0
 
