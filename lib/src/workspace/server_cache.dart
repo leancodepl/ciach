@@ -30,7 +30,8 @@ import 'package:path/path.dart' as p;
 /// found at the first path, and the code that it uses in the copy looks unused.
 ///
 /// Each edit adds the path of the package to a key: to those of the files
-/// outside that may use it, in a comment at their end, which moves no code.
+/// outside the copy that may use it, in a comment at their end, which moves no
+/// code.
 /// When ciach can't find all of those files, it changes the
 /// `package_config.json` instead. The server then analyzes every dependency
 /// again.
@@ -55,7 +56,7 @@ Map<String, String> editsWithPath({
     final path = packageConfigFile(dir).path;
     // Without a package config that it can parse, the server finds no package.
     if (_readJson(path) case final Map<String, Object?> config) {
-      if (_filesThatMayUse(dir, config, opened) case final files?) {
+      if (_filesThatMayUseCopy(dir, config, opened) case final files?) {
         contents.addAll(files);
         for (final file in files.keys) {
           (dirsByFile[file] ??= []).add(dir);
@@ -112,50 +113,44 @@ Object? _readJson(String path) {
   }
 }
 
-/// Returns the content of the files outside [dir], by path, that may use a
-/// package in [dir], according to [config], its package config. Returns `null`
-/// when ciach can't tell, or when [opened], the Dart files that it opens as
-/// they are on disk, has one of those files.
-Map<String, String>? _filesThatMayUse(
+/// Returns the content of the files, by path, that can keep their own path
+/// while the path of a package that they may use changes with [dir], according
+/// to [config], the package config of [dir]. Returns `null` when ciach can't
+/// tell, or when [opened], the Dart files that it opens as they are on disk,
+/// has one of those files.
+Map<String, String>? _filesThatMayUseCopy(
   String dir,
   Map<String, Object?> config,
   Set<String> opened,
 ) {
   try {
-    final packages = PackageConfig.parseJson(
-      config,
-      packageConfigFile(dir).uri,
-    ).packages;
-    final inside = {
-      for (final package in packages)
-        if (_isWithin(dir, _pathOf('${package.root}'))) package.name,
+    final packages = {
+      for (final package in PackageConfig.parseJson(
+        config,
+        packageConfigFile(dir).uri,
+      ).packages)
+        package.name: package,
     };
-    if (_mayImportFromOutside(dir, {
-      for (final package in packages) _pathOf('${package.packageUriRoot}'),
-    }, opened)) {
+    final libs = packages.map(
+      (name, package) => .new(name, _pathOf('${package.packageUriRoot}')),
+    );
+    if (_mayImportFromOutside(dir, libs.values.toSet(), opened)) {
       return null;
     }
-    final contents = CachedMap<Package, Map<String, String>>(
-      (package) => _libraryFiles(_pathOf('${package.packageUriRoot}')),
+    final contents = CachedMap<String, Map<String, String>>(
+      (name) => _libraryFiles(libs[name]!),
     );
-    final dependencies = _dependencies(
-      dir,
-      config,
-      packages.whereNot((package) => inside.contains(package.name)),
-      contents,
-    );
+    final dependencies = _dependencies(dir, config, packages, contents);
+    final levels = _levelsUp(config);
     // A file can use code of a package that it doesn't import, through an
     // inferred type.
-    final users = reachableFrom(
-      inside,
-      (name) => [
-        for (final MapEntry(key: user, value: names) in dependencies.entries)
-          if (names.contains(name)) user.name,
-      ],
-    );
     final files = {
-      for (final package in dependencies.keys)
-        if (users.contains(package.name)) ...contents[package],
+      for (final MapEntry(key: name, value: level) in levels.entries)
+        if (reachableFrom(
+          [name],
+          (user) => dependencies[user].where(packages.containsKey),
+        ).any((used) => levels[used]! < level))
+          ...contents[name],
     };
     return files.keys.any(opened.contains) ? null : files;
   } on FormatException {
@@ -165,17 +160,41 @@ Map<String, String>? _filesThatMayUse(
   }
 }
 
+/// Returns how many directories up from [config], a package config, the path
+/// of each package goes. The count is infinite for an absolute path.
+///
+/// When a directory that has the package config is copied, the paths that stay
+/// in the directory change, and those that leave it don't. So the path of a
+/// package can only change without the path of another one that goes up
+/// further.
+Map<String, num> _levelsUp(Map<String, Object?> config) => {
+  if (config['packages'] case final List<Object?> packages)
+    for (final package in packages)
+      if (package case {
+        'name': final String name,
+        'rootUri': final String rootUri,
+      })
+        name: switch (Uri.parse(rootUri)) {
+          Uri(hasScheme: true) || Uri(hasAbsolutePath: true) => double.infinity,
+          Uri(:final path) =>
+            p.url
+                .split(p.url.normalize(path))
+                .takeWhile((segment) => segment == '..')
+                .length,
+        },
+};
+
 /// Returns the names of the packages that each of [packages] depends on,
 /// according to the package graph of [dir] and [config], its package config.
 ///
 /// Packages from pub and Flutter declare every package that they import. A
 /// package from a path or from git may leave one out, so the packages that its
 /// files, in [contents], name are added.
-Map<Package, Set<Object?>> _dependencies(
+CachedMap<String, Set<String>> _dependencies(
   String dir,
   Map<String, Object?> config,
-  Iterable<Package> packages,
-  CachedMap<Package, Map<String, String>> contents,
+  Map<String, Package> packages,
+  CachedMap<String, Map<String, String>> contents,
 ) {
   final declared = _declaredDependencies(dir);
   final declaringRoots = [
@@ -183,19 +202,18 @@ Map<Package, Set<Object?>> _dependencies(
       p.join(_pathOf(uri), 'hosted'),
     if (config['flutterRoot'] case final String uri) _pathOf(uri),
   ];
-  return {
-    for (final package in packages)
-      package: {
-        ...?declared[package.name],
-        if (!declared.containsKey(package.name) ||
-            declaringRoots.none(
-              (root) => _isWithin(root, _pathOf('${package.root}')),
-            ))
-          for (final content in contents[package].values)
-            for (final match in _packageUri.allMatches(content))
-              match.namedGroup('name'),
-      },
-  };
+  return .new(
+    (name) => {
+      ...?declared[name],
+      if (!declared.containsKey(name) ||
+          declaringRoots.none(
+            (root) => _isWithin(root, _pathOf('${packages[name]!.root}')),
+          ))
+        for (final content in contents[name].values)
+          for (final match in _packageUri.allMatches(content))
+            match.namedGroup('name')!,
+    },
+  );
 }
 
 /// The start of a `package:` URI, with the name of the package.
@@ -289,7 +307,7 @@ String _pathOf(String uri) => switch (Uri.parse(uri)) {
 
 /// The dependencies of each package in the `package_graph.json` that
 /// `dart pub get` writes next to the package config of [dir].
-Map<String, Set<Object?>> _declaredDependencies(String dir) => {
+Map<String, Set<String>> _declaredDependencies(String dir) => {
   if (_readJson(p.join(dir, '.dart_tool', 'package_graph.json')) case {
     'packages': final List<Object?> packages,
   })
@@ -298,7 +316,7 @@ Map<String, Set<Object?>> _declaredDependencies(String dir) => {
         'name': final String name,
         'dependencies': final List<Object?> dependencies,
       })
-        name: dependencies.toSet(),
+        name: dependencies.whereType<String>().toSet(),
 };
 
 /// Whether [path] is [dir] or in it, both as written and with symbolic links
