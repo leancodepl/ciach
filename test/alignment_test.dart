@@ -24,6 +24,7 @@ const _dartRoots = [
   'tool',
   'website/lib',
   'website/test',
+  'website/tool',
 ];
 
 /// A trailing comment in a code sample: code, two or more spaces, `# `.
