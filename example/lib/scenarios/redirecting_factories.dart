@@ -17,7 +17,8 @@ abstract class RedirectingClass {
   factory RedirectingClass.alias() = TargetAlias;
   factory RedirectingClass.implemented() = ImplementedTarget;
 
-  factory RedirectingClass.commented() = CommentedTarget /* a comment */;
+  factory RedirectingClass.commented() /* before */ =
+      /* after; */ CommentedTarget /* end */;
   factory RedirectingClass.sameNameAlias() = SameNameTarget;
 
   /// Never called -> UNUSED, and with it `DeadTarget`.

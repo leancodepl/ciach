@@ -16,7 +16,7 @@ import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/concurrency.dart';
@@ -29,20 +29,21 @@ typedef DeclarationPosition = ({String path, Position name});
 typedef _TargetName = ({String path, String text, Range range});
 
 /// The target of a redirecting factory: what follows `=` after the parameter
-/// list. In a file with a `factory`, this also matches the right side of an
-/// assignment such as `(a, b) = c;`, whose names are uses too.
-final _target = RegExp(r'(?<=\)(?:\s|//.*|/\*[^]*?\*/)*=)(?![=>])[^;]*(?=;)');
+/// list, in code without comments. In a file with a `factory`, this also
+/// matches the right side of an assignment such as `(a, b) = c;`, whose names
+/// are uses too.
+final _target = RegExp(r'(?<=\)\s*=)(?![=>])[^;]*');
 
 final _identifier = RegExp(r'[\w$]+');
 
 const _unresolvedTarget =
-    'Could not resolve the target of a redirecting factory; every declaration with its name is kept.';
+    'Could not resolve the target of a redirecting factory; the declarations it may name are kept.';
 
 /// Returns the places in the files at [paths] where redirecting factories name
 /// each class, constructor and type alias, by the position of its declaration.
 ///
 /// When the server can't resolve a name, it counts as a use of each of
-/// [candidates] with that name.
+/// [candidates] that it may name.
 Future<Map<DeclarationPosition, List<Location>>> findRedirectUses({
   required LspClient client,
   required SourceIndex sources,
@@ -51,12 +52,9 @@ Future<Map<DeclarationPosition, List<Location>>> findRedirectUses({
   required int concurrency,
 }) async {
   final names = [
-    for (final names in await mapPooled(
-      paths.where((path) => sources.content(path).contains('factory')).toList(),
-      concurrency,
-      (path) => _targetNames(client, sources, path),
-    ))
-      ...names,
+    for (final path in paths)
+      if (sources.content(path).contains('factory'))
+        ..._targetNames(sources, path),
   ];
   final declarations = await mapPooled(
     names,
@@ -77,31 +75,21 @@ Future<Map<DeclarationPosition, List<Location>>> findRedirectUses({
 }
 
 /// The names in the targets of the redirecting factories in the file at
-/// [path]. Without the tokens of the file, a name in a comment counts too.
-Future<List<_TargetName>> _targetNames(
-  LspClient client,
-  SourceIndex sources,
-  String path,
-) async {
-  final targets = _target.allMatches(sources.content(path)).toList();
-  if (targets.isEmpty) {
-    return const [];
+/// [path].
+Iterable<_TargetName> _targetNames(SourceIndex sources, String path) sync* {
+  final code = stripComments(sources.content(path));
+  for (final target in _target.allMatches(code)) {
+    for (final name in _identifier.allMatches(target[0]!)) {
+      yield (
+        path: path,
+        text: name[0]!,
+        range: .new(
+          start: sources.positionOf(path, target.start + name.start),
+          end: sources.positionOf(path, target.start + name.end),
+        ),
+      );
+    }
   }
-  final tokens = await sources.semanticTokensOf(client, path);
-  return [
-    for (final target in targets)
-      for (final name in _identifier.allMatches(target[0]!))
-        if (Range(
-              start: sources.positionOf(path, target.start + name.start),
-              end: sources.positionOf(path, target.start + name.end),
-            )
-            case final range
-            when tokens.isEmpty ||
-                tokens
-                    .between(range.start, range.end)
-                    .any((token) => !token.isComment && !token.isKeyword))
-          (path: path, text: name[0]!, range: range),
-  ];
 }
 
 /// The declarations that [name] uses.
@@ -111,14 +99,23 @@ Future<Set<DeclarationPosition>> _declarationsOf(
   _TargetName name,
 ) async {
   final definitions = await _definitionsOf(client, name);
+  // The server looks through a type alias, so it never answers with one.
+  final aliases = candidates.where(
+    (candidate) => candidate.isTypeAlias && candidate.symbol.name == name.text,
+  );
+  final unresolved = definitions.isNotEmpty
+      ? const <Candidate>[]
+      // The constructor of an aliased type can have any name.
+      : candidates.where(
+          (candidate) =>
+              _isNamed(candidate, name.text) ||
+              aliases.isNotEmpty && candidate.symbol.kind == .constructor,
+        );
   return {
     for (final definition in definitions)
       ..._declarationsAt(client, definition),
-    for (final candidate in candidates)
-      // The server looks through a type alias, so it never answers with one.
-      if (candidate.isTypeAlias && candidate.symbol.name == name.text ||
-          definitions.isEmpty && _isNamed(candidate, name.text))
-        (path: candidate.path, name: candidate.symbol.selectionRange.start),
+    for (final candidate in aliases.followedBy(unresolved))
+      (path: candidate.path, name: candidate.symbol.selectionRange.start),
   };
 }
 

@@ -127,7 +127,7 @@ exec ${_quoted(Platform.resolvedExecutable)} ${_quoted(proxy.path)} "\$@"
   }
 
   test(
-    'keeps the classes and constructors with the name that a redirecting factory uses when the server cannot resolve it',
+    'keeps the classes and constructors that a redirecting factory may name when the server cannot resolve it',
     () async {
       void write(String name, String contents) =>
           File(p.join(packagePath, 'lib', name)).writeAsStringSync(contents);
@@ -135,15 +135,20 @@ exec ${_quoted(Platform.resolvedExecutable)} ${_quoted(proxy.path)} "\$@"
 import 'b.dart';
 abstract class Shape {
   factory Shape() = Circle;
+  factory Shape.alias(int side) = Tile;
 }
-void main() => print(Shape());
+void main() => print([Shape(), Shape.alias(1)]);
 ''');
       write('b.dart', '''
 import 'a.dart';
 class Circle implements Shape {
   Circle();
 }
-class Square {}
+class Square implements Shape {
+  Square(int side);
+}
+typedef Tile = Square;
+class Unused {}
 ''');
 
       final result = await Ciach(
@@ -151,15 +156,18 @@ class Square {}
           rootPath: packagePath,
           dartExecutable: proxyDart(
             method: 'textDocument/definition',
-            failingLines: const {2},
+            failingLines: const {2, 3},
           ),
         ),
       ).run();
 
-      expect(result.unused.map((d) => d.name), ['Square']);
+      expect(result.unused.map((d) => d.name), ['Unused']);
       expect(
         result.problems.map((problem) => (problem.name, problem.location)),
-        contains(('Circle', 'lib/a.dart:3:21')),
+        containsAll([
+          ('Circle', 'lib/a.dart:3:21'),
+          ('Tile', 'lib/a.dart:4:35'),
+        ]),
       );
     },
   );
