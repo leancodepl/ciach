@@ -77,7 +77,7 @@ Future<Map<Candidate, List<Location>>?> findImplicitCalls({
       final wrappedUses = [
         for (final file in rewritten.values) ...file.wrappedUses,
       ];
-      // Unlike in `definitionsOrEmpty`, a failed lookup fails the whole step,
+      // Unlike in `definitionOrEmpty`, a failed lookup fails the whole step,
       // because treating it as no use would report a used `call` method.
       final methodsOf = Map.fromIterables(
         wrappedUses,

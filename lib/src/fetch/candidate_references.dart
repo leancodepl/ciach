@@ -64,12 +64,9 @@ final class CandidateReferences {
     required int totalFiles,
   }) async {
     final api = _publicApi;
-    final gated = api == null
-        ? const <Candidate>{}
-        : collected.where(ReachableTypes.isGated).toSet();
     // These wait for the references of their types.
     final members = collected
-        .where((c) => gated.contains(c) || _isNamedMemberOfPrivateType(c))
+        .where((c) => c.isUsedThroughType && (api != null || c.isInPrivateType))
         .toSet();
     final first = await _fetchAll(
       client,
@@ -94,27 +91,25 @@ final class CandidateReferences {
             candidates: first.checked,
             refs: first.refs,
           );
-    final filesByType = {
-      for (final (i, type) in first.checked.indexed)
-        if (type.isType)
-          type.key: {
-            type.path,
-            for (final loc in first.refs[i]) SourceIndex.pathOf(loc.uri),
-          },
-    };
     final unsettled = members
-        .where((m) => !gated.contains(m) || reachable!.isInternal(m))
+        .where((m) => m.isInPrivateType || (reachable?.isInternal(m) ?? false))
         .toList();
+    final types = {for (final member in unsettled) member.containerKey};
     _log.info(
       'Looking up uses of ${plural(unsettled.length, 'member', 'members')} of private and unexported types…',
     );
     final probed = await probeMembers(
       client: client,
       sources: _sources,
-      // The files that name a type are unknown when the type itself isn't
-      // checked, for example because of `--kinds`.
-      filesFor: (member) => filesByType[member.containerKey] ?? const {},
       members: unsettled,
+      filesByType: {
+        for (final (i, type) in first.checked.indexed)
+          if (types.contains(type.key))
+            type.key: {
+              type.path,
+              for (final loc in first.refs[i]) SourceIndex.pathOf(loc.uri),
+            },
+      },
       concurrency: _concurrency,
     );
     final last = await _fetchAll(
@@ -128,14 +123,6 @@ final class CandidateReferences {
       probed: probed.used.toSet(),
     );
   }
-
-  /// Whether [candidate] is a member of a private type whose own name isn't
-  /// private. The server finds the uses of a private name fast, and code uses
-  /// the members of an extension without naming it.
-  static bool _isNamedMemberOfPrivateType(Candidate candidate) =>
-      candidate.isInPrivateType &&
-      !candidate.hasPrivateName &&
-      !candidate.isExtensionMember;
 
   /// Returns the server's full references of [candidates], with the semantic
   /// tokens of the files that they are in cached.

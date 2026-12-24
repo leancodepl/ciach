@@ -18,71 +18,51 @@ import '../support/temp_package.dart';
 /// uses its members without naming it, so a lookup in the files that name
 /// the type misses those uses.
 void main() {
-  /// Runs the finder on a library whose `_Kept` has [members], whose
-  /// `lib/library.dart` holds [named], and in which `main` runs [calls].
-  Future<FinderResult> scan({
+  /// Writes a library whose `_Kept` has [members], whose `lib/library.dart`
+  /// holds [named], and in which `main` runs [calls]. Returns the path of its
+  /// package.
+  String writeLibrary({
     required String members,
     required String named,
     required String calls,
-    List<String> exportedPackages = const [],
-    List<String> excludeGlobs = const [],
-    bool transitive = true,
-    Set<SymbolKind> kinds = FinderOptions.defaultKinds,
-  }) async {
-    final root = writeTempPackage('private_types', {
-      'lib/library.dart':
-          '''
+  }) => writeTempPackage('private_types', {
+    'lib/library.dart':
+        '''
 part 'caller.dart';
 part 'kept.dart';
 
 $named
 ''',
-      'lib/kept.dart':
-          '''
+    'lib/kept.dart':
+        '''
 part of 'library.dart';
 
 class _Kept {
 $members
 }
 ''',
-      'lib/caller.dart':
-          '''
+    'lib/caller.dart':
+        '''
 part of 'library.dart';
 
 void main() {
 $calls
 }
 ''',
-    });
-    return await Ciach(
-      .new(
-        rootPath: root.path,
-        exportedPackages: exportedPackages,
-        excludeGlobs: excludeGlobs,
-        transitive: transitive,
-        kinds: kinds,
-      ),
-    ).run();
-  }
+  }).path;
 
   group(
     'keeps a member whose only live use is in a file that does not name its private type',
     () {
-      Future<Set<String>> unusedMembers({
-        List<String> exportedPackages = const [],
-        List<String> excludeGlobs = const [],
-        bool transitive = true,
-        Set<SymbolKind> kinds = FinderOptions.defaultKinds,
-      }) async {
-        final result = await scan(
-          members: '''
+      String writePackage() => writeLibrary(
+        members: '''
   int get value => 1;
   void live() {}
   void usedByDead() {}
   void unused() {}
   static void staticUnused() {}
 ''',
-          named: '''
+        named: '''
 _Kept _make() => _Kept();
 
 void _dead() => _Kept()
@@ -90,15 +70,14 @@ void _dead() => _Kept()
   ..live()
   ..usedByDead();
 ''',
-          calls: '''
+        calls: '''
   _make().live();
   print(_make().value);
 ''',
-          exportedPackages: exportedPackages,
-          excludeGlobs: excludeGlobs,
-          transitive: transitive,
-          kinds: kinds,
-        );
+      );
+
+      Future<Set<String>> unusedWith(FinderOptions options) async {
+        final result = await Ciach(options).run();
         // The lookup of the uses that the server's references miss isn't what
         // keeps the member.
         expect(result.recoveredReferences, isEmpty);
@@ -108,32 +87,47 @@ void _dead() => _Kept()
       const unused = {'_dead', '_Kept.unused', '_Kept.staticUnused'};
 
       test('by default', () async {
-        expect(await unusedMembers(), {...unused, '_Kept.usedByDead'});
+        expect(await unusedWith(.new(rootPath: writePackage())), {
+          ...unused,
+          '_Kept.usedByDead',
+        });
       });
 
       test('with `exported-packages`', () async {
-        expect(await unusedMembers(exportedPackages: const ['**']), {
-          ...unused,
-          '_Kept.usedByDead',
-        });
+        expect(
+          await unusedWith(
+            .new(rootPath: writePackage(), exportedPackages: const ['**']),
+          ),
+          {...unused, '_Kept.usedByDead'},
+        );
       });
 
       test('without `transitive`', () async {
-        expect(await unusedMembers(transitive: false), unused);
+        expect(
+          await unusedWith(.new(rootPath: writePackage(), transitive: false)),
+          unused,
+        );
       });
 
       test('when that file is excluded', () async {
-        expect(await unusedMembers(excludeGlobs: const ['lib/caller.dart']), {
-          ...unused,
-          '_Kept.usedByDead',
-        });
+        expect(
+          await unusedWith(
+            .new(
+              rootPath: writePackage(),
+              excludeGlobs: const ['lib/caller.dart'],
+            ),
+          ),
+          {...unused, '_Kept.usedByDead'},
+        );
       });
 
       test('when `kinds` leaves the type out', () async {
-        expect(await unusedMembers(kinds: const {.method}), {
-          '_Kept.unused',
-          '_Kept.staticUnused',
-        });
+        expect(
+          await unusedWith(
+            .new(rootPath: writePackage(), kinds: const {.method}),
+          ),
+          {'_Kept.unused', '_Kept.staticUnused'},
+        );
       });
     },
   );
@@ -141,24 +135,28 @@ void _dead() => _Kept()
   test(
     'reports only the field that nothing reads, not one that is read where its private type is named or only in a file that does not name it',
     () async {
-      final result = await scan(
-        members: '''
+      final result = await Ciach(
+        .new(
+          rootPath: writeLibrary(
+            members: '''
   _Kept(this.readHere, this.readInCaller, this.neverRead);
 
   final int readHere;
   final int readInCaller;
   final int neverRead;
 ''',
-        named: '''
+            named: '''
 _Kept _make() => _Kept(1, 2, 3);
 
 void show(int value) => print(_Kept(value, 2, 3).readHere);
 ''',
-        calls: '''
+            calls: '''
   show(4);
   print(_make().readInCaller);
 ''',
-      );
+          ),
+        ),
+      ).run();
 
       expect(
         {
@@ -173,21 +171,25 @@ void show(int value) => print(_Kept(value, 2, 3).readHere);
   test(
     'reports only the parameter that no call passes, not one that is passed only in a file that does not name its private type',
     () async {
-      final result = await scan(
-        members: '''
+      final result = await Ciach(
+        .new(
+          rootPath: writeLibrary(
+            members: '''
   void run({int passed = 1, int neverPassed = 2}) =>
       print(passed + neverPassed);
 ''',
-        named: '''
+            named: '''
 _Kept _make() => _Kept();
 
 void show() => _Kept().run();
 ''',
-        calls: '''
+            calls: '''
   show();
   _make().run(passed: 3);
 ''',
-      );
+          ),
+        ),
+      ).run();
 
       expect(
         {for (final finding in result.unused) (finding.name, finding.hint)},
@@ -197,17 +199,21 @@ void show() => _Kept().run();
   );
 
   test('lists every dead caller of an unused member', () async {
-    final result = await scan(
-      members: '  void run() {}',
-      named: '''
+    final result = await Ciach(
+      .new(
+        rootPath: writeLibrary(
+          members: '  void run() {}',
+          named: '''
 void _firstDead() => _Kept().run();
 
 void _secondDead() => _Kept().run();
 
 void show() => print(_Kept());
 ''',
-      calls: '  show();',
-    );
+          calls: '  show();',
+        ),
+      ),
+    ).run();
 
     final member = result.unused.singleWhere((d) => d.name == 'run');
     expect(member.onlyReferencedFrom.map((d) => d.qualifiedName), [

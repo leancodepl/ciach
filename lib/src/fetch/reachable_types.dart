@@ -63,13 +63,4 @@ final class ReachableTypes {
 
   /// Whether no other package can hold an instance of [member]'s type.
   bool isInternal(Candidate member) => _internal.contains(member.containerKey);
-
-  /// Whether [member] is reachable only if its type is. Members of
-  /// extensions are reached only by importing them, and private members,
-  /// such as the members of a private type that no public declaration
-  /// exposes, not at all.
-  static bool isGated(Candidate member) =>
-      member.container != null &&
-      member.containerOutline?.element.kind != .extension &&
-      !member.isPrivate;
 }
