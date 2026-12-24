@@ -114,14 +114,19 @@ exit $exitCode
   );
 
   test(
-    'unsaved edits of analysis options and package configs reach the server before the workspace does',
+    'unsaved edits reach the server before the workspace does, and `ensureOpen` keeps them',
     () async {
       final log = File(p.join(tmp.path, 'received.jsonl'));
       final options = p.join(tmp.path, 'analysis_options.yaml');
       final client = await LspClient.start(
         dartExecutable: recordingServer(tmp, log),
       );
-      await client.initialize(tmp.uri, unsavedEdits: {options: '{}'});
+      final dependency = p.join(tmp.path, 'dependency.dart');
+      await client.initialize(
+        tmp.uri,
+        unsavedEdits: {options: '{}', dependency: '// edited'},
+      );
+      client.ensureOpen(File(dependency).uri, '');
       final waited = Stopwatch()..start();
       await client.waitForAnalysisComplete();
       expect(
@@ -148,14 +153,30 @@ exit $exitCode
       final startRoot = paramsOf('initialize')['rootUri']! as String;
       expect(startRoot, isNot(tmp.uri.toString()));
       expect(Directory.fromUri(.parse(startRoot)).existsSync(), isFalse);
-      expect(paramsOf('textDocument/didOpen'), {
-        'textDocument': {
-          'uri': File(options).uri.toString(),
-          'languageId': 'yaml',
-          'version': 1,
-          'text': '{}',
-        },
-      });
+      expect(
+        [
+          for (final message in received)
+            if (message case {
+              'method': 'textDocument/didOpen',
+              'params': {'textDocument': final document},
+            })
+              document,
+        ],
+        [
+          {
+            'uri': File(options).uri.toString(),
+            'languageId': 'yaml',
+            'version': 1,
+            'text': '{}',
+          },
+          {
+            'uri': File(dependency).uri.toString(),
+            'languageId': 'dart',
+            'version': 1,
+            'text': '// edited',
+          },
+        ],
+      );
       expect(
         (paramsOf('workspace/didChangeWorkspaceFolders')['event']!
             as Map<String, Object?>)['added'],

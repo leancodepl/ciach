@@ -61,10 +61,10 @@ import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/workspace/analysis_options.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
-import 'package:ciach/src/workspace/package_configs.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:ciach/src/workspace/path_dependents.dart';
 import 'package:ciach/src/workspace/public_api.dart';
+import 'package:ciach/src/workspace/server_cache.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 
@@ -288,10 +288,7 @@ class Ciach {
         Directory(analysisRoot).uri,
         unsavedEdits: {
           ...analysisOptions,
-          ...packageConfigsWithPath(
-            rootPath: rootPath,
-            analysisRoot: analysisRoot,
-          ),
+          ...editsWithPath(rootPath: rootPath, analysisRoot: analysisRoot),
         },
       );
       _log.info('Waiting for initial analysis to complete…');
@@ -510,7 +507,7 @@ class Ciach {
     if (content == null) {
       return false;
     }
-    client.didOpen(File(path).uri, content);
+    client.ensureOpen(File(path).uri, content);
     _sources.cacheLines(path, content.split('\n'));
     if (checkEmpty && isDirectiveOnly(content)) {
       _directiveOnly.add(path);
