@@ -39,7 +39,7 @@
   ([#229](https://github.com/leancodepl/ciach/pull/229))
 - Fix `--remove` leaving an enum without values when only a constructor that it
   keeps uses the enum.
-  ([#230](https://github.com/leancodepl/ciach/pull/230))
+  ([#233](https://github.com/leancodepl/ciach/pull/233))
 
 ## 0.8.0
 
