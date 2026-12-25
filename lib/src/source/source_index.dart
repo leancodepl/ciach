@@ -17,9 +17,11 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/line_starts.dart';
+import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Position, Range, SelectionRange;
+import 'package:pro_lsp/pro_lsp.dart'
+    show Location, Position, Range, SelectionRange;
 
 const _noSemanticTokens =
     'Could not read comments and annotations; findings may be missed.';
@@ -236,6 +238,41 @@ class SourceIndex {
       ?.between(range.start, range.end)
       .any((token) => token.isKeywordNamed(keyword));
 
+  /// Returns [path]'s content with the comments in [range] blanked, so that no
+  /// position moves. The server's tokens tell where they are, because
+  /// [codeWithoutComments] can take a part of a string for a comment.
+  String contentWithoutCommentsIn(String path, Range range) {
+    final tokens =
+        semanticTokens(path)?.between(range.start, range.end).toList() ??
+        const [];
+    return contentWith(path, [
+      for (final (i, token) in tokens.indexed)
+        if (token.isComment || _isDocLink(tokens, i))
+          (offset: offsetOf(path, token.start)!, text: ' ' * token.length),
+    ]);
+  }
+
+  /// Whether the token at [index] of [tokens] is the name in a link of a doc
+  /// comment, such as `Foo` in `[Foo]`.
+  static bool _isDocLink(List<SemanticToken> tokens, int index) {
+    if (index == 0 || index == tokens.length - 1) {
+      return false;
+    }
+    final (before, link, after) = (
+      tokens[index - 1],
+      tokens[index],
+      tokens[index + 1],
+    );
+    return before.isDocComment &&
+        before.text.endsWith('[') &&
+        before.line == link.line &&
+        before.end == link.character &&
+        after.isDocComment &&
+        after.text.startsWith(']') &&
+        after.line == link.line &&
+        after.character == link.end;
+  }
+
   /// Returns [path]'s content with each of [replacements] written over the
   /// text at its offset, so that no position moves.
   String contentWith(
@@ -249,4 +286,11 @@ class SourceIndex {
       replacement.text,
     ),
   );
+}
+
+extension LocationCovers on Location {
+  /// Whether [other] starts in this range, in the same file.
+  bool covers(Location other) =>
+      SourceIndex.pathOf(uri) == SourceIndex.pathOf(other.uri) &&
+      range.contains(other.range.start);
 }

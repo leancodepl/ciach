@@ -63,7 +63,7 @@ extension ClauseEntries on SourceIndex {
     final path = SourceIndex.pathOf(loc.uri);
     final type = selectionRangeAt(path, loc.range.start);
     final clause = type?.parent?.range;
-    final keyword = clause?.let((clause) => _keywordOf(path, clause));
+    final keyword = clause?.let((clause) => clauseKeyword(path, clause));
     if (type == null ||
         clause == null ||
         keyword == null ||
@@ -179,7 +179,7 @@ extension ClauseEntries on SourceIndex {
   }
 
   /// Returns `with` or `implements` if [clause] starts with that keyword.
-  String? _keywordOf(String path, Range clause) =>
+  String? clauseKeyword(String path, Range clause) =>
       switch (semanticTokens(path)?.startingAt(clause.start)) {
         SemanticToken(isKeyword: true, :final text)
             when _clauseKeywords.contains(text) =>
