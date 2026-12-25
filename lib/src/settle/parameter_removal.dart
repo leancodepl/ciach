@@ -111,7 +111,7 @@ final class ParameterRemoval {
   /// `--remove` deletes. A parameter that a call outside [scannedPaths]
   /// passes stays, and so does one that the doc comment links to, such as
   /// `[level]`, that a subclass passes on as `super.x`, or whose argument at
-  /// some call isn't a literal, a parameter or a constant expression.
+  /// some call may have a side effect.
   Map<SemanticToken, ParameterCut> cutsOf(
     UnreadParameters function,
     String rootPath,

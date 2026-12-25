@@ -17,6 +17,7 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/line_starts.dart';
+import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position, Range, SelectionRange;
@@ -122,6 +123,17 @@ class SourceIndex {
   /// The syntax nodes enclosing [position] in [path], innermost first.
   SelectionRange? selectionRangeAt(String path, Position position) =>
       _selectionRanges[path]?[(position.line, position.character)];
+
+  /// Returns the smallest syntax node around the start of [range] in [path]
+  /// that goes past the end of [range], such as `f(1)` for the name `f` in it.
+  /// Needs the selection range at the start of [range].
+  SelectionRange? nodePast(String path, Range range) {
+    var node = selectionRangeAt(path, range.start);
+    while (node != null && node.range.end.atOrBefore(range.end)) {
+      node = node.parent;
+    }
+    return node;
+  }
 
   /// Returns the children of the syntax node [parent] in [path] that hold
   /// [positions], in the order of [positions], or `null` when the selection range at one

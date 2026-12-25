@@ -58,6 +58,11 @@ final class SemanticToken {
 
   int get end => character + length;
 
+  Range get range => .new(
+    start: start,
+    end: .new(line: line, character: end),
+  );
+
   bool get isComment => type == 'comment';
 
   bool get isDocComment => isComment && modifiers.contains('documentation');

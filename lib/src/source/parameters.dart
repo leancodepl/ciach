@@ -21,8 +21,7 @@ import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart'
-    show Location, Position, Range, SelectionRange;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
 
 /// A parameter that a call can leave out: the token of its name, its index in
 /// the parameter list, and whether it is in `{…}`.
@@ -291,8 +290,9 @@ extension Parameters on SourceIndex {
       path,
       loc.range.end,
     )?.let((end) => nextNonWhitespace(text, end));
-    final last = _nodeAroundName(
-      loc,
+    final last = nodePast(
+      path,
+      loc.range,
     )?.range.end.let((end) => offsetOf(path, end));
     return next != null &&
         last != null &&
@@ -302,15 +302,16 @@ extension Parameters on SourceIndex {
 
   /// The position of the `)` that ends the call [loc], when [isCall] is true
   /// for it. [argumentListOf] needs the selection range there.
-  Position? closingParenthesisOf(Location loc) => _nodeAroundName(
-    loc,
+  Position? closingParenthesisOf(Location loc) => nodePast(
+    SourceIndex.pathOf(loc.uri),
+    loc.range,
   )?.range.end.let((end) => .new(line: end.line, character: end.character - 1));
 
   /// Returns the range of the arguments of the call [loc], with their `(`
   /// and `)`. Needs the selection range at [closingParenthesisOf] for [loc].
   Range? argumentListOf(Location loc) {
     final path = SourceIndex.pathOf(loc.uri);
-    final end = _nodeAroundName(loc)?.range.end;
+    final end = nodePast(path, loc.range)?.range.end;
     final parenthesis = closingParenthesisOf(loc);
     if (end == null || parenthesis == null) {
       return null;
@@ -330,16 +331,5 @@ extension Parameters on SourceIndex {
       node = node.parent;
     }
     return null;
-  }
-
-  /// The smallest syntax node around the name at [loc] that goes past it,
-  /// such as `f(1)` for `f` in `f(1)`. Needs the selection range at the start
-  /// of [loc].
-  SelectionRange? _nodeAroundName(Location loc) {
-    var node = selectionRangeAt(SourceIndex.pathOf(loc.uri), loc.range.start);
-    while (node != null && node.range.end.atOrBefore(loc.range.end)) {
-      node = node.parent;
-    }
-    return node;
   }
 }

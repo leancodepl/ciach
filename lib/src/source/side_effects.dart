@@ -24,7 +24,8 @@ extension SideEffects on SourceIndex {
   /// - a collection or a record of these, except parameters and function
   ///   literals, such as `<int>[1, 2]`
   ///
-  /// Reading a variable or a getter can run code, and the server doesn't tell
+  /// A set or a map calls `hashCode` on its elements, so a parameter in one
+  /// can run code. Reading a variable or a getter can run code too, and the server doesn't tell
   /// a constant from them. Needs the selection ranges at [effectProbesIn] of
   /// [expression].
   bool hasNoSideEffect(String path, Range expression) {
@@ -59,16 +60,25 @@ extension SideEffects on SourceIndex {
         );
   }
 
-  /// The start of a function body, without whitespace.
+  /// The start of a function body, without whitespace. The server sends no
+  /// tokens for `=>` and `{`, so this reads the text.
   static final _functionBody = RegExp(r'^(async\*?|sync\*)?(=>|\{)');
 
   /// Returns the position of the first code in [range] of [path].
-  Position? _codeStart(String path, Range range) => offsetsOf(path, range)?.let(
-    (at) {
-      final start = codeWithoutComments(path).indexOf(RegExp(r'\S'), at.start);
-      return start == -1 || start >= at.end ? null : positionOf(path, start);
-    },
-  );
+  Position? _codeStart(String path, Range range) => _firstIn(
+    path,
+    range,
+    RegExp(r'\S'),
+  )?.let((offset) => positionOf(path, offset));
+
+  /// Returns the offset of the first [pattern] in the code in [range] of
+  /// [path], outside comments.
+  int? _firstIn(String path, Range range, Pattern pattern) =>
+      offsetsOf(path, range)?.let(
+        (at) => codeWithoutComments(
+          path,
+        ).substring(0, at.end).indexOfOrNull(pattern, at.start),
+      );
 
   /// Returns the range of the initializer of [variable] when creating an object
   /// runs it and it may be more than a constant, and `null` otherwise.
@@ -91,9 +101,13 @@ extension SideEffects on SourceIndex {
               tokens!
                   .between(statement.start, statement.end)
                   .takeWhile((t) => !t.isDeclaration)
-                  .none((t) => t.isKeywordNamed('late')) &&
-              !_hasConstantInitializers(path, name) =>
-        valueAfter(path, token, '=', range.end),
+                  .none((t) => t.isKeywordNamed('late')) =>
+        valueAfter(
+          path,
+          token,
+          '=',
+          range.end,
+        )?.let((value) => _hasConstantInitializers(path, name) ? null : value),
       _ => null,
     };
   }
@@ -110,19 +124,19 @@ extension SideEffects on SourceIndex {
     if (type == null || tokens == null) {
       return false;
     }
-    final inType = tokens
+    return tokens
         .between(type.range.start, type.range.end)
-        .whereNot((token) => token.isComment)
-        .toList();
-    return inType.any((token) => token.isKeywordNamed('enum')) ||
-        inType.indexed.any(
-          // `A` or `new` in `const A();` and `const new();`, or `A` in
-          // `class const A();`.
-          (entry) =>
-              entry.$1 > 0 &&
-              inType[entry.$1 - 1].isKeywordNamed('const') &&
-              entry.$2.isDeclaration &&
-              const {'class', 'keyword'}.contains(entry.$2.type),
+        .any(
+          (token) =>
+              token.isKeywordNamed('enum') ||
+              // `A` or `new` in `const A();` and `const new();`, or `A` in
+              // `class const A();`.
+              token.isDeclaration &&
+                  const {'class', 'keyword'}.contains(token.type) &&
+                  (tokens
+                          .lastNonCommentBefore(token.start)
+                          ?.isKeywordNamed('const') ??
+                      false),
         );
   }
 
@@ -133,25 +147,22 @@ extension SideEffects on SourceIndex {
     SemanticToken name,
     String mark,
     Position end,
-  ) {
-    final nameEnd = offsetOf(path, _endOf(name));
-    final to = offsetOf(path, end);
-    if (nameEnd == null || to == null) {
-      return null;
-    }
-    final at = codeWithoutComments(path).indexOf(mark, nameEnd);
-    return at == -1 || at >= to
-        ? null
-        : .new(start: positionOf(path, at + mark.length), end: end);
-  }
+  ) => _firstIn(
+    path,
+    .new(start: name.range.end, end: end),
+    mark,
+  )?.let((at) => .new(start: positionOf(path, at + mark.length), end: end));
 
   /// Returns the positions in the [expression] in [path] where
-  /// [hasNoSideEffect] needs a selection range: its start and each `const`.
+  /// [hasNoSideEffect] needs a selection range: a `(` at its start and each
+  /// `const`.
   Iterable<({String path, Position position})> effectProbesIn(
     String path,
     Range expression,
   ) => [
-    if (_codeStart(path, expression) case final start?)
+    // A function literal starts with its parameter list.
+    if (_codeStart(path, expression) case final start?
+        when offsetOf(path, start)?.let((at) => content(path)[at]) == '(')
       (path: path, position: start),
     if (semanticTokens(path) case final tokens?)
       for (final token in tokens.between(expression.start, expression.end))
@@ -159,11 +170,15 @@ extension SideEffects on SourceIndex {
   ];
 
   /// Returns the code of [expression] in [path] with a letter in place of each
-  /// of its [tokens]: `n` for a number, `s` for a string, `e` for
-  /// an enum value or a function, `T` for a type, `F` for the keyword `Function`, `p` for an
-  /// import prefix and `v` for another value. For example,
-  /// `<int>[-1, const A()]` gives `<T>[-n,v]`. Returns `null` when it holds
-  /// another kind of token.
+  /// of its [tokens], or `null` when it holds another kind of token:
+  ///
+  /// - `n` for a number and `s` for a string
+  /// - `e` for an enum value or a function
+  /// - `T` for a type and `F` for the keyword `Function`
+  /// - `p` for an import prefix
+  /// - `v` for another value
+  ///
+  /// For example, `<int>[-1, const A()]` gives `<T>[-n,v]`.
   String? _shapeOf(String path, Range expression, List<SemanticToken> tokens) {
     final shape = StringBuffer();
     var from = expression.start;
@@ -191,7 +206,7 @@ extension SideEffects on SourceIndex {
       final before = _codeAt(path, .new(start: from, end: token.start));
       final end = token.isKeywordNamed('const')
           ? _endOfConstant(path, token)
-          : _endOf(token);
+          : token.range.end;
       if (letter == null || before == null || end == null) {
         return null;
       }
@@ -213,20 +228,13 @@ extension SideEffects on SourceIndex {
     ).substring(at.start, at.end).replaceAll(RegExp(r'\s'), ''),
   );
 
-  static Position _endOf(SemanticToken token) =>
-      .new(line: token.line, character: token.end);
-
   /// Returns the end of the constant creation or literal that starts with the
   /// `const` at [keyword] in [path], such as `const Duration(seconds: 1)`. The
   /// call in `const Logger().next()` starts at the `const` too, so only the
   /// smallest node that holds more than the keyword counts.
   Position? _endOfConstant(String path, SemanticToken keyword) {
-    final keywordEnd = _endOf(keyword);
-    var node = selectionRangeAt(path, keyword.start);
-    while (node != null && node.range.end == keywordEnd) {
-      node = node.parent;
-    }
-    return node?.range.start == keyword.start ? node?.range.end : null;
+    final node = nodePast(path, keyword.range)?.range;
+    return node?.start == keyword.start ? node?.end : null;
   }
 
   /// What to replace in a shape that [_shapeOf] returns, not in Dart source, to
