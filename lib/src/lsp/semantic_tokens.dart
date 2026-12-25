@@ -120,7 +120,8 @@ typedef AnnotationName = ({
 
 /// Decodes the relative-encoded [data] of a `semanticTokens/full` response.
 /// Drops the tokens outside the legend or the file, and those for the
-/// punctuation in a `${…}`, because no other punctuation has a token.
+/// punctuation in a `${…}`, so that a call in a string has the same tokens as
+/// any other call.
 List<SemanticToken> decodeSemanticTokens(
   List<int> data,
   SemanticTokensLegend legend,
