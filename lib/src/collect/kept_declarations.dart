@@ -110,6 +110,7 @@ final class KeptDeclarations {
       leadingMetadata,
     ),
     supertypes: _resolvedClasses.supertypesOf(candidate.path, candidate.symbol),
+    isStruct: _resolvedClasses.isStruct(candidate.path, candidate.symbol),
   );
 
   /// Returns whether [declaration] is called by a framework or a tool. Such a

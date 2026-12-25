@@ -10,6 +10,7 @@ import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
 part 'annotation_named_entry_point.dart';
 part 'named_entry_point.dart';
 part 'pigeon_input_entry_point.dart';
+part 'struct_fields_entry_point.dart';
 part 'subtype_entry_point.dart';
 
 /// A declaration a framework or tool calls by convention, with no source
@@ -207,6 +208,7 @@ sealed class EntryPoint {
         'run by `defineReflectiveTests`',
       ),
     ),
+    StructFieldsEntryPoint(),
   ];
 
   /// Whether this rule selects [declaration].
@@ -276,6 +278,9 @@ enum MemberSelection {
   /// exports to JavaScript.
   publicMembers,
 
+  /// The fields, which define the memory layout of an FFI struct.
+  fields,
+
   /// The methods that `defineReflectiveTests` runs, such as `test_parses` and
   /// `setUp`.
   reflectiveTestMethods;
@@ -283,6 +288,7 @@ enum MemberSelection {
   /// Whether [member] is one of the selected members.
   bool includes(DocumentSymbol member) => switch (this) {
     allMembers => true,
+    fields => member.kind == .field,
     _ when isPrivateName(member.name) => false,
     publicMethods => member.kind == .method,
     publicMembers => member.kind != .constructor,
@@ -300,6 +306,9 @@ enum ServerLookup {
 
   /// The supertypes of a class.
   supertypes,
+
+  /// Whether a class extends `Struct` or `Union` from `dart:ffi`.
+  structs,
 }
 
 /// [EntryPoint.builtIn] followed by a project's own rules; the first match

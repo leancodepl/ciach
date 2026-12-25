@@ -29,6 +29,9 @@ void main() {
     File(p.join(tempDir.path, '.dart_tool', 'package_config.json'))
       ..createSync(recursive: true)
       ..writeAsStringSync(packageConfig({'app': '.'}));
+    File(p.join(tempDir.path, 'lib', 'ffi.dart'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync("export 'dart:ffi';\n");
     File(p.join(tempDir.path, 'lib', 'previews.dart'))
       ..createSync(recursive: true)
       ..writeAsStringSync('''
@@ -343,6 +346,41 @@ void notAClass() {}
           'Plain': isEmpty,
           'notAClass': isEmpty,
         },
+      );
+    },
+  );
+
+  test(
+    'recognizes the classes that extend `Struct` or `Union` from `dart:ffi`, and those that may do it',
+    () async {
+      final (:path, :symbols, classes: resolved, tokens: _) = await resolve('''
+import 'ffi.dart' as ffi;
+
+typedef Alias = ffi.Struct;
+
+final class Exported extends ffi.Struct { external ffi.Pointer<ffi.Void> a; }
+
+final class Aliased extends Alias { external ffi.Pointer<ffi.Void> a; }
+
+final class Overlay extends ffi.Union { external ffi.Pointer<ffi.Void> a; }
+
+final class Unresolved extends Missing { external int a; }
+
+base class Struct {}
+
+base class Lookalike extends Struct { external int a; }
+
+class NoClause { external int a; }
+
+class Shown extends Struct { int a = 1; }
+''', const []);
+
+      expect(
+        {
+          for (final symbol in symbols)
+            if (resolved.isStruct(path, symbol)) symbol.name,
+        },
+        {'Exported', 'Aliased', 'Overlay', 'Unresolved'},
       );
     },
   );

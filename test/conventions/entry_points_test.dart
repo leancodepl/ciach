@@ -256,6 +256,19 @@ void main() {
       );
     });
 
+    test('an FFI struct keeps its fields but may be removed as a whole', () {
+      final struct = ResolvedDeclaration(
+        relativePath: 'lib/a.dart',
+        symbol: symbol('Point', kind: .class$),
+        isStruct: true,
+      );
+
+      expect(rules.match(struct), isNull);
+      expect(rules.keptMembersOf(struct).map((members) => members.selection), [
+        MemberSelection.fields,
+      ]);
+    });
+
     test('an annotation whose package is unknown keeps nothing', () {
       final counter = ResolvedDeclaration(
         relativePath: 'lib/a.dart',
@@ -519,6 +532,18 @@ void main() {
           symbol('Counter', kind: .constructor),
         ].where(MemberSelection.publicMembers.includes).map((s) => s.name),
         ['value', 'increment'],
+      );
+    });
+
+    test('`fields` takes the fields, private ones too', () {
+      expect(
+        [
+          symbol('width', kind: .field),
+          symbol('_padding', kind: .field),
+          symbol('area', kind: .property),
+          symbol('reset', kind: .method),
+        ].where(MemberSelection.fields.includes).map((s) => s.name),
+        ['width', '_padding'],
       );
     });
 
