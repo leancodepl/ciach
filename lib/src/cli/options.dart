@@ -218,7 +218,9 @@ ResolvedOptions resolveOptions(
     includeGenerated: configuration.value(CiachOption.generated),
     projectConfig: projectConfig,
     unusedTranslations: configuration.value(CiachOption.unusedTranslations),
-    detected: projectConfig ? .read(packagePath) : .none,
+    detected: projectConfig
+        ? .read(packagePath, scannedPath: scannedPath)
+        : .none,
     overrides: also.contains('overrides'),
     unusedUnionMembers: also.contains('union-members'),
     reportToJson: also.contains('tojson'),

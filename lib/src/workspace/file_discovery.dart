@@ -13,6 +13,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:ciach/src/model/finder_options.dart';
+import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:glob/glob.dart';
@@ -78,10 +79,13 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   // Already absolute and normalized: `FinderOptions` is the only way in.
   final rootPath = options.rootPath;
   final context = p.Context(style: .posix);
+  final scannedDirectory = escapeGlob(
+    relativePosix(rootPath, options.globRootPath),
+  );
 
   final includeGlobs = _globs(options.includeGlobs, context);
   final dotIncludeGlobs = _globs(
-    options.includeGlobs.where(_dotDirPattern.hasMatch),
+    options.includeGlobs.where((glob) => _namesDotDir(glob, scannedDirectory)),
     context,
   );
   final excludeGlobs = _globs(options.excludeGlobs, context);
@@ -158,6 +162,23 @@ bool isInDotDir(String relativePath) =>
 /// `{lib,.github}/**`. `**` alone matches such directories too, but doesn't ask
 /// for them.
 final _dotDirPattern = RegExp(r'(?:^|/)(?:\{(?:[^{}]*,)?)?\.(?!\.?(?:/|$))');
+
+/// Whether [glob] names a directory with a dot below [scannedDirectory], which
+/// is escaped as a glob. A dot in the path of [scannedDirectory] doesn't count,
+/// because `**` in a scan of `.github` is held as `.github/**`.
+bool _namesDotDir(String glob, String scannedDirectory) =>
+    _dotDirPattern.hasMatch(
+      glob.startsWith('$scannedDirectory/')
+          ? glob.substring(scannedDirectory.length + 1)
+          : glob,
+    );
+
+/// Returns whether an exclude glob of [options] matches the file at a path.
+bool Function(String path) excludedBy(FinderOptions options) {
+  final globs = _globs(options.excludeGlobs, .new(style: .posix));
+  return (path) =>
+      _matchesAny(globs, relativePosix(path, options.globRootPath));
+}
 
 bool _isDotDir(String name) => name.startsWith('.') && name != '.';
 
