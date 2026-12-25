@@ -16,6 +16,7 @@ import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/line_starts.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
@@ -44,6 +45,9 @@ class SourceIndex {
   );
   late final _codeWithoutComments = CachedMap<String, String>(
     (path) => stripComments(content(path)),
+  );
+  late final _ignoreMarkers = CachedMap<String, IgnoreMarkers>(
+    (path) => .parse(content(path)),
   );
   late final _lineStarts = CachedMap<String, List<int>>(
     (path) => lineStartsOf(content(path)),
@@ -192,6 +196,7 @@ class SourceIndex {
     _lines[path] = lines;
     _content.invalidate(path);
     _codeWithoutComments.invalidate(path);
+    _ignoreMarkers.invalidate(path);
     _lineStarts.invalidate(path);
     _scanned.add(path);
   }
@@ -202,6 +207,9 @@ class SourceIndex {
 
   /// The content of the file at [path], with its comments blanked.
   String codeWithoutComments(String path) => _codeWithoutComments[path];
+
+  /// The `// ciach:` markers of the file at [path].
+  IgnoreMarkers ignoreMarkers(String path) => _ignoreMarkers[path];
 
   List<int> lineStarts(String path) => _lineStarts[path];
 

@@ -184,6 +184,16 @@ a(); // one
       },
     );
 
+    test(r'skips `${…}` with a raw string that ends in a backslash', () {
+      expect(stringLiteralEnd(r"'${r'\'}' x", 0), 9);
+      expect(stringLiteralEnd(r"""'${r"\"}' x""", 0), 9);
+    });
+
+    test(r'skips `${…}` with a quote or a brace in a comment', () {
+      expect(stringLiteralEnd(r"'${a /* it's } */}' x", 0), 19);
+      expect(stringLiteralEnd("'\${a // it's }\n}' x", 0), 17);
+    });
+
     test(r'ends an unterminated `${…}` at the end of the content', () {
       expect(stringLiteralEnd(r"'${a", 0), 4);
     });

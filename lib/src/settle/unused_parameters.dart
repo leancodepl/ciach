@@ -19,6 +19,7 @@ import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/settle/parameter_removal.dart';
 import 'package:ciach/src/settle/unsupplied_parameters.dart';
+import 'package:ciach/src/source/parameter_markers.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -190,7 +191,8 @@ final class UnusedParameters {
 
   /// The parameters of [owner] that its body never reads, and the optional
   /// ones that it uses, or `null` when it has no body that could use them.
-  /// `this.x` counts as used, because it sets a field.
+  /// `this.x` counts as used, because it sets a field. A parameter that a
+  /// `// ciach:` marker keeps is left out.
   ({List<SemanticToken> unread, List<OptionalParameter> optional})?
   _reportableParameters(Candidate owner) {
     final path = owner.path;
@@ -218,8 +220,11 @@ final class UnusedParameters {
     final unread = own
         .whereNot((parameter) => _sources.isRead(path, scope, parameter))
         .toSet();
+    final marked = _sources.parameterMarkers(path, outline);
     return (
-      unread: unread.whereNot((p) => _isWildcard(p.text)).toList(),
+      unread: unread
+          .whereNot((p) => _isWildcard(p.text) || marked.containsKey(p))
+          .toList(),
       optional: [
         // The callers of a conditional import resolve to one of its variants,
         // so the others don't have all of their calls as references.
@@ -229,7 +234,9 @@ final class UnusedParameters {
             outline,
             optionalList,
           ))
-            if (!unread.contains(parameter.name)) parameter,
+            if (!unread.contains(parameter.name) &&
+                !marked.containsKey(parameter.name))
+              parameter,
       ],
     );
   }
@@ -256,7 +263,7 @@ final class UnusedParameters {
       isPrivate:
           isPrivateName(ownerName) ||
           (owner.container?.let(isPrivateName) ?? false),
-      container: owner.container?.let((c) => '$c.$ownerName') ?? ownerName,
+      container: owner.parameterContainer,
       range: range.toDeclarationRange,
       cut: cut?.cut,
       coupledRemovals: cut?.arguments ?? const [],

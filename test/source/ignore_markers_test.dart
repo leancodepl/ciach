@@ -40,6 +40,16 @@ void kept() {}
       expect(keeping(source, 2, 3), (line: 1, marker: 'ciach:ignore'));
     });
 
+    test('keeps the declaration after an interpolation', () {
+      const source = r'''
+final raw = '${path.replaceAll(r'\', '/')}';
+final comment = '${name /* it's optional */}';
+// ciach:ignore
+void kept() {}
+''';
+      expect(keeping(source, 4), (line: 3, marker: 'ciach:ignore'));
+    });
+
     test('keeps nothing across a blank line', () {
       const source = '''
 // ciach:ignore
