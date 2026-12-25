@@ -208,12 +208,6 @@ extension SemanticTokenLookup on List<SemanticToken> {
   SemanticToken? lastNonCommentBefore(Position position) =>
       take(firstIndexAtOrAfter(position)).lastWhereOrNull((t) => !t.isComment);
 
-  /// The last token starting within [range].
-  SemanticToken? lastIn(Range range) {
-    final i = firstIndexAtOrAfter(range.end) - 1;
-    return i >= 0 && !this[i].start.isBefore(range.start) ? this[i] : null;
-  }
-
   /// The tokens starting at or after [from] and before [to].
   Iterable<SemanticToken> between(Position from, Position to) =>
       skip(firstIndexAtOrAfter(from)).takeWhile((t) => t.start.isBefore(to));

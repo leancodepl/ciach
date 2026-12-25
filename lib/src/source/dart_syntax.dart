@@ -13,6 +13,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
+import 'package:collection/collection.dart';
 
 /// Returns [content] parsed as Dart. Code with syntax errors is parsed as far
 /// as possible.
@@ -57,13 +58,28 @@ Iterable<Token> _commentsBefore(Token token) sync* {
 }
 
 extension SyntaxAt on CompilationUnit {
+  /// The smallest node around the character at [offset]. Without a length,
+  /// `nodeCovering` prefers the node that ends at [offset].
+  AstNode? nodeAt(int offset) => nodeCovering(offset: offset, length: 1);
+
   /// The token that starts at [offset].
   Token? tokenAt(int offset) => tokensBetween(offset, offset + 1).firstOrNull;
+
+  /// The first token that starts at or after [offset], such as the `(` after
+  /// the end of `f` in `f(1)`.
+  Token? tokenFrom(int offset) => tokensBetween(offset, end).firstOrNull;
 
   /// The tokens that start at or after [start] and before [end], without
   /// comments.
   Iterable<Token> tokensBetween(int start, int end) sync* {
-    Token? token = nodeCovering(offset: start)?.beginToken ?? beginToken;
+    var node = nodeAt(start);
+    // A doc comment is the first token of its declaration, but the tokens of
+    // the code don't follow it.
+    while (node?.beginToken.type == .SINGLE_LINE_COMMENT ||
+        node?.beginToken.type == .MULTI_LINE_COMMENT) {
+      node = node?.parent;
+    }
+    Token? token = node?.beginToken ?? beginToken;
     while (token != null && !token.isEof && token.offset < end) {
       if (token.offset >= start) {
         yield token;
@@ -72,3 +88,28 @@ extension SyntaxAt on CompilationUnit {
     }
   }
 }
+
+/// The offset of the doc comment before [token], or of [token] itself when it
+/// has none.
+int offsetWithDocComment(Token token) =>
+    _commentsBefore(
+      token,
+    ).firstWhereOrNull((comment) => comment.lexeme.startsWith('///'))?.offset ??
+    token.offset;
+
+/// The comments after the token [start] and before the token [end].
+Iterable<Token> commentsBetween(Token start, Token end) sync* {
+  var token = start;
+  while (token != end) {
+    token = token.next!;
+    yield* _commentsBefore(token);
+  }
+}
+
+/// The name of [argument], such as `tag` for `tag: 1`, or `null` for a
+/// positional argument. The class of a named argument differs between the
+/// supported versions of the analyzer, so this reads the tokens.
+Token? labelOf(AstNode argument) => switch (argument.beginToken) {
+  Token(next: Token(type: .COLON)) && final label => label,
+  _ => null,
+};

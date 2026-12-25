@@ -10,28 +10,27 @@
 
 import 'dart:io';
 
-import 'package:analyzer/dart/ast/ast.dart' show CompilationUnit;
+import 'package:analyzer/dart/analysis/results.dart' show ParseStringResult;
+import 'package:analyzer/dart/ast/ast.dart' show AstNode, CompilationUnit;
+import 'package:analyzer/dart/ast/syntactic_entity.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/dart_syntax.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/line_starts.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:pro_lsp/pro_lsp.dart'
-    show Location, Position, Range, SelectionRange;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
 
 const _noSemanticTokens =
     'Could not read comments and annotations; findings may be missed.';
 
 /// Per-file view of the source under analysis: its lines, content, line starts
-/// and syntax, plus the server's semantic tokens and selection ranges, each
-/// cached on first use.
+/// and syntax, plus the server's semantic tokens, each cached on first use.
 class SourceIndex {
   final _lines = CachedMap<String, List<String>>(
     (path) => readFile(path)?.split('\n') ?? const [],
@@ -41,15 +40,11 @@ class SourceIndex {
   /// The requests for semantic tokens that have not answered yet, so that
   /// two callers that need the same file's tokens send one request.
   final _pendingSemanticTokens = <String, Future<List<SemanticToken>>>{};
-  final _selectionRanges = <String, Map<(int, int), SelectionRange>>{};
   late final _content = CachedMap<String, String>(
     (path) => lines(path).join('\n'),
   );
-  late final _syntax = CachedMap<String, CompilationUnit>(
-    (path) => parseDart(content(path)).unit,
-  );
-  late final _codeWithoutComments = CachedMap<String, String>(
-    (path) => stripComments(content(path)),
+  late final _syntax = CachedMap<String, ParseStringResult>(
+    (path) => parseDart(content(path)),
   );
   late final _ignoreMarkers = CachedMap<String, IgnoreMarkers>(
     (path) => .parse(content(path)),
@@ -119,56 +114,6 @@ class SourceIndex {
 
   bool hasSemanticTokens(String path) => _semanticTokens.containsKey(path);
 
-  void cacheSelectionRange(
-    String path,
-    Position position,
-    SelectionRange selectionRange,
-  ) {
-    _selectionRanges.putIfAbsent(
-      path,
-      () => {},
-    )[(position.line, position.character)] = selectionRange;
-  }
-
-  /// The syntax nodes enclosing [position] in [path], innermost first.
-  SelectionRange? selectionRangeAt(String path, Position position) =>
-      _selectionRanges[path]?[(position.line, position.character)];
-
-  /// Returns the smallest syntax node around the start of [range] in [path]
-  /// that goes past the end of [range], such as `f(1)` for the name `f` in it.
-  /// Needs the selection range at the start of [range].
-  SelectionRange? nodePast(String path, Range range) {
-    var node = selectionRangeAt(path, range.start);
-    while (node != null && node.range.end.atOrBefore(range.end)) {
-      node = node.parent;
-    }
-    return node;
-  }
-
-  /// Returns the children of the syntax node [parent] in [path] that hold
-  /// [positions], in the order of [positions], or `null` when the selection range at one
-  /// of [positions] isn't cached or doesn't reach [parent].
-  List<Range>? childrenAt(
-    String path,
-    Range parent,
-    Iterable<Position> positions,
-  ) {
-    // Several of [positions] can lie in one child, as the tokens `int` and
-    // `a` do in the parameter `int a`.
-    final children = <Range>{};
-    for (final position in positions) {
-      var node = selectionRangeAt(path, position);
-      while (node != null && node.parent?.range != parent) {
-        node = node.parent;
-      }
-      if (node == null) {
-        return null;
-      }
-      children.add(node.range);
-    }
-    return children.toList();
-  }
-
   /// The tokens from the start of [outline]'s code to its name, such as
   /// `abstract` and `class` in `abstract class Api`.
   Iterable<SemanticToken> tokensBeforeName(String path, Outline outline) =>
@@ -177,16 +122,6 @@ class SourceIndex {
             semanticTokens(path)?.between(outline.codeRange.start, name.start),
       ) ??
       const [];
-
-  /// The start of each token in [range] of [path].
-  Iterable<({String path, Position position})> tokenStartsIn(
-    String path,
-    Range range,
-  ) => [
-    if (semanticTokens(path) case final tokens?)
-      for (final token in tokens.between(range.start, range.end))
-        (path: path, position: token.start),
-  ];
 
   /// The tokens of [outline]'s doc comment and annotations.
   Iterable<SemanticToken> leadingMetadata(String path, Outline outline) =>
@@ -201,7 +136,6 @@ class SourceIndex {
     _lines[path] = lines;
     _content.invalidate(path);
     _syntax.invalidate(path);
-    _codeWithoutComments.invalidate(path);
     _ignoreMarkers.invalidate(path);
     _lineStarts.invalidate(path);
     _scanned.add(path);
@@ -212,10 +146,31 @@ class SourceIndex {
   String content(String path) => _content[path];
 
   /// The parsed content of the file at [path]. Names in it aren't resolved.
-  CompilationUnit syntax(String path) => _syntax[path];
+  CompilationUnit syntax(String path) => _syntax[path].unit;
 
-  /// The content of the file at [path], with its comments blanked.
-  String codeWithoutComments(String path) => _codeWithoutComments[path];
+  /// Returns the smallest syntax node in [path] around the character at
+  /// [position], such as the call `f(1)` at its `f`.
+  ///
+  /// Returns `null` for a file with a syntax error, because the parser guesses
+  /// what the code around it means. The analyzer also reports one for syntax
+  /// that is newer than its own version.
+  AstNode? nodeAt(String path, Position position) =>
+      _syntax[path].errors.isNotEmpty
+      ? null
+      : offsetOf(path, position)?.let(syntax(path).nodeAt);
+
+  /// [nodeAt] the start of [ref].
+  AstNode? nodeAtRef(Location ref) => nodeAt(pathOf(ref.uri), ref.range.start);
+
+  /// The range of [entity], a syntax node or a token of the file at [path].
+  Range rangeOf(String path, SyntacticEntity entity) => .new(
+    start: positionOf(path, entity.offset),
+    end: positionOf(path, entity.end),
+  );
+
+  /// The semantic token of [entity], an identifier in the file at [path].
+  SemanticToken? semanticTokenOf(String path, SyntacticEntity entity) =>
+      semanticTokens(path)?.startingAt(positionOf(path, entity.offset));
 
   /// The `// ciach:` markers of the file at [path].
   IgnoreMarkers ignoreMarkers(String path) => _ignoreMarkers[path];
@@ -265,41 +220,6 @@ class SourceIndex {
   }) => semanticTokens(path)
       ?.between(range.start, range.end)
       .any((token) => token.isKeywordNamed(keyword));
-
-  /// Returns [path]'s content with the comments in [range] blanked, so that no
-  /// position moves. The server's tokens tell where they are, because
-  /// [codeWithoutComments] can take a part of a string for a comment.
-  String contentWithoutCommentsIn(String path, Range range) {
-    final tokens =
-        semanticTokens(path)?.between(range.start, range.end).toList() ??
-        const [];
-    return contentWith(path, [
-      for (final (i, token) in tokens.indexed)
-        if (token.isComment || _isDocLink(tokens, i))
-          (offset: offsetOf(path, token.start)!, text: ' ' * token.length),
-    ]);
-  }
-
-  /// Whether the token at [index] of [tokens] is the name in a link of a doc
-  /// comment, such as `Foo` in `[Foo]`.
-  static bool _isDocLink(List<SemanticToken> tokens, int index) {
-    if (index == 0 || index == tokens.length - 1) {
-      return false;
-    }
-    final (before, link, after) = (
-      tokens[index - 1],
-      tokens[index],
-      tokens[index + 1],
-    );
-    return before.isDocComment &&
-        before.text.endsWith('[') &&
-        before.line == link.line &&
-        before.end == link.character &&
-        after.isDocComment &&
-        after.text.startsWith(']') &&
-        after.line == link.line &&
-        after.character == link.end;
-  }
 
   /// Returns [path]'s content with each of [replacements] written over the
   /// text at its offset, so that no position moves.

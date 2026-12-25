@@ -77,9 +77,8 @@ extension FieldReferences on SourceIndex {
   int? _offsetOf(Location ref) =>
       offsetOf(SourceIndex.pathOf(ref.uri), ref.range.start);
 
-  AstNode? _nodeAt(Location ref) => _offsetOf(
-    ref,
-  )?.let((offset) => _syntaxOf(ref).nodeCovering(offset: offset));
+  AstNode? _nodeAt(Location ref) =>
+      _offsetOf(ref)?.let((offset) => _syntaxOf(ref).nodeAt(offset));
 
   SemanticToken? _tokenAt(Location ref) =>
       semanticTokens(SourceIndex.pathOf(ref.uri))?.startingAt(ref.range.start);

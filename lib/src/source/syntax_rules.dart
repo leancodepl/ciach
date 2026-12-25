@@ -8,45 +8,32 @@
  *     - mark-ai-provenance
  */
 
-import 'package:analyzer/dart/ast/ast.dart' show Annotation;
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/token.dart';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
-    show DocumentSymbol, Location, Position, Range, SelectionRange;
+    show DocumentSymbol, Location, Position, Range;
 
-/// Structural checks over a declaration or a reference, read from the
-/// server's semantic tokens and selection ranges cached in [SourceIndex]. When
-/// a check cannot confirm a shape, it answers in the direction that keeps code.
+/// Structural checks over a declaration or a reference, read from the parsed
+/// files and the server's semantic tokens cached in [SourceIndex]. When a check
+/// cannot confirm a shape, it answers in the direction that keeps code.
 extension StructuralChecks on SourceIndex {
-  /// Whether [ctor] is a redirecting factory, `factory X(..) = Target;`.
-  ///
-  /// Walks outwards from the constructor's last token. In a redirecting
-  /// factory that reaches the declaration node directly; in a factory with a
-  /// body it hits the body node first, which ends where the declaration ends.
-  bool isRedirectingFactory(Candidate ctor) {
-    final outline = ctor.outline;
-    final range = outline.codeRange;
-    final last = redirectProbePosition(ctor);
-    if (last == null) {
-      return false;
-    }
-    var node = selectionRangeAt(ctor.path, last)?.parent;
-    while (node != null) {
-      if (node.range == outline.range || node.range == range) {
-        return true;
-      }
-      if (node.range.end == range.end) {
-        return false; // a function body, so `=>`/`{` follows the signature
-      }
-      node = node.parent;
-    }
-    return false;
-  }
+  /// Whether [ctor] is a redirecting factory, `factory X(..) = Target;`. Also
+  /// true when its syntax is unknown.
+  bool isRedirectingFactory(Candidate ctor) =>
+      nodeAt(ctor.path, ctor.symbol.selectionRange.start)?.let(
+        (node) =>
+            node
+                .thisOrAncestorOfType<ConstructorDeclaration>()
+                ?.redirectedConstructor !=
+            null,
+      ) ??
+      true;
 
   /// Whether [symbol] in [path] is a static member.
   bool isStatic(String path, DocumentSymbol symbol) =>
@@ -67,63 +54,30 @@ extension StructuralChecks on SourceIndex {
       }.contains(member.containerOutline?.element.kind);
 
   /// Whether [field] is `external`, as the fields of an FFI struct are: native
-  /// code or JavaScript can read it. Also true when the server sent no syntax
-  /// node for its name, so that a field that may be `external` isn't reported.
-  bool isExternalField(Candidate field) {
-    final path = field.path;
-    final name = field.symbol.selectionRange.start;
-    var node = selectionRangeAt(path, name);
-    if (node == null) {
-      return true;
-    }
-    // The first node that ends with `;` holds the whole declaration.
-    while (node != null && textOf(path, node.range)?.endsWith(';') != true) {
-      node = node.parent;
-    }
-    // A declaring parameter has no such node inside its type, and can't be
-    // `external`.
-    final type = field.containerSymbol?.selectionRange.start;
-    if (node == null || (type != null && node.range.start.atOrBefore(type))) {
-      return false;
-    }
-    return hasKeyword(
-          'external',
-          path: path,
-          range: .new(start: node.range.start, end: name),
-        ) ??
-        true;
-  }
+  /// code or JavaScript can read it. Also true when its syntax is unknown, so
+  /// that a field that may be `external` isn't reported.
+  bool isExternalField(Candidate field) =>
+      nodeAt(field.path, field.symbol.selectionRange.start)?.let(
+        (node) =>
+            node.thisOrAncestorOfType<FieldDeclaration>()?.externalKeyword !=
+            null,
+      ) ??
+      true;
 
   /// Whether [ref] is in an annotation, as its name or in its arguments. Also
-  /// true when the file of [ref] can't be read.
-  bool isInAnnotation(Location ref) {
-    final path = SourceIndex.pathOf(ref.uri);
-    final node = offsetOf(
-      path,
-      ref.range.start,
-    )?.let((offset) => syntax(path).nodeCovering(offset: offset));
-    return node == null || node.thisOrAncestorOfType<Annotation>() != null;
-  }
-
-  /// The last token of [ctor], where [isRedirectingFactory] needs a selection
-  /// range. `null` unless [ctor] is a `factory`.
-  Position? redirectProbePosition(Candidate ctor) {
-    final range = ctor.outline.codeRange;
-    return isFactory(ctor.path, ctor.outline)
-        ? semanticTokens(
-            ctor.path,
-          )?.between(range.start, range.end).lastOrNull?.start
-        : null;
-  }
+  /// true when the syntax of its file is unknown.
+  bool isInAnnotation(Location ref) =>
+      nodeAtRef(
+        ref,
+      )?.let((node) => node.thisOrAncestorOfType<Annotation>() != null) ??
+      true;
 
   /// Whether [candidate] is declared in its type's header: a primary
   /// constructor (`class const Point._(…)`) or a declaring parameter
   /// (`var int x`). Removing either alone breaks the type.
-  bool isDeclaredInTypeHeader(Candidate candidate) => isNameInTypeHeader(
-    candidate.path,
-    candidate.symbol.selectionRange.start,
-    candidate.containerOutline,
-  );
+  bool isDeclaredInTypeHeader(Candidate candidate) =>
+      candidate.containerOutline != null &&
+      isNameInTypeHeader(candidate.path, candidate.symbol.selectionRange.start);
 
   /// The part of the file that can read the parameters of [function]. Those
   /// of a primary constructor are also read in the class body: in field
@@ -134,24 +88,11 @@ extension StructuralChecks on SourceIndex {
           : null) ??
       function.outline.codeRange;
 
-  /// Whether the declaration named at [position] in [path] is in [type]'s
-  /// header rather than its body.
-  ///
-  /// Walks outwards from the name to the first node ending where the type
-  /// ends: the body for a body member, the type itself for a header
-  /// declaration.
-  bool isNameInTypeHeader(String path, Position position, Outline? type) {
-    if (type == null) {
-      return false;
-    }
-    final end = type.codeRange.end;
-    var node = selectionRangeAt(path, position);
-    while (node != null && node.range.end != end) {
-      node = node.parent;
-    }
-    return node != null &&
-        (node.range == type.codeRange || node.range == type.range);
-  }
+  /// Whether the declaration named at [position] in [path] is in the header of
+  /// the type that declares it rather than in its body. Also true when its
+  /// syntax is unknown.
+  bool isNameInTypeHeader(String path, Position position) =>
+      nodeAt(path, position)?.thisOrAncestorOfType<ClassMember>() == null;
 
   /// Whether [classCandidate] declares at least one `final` *instance* field
   /// (not `static`). Such a field relies on a constructor to be initialized, so
@@ -220,99 +161,70 @@ extension StructuralChecks on SourceIndex {
 
   /// Whether [enumCandidate] uses a bare `values` inside its body, as in
   /// `values.any(…)`. A references query on the enum does not see that use;
-  /// [isDotValuesRef] covers the qualified form. A bare `values` is one whose
-  /// enclosing expression starts at the token itself, not at a receiver.
-  bool enumIteratesOwnValues(Candidate enumCandidate) =>
-      valuesTokensIn(enumCandidate).any((token) {
-        final parent = selectionRangeAt(
-          enumCandidate.path,
-          token.start,
-        )?.parent;
-        return parent != null && parent.range.start == token.start;
-      });
-
-  /// The `values` property tokens inside the body of [enumCandidate].
-  Iterable<SemanticToken> valuesTokensIn(Candidate enumCandidate) {
+  /// [isDotValuesRef] covers the qualified form. Also true when the syntax is
+  /// unknown.
+  bool enumIteratesOwnValues(Candidate enumCandidate) {
+    final path = enumCandidate.path;
     final range = enumCandidate.outline.codeRange;
-    return semanticTokens(enumCandidate.path)
+    return semanticTokens(path)
             ?.between(range.start, range.end)
-            .where((t) => t.type == 'property' && t.text == 'values') ??
-        const [];
-  }
-
-  /// Whether reference [loc] is an enum name followed by `.values`: the name
-  /// and the `values` token form one expression node. [enumIteratesOwnValues]
-  /// covers the bare form.
-  bool isDotValuesRef(Location loc) {
-    final path = SourceIndex.pathOf(loc.uri);
-    final position = loc.range.start;
-    final tokens = semanticTokens(path);
-    final parent = selectionRangeAt(path, position)?.parent;
-    if (tokens == null || parent == null || parent.range.start != position) {
-      return false;
-    }
-    final last = tokens.lastIn(parent.range);
-    return last != null &&
-        last.type == 'property' &&
-        last.text == 'values' &&
-        last.start != position;
-  }
-
-  /// Whether reference [loc] to a class names the superclass of a mixin
-  /// application class, as `A` does in `class B = A with M;`.
-  ///
-  /// Only there does `with` follow the type inside the type's parent node. In
-  /// `class B extends A with M`, the parent node of `A` is `extends A`. The
-  /// server has no token for the `class` of a mixin application class.
-  ///
-  /// Returns `null` when the tokens or the syntax node of [loc] are unknown.
-  bool? isMixinApplicationSuperclass(Location loc) {
-    final path = SourceIndex.pathOf(loc.uri);
-    final tokens = semanticTokens(path);
-    final type = selectionRangeAt(path, loc.range.start);
-    final declaration = type?.parent;
-    // A file whose tokens the server failed to send has an empty list.
-    if (tokens?.startingAt(loc.range.start) == null ||
-        type == null ||
-        declaration == null) {
-      return null;
-    }
-    return tokens!
-            .between(type.range.end, declaration.range.end)
-            .firstWhereOrNull((t) => !t.isComment)
-            ?.isKeywordNamed('with') ??
+            .where((t) => t.type == 'property' && t.text == 'values')
+            .any(
+              (t) =>
+                  nodeAt(path, t.start)?.beginToken.previous?.let(
+                    (previous) => !const {
+                      TokenType.PERIOD,
+                      TokenType.QUESTION_PERIOD,
+                      TokenType.PERIOD_PERIOD,
+                      TokenType.QUESTION_PERIOD_PERIOD,
+                    }.contains(previous.type),
+                  ) ??
+                  true,
+            ) ??
         false;
   }
 
-  /// Whether reference [loc] to a class is a type pattern rather than a use.
-  /// The nodes around it are the type, the pattern it heads (`Circle()`,
-  /// `Circle c`) and the pattern's parent. It is a pattern when the parent
-  /// starts with `case`, or is a switch-expression arm whose own parent starts
-  /// with `switch`. Anything else, or a reference with no nodes, is a use.
-  bool isPatternRef(Location loc) {
-    final path = SourceIndex.pathOf(loc.uri);
-    final position = loc.range.start;
-    final tokens = semanticTokens(path);
-    final type = selectionRangeAt(path, position);
-    final pattern = type?.parent;
-    final clause = pattern?.parent;
-    if (tokens == null || type == null || pattern == null || clause == null) {
-      return false;
-    }
-    if (type.range.start != position || pattern.range.start != position) {
-      return false;
-    }
-    bool opensWith(SelectionRange node, String keyword) {
-      return tokens.startingAt(node.range.start)?.isKeywordNamed(keyword) ??
-          false;
-    }
+  /// Whether reference [loc] is an enum name followed by `.values`. Also true
+  /// when the syntax of its file is unknown. [enumIteratesOwnValues] covers the
+  /// bare form.
+  bool isDotValuesRef(Location loc) => switch (nodeAtRef(loc)?.beginToken) {
+    null ||
+    Token(next: Token(type: .PERIOD, next: Token(lexeme: 'values'))) => true,
+    _ => false,
+  };
 
-    if (opensWith(clause, 'case')) {
-      return true;
-    }
-    final switchNode = clause.parent;
-    return clause.range.start == position &&
-        switchNode != null &&
-        opensWith(switchNode, 'switch');
-  }
+  /// Whether reference [loc] to a class names the superclass of a mixin
+  /// application class, as `A` does in `class B = A with M;`. Also true when
+  /// the syntax of its file is unknown.
+  bool isMixinApplicationSuperclass(Location loc) => switch (nodeAtRef(loc)) {
+    null || NamedType(parent: ClassTypeAlias()) => true,
+    _ => false,
+  };
+
+  /// Whether [loc] names the only type argument of the superclass
+  /// [superclass], as `Foo` does in `extends State<Foo>` for `State`.
+  bool isOnlyTypeArgumentOfSuperclass(Location loc, String superclass) =>
+      switch (nodeAtRef(loc)) {
+        NamedType(
+          parent: TypeArgumentList(
+            arguments: NodeList(length: 1),
+            parent: NamedType(:final name, parent: ExtendsClause()),
+          ),
+        ) =>
+          name.lexeme == superclass,
+        _ => false,
+      };
+
+  /// Whether reference [loc] to a class is a type pattern rather than a use:
+  /// the type that heads all of the pattern of a `case` or of an arm of a
+  /// `switch` expression, as in `Circle()` and `Circle c`. Anything else, such
+  /// as a pattern inside another one, or an unknown syntax, is a use.
+  bool isPatternRef(Location loc) => switch (nodeAtRef(loc)) {
+    NamedType(
+      :final offset,
+      parent: DartPattern(offset: final start, parent: GuardedPattern()),
+    ) =>
+      offset == start,
+    _ => false,
+  };
 }

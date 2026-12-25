@@ -18,10 +18,10 @@ paths:
   give it a helper and replace every copy; share a function, not a regex
   constant. This covers a filter on a general helper's result:
   `directive.keyword == 'import'` became `Directive.importsIn`.
-- Read Dart source through the analysis server (outline, selection ranges,
-  semantic tokens, hover) when the answer depends on what a name means, and
-  with the parser in `lib/src/source/dart_syntax.dart` when it depends only on
-  the syntax. Never read it with regexes, text matching or a hand-written
+- Read Dart source through the analysis server (outline, semantic
+  tokens, hover) when the answer depends on what a name means, and with the
+  parser through `SourceIndex.nodeAt` when it depends only on the syntax. A
+  file with a syntax error has no nodes; make such an answer keep the code. Never read it with regexes, text matching or a hand-written
   tokenizer: text matching mistakes a parameter named `required` for the
   keyword. Import `package:analyzer` only in `lib/src/source/`. Check what is
   already cached before you call a server request too costly.

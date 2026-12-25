@@ -7,6 +7,7 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/dart_syntax.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position;
@@ -36,7 +37,7 @@ SemanticToken? valueNameAfter(
 
   final declaration = sources
       .offsetOf(path, name)
-      ?.let((offset) => sources.syntax(path).nodeCovering(offset: offset));
+      ?.let((offset) => sources.syntax(path).nodeAt(offset));
   final afterEquals = switch (declaration) {
     GenericTypeAlias(:final equals) => equals.next,
     VariableDeclaration(:final equals) => equals?.next,
@@ -68,7 +69,7 @@ String? callArgumentAfter(
   final offset = sources.offsetOf(path, value.start)!;
   final call = sources
       .syntax(path)
-      .nodeCovering(offset: offset)
+      .nodeAt(offset)
       ?.thisOrAncestorMatching(
         (node) =>
             node is MethodInvocation || node is InstanceCreationExpression,

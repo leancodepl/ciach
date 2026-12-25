@@ -8,97 +8,51 @@
  *     - mark-ai-provenance
  */
 
-@Timeout(Duration(minutes: 5))
-library;
-
 import 'dart:io';
 
-import 'package:ciach/src/fetch/reference_fetch.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:ciach/src/source/list_entries.dart';
-import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:path/path.dart' as p;
-import 'package:pro_lsp/pro_lsp.dart' show Range;
 import 'package:test/test.dart';
 
+import '../support/parsed_file.dart';
 import '../support/removal.dart';
 
-/// Reads the entries of parameter and argument lists as the analysis server
-/// sees them, and removes some of them with `--remove`.
 void main() {
   late Directory tempDir;
-  late LspClient client;
-  var files = 0;
 
-  setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_list_entries_');
-    client = await LspClient.start();
-    await client.initialize(tempDir.uri);
-    await client.waitForAnalysisComplete();
-  });
+  setUpAll(() => tempDir = .systemTemp.createTempSync('ciach_list_entries_'));
+  tearDownAll(() => tempDir.deleteSync(recursive: true));
 
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
-  });
+  /// Returns the parameter or argument list of [file] that starts with the
+  /// `(` after [before].
+  ListEntries listAfter(ParsedFile file, String before) {
+    final open = file.positionOf('(', after: before);
+    return switch (file.sources.nodeAt(file.path, open)) {
+      final FormalParameterList list => file.sources.parameterEntriesOf(
+        file.path,
+        list,
+      ),
+      final ArgumentList list => file.sources.argumentEntriesOf(
+        file.path,
+        list,
+      ),
+      final node => throw StateError('$node is no list'),
+    };
+  }
 
   /// Returns [source] without the entries at [removed] of the list that
-  /// starts with the `(` at the end of [before], or `null` when its entries
-  /// can't be read.
-  Future<String?> removeEntries(
-    String source,
-    String before,
-    Set<int> removed, {
-    bool isParameterList = true,
-  }) async {
-    final path = p.join(tempDir.path, 'lib${files++}.dart');
-    File(path).writeAsStringSync(source);
-    client.didOpen(File(path).uri, source);
-    final sources = SourceIndex()..cacheLines(path, source.split('\n'));
-    final tokens = await sources.semanticTokensOf(client, path);
-    final open = source.indexOf(before) + before.length - 1;
-    var depth = 0;
-    var close = open;
-    do {
-      depth += switch (source[close]) {
-        '(' => 1,
-        ')' => -1,
-        _ => 0,
-      };
-      close++;
-    } while (depth > 0);
-    final list = Range(
-      start: sources.positionOf(path, open),
-      end: sources.positionOf(path, close),
-    );
-    await ReferenceFetch(
-      options: .new(rootPath: tempDir.path),
-      sources: sources,
-    ).fetchSelectionRanges(client, {
-      path: {
-        for (final token in tokens.where(
-          (t) => list.contains(t.start) && t.start != list.start,
-        ))
-          token.start,
-      },
-    });
-    final entries = sources.entriesOf(
-      path,
-      list,
-      isParameterList: isParameterList,
-    );
-    if (entries == null) {
-      return null;
-    }
-    final cuts = removalRanges(list, entries, removed);
+  /// starts with the `(` after [before].
+  String removeEntries(String source, String before, Set<int> removed) {
+    final list = listAfter(.new(source), before);
+    final cuts = list.removalRanges(removed);
     return removeFrom(tempDir, source, [
       for (final i in removed)
         decl(
-          startLine: entries[i].range.start.line,
-          startColumn: entries[i].range.start.character,
-          endLine: entries[i].range.end.line,
-          endColumn: entries[i].range.end.character,
+          startLine: list.entries[i].start.line,
+          startColumn: list.entries[i].start.character,
+          endLine: list.entries[i].end.line,
+          endColumn: list.entries[i].end.character,
           cut: cuts[i]!.toDeclarationRange,
         ),
     ]);
@@ -107,88 +61,71 @@ void main() {
   group('a parameter list', () {
     const source = 'void f(int a, int b, int c) {}\n';
 
-    test('loses its first, a middle or its last parameter', () async {
-      expect(
-        await removeEntries(source, 'f(', {0}),
-        'void f(int b, int c) {}\n',
-      );
-      expect(
-        await removeEntries(source, 'f(', {1}),
-        'void f(int a, int c) {}\n',
-      );
-      expect(
-        await removeEntries(source, 'f(', {2}),
-        'void f(int a, int b) {}\n',
-      );
+    test('loses its first, a middle or its last parameter', () {
+      expect(removeEntries(source, 'f', {0}), 'void f(int b, int c) {}\n');
+      expect(removeEntries(source, 'f', {1}), 'void f(int a, int c) {}\n');
+      expect(removeEntries(source, 'f', {2}), 'void f(int a, int b) {}\n');
     });
 
-    test('loses two neighboring parameters, or all of them', () async {
-      expect(await removeEntries(source, 'f(', {1, 2}), 'void f(int a) {}\n');
-      expect(await removeEntries(source, 'f(', {0, 1, 2}), 'void f() {}\n');
+    test('loses two neighboring parameters, or all of them', () {
+      expect(removeEntries(source, 'f', {1, 2}), 'void f(int a) {}\n');
+      expect(removeEntries(source, 'f', {0, 1, 2}), 'void f() {}\n');
     });
 
-    test('keeps the brackets of a group that keeps a parameter', () async {
+    test('keeps the brackets of a group that keeps a parameter', () {
       const optional = 'void f(int a, [int b = 0, int c = 0]) {}\n';
       expect(
-        await removeEntries(optional, 'f(', {1}),
+        removeEntries(optional, 'f', {1}),
         'void f(int a, [int c = 0]) {}\n',
       );
       expect(
-        await removeEntries(optional, 'f(', {2}),
+        removeEntries(optional, 'f', {2}),
         'void f(int a, [int b = 0]) {}\n',
       );
       expect(
-        await removeEntries(optional, 'f(', {0}),
+        removeEntries(optional, 'f', {0}),
         'void f([int b = 0, int c = 0]) {}\n',
       );
     });
 
-    test(
-      'loses a group with its brackets when all of its parameters go',
-      () async {
-        expect(
-          await removeEntries(
-            'void f(int a, [int b = 0, int c = 0]) {}\n',
-            'f(',
-            {1, 2},
-          ),
-          'void f(int a) {}\n',
-        );
-        expect(
-          await removeEntries(
-            'void f({required int a, int b = 0}) {}\n',
-            'f(',
-            {0, 1},
-          ),
-          'void f() {}\n',
-        );
-      },
-    );
+    test('loses a group with its brackets when all of its parameters go', () {
+      expect(
+        removeEntries('void f(int a, [int b = 0, int c = 0]) {}\n', 'f', {
+          1,
+          2,
+        }),
+        'void f(int a) {}\n',
+      );
+      expect(
+        removeEntries('void f({required int a, int b = 0}) {}\n', 'f', {0, 1}),
+        'void f() {}\n',
+      );
+    });
 
-    test('with a trailing comma, loses whole lines', () async {
+    test('with a trailing comma, loses whole lines', () {
       const multiLine = '''
 void f(
   int a,
   int b,
 ) {}
 ''';
-      expect(await removeEntries(multiLine, 'f(', {0}), '''
+      expect(removeEntries(multiLine, 'f', {0}), '''
 void f(
   int b,
 ) {}
 ''');
-      expect(await removeEntries(multiLine, 'f(', {1}), '''
+      expect(removeEntries(multiLine, 'f', {1}), '''
 void f(
   int a,
 ) {}
 ''');
-      expect(await removeEntries(multiLine, 'f(', {0, 1}), 'void f() {}\n');
+      expect(removeEntries(multiLine, 'f', {0, 1}), 'void f() {}\n');
     });
 
-    test('with a comment between two parameters, has no entries', () {
-      return expectLater(
-        removeEntries('void f(int a, /* b */ int b) {}\n', 'f(', {0}),
-        completion(isNull),
+    test('loses a parameter with its annotation and its default value', () {
+      expect(
+        removeEntries('void f(int a, [@A(1, 2) int b = 0]) {}\n', 'f', {1}),
+        'void f(int a) {}\n',
       );
     });
   });
@@ -199,45 +136,42 @@ void f(int a, String b, {int c = 0}) {}
 void use() => f(1, 'b', c: 2);
 ''';
 
-    test('loses a positional or a named argument', () async {
-      expect(
-        await removeEntries(source, '=> f(', {1}, isParameterList: false),
-        '''
+    test('loses a positional or a named argument', () {
+      expect(removeEntries(source, '=> f', {1}), '''
 void f(int a, String b, {int c = 0}) {}
 void use() => f(1, c: 2);
-''',
-      );
-      expect(
-        await removeEntries(source, '=> f(', {2}, isParameterList: false),
-        '''
+''');
+      expect(removeEntries(source, '=> f', {2}), '''
 void f(int a, String b, {int c = 0}) {}
 void use() => f(1, 'b');
-''',
-      );
+''');
     });
 
-    test('with an argument that has no token, has no entries', () {
-      return expectLater(
-        removeEntries(
-          'void f(int a, List<int> b, int c) {}\nvoid use() => f(1, [], 2);\n',
-          '=> f(',
-          {0},
-          isParameterList: false,
-        ),
-        completion(isNull),
+    test('loses an argument that has no semantic token', () {
+      expect(
+        removeEntries('final a = f(1, [], {}, 2);\n', 'f', {1, 2}),
+        'final a = f(1, 2);\n',
       );
     });
+  });
 
-    test('with brackets, as of a parameter group, has no entries', () {
-      return expectLater(
-        removeEntries(
-          'void f(int a, Set<int> b) {}\nvoid use() => f(1, {});\n',
-          '=> f(',
-          {0},
-          isParameterList: false,
-        ),
-        completion(isNull),
-      );
-    });
+  test('`hasCommentBetween` is true for a comment outside the entries', () {
+    const expected = {
+      'f(1, g(/* b */ 2));': false,
+      'f(1, /* b */ 2);': true,
+      'f(1, 2 // b\n);': true,
+      'f(/* b */ 1);': true,
+      'f(1); // b\n': false,
+      'f(int a, /* b */ int b) {}': true,
+      'f(int a, [/* b */ int b = 0]) {}': true,
+      'f(/// Doc.\nint a, int /* b */ b) {}': false,
+    };
+    expect({
+      for (final source in expected.keys)
+        source: listAfter(
+          .new(source.endsWith('{}') ? source : 'final a = $source'),
+          'f',
+        ).hasCommentBetween,
+    }, expected);
   });
 }

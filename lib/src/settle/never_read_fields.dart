@@ -138,7 +138,7 @@ final class NeverReadFields {
       withReportOnly: true,
     );
     var refs = refsByCandidate;
-    var unread = await _withoutReads(client, candidates, refs, deadSpans, [
+    var unread = _withoutReads(candidates, refs, deadSpans, [
       for (final (i, candidate) in candidates.indexed)
         if (_isCheckable(candidate) &&
             !reportedSpans.covers(
@@ -153,8 +153,7 @@ final class NeverReadFields {
       await _fetch.semanticTokensFor(client, [
         for (final i in unread.keys) refs[i],
       ]);
-      unread = await _withoutReads(
-        client,
+      unread = _withoutReads(
         candidates,
         refs,
         deadSpans,
@@ -223,30 +222,19 @@ final class NeverReadFields {
 
   /// Returns the references that set each of the fields [indices] that code
   /// sets and never reads, as far as the references outside [deadSpans] show.
-  Future<Map<int, Set<Location>>> _withoutReads(
-    LspClient client,
+  Map<int, Set<Location>> _withoutReads(
     List<Candidate> candidates,
     List<List<Location>> refsByCandidate,
     DeadSpans deadSpans,
     List<int> indices,
-  ) async {
+  ) {
     final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, deadSpans);
-    final unread = {
+    return {
       for (final i in indices)
         if (_settersAmong(liveRefs[i].whereNot(_sources.isDocReference))
-            case final setters? when setters.isNotEmpty)
+            case final setters?
+            when setters.isNotEmpty && !_sources.isExternalField(candidates[i]))
           i: setters,
-    };
-    await _fetch.fetchSelectionRangesAt(client, [
-      for (final i in unread.keys)
-        (
-          path: candidates[i].path,
-          position: candidates[i].symbol.selectionRange.start,
-        ),
-    ]);
-    return {
-      for (final MapEntry(key: i, value: setters) in unread.entries)
-        if (!_sources.isExternalField(candidates[i])) i: setters,
     };
   }
 

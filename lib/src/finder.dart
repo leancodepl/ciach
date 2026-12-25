@@ -384,7 +384,6 @@ class Ciach {
         onDropped: _logDropped,
       );
       declarationsChecked = candidates.length;
-      await _fetch.selectionRanges(client, candidates, refsByCandidate);
 
       final dynamicUses = DynamicUses(
         client: client,

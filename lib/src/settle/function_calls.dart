@@ -11,6 +11,8 @@ import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/arguments.dart';
+import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -25,6 +27,15 @@ const _unreportedParameters =
     'Could not check how a function is used; its parameters are not reported.';
 
 const _keptParameter = 'Could not find what passes this parameter; it is kept.';
+
+/// A function, method or constructor in `owner` with some of its `parameters`
+/// from its parameter list `list`, and with the arguments of every call of it.
+typedef CalledFunction = ({
+  Candidate owner,
+  ListEntries list,
+  List<Parameter> parameters,
+  List<Arguments> calls,
+});
 
 /// Finds the calls of a function, method or constructor whose signature only
 /// its calls fix.
@@ -48,19 +59,18 @@ final class FunctionCalls {
   late final _mixinApplicationSuperclasses =
       CachedMap<({Uri uri, Position name}), Future<bool>>(
         (type) async =>
-            (await _fetch.referencesWithSyntax(_client, type.uri, type.name))
+            (await _fetch.referencesWithTokens(_client, type.uri, type.name))
                 .whereNot(_sources.isDocReference)
-                .any(
-                  (ref) => _sources.isMixinApplicationSuperclass(ref) ?? true,
-                ),
+                .any(_sources.isMixinApplicationSuperclass),
       );
 
-  /// Returns the calls of [owner], or `null` when something other than its
-  /// calls fixes its signature: a member that it overrides, that overrides it
-  /// or that a subtype inherits along with it, a mixin application class that
-  /// copies its constructor, a redirecting factory, or a reference that tears it
-  /// off. `null` also when the server can't tell.
-  Future<List<Location>?> of(Candidate owner) async {
+  /// Returns the arguments of each call of [owner], or `null` when something
+  /// other than its calls fixes its signature: a member that it overrides, that
+  /// overrides it or that a subtype inherits along with it, a mixin application
+  /// class that copies its constructor, a redirecting factory, or a reference
+  /// that tears it off. Also returns `null` when the server can't tell, or when
+  /// the syntax around a reference is unknown.
+  Future<List<Arguments>?> of(Candidate owner) async {
     final name = owner.symbol.selectionRange.start;
     try {
       if (switch (owner.symbol.kind) {
@@ -77,10 +87,13 @@ final class FunctionCalls {
       }) {
         return null;
       }
-      final refs = await _fetch.referencesWithSyntax(_client, owner.uri, name);
-      return refs.any(_tearsOff)
-          ? null
-          : refs.whereNot(_sources.isDocReference).toList();
+      final uses = (await _fetch.referencesWithTokens(
+        _client,
+        owner.uri,
+        name,
+      )).whereNot(_sources.isDocReference).toList();
+      final calls = uses.map(_sources.argumentsOf).nonNulls.toList();
+      return calls.length == uses.length ? calls : null;
     } on LspRequestException catch (e) {
       recordProblem(
         _unreportedParameters,
@@ -144,9 +157,4 @@ final class FunctionCalls {
         (name) => _mixinApplicationSuperclasses[(uri: owner.uri, name: name)],
       ) ??
       false;
-
-  /// Whether [ref] uses the function it names other than by calling it. A
-  /// doc comment link uses nothing.
-  bool _tearsOff(Location ref) =>
-      !_sources.isDocReference(ref) && !_sources.isCall(ref);
 }
