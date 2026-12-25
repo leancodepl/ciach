@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
 
@@ -178,19 +179,8 @@ List<SemanticToken> decodeSemanticTokens(
 /// Lookups over a file's tokens, which are ordered by position.
 extension SemanticTokenLookup on List<SemanticToken> {
   /// The index of the first token starting at or after [position].
-  int firstIndexAtOrAfter(Position position) {
-    var lo = 0;
-    var hi = length;
-    while (lo < hi) {
-      final mid = (lo + hi) >> 1;
-      if (this[mid].start.isBefore(position)) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo;
-  }
+  int firstIndexAtOrAfter(Position position) =>
+      firstIndexWhereNot((token) => token.start.isBefore(position));
 
   /// The first token on [line].
   SemanticToken? firstOnLine(int line) {
