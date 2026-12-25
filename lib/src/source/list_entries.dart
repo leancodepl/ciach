@@ -51,18 +51,23 @@ extension ListEntries on SourceIndex {
   /// Returns `null` when anything other than whitespace and one comma stands
   /// between two entries, such as a comment or an argument without a token,
   /// like `[]`. The brackets of a parameter group are allowed only with
-  /// [isParameterList]. Needs the selection range at the start of every
-  /// token in [list].
+  /// [isParameterList]. With [ignoresComments], comments are allowed too. A
+  /// removal must not use that, because it could cut a comment in two.
+  /// Needs the selection range at the start of every token in [list].
   List<ListEntry>? entriesOf(
     String path,
     Range list, {
     required bool isParameterList,
+    bool ignoresComments = false,
   }) {
+    final text = ignoresComments ? codeWithoutComments(path) : content(path);
     // Every entry holds a token, such as a parameter's name or an argument's
     // literal, so the children of the list around the tokens are its entries.
     final nodes = semanticTokens(path)?.let(
       (tokens) => childrenAt(path, list, [
-        for (final token in tokens.between(list.start, list.end)) token.start,
+        for (final token in tokens.between(list.start, list.end))
+          // The text of a comment is blank in [codeWithoutComments].
+          if (text[offsetOf(path, token.start)!].trim().isNotEmpty) token.start,
       ]),
     );
     final inside = _inside(list);
@@ -72,7 +77,7 @@ extension ListEntries on SourceIndex {
       return null;
     }
     final group = _groupAround(
-      content(path),
+      text,
       [
         for (final node in nodes)
           (start: offsetOf(path, node.start)!, end: offsetOf(path, node.end)!),
@@ -90,7 +95,7 @@ extension ListEntries on SourceIndex {
         end: positionOf(path, brackets.end),
       ),
     );
-    final isNamed = brackets != null && content(path)[brackets.start] == '{';
+    final isNamed = brackets != null && text[brackets.start] == '{';
     return [
       for (final (i, node) in nodes.indexed)
         if (i >= firstInGroup)

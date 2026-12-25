@@ -177,6 +177,7 @@ int inner({int a = 1}) => a;
 void field(({int a}) x, {int a = 1}) => print([x, a]);
 void positional(List<int> x, [int a = 1]) => print([x, a]);
 void mixed(List<int> x, {int never = 1}) => print([x, never]);
+void commented(int x, [int a = 1, int never = 1]) => print([x, a, never]);
 ''',
           'bin/main.dart': '''
 import 'package:unsupplied/a.dart';
@@ -202,6 +203,8 @@ void main() {
   field((a: 2) /* a: 2 */);
   positional([]);
   mixed([]);
+  commented(1, /* 2, 3 */ 2 // , 3
+  );
 }
 ''',
         }),
@@ -219,10 +222,61 @@ void main() {
           'nested.a',
           'field.a',
           'mixed.never',
+          'commented.never',
         },
       );
     },
   );
+
+  test('reads a parameter list that has comments', () async {
+    expect(
+      await unsuppliedIn({
+        'lib/a.dart': '''
+void named(
+  int x, { // }, int other = 1
+  int a = 1, // int b = 1,
+  /// The [never] of `named(never: 2)`.
+  int never = 1 /* ) */,
+  /* required */ int last = 1, // ]
+}) => print([x, a, never, last]);
+
+void positional(/* ( */ int x, /* { */ [int a = 1, /* , */ int never = 1] /**/) =>
+    print([x, a, never]);
+
+void needed({/* int a = 1, */ required int b, /* c */ int never = 1}) =>
+    print([b, never]);
+
+class A {
+  A({
+    // The color.
+    this.color = 1, // this.never = 1
+    this.never = 1,
+  });
+  final int color;
+  final int never;
+  int get sum => color + never;
+}
+''',
+        'bin/main.dart': '''
+import 'package:unsupplied/a.dart';
+
+void main() {
+  named(1, a: 2);
+  positional(1, 2);
+  needed(b: 1);
+  print(A(color: 2).sum);
+}
+''',
+      }),
+      {
+        'named.never',
+        'named.last',
+        'positional.never',
+        'needed.never',
+        'A.new.never',
+      },
+    );
+  });
 
   test('counts a call through `dynamic` in another file', () async {
     expect(
