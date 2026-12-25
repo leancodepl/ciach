@@ -4,28 +4,54 @@
  */
 
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/settle/removed_declarators.dart';
 import 'package:ciach/src/settle/verdict.dart';
+import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/util/reachability.dart';
 
 typedef _Declaration = ({String path, DeclarationRange range});
 
-/// Returns [unused] with each member report-only that shares an override with a
-/// report-only member.
+/// Returns [unused] with each member report-only that overrides, or is
+/// overridden by, a member that stays.
 ///
-/// For example, when one class keeps its override of `int get x;`, the getter
-/// stays, and every other class that implements it has to keep its override
-/// too. Without `--also overrides`, overrides aren't findings of their own.
-List<UnusedDeclaration> withOverridesKept(List<UnusedDeclaration> unused) {
-  final members = unused.where((finding) => finding.container != null);
-  final deleting = <_Declaration, List<UnusedDeclaration>>{};
+/// [overridden] holds the names of the members that a finding overrides. One
+/// that isn't in [unused] stays.
+List<UnusedDeclaration> withFamiliesKept(
+  List<UnusedDeclaration> unused,
+  Map<UnusedDeclaration, List<DeclaratorAt>> overridden,
+  String rootPath,
+) {
+  final members = unused.where((finding) => finding.container != null).toList();
+  final byName = {
+    for (final member in members) member.declaratorAt(rootPath): member,
+  };
+  final related = <UnusedDeclaration, Set<UnusedDeclaration>>{
+    for (final member in members) member: {},
+  };
+  void relate(UnusedDeclaration a, UnusedDeclaration b) {
+    related[a]!.add(b);
+    related[b]!.add(a);
+  }
+
+  final deleting = <_Declaration, UnusedDeclaration>{};
   for (final member in members) {
     for (final declaration in _deletedWith(member)) {
-      deleting.putIfAbsent(declaration, () => []).add(member);
+      relate(deleting.putIfAbsent(declaration, () => member), member);
+    }
+  }
+  final overridingKept = <UnusedDeclaration>{};
+  for (final MapEntry(key: member, value: names) in overridden.entries) {
+    for (final name in names) {
+      if (byName[name] case final base?) {
+        relate(base, member);
+      } else {
+        overridingKept.add(member);
+      }
     }
   }
   final kept = reachableFrom(
-    members.where((member) => member.removalBlocked),
-    (member) => _deletedWith(member).expand((d) => deleting[d]!),
+    overridingKept.followedBy(members.where((m) => m.removalBlocked)),
+    (member) => related[member]!,
   );
   return [
     for (final finding in unused)

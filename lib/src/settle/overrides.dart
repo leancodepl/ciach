@@ -1,4 +1,5 @@
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/fetch/hierarchy_lookup.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
@@ -6,6 +7,8 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
+import 'package:ciach/src/settle/kept_overrides.dart';
+import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -39,8 +42,10 @@ final class OverrideRemovals {
     this._sources, {
     required Set<String> scannedPaths,
     required String rootPath,
+    required bool skipOverrides,
   }) : _scannedPaths = scannedPaths,
-       _rootPath = rootPath;
+       _rootPath = rootPath,
+       _skipOverrides = skipOverrides;
 
   final LspClient _client;
 
@@ -51,6 +56,11 @@ final class OverrideRemovals {
 
   final String _rootPath;
 
+  /// Whether overrides are never findings of their own.
+  final bool _skipOverrides;
+
+  late final _hierarchies = HierarchyLookup(_client);
+
   /// The `// ciach:` markers of each file an override lives in.
   late final _markers = CachedMap<String, IgnoreMarkers>(
     (path) => .parse(_sources.content(path)),
@@ -58,6 +68,9 @@ final class OverrideRemovals {
 
   static const _unlistedOverrides =
       'Could not find overrides; reported, not removed.';
+
+  static const _unlistedOverridden =
+      'Could not find what a member overrides; reported, not removed.';
 
   static const _uncheckedOverride =
       'Could not check an override; reported, not removed.';
@@ -72,6 +85,7 @@ final class OverrideRemovals {
   };
 
   static const _none = (removals: <CoupledRemoval>[], blocked: false);
+  static const _blocked = (removals: <CoupledRemoval>[], blocked: true);
 
   /// Override lookups by candidate index, cached across rounds.
   final _byMember = <int, OverriddenMember>{};
@@ -125,6 +139,58 @@ final class OverrideRemovals {
     return byCandidate;
   }
 
+  /// Returns [unused] with each member report-only that stays because of
+  /// another member with the same name in its class hierarchy.
+  ///
+  /// For example, when one class keeps its override of `int get x;`, the getter
+  /// stays, and every other class that implements it has to keep its override
+  /// too. A member also stays when it overrides one that isn't in [unused],
+  /// such as one that a `// ciach:` marker keeps. The candidate of each finding
+  /// is at the same index in [candidates].
+  Future<List<UnusedDeclaration>> withOverridesKept(
+    List<UnusedDeclaration> unused,
+    List<Candidate> candidates,
+  ) async {
+    final checked = <UnusedDeclaration>[];
+    final overridden = <UnusedDeclaration, List<DeclaratorAt>>{};
+    for (final (i, finding) in unused.indexed) {
+      if (_skipOverrides ||
+          finding.container == null ||
+          !_removableKinds.containsValue(finding.kind)) {
+        checked.add(finding);
+      } else if (await _overriddenBy(candidates[i]) case final names?) {
+        checked.add(finding);
+        overridden[finding] = names;
+      } else {
+        checked.add(finding.copyWith(removalBlocked: true));
+      }
+    }
+    return withFamiliesKept(checked, overridden, _rootPath);
+  }
+
+  /// Returns the names of the members that [member] overrides, or `null` when
+  /// the server can't tell.
+  Future<List<DeclaratorAt>?> _overriddenBy(Candidate member) async {
+    final name = member.symbol.selectionRange;
+    try {
+      return [
+        for (final location in await _hierarchies.overriddenBy(
+          .new(uri: member.uri.toString(), range: name),
+          .of(member.symbol),
+        ))
+          (path: SourceIndex.pathOf(location.uri), name: location.range.start),
+      ];
+    } on LspRequestException catch (e) {
+      recordProblem(
+        _unlistedOverridden,
+        e,
+        path: member.path,
+        position: name.start,
+      );
+      return null;
+    }
+  }
+
   /// Looks up and caches the overrides of the [unchecked] members.
   Future<void> _lookUp(
     List<int> unchecked,
@@ -169,7 +235,7 @@ final class OverrideRemovals {
         position: member.symbol.selectionRange.start,
         name: [?member.container, member.symbol.name].join('.'),
       );
-      return const (removals: [], blocked: true);
+      return _blocked;
     }
     if (overrides.isEmpty) {
       return _none;

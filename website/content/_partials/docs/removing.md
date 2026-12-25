@@ -62,7 +62,7 @@ Findings that ciach can't remove without breaking the build or changing what the
 | An optional parameter that no call passes | its default value has to replace it in the code |
 | A field that code sets but never reads | the code that sets it has to change |
 | An instance field whose initializer may have a side effect, such as `final sub = stream.listen(print);`, or a member that such a field overrides | creating an object would no longer run the initializer |
-| With `--also overrides`, the other overrides of a member that stays for one of the reasons above | a class would no longer implement the member |
+| With `--also overrides`, an override of a member that stays, for example for one of the reasons above or because of `// ciach:ignore` | the class might no longer implement the member |
 | A gen-l10n message | gen-l10n would generate it again from the ARB file |
 | A type that only doc comments mention | the links would dangle |
 
@@ -74,4 +74,4 @@ Findings that ciach can't remove without breaking the build or changing what the
 - a collection or record of these, such as `<int>[]`;
 - the initializer of a `late` or static field, which runs only when code reads the field.
 
-A field set to a constant by its name, such as `kDefault`, stays, because ciach can't tell the constant from a getter.
+A field set to a set with an element such as `const A()`, or to a map with such a key, stays, because the set or map calls the `hashCode` of `A`. A field set to a constant by its name, such as `kDefault`, stays, because ciach can't tell the constant from a getter.

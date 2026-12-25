@@ -113,6 +113,18 @@ void main() {
           'A call() => A.used;\nfinal read = call().index;',
       'a pattern matches it':
           'bool read(Object o) => switch (o) { A(index: 1) => true, _ => false };',
+      'a pattern in another enum matches it': '''
+enum C {
+  c;
+
+  bool read(Object o) => switch (o) { A(index: 1) => true, _ => false };
+}''',
+      'a pattern in another enum declares a variable for it': '''
+enum C {
+  c;
+
+  int? read(Object o) => switch (o) { A(:final index) => index, _ => null };
+}''',
       'a pattern declares a variable for it':
           'int? read(Object o) => switch (o) { A(:final index) => index, _ => null };',
     }.entries) {
@@ -168,6 +180,32 @@ void main() => print([A.used.index, A.used.value]);
         'A.dead',
         'A.last',
       ]);
+    },
+  );
+
+  test(
+    'a value stays in every variant of a conditional export when code reads the `index` in one',
+    () async {
+      const variant = 'enum A { dead, used }\n';
+      final package = writeTempPackage('pkg', const {
+        'lib/enums.dart':
+            "export 'stub.dart' if (dart.library.io) 'io.dart';\n",
+        'lib/stub.dart': variant,
+        'lib/io.dart': variant,
+        'bin/main.dart': '''
+import 'package:pkg/enums.dart';
+
+void main() => print(A.used.index);
+''',
+      });
+      final result = await Ciach(.new(rootPath: package.path)).run();
+      expect(
+        {
+          for (final finding in result.unused)
+            finding.filePath: finding.removalBlocked,
+        },
+        {'lib/io.dart': true, 'lib/stub.dart': true},
+      );
     },
   );
 

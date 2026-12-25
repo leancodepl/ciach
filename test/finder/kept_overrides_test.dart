@@ -120,4 +120,58 @@ void main() => print([Ignored(), Other()]);
       );
     },
   );
+
+  test(
+    'keeps an override of a member that a `// ciach:ignore` keeps, and its other overrides',
+    () async {
+      expect(
+        await remove('''
+abstract class Base {
+  // ciach:ignore
+  void run();
+  void removed();
+}
+
+class First implements Base {
+  @override
+  void run() {}
+  @override
+  void removed() {}
+}
+
+class Second implements Base {
+  @override
+  void run() {}
+  @override
+  void removed() {}
+}
+
+void main() => print([First(), Second()]);
+'''),
+        {
+          'First.run': Verdict.keptOverrideHint,
+          'Second.run': Verdict.keptOverrideHint,
+          'Base.removed': null,
+          'First.removed': null,
+          'Second.removed': null,
+        },
+      );
+    },
+  );
+
+  test('keeps an override of a declaring parameter', () async {
+    expect(
+      await remove('''
+class Base(final int x);
+
+class Other implements Base {
+  @override
+  int get x => 2;
+}
+
+void main() => print([Base(1), Other()]);
+'''),
+      {'Base.x': isNotNull, 'Other.x': Verdict.keptOverrideHint},
+    );
+  });
 }

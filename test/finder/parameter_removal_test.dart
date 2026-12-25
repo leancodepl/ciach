@@ -116,6 +116,7 @@ void _named({
   Object? constant,
   Object? function,
   Object? callInList,
+  Object? constantInSet,
   Object? getter,
   Object? sum,
 }) => print('named');
@@ -127,6 +128,7 @@ void main() => _named(
   constant: const Duration(seconds: 1),
   function: count,
   callInList: [count()],
+  constantInSet: {const Object()},
   getter: current,
   sum: 1 + 2,
 );
@@ -139,6 +141,7 @@ void main() => _named(
           '_named.constant': false,
           '_named.function': false,
           '_named.callInList': true,
+          '_named.constantInSet': true,
           '_named.getter': true,
           '_named.sum': true,
         },

@@ -15,7 +15,6 @@ import 'package:ciach/src/settle/emptied_containers.dart';
 import 'package:ciach/src/settle/enum_index_shifts.dart';
 import 'package:ciach/src/settle/inherited_uses.dart';
 import 'package:ciach/src/settle/initializer_effects.dart';
-import 'package:ciach/src/settle/kept_overrides.dart';
 import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/needed_constructors.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
@@ -148,8 +147,8 @@ final class Settler {
       _sources,
       scannedPaths: scannedPaths,
       rootPath: rootPath,
+      skipOverrides: options.skipOverrides,
     );
-
     final late = LateReferences(
       candidates: candidates,
       classifier: _classifier,
@@ -436,17 +435,19 @@ final class Settler {
           break;
       }
     }
-    // Make the fields and variables `--remove` can't cut out report-only now,
-    // so that the next `--transitive` round keeps alive what they reference,
-    // and a class that keeps one isn't listed as left empty.
-    final checked = await withReadIndexesKept(
+    // Make the findings `--remove` can't delete report-only now, so that the
+    // next `--transitive` round keeps alive what they reference, and a class
+    // that keeps one isn't listed as left empty.
+    final withIndexesKept = await withReadIndexesKept(
       unused,
       candidateOf,
       candidates,
+      _conditionalImports,
       enumIndexReads,
     );
-    final withKept = withOverridesKept(
-      await _effects.withEffectsKept(client, checked, rootPath),
+    final withKept = await overrides.withOverridesKept(
+      await _effects.withEffectsKept(client, withIndexesKept, rootPath),
+      [for (final finding in unused) candidates[candidateOf[finding]!]],
     );
     final cut = await _variableCuts.withCuts(client, withKept, rootPath);
     final cutCandidateOf = {
