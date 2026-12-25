@@ -32,7 +32,7 @@ In a monorepo where sibling packages depend on this one by `path:`, their calls 
 $ ciach pkgs/core --analysis-root .    # scan pkgs/core, count uses from the whole repo
 ```
 
-What is scanned, reported and removed, `--include`/`--exclude` and `ciach.yaml` discovery stay on the scanned package. The root must contain that package. The whole repository gets analyzed, so the run is slower.
+What is scanned, reported and removed, `--include`/`--exclude` and the `ciach.yaml` that ciach reads don't change. The root must contain that package. The whole repository gets analyzed, so the run is slower.
 
 A pub workspace needs no setting: when you scan one member, ciach analyzes the whole workspace and counts the uses in every member. With `--analysis-root` set to the path of the member itself, the run is faster, but the uses in the other members outside their `lib/`, such as in `bin/` or `test/`, don't count.
 
