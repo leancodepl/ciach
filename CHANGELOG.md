@@ -58,7 +58,7 @@
 - Fix `--remove` breaking the build by deleting a deferred import whose prefix
   the remaining code uses to call `loadLibrary()`.
   ([#240](https://github.com/leancodepl/ciach/pull/240))
-- Fix `--remove` leaving the `@docImport`s of the files that it deletes.
+- Fix `--remove` leaving behind `@docImport`s that name a file that it deleted.
   ([#241](https://github.com/leancodepl/ciach/pull/241))
 - Fix `--remove` deleting unused fields of FFI structs, which changed the memory
   layout that native code expects.

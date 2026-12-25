@@ -131,7 +131,7 @@ String removalReport(
     ],
     if (removal.keptFiles case final kept when kept.isNotEmpty) ...[
       style.caution(
-        'Kept ${plural(kept.length, 'empty file', 'empty files')} because code outside the scanned package imports or exports ${pluralWord(kept.length, 'it', 'them')}:',
+        'Kept ${plural(kept.length, 'empty file', 'empty files')} because files outside the scanned package name ${pluralWord(kept.length, 'it', 'them')} in an import, export or doc import:',
       ),
       ..._keptFiles(kept),
     ],
