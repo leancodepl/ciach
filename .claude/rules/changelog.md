@@ -16,8 +16,10 @@ pull request, never to an issue:
   sentence only for an effect that users must know about.
 - Start with the change itself, such as "Fix …", "Stop reporting …" or
   "`--remove` now …", not with a definition or a list of edge cases. For a
-  fix, say what went wrong before. For a new or changed behavior, say only
-  what it is now.
+  fix, say what went wrong before, without a chain of what keeps or uses what:
+  "deleting every value of an enum that the remaining code still uses", not
+  "leaving an enum without values when only a constructor that it keeps uses
+  the enum". For a new or changed behavior, say only what it is now.
 - Leave out how it was implemented: no class or method names, internal terms
   or reasoning about the code. Leave the details of a rule to the docs page:
   "Stop reporting the declarations in Pigeon input files that Pigeon generates

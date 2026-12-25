@@ -64,7 +64,7 @@ void main() {
   print(useMixinApplications());
   UncalledBase.run();
 
-  // Calls every redirecting factory but `RedirectingClass.dead`.
+  // Calls every redirecting factory except `RedirectingClass.dead`.
   print([
     RedirectingClass.unnamed(1, 2),
     RedirectingClass.implicit(),
