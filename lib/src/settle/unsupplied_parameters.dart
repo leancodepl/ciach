@@ -64,18 +64,22 @@ final class UnsuppliedParameters {
     await _fetch.fetchArgumentLists(_client, [
       for (final function in called) ...function.calls,
     ]);
-    await _fetch.fetchArguments(_client, [
-      for (final function in called) ..._callsThatMayPassAny(function),
-    ]);
-    return await mapPooled(
-      called,
-      _concurrency,
-      (function) async => (
-        owner: function.owner,
-        parameters: await _unsupplied(function),
-        calls: function.calls,
-      ),
+    final passing = [
+      for (final function in called)
+        (function: function, calls: _callsThatMayPassAny(function)),
+    ];
+    await _fetch.fetchArguments(
+      _client,
+      passing.expand((e) => e.calls).toList(),
     );
+    return await mapPooled(passing, _concurrency, (e) async {
+      final (:function, :calls) = e;
+      return (
+        owner: function.owner,
+        parameters: await _unsupplied(function, calls),
+        calls: function.calls,
+      );
+    });
   }
 
   /// The calls of [function] that may pass one of its parameters. A call
@@ -96,11 +100,14 @@ final class UnsuppliedParameters {
     }).toList();
   }
 
+  /// The parameters of [function] that none of its calls passes. [calls] are
+  /// the ones that may pass any of them.
   Future<List<OptionalParameter>> _unsupplied(
     OptionalParameters function,
+    List<Location> calls,
   ) async {
     final (:owner, :parameters, calls: _) = function;
-    final arguments = _sources.argumentsOfAll(_callsThatMayPassAny(function));
+    final arguments = _sources.argumentsOfAll(calls);
     if (arguments == null) {
       return const [];
     }
