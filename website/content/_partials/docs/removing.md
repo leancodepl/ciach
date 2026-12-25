@@ -53,6 +53,7 @@ Findings that cannot be removed without breaking the build are report-only, mark
 | --- | --- |
 | A sealed member matched only by type patterns (`--also union-members`) | its `case` arms would need rewriting |
 | A used enum whose values are all unused | `enum E {}` doesn't compile |
+| An unused enum value before a used one, when code reads the `index` of the enum, or of an `Enum` or `dynamic` value | the `index` of the values after it would change |
 | The sole constructor of a live class with `final` fields, or whose superclass needs constructor arguments | the implicit default constructor can't replace it |
 | The last constructor that sets a field without an initializer, such as `int count;`, when the field stays | the field would have no value; the hint names the fields to change |
 | A primary constructor or its declaring parameters | only part of the class header |

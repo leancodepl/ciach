@@ -77,6 +77,9 @@
 - `--remove` now also deletes an unused parameter when a call that passes it is
   inside a string, such as `'${greet('Ann', 1)}'`.
   ([#248](https://github.com/leancodepl/ciach/pull/248))
+- Fix `--remove` changing the `index` of the enum values after a removed one,
+  when code reads it.
+  ([#244](https://github.com/leancodepl/ciach/pull/244))
 
 ## 0.8.0
 

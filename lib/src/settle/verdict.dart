@@ -47,6 +47,10 @@ final class Verdict {
   static const emptiedEnumHint =
       'none of its values are used, and an enum needs at least one value';
 
+  /// The hint for an unused enum value before one that stays.
+  static const enumIndexHint =
+      'removing it changes the `index` of the values after it, which the code reads';
+
   static const namedOnlyInClausesHint =
       'only `with` or `implements` clauses use it; `--remove` also removes it from them';
 
