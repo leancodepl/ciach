@@ -16,18 +16,21 @@ final _log = Logger('ciach.remover');
 /// Deletes the [paths] (absolute) left with only `library`/`import`/`part of`
 /// directives, dropping the directives naming them under [rootPath]. Keeps one
 /// that `export`s, owns a `part`, sits in a conditional import, or is named by
-/// a directive whose annotations would be lost.
+/// a directive whose annotations would be lost. Also keeps one that a deferred
+/// import names, because `prefix.loadLibrary()` needs that import; `deferred`
+/// lists it.
 ///
 /// `--remove` changes only the scanned package, so a file stays when one
 /// outside [rootPath] but under [analysisRootPath] names it; `kept` lists it.
 /// When [analysisRootPath] is `null`, it is the [defaultAnalysisRoot].
-({List<DeletedFile> deleted, List<KeptFile> kept}) deleteEmptiedFiles(
+({List<DeletedFile> deleted, List<KeptFile> kept, List<KeptFile> deferred})
+deleteEmptiedFiles(
   Set<String> paths,
   String rootPath, {
   String? analysisRootPath,
 }) {
   if (paths.isEmpty) {
-    return (deleted: const [], kept: const []);
+    return (deleted: const [], kept: const [], deferred: const []);
   }
   final root = rootPath.absoluteNormalized;
   final analysisRoot =
@@ -60,7 +63,22 @@ final _log = Logger('ciach.remover');
       }
     }
   }
-  return (deleted: deleted, kept: [...kept.values]);
+  return (
+    deleted: deleted,
+    kept: [...kept.values],
+    deferred: [
+      for (final path in pending.whereNot(kept.containsKey).sorted())
+        if (package.isEmptied(path))
+          if (package.filesDeferring(path) case final importers
+              when importers.isNotEmpty)
+            (
+              filePath: relativePosix(path, root),
+              namedIn: [
+                for (final importer in importers) relativePosix(importer, root),
+              ],
+            ),
+    ],
+  );
 }
 
 /// Deletes the emptied file at [path], dropping the directives naming it and
@@ -134,6 +152,15 @@ final class _Package {
       )
       .sorted();
 
+  /// The files of the package with a deferred import of [target], sorted.
+  List<String> filesDeferring(String target) => _files
+      .where(
+        (path) => directives(
+          path,
+        ).any((d) => d.isDeferred && _link(d, path, target) != .none),
+      )
+      .sorted();
+
   /// The directives that name [target], by file, or `null` when one can't be
   /// dropped.
   Map<String, List<Directive>>? linksTo(String target) {
@@ -181,7 +208,9 @@ final class _Package {
     if (link == .none) {
       return link;
     }
-    return directive.isPartOf || directive.isConditional ? .blocking : link;
+    return directive.isPartOf || directive.isConditional || directive.isDeferred
+        ? .blocking
+        : link;
   }
 
   /// Whether an unknown package's [uri] could still mean [target].
