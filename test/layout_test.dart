@@ -5,8 +5,8 @@
  */
 
 /// Checks how `lib/src/` and `test/` are organized: code sits in the
-/// directory of its stage, a lower stage doesn't import a higher one, and
-/// the tests mirror the stages.
+/// directory of its stage, a lower stage doesn't import a higher one, the
+/// tests mirror the stages, and text is parsed in one way.
 library;
 
 import 'dart:io';
@@ -68,6 +68,18 @@ void main() {
     );
 
     expect(rootFiles.toSet(), _rootFiles);
+  });
+
+  test('`lib/` and `tool/` parse text with petitparser, not with `RegExp`', () {
+    final sources = [
+      ...Directory('lib').listSync(recursive: true),
+      ...Directory('tool').listSync(),
+    ].whereType<File>().where((file) => file.path.endsWith('.dart'));
+
+    expect([
+      for (final file in sources)
+        if (file.readAsStringSync().contains('RegExp(')) file.path,
+    ], isEmpty);
   });
 
   test('every directory of `test/` mirrors one of `lib/src/`', () {

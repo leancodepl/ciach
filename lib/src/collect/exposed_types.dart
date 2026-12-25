@@ -13,6 +13,7 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -409,7 +410,9 @@ final class ExposedTypes {
     _Scope scope, {
     required bool anyLibrary,
   }) => {
-    for (final name in _identifier.allMatches(text).map((match) => match[0]!))
+    for (final Token(lexeme: name) in DartTokens.of(
+      text,
+    ).all.where((token) => token.isWord))
       if (anyLibrary && isPrivateName(name))
         ...scope.named(name)
       else
@@ -469,10 +472,6 @@ final class _Declaration {
   final String path;
   final Outline node;
 }
-
-/// An identifier in a signature, which the outline and a hover give only as
-/// text.
-final _identifier = RegExp(r'(?<![\w$])[A-Za-z_$][\w$]*');
 
 /// A file that the server can't give the outline or the semantic tokens of.
 final class _UnreadFile implements Exception {

@@ -3,7 +3,9 @@ library;
 
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/line_starts.dart';
+import 'package:ciach/src/util/parsers.dart';
 import 'package:collection/collection.dart';
+import 'package:petitparser/petitparser.dart';
 
 /// The marker comment that keeps the declaration on the next line, or on its
 /// own line when it trails code.
@@ -18,7 +20,9 @@ const ignoreEndMarker = 'ciach:ignore-end';
 
 /// A `// ciach:<word>` comment; the word is checked against the markers, and
 /// anything after it is free text.
-final _marker = RegExp(r'^//\s*(?<marker>ciach:[\w-]+)');
+final _marker = (string('ciach:') & pattern('a-zA-Z0-9_-').plus())
+    .flatten()
+    .skip(before: string('//') & whitespace().star());
 
 /// A marker comment and its zero-based line.
 typedef MarkerAt = ({int line, String marker});
@@ -52,10 +56,7 @@ final class IgnoreMarkers {
     final lines = _Lines(content);
     for (final (:offset, :text) in DartTokens.of(content).lineComments) {
       final (:line, :ownLine) = lines.at(offset);
-      final marker = text.startsWith('///')
-          ? null
-          : _marker.firstMatch(text)?.namedGroup('marker');
-      switch (marker) {
+      switch (_marker.valueIn(text)) {
         case null:
           continue;
         case ignoreFileMarker:
@@ -85,7 +86,7 @@ final class IgnoreMarkers {
             ranges.add((openedAt, line));
             openedAt = null;
           }
-        default:
+        case final marker:
           issues.add((
             line: line,
             message:

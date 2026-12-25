@@ -10,43 +10,95 @@
 library;
 
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/parsers.dart';
 import 'package:collection/collection.dart';
+import 'package:petitparser/petitparser.dart' hide Token;
 
 enum TokenKind {
   /// An identifier or a keyword.
   word,
   number,
 
-  /// A string literal, or a part of one that has an interpolation.
+  /// A string literal. One with an interpolation has a token for each of its
+  /// quotes, and for each part of its text.
   string,
   symbol,
 }
 
+/// What [_DartGrammar] reads.
+sealed class _Node {}
+
 /// A comment and the offset at which it starts.
 typedef CommentAt = ({int offset, String text});
 
+final class _Comment extends _Node {
+  _Comment(this.comment);
+
+  final CommentAt comment;
+}
+
+/// Neighboring [nodes] without brackets around them.
+final class _Nodes extends _Node {
+  _Nodes(this.nodes);
+
+  final List<_Node> nodes;
+}
+
+/// The [nodes] between two brackets, or between the quotes of a string with an
+/// interpolation. Also a list of types between `<` and `>`.
+final class _Group extends _Node {
+  _Group(this.open, this.nodes, this.close);
+
+  final Token open;
+  final List<_Node> nodes;
+  final Token close;
+}
+
+/// An annotation: its `@` and the [nodes] after it.
+final class _Annotation extends _Node {
+  _Annotation(this.at, this.nodes);
+
+  final Token at;
+  final List<_Node> nodes;
+}
+
+/// A bracket, a quote or a `/*` without its other end.
+final class _Unpaired extends _Node {
+  _Unpaired(this.token);
+
+  final Token token;
+}
+
 /// A token of Dart code. Comments aren't tokens; the token after them has them.
-final class Token {
-  Token._(this.kind, this.offset, this._text, this.comments, this.opener);
+final class Token extends _Node {
+  Token._(this.kind, this.offset, this._text);
 
   final TokenKind kind;
   final int offset;
   final String _text;
 
   /// The comments between the previous token and this one.
-  final List<CommentAt> comments;
+  List<CommentAt> comments = const [];
 
-  /// The bracket around this token: `(`, `[`, `{` or the `${` of a string. The
-  /// closing bracket has the same one as its opening bracket.
-  final Token? opener;
+  /// The bracket around this token: `(`, `[`, `{`, the `${` of a string, or the
+  /// quote before an interpolation. The closing bracket has the same one as its
+  /// opening bracket.
+  Token? opener;
 
   Token? previous;
   Token? next;
 
   /// The closing bracket of an opening one, and the opening bracket of a
   /// closing one. A `<` and a `>` have one when the text between them can be a
-  /// list of types.
+  /// list of types. The `@` of an annotation has the last token of it.
   Token? partner;
+
+  /// Whether this is a bracket or a quote that other tokens have as their
+  /// [opener].
+  bool isOpening = false;
+
+  /// Whether this is the [partner] of an opening bracket or quote.
+  bool isClosing = false;
 
   /// The word, number or symbol, or an empty string for a string literal, whose
   /// text can look like any of them.
@@ -57,10 +109,6 @@ final class Token {
   bool get isWord => kind == .word;
 
   bool isAny(Set<String> lexemes) => lexemes.contains(lexeme);
-
-  bool get isOpening => isAny(const {'(', '[', '{', r'${'});
-
-  bool get isClosing => isAny(const {')', ']', '}'});
 
   /// The next token with the same [opener], past the brackets that this one
   /// opens. `null` at the end of the bracket around this token.
@@ -112,41 +160,20 @@ final class Token {
       offset;
 
   /// The value of a string literal without an interpolation or an escape.
-  String? get stringValue {
-    if (kind != .string) {
-      return null;
-    }
-    final isRaw = _text.startsWith('r');
-    final quoted = isRaw ? _text.substring(1) : _text;
-    final quote = _quoteAt(quoted, 0);
-    return quote == null ||
-            quoted.length < 2 * quote.length ||
-            !quoted.endsWith(quote) ||
-            !isRaw && quoted.contains(r'\')
-        ? null
-        : quoted.substring(quote.length, quoted.length - quote.length);
-  }
+  String? get stringValue => kind == .string ? stringLiteralValue(_text) : null;
 
   @override
   String toString() => '$_text@$offset';
 }
 
-/// The quotes that start a string at [offset] in [text].
-String? _quoteAt(String text, int offset) => const [
-  "'''",
-  '"""',
-  "'",
-  '"',
-].firstWhereOrNull((quote) => text.startsWith(quote, offset));
-
 /// The tokens of a Dart file.
 final class DartTokens {
   DartTokens._(this.all, this.trailingComments, {required this.isBalanced});
 
-  /// Reads the tokens of [content] from [start] to [end]. Their offsets index
+  /// Reads the tokens of [content] from [start] on. Their offsets index
   /// [content].
-  factory DartTokens.of(String content, {int start = 0, int? end}) =>
-      _Tokenizer(content, start, end ?? content.length).read();
+  factory DartTokens.of(String content, {int start = 0}) =>
+      _Linker().link(_grammar.parse(content, start: start).value);
 
   final List<Token> all;
 
@@ -196,227 +223,228 @@ final class DartTokens {
   }
 }
 
-/// The symbols with several characters, the longest first. `>>` is two `>`, as
-/// at the end of `List<List<int>>`.
-const _symbols = [
-  ...['>>>=', '...?', '>>=', '<<=', '??=', '~/=', '?..', '...', '&&=', '||='],
-  ...['..', '?.', '??', '=>', '==', '!=', '<=', '>=', '<<', '&&', '||', '++'],
-  ...['--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '~/', r'${'],
-];
+final _grammar = _DartGrammar().build();
 
-final _space = RegExp(r'\s+');
-final _word = RegExp(r'[\w$]+');
-final _wordInString = RegExp(r'\w+');
-final _number = RegExp(
-  r'0[xX][\da-fA-F_]+|(?:\d[\d_]*)?(?:\.\d[\d_]*)?(?:[eE][+-]?\d[\d_]*)?',
-);
+/// Splits Dart source into tokens and comments, and pairs its brackets.
+///
+/// After a parser fails, the next one reads the same text again. So a parser
+/// that reads nested code fails only at its start or when a bracket has no end;
+/// otherwise the time would double with each level of nesting.
+final class _DartGrammar extends GrammarDefinition<List<_Node>> {
+  @override
+  Parser<List<_Node>> start() => _list(
+    [ref0(node), ref0(unpaired)].toChoiceParser(),
+  ).skip(before: (string('#!') & pattern('^\n\r').star()).optional());
 
-/// Splits Dart source into tokens.
-final class _Tokenizer {
-  _Tokenizer(this._content, this._offset, this._end);
+  /// Tokens, comments and groups with whitespace between them.
+  Parser<List<_Node>> nodes() => _list(ref0(node));
 
-  final String _content;
-  final int _end;
-  int _offset;
+  static Parser<List<_Node>> _list(Parser<_Node> node) => node
+      .skip(after: whitespace().starString())
+      .star()
+      .skip(before: whitespace().starString());
 
+  Parser<_Node> node() => [
+    ref0(name),
+    ref0(comment),
+    for (final quote in stringQuotes) ...[
+      _token(
+        .string,
+        string('r$quote') & any().starLazy(string(quote)) & string(quote),
+      ),
+      ref1(plainString, quote),
+      ref1(interpolatedString, quote),
+    ],
+    ref0(number),
+    ref2(group, '(', ')'),
+    ref2(group, '[', ']'),
+    ref2(group, '{', '}'),
+    ref0(types),
+    ref0(annotation),
+    ref0(symbol),
+  ].toChoiceParser();
+
+  Parser<_Node> comment() =>
+      [
+        (string('//') & pattern('^\n\r').star()).flatten(),
+        ref0(blockComment).flatten(),
+      ].toChoiceParser().token().map(
+        (t) => _Comment((offset: t.start, text: t.value)),
+      );
+
+  /// Block comments nest.
+  Parser<void> blockComment() =>
+      string('/*') &
+      [
+        ref0(blockComment),
+        any().skip(before: string('/*').not()),
+      ].toChoiceParser().starLazy(string('*/')) &
+      string('*/');
+
+  Parser<_Node> plainString(String quote) =>
+      _token(.string, string(quote) & _text(quote).star() & string(quote));
+
+  Parser<_Node> interpolatedString(String quote) => seq3(
+    _token(.string, string(quote)),
+    [
+      ref2(group, r'${', '}').map((group) => [group]),
+      seq2(
+        _token(.symbol, char(r'$')),
+        _token(.word, word().plus()),
+      ).map2((dollar, name) => [dollar, name]),
+      _token(.string, _text(quote).plus()).map((text) => [text]),
+    ].toChoiceParser().star(),
+    _token(.string, string(quote)),
+  ).map3((open, parts, close) => _Group(open, parts.flattenedToList, close));
+
+  /// A character or an escape in a string with [quote].
+  static Parser<void> _text(String quote) => [
+    char(r'\') & any(),
+    pattern(
+      quote.length == 1 ? '^\\\$\n\r$quote' : r'^\$',
+    ).skip(before: string(quote).not()),
+  ].toChoiceParser();
+
+  Parser<Token> number() {
+    final digits = digit() & pattern('0-9_').star();
+    final fraction = char('.') & digits;
+    return _token(
+      .number,
+      [
+        string('0x', ignoreCase: true) & pattern('0-9a-fA-F_').plus(),
+        [digits & fraction.optional(), fraction].toChoiceParser() &
+            (pattern('eE') & pattern('+-').optional() & digits).optional(),
+      ].toChoiceParser(),
+    );
+  }
+
+  Parser<Token> name() => _token(
+    .word,
+    identifierPart().plus().skip(
+      before: [digit(), char('r') & anyOf('\'"')].toChoiceParser().not(),
+    ),
+  );
+
+  Parser<_Node> group(String open, String close) => seq3(
+    _token(.symbol, string(open)),
+    ref0(nodes),
+    _token(.symbol, char(close)),
+  ).map3(_Group.new);
+
+  /// Type arguments, type parameters, or a text that can be either, such as the
+  /// one between the `<` and the `>` of `f(a < b, c > d)`. Without a `>`, as in
+  /// `a < b;`, the `<` is a comparison.
+  Parser<_Node> types() =>
+      seq3(
+        _token(.symbol, char('<').skip(after: pattern('<=').not())),
+        _list(
+          [
+            ref0(comment),
+            ref0(name),
+            ref2(group, '(', ')'),
+            ref0(types),
+            ref0(annotation),
+            _token(.symbol, pattern(',.?').skip(after: pattern('.?0-9').not())),
+          ].toChoiceParser(),
+        ),
+        _token(.symbol, char('>')).optional(),
+      ).map3(
+        (open, nodes, close) =>
+            close?.let((close) => _Group(open, nodes, close)) ??
+            _Nodes([open, ...nodes]),
+      );
+
+  /// An annotation. In `@a (int, int) x`, the `(` starts a record type.
+  Parser<_Node> annotation() =>
+      seq4(
+        _token(.symbol, char('@')),
+        ref0(name),
+        seq2(_token(.symbol, char('.')), ref0(name)).star(),
+        [ref0(types), ref2(group, '(', ')')].toChoiceParser().repeat(0, 2),
+      ).map4(
+        (at, name, names, arguments) => _Annotation(at, [
+          name,
+          for (final (dot, name) in names) ...[dot, name],
+          ...arguments,
+        ]),
+      );
+
+  Parser<Token> symbol() => _token(
+    .symbol,
+    [
+      // No longer symbol starts with one of these.
+      pattern(',;:'),
+      for (final symbol in _symbols) string(symbol),
+      pattern('^()[]{}\'"').skip(before: string('/*').not()),
+    ].toChoiceParser(),
+  );
+
+  /// A bracket or a quote without its other end, or a comment without a `*/` and
+  /// the rest of the file with it.
+  Parser<_Node> unpaired() => _token(
+    .symbol,
+    [string('/*') & any().star(), any()].toChoiceParser(),
+  ).map(_Unpaired.new);
+
+  static Parser<Token> _token(TokenKind kind, Parser<void> parser) => parser
+      .flatten()
+      .token()
+      .map((token) => Token._(kind, token.start, token.value));
+
+  /// The symbols with several characters, the longest first. `>>` is two `>`,
+  /// as at the end of `List<List<int>>`.
+  static const _symbols = [
+    ...['>>>=', '...?', '>>=', '<<=', '??=', '~/=', '?..', '...', '&&='],
+    ...['||=', '..', '?.', '??', '=>', '==', '!=', '<=', '>=', '<<', '&&'],
+    ...['||', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '~/'],
+  ];
+}
+
+/// Links the tokens of a file to each other.
+final class _Linker {
   final _tokens = <Token>[];
   var _comments = <CommentAt>[];
   var _isBalanced = true;
 
-  /// The brackets that are open, each with the `<` in it that can still start
-  /// a list of types.
-  final _open = <({Token? bracket, List<Token> angles})>[
-    (bracket: null, angles: []),
-  ];
-
-  DartTokens read() {
-    if (_content.startsWith('#!', _offset)) {
-      _offset = _lineEnd();
-    }
-    _readCode();
-    return ._(
-      _tokens,
-      _comments,
-      isBalanced: _isBalanced && _open.length == 1 && _offset >= _end,
-    );
+  DartTokens link(List<_Node> nodes) {
+    _addAll(nodes, null);
+    return ._(_tokens, _comments, isBalanced: _isBalanced);
   }
 
-  /// Reads tokens up to the end, or up to the `}` that ends an interpolation.
-  void _readCode() {
-    final depth = _open.length;
-    while (_offset < _end) {
-      if (_match(_space) case final space?) {
-        _offset += space.length;
-      } else if (_content.startsWith('//', _offset)) {
-        _readComment(_lineEnd());
-      } else if (_content.startsWith('/*', _offset)) {
-        _readComment(_blockCommentEnd());
-      } else if (_stringStart() case final start?) {
-        _readString(isRaw: start.isRaw, quote: start.quote);
-      } else if (_isNumberStart()) {
-        _add(.number, _match(_number)!);
-      } else if (_match(_word) case final word?) {
-        _add(.word, word);
-      } else {
-        _addSymbol(
-          _symbols.firstWhereOrNull(
-                (symbol) => _content.startsWith(symbol, _offset),
-              ) ??
-              _content[_offset],
-        );
-        if (_open.length < depth) {
-          return;
-        }
-      }
-    }
-  }
-
-  String? _match(RegExp pattern) =>
-      switch (pattern.matchAsPrefix(_content, _offset)?.group(0)) {
-        final text? when text.isNotEmpty => text,
-        _ => null,
-      };
-
-  bool _isDigitAt(int offset) =>
-      offset < _end &&
-      _content.codeUnitAt(offset) >= 0x30 &&
-      _content.codeUnitAt(offset) <= 0x39;
-
-  bool _isNumberStart() =>
-      _isDigitAt(_offset) ||
-      _content[_offset] == '.' && _isDigitAt(_offset + 1);
-
-  ({bool isRaw, String quote})? _stringStart() {
-    final isRaw = _content[_offset] == 'r';
-    return _quoteAt(
-      _content,
-      isRaw ? _offset + 1 : _offset,
-    )?.let((quote) => (isRaw: isRaw, quote: quote));
-  }
-
-  /// Where the line ends, before its line break.
-  int _lineEnd() {
-    final lineFeed = _content.indexOf('\n', _offset);
-    final end = lineFeed == -1 || lineFeed > _end ? _end : lineFeed;
-    return end > _offset && _content[end - 1] == '\r' ? end - 1 : end;
-  }
-
-  /// Where the block comment ends that starts here. Block comments nest.
-  int _blockCommentEnd() {
-    var depth = 0;
-    for (var i = _offset; i < _end - 1; i++) {
-      if (_content.startsWith('/*', i)) {
-        depth++;
-        i++;
-      } else if (_content.startsWith('*/', i)) {
-        depth--;
-        i++;
-        if (depth == 0) {
-          return i + 1;
-        }
-      }
-    }
-    _isBalanced = false;
-    return _end;
-  }
-
-  void _readComment(int end) {
-    _comments.add((offset: _offset, text: _content.substring(_offset, end)));
-    _offset = end;
-  }
-
-  /// Reads a string and the code in its interpolations. Each part of its text
-  /// is a token.
-  void _readString({required bool isRaw, required String quote}) {
-    var start = _offset;
-    _offset += (isRaw ? 1 : 0) + quote.length;
-    void addText() {
-      final text = _content.substring(start, _offset);
-      _offset = start;
-      _add(.string, text);
-    }
-
-    while (_offset < _end) {
-      if (_content.startsWith(quote, _offset)) {
-        _offset += quote.length;
-        return addText();
-      }
-      if (!isRaw && _content[_offset] == r'\') {
-        _offset += 2;
-      } else if (!isRaw && _content.startsWith(r'${', _offset)) {
-        addText();
-        _addSymbol(r'${');
-        _readCode();
-        start = _offset;
-      } else if (!isRaw && _content[_offset] == r'$') {
-        _offset++;
-        addText();
-        if (_match(_wordInString) case final word?) {
-          _add(.word, word);
-        }
-        start = _offset;
-      } else {
-        _offset++;
-      }
-    }
-    _isBalanced = false;
-    _offset = _end;
-    addText();
-  }
-
-  Token _add(TokenKind kind, String lexeme) {
-    final token = Token._(kind, _offset, lexeme, _comments, _open.last.bracket);
-    _comments = [];
-    if (_tokens.lastOrNull case final previous?) {
-      token.previous = previous;
-      previous.next = token;
-    }
-    _tokens.add(token);
-    _offset += lexeme.length;
-    if (kind == .number || kind == .string) {
-      _open.last.angles.clear();
-    }
-    return token;
-  }
-
-  void _addSymbol(String symbol) {
-    final angles = _open.last.angles;
-    switch (symbol) {
-      case '(' || '[' || '{' || r'${':
-        if (symbol != '(') {
-          angles.clear();
-        }
-        _open.add((bracket: _add(.symbol, symbol), angles: []));
-      case ')' || ']' || '}':
-        final opener = _open.last.bracket;
-        if (opener == null || !_closes(symbol, opener.lexeme)) {
+  void _addAll(List<_Node> nodes, Token? opener) {
+    for (final node in nodes) {
+      switch (node) {
+        case Token():
+          _add(node, opener);
+        case _Unpaired(:final token):
           _isBalanced = false;
-          _add(.symbol, symbol);
-          return;
-        }
-        _open.removeLast();
-        _pair(opener, _add(.symbol, symbol));
-      case '<':
-        angles.add(_add(.symbol, symbol));
-      // The `>=` of `typedef A<T>=B<T>;` ends a list of types.
-      case '>' || '>=' when angles.isNotEmpty:
-        _pair(angles.removeLast(), _add(.symbol, '>'));
-      case ',' || '.' || '?' || '@':
-        _add(.symbol, symbol);
-      default:
-        angles.clear();
-        _add(.symbol, symbol);
+          _add(token, opener);
+        case _Comment(:final comment):
+          _comments.add(comment);
+        case _Nodes(:final nodes):
+          _addAll(nodes, opener);
+        case _Group(:final open, :final nodes, :final close):
+          open.partner = close;
+          close.partner = open;
+          open.isOpening = close.isClosing = open.lexeme != '<';
+          _add(open, opener);
+          _addAll(nodes, open.isOpening ? open : opener);
+          _add(close, opener);
+        case _Annotation(:final at, :final nodes):
+          _add(at, opener);
+          _addAll(nodes, opener);
+          at.partner = _tokens.last;
+      }
     }
   }
 
-  static bool _closes(String symbol, String opener) => switch (opener) {
-    '(' => symbol == ')',
-    '[' => symbol == ']',
-    _ => symbol == '}',
-  };
-
-  static void _pair(Token opening, Token closing) {
-    opening.partner = closing;
-    closing.partner = opening;
+  void _add(Token token, Token? opener) {
+    token
+      ..opener = opener
+      ..comments = _comments
+      ..previous = _tokens.lastOrNull;
+    _tokens.lastOrNull?.next = token;
+    _tokens.add(token);
+    _comments = [];
   }
 }

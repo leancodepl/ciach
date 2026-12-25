@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/parsers.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
 
@@ -94,17 +95,8 @@ final class SemanticToken {
   /// The value of this string literal without its quotes, such as
   /// `vm:entry-point` for `'vm:entry-point'`, or `null` when this is not a
   /// string literal or has an escape or an interpolation.
-  String? get stringValue => type == 'string'
-      ? _plainString.firstMatch(text)?.namedGroup('value')
-      : null;
+  String? get stringValue => type == 'string' ? stringLiteralValue(text) : null;
 }
-
-/// A string literal with no escape and no interpolation, in any quotes:
-/// `'a'`, `"a"`, `r'a'` or `'''a'''`. The semantic token of a string
-/// literal holds its source text, quotes included.
-final _plainString = RegExp(
-  r'''^r?(?<quote>'{3}|"{3}|'|")(?<value>[^\\$'"]*)\k<quote>$''',
-);
 
 /// The name that follows the `@` of an annotation, as
 /// [SemanticTokenLookup.annotationNames] returns it.

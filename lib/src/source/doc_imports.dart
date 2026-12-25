@@ -6,6 +6,7 @@
 
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/directives.dart';
+import 'package:petitparser/petitparser.dart' hide Token;
 
 /// A `@docImport` in a doc comment.
 final class DocImport {
@@ -34,14 +35,15 @@ final class DocImport {
     _DocComment comment,
   ) sync* {
     for (final (i, (:offset, :text)) in comment.lines.indexed) {
-      for (final match in _tagAtLineStart.allMatches(text)) {
+      for (final tagEnd in _tagEnds.parse(text).value.nonNulls) {
         // The text after the tag reads like an `import`: `'a.dart' as a;`.
-        final start = offset + match.end - 'import'.length;
+        final start = offset + tagEnd - 'import'.length;
         final directive = Directive.amongTokens(
           .of(
-            content.replaceRange(start, offset + match.end, 'import'),
+            content
+                .replaceRange(offset + text.length, null, '')
+                .replaceRange(start, offset + tagEnd, 'import'),
             start: start,
-            end: offset + text.length,
           ),
         ).firstOrNull;
         if (directive != null) {
@@ -99,9 +101,19 @@ bool _isDocComment(CommentAt comment) =>
 
 const _tag = '@docImport';
 
-/// The tag at the start of a line of a comment. Another place in a comment is
-/// text about it.
-final _tagAtLineStart = RegExp(
-  '^(?:\\s*(?:///|/\\*\\*|\\*))?\\s*$_tag',
-  multiLine: true,
-);
+/// Where each tag at the start of a line of a comment ends, with a `null` for
+/// each line without one. Another place in a comment is text about it.
+final _tagEnds = _tagEndsParser();
+
+Parser<List<int?>> _tagEndsParser() {
+  final blank = pattern(' \t').star();
+  final marker = ['///', '/**', '*'].map(string).toChoiceParser();
+  // `position` has no type in petitparser 7.0.
+  return position()
+      .cast<int>()
+      .skip(before: (blank & marker).optional() & blank & string(_tag))
+      .optional()
+      .skip(after: pattern('^\n').star())
+      .plusSeparated(char('\n'))
+      .map((lines) => lines.elements);
+}

@@ -58,7 +58,7 @@ a(); // one
   test(
     '`isBalanced` is false for a bracket, string or comment without an end',
     () {
-      const expected = {
+      final expected = {
         'void f(final int x) {}': true,
         'class A(final int x) { this : super.named(); }': true,
         'void f() {': false,
@@ -67,6 +67,9 @@ a(); // one
         "final a = 'b": false,
         r"final a = '${b';": false,
         '/* /* */': false,
+        r"final a = '${f('b')} $c';": true,
+        '${'a < (' * 100}b${')' * 100}': true,
+        '/* ' * 100: false,
       };
       expect({
         for (final source in expected.keys)

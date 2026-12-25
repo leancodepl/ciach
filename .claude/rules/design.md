@@ -22,10 +22,15 @@ paths:
   hover) when the answer depends on what a name means, and through the tokens
   of `SourceIndex.tokenAt` when it depends only on the brackets, the commas or
   the neighbors of a name. A file with an unclosed bracket has no such tokens;
-  make that answer keep the code. Don't read Dart with a regex or a second
-  tokenizer: text matching mistakes a parameter named `required` for the
-  keyword. Check what is already cached before you call a server request too
-  costly.
+  make that answer keep the code. Matching text mistakes a parameter named
+  `required` for the keyword. Check what is already cached before you call a
+  server request too costly.
+- Parse text with `package:petitparser`, not with a `RegExp`, which
+  `test/layout_test.dart` forbids in `lib/` and `tool/`. Search a string with
+  `parser.toPattern()`. Unlike a regex, a choice never tries its second parser
+  after the first one succeeded, so put the longer one first. Use only the API
+  of petitparser 7.0, the newest version for the oldest Dart that ciach
+  supports.
 - Keep each default, rule and fact in one place. When a type takes over a
   check, delete the old copy, or have both places call one predicate, such as
   `analysisRootContains` in `lib/src/util/paths.dart`. Put matching logic on

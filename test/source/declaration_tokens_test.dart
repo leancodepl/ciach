@@ -18,6 +18,9 @@ void main() {
       'f(a < b, c > d);': ['a < b', 'c > d'],
       'f(a<b, c>(d));': ['a<b, c>(d)'],
       'f(<int, int>{}, 1);': ['<int, int>{}', '1'],
+      'f(a << b, c >> d);': ['a << b', 'c >> d'],
+      'f(a << 1, a >> 1);': ['a << 1', 'a >> 1'],
+      'f(a < b ? c : d, e > f);': ['a < b ? c : d', 'e > f'],
       'f(a < b && c > d, e);': ['a < b && c > d', 'e'],
     };
     expect({

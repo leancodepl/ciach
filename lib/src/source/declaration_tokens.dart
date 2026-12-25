@@ -213,20 +213,7 @@ bool isInTypeHeader(Token token) {
 Token afterMetadata(Token first) {
   var token = first;
   while (token.lexeme == '@') {
-    var last = token.next;
-    while (last?.next?.lexeme == '.') {
-      last = last?.next?.next;
-    }
-    var next = last?.next;
-    if (next?.lexeme == '<') {
-      next = next?.afterTypeArguments;
-    }
-    // In `@a (int, int) x`, the `(` starts a record type.
-    if (next != null &&
-        next.lexeme == '(' &&
-        next.offset == next.previous!.end) {
-      next = next.partner?.next;
-    }
+    final next = token.partner?.next;
     if (next == null) {
       return token;
     }

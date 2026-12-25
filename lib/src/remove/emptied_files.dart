@@ -11,6 +11,7 @@ import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
+import 'package:petitparser/petitparser.dart';
 
 final _log = Logger('ciach.remover');
 
@@ -309,4 +310,4 @@ final class _Package {
 }
 
 /// The spaces and tabs at the end of a text.
-final _blankAtEnd = RegExp(r'[ \t]+$');
+final _blankAtEnd = pattern(' \t').plus().end().toPattern();
