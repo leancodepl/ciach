@@ -60,7 +60,7 @@
   ([#240](https://github.com/leancodepl/ciach/pull/240))
 - Fix `--remove` deleting an interface or mixin that connects a class to a
   supertype that is still used, as `Mid` does in `class Mid implements Base {}`.
-  ([#241](https://github.com/leancodepl/ciach/pull/241))
+  ([#243](https://github.com/leancodepl/ciach/pull/243))
 
 ## 0.8.0
 
