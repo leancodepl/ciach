@@ -63,6 +63,9 @@
 - Fix `--remove` deleting a used operator when an extension declares the same
   operator for the same value.
   ([#245](https://github.com/leancodepl/ciach/pull/245))
+- Fix the scan never finishing when an unnamed extension on a type such as
+  `Object` or `Iterable` declares an operator.
+  ([#13](https://github.com/leancodepl/ciach/pull/13))
 
 ## 0.8.0
 

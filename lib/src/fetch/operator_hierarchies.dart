@@ -88,6 +88,12 @@ Future<Set<Location>?> _membersOf(
     range: operator.symbol.selectionRange,
   );
   final members = {start};
+  // An operator of an extension overrides nothing. For an unnamed extension,
+  // the lookup would return the hierarchy of the extended type, which can hold
+  // every class.
+  if (operator.isInExtension) {
+    return members;
+  }
   final pending = [start];
   while (pending.isNotEmpty) {
     final member = pending.removeLast();

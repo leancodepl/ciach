@@ -243,6 +243,35 @@ void main() => print([add, types]);
     },
   );
 
+  test(
+    'finishes when an unnamed extension on `Object` or `Iterable` declares operators, and reports the unused ones',
+    () async {
+      expect(
+        await findUnusedIn(
+          library: '''
+extension on Object {
+  int operator *(int other) => 1;
+  int operator %(int other) => 1;
+}
+
+extension on Iterable<int> {
+  int operator +(int other) => 1;
+  int operator -(int other) => 1;
+}
+
+int usedInLibrary() => [1] * ({1} + 1);
+''',
+          main: '''
+import 'package:ops/ops.dart';
+
+void main() => print(usedInLibrary());
+''',
+        ),
+        {'%', '-'},
+      );
+    },
+  );
+
   /// `C` overrides the operators of `B`, which overrides those of `A`, and
   /// code uses `+` only through `B`.
   const chain = '''
