@@ -188,23 +188,24 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
     final name = key.startsWith('/') ? key.substring(1) : key;
     final value = _typedValue(name);
     final above = directoryAbove;
-    return above == null
-        ? value
-        : switch (_optionFor(name)) {
-            // The user scans a directory in the package, not the path that the
-            // file names.
-            .path => null,
-            // The path is relative to the working directory, as in a file in
-            // the scanned path. The user may have written it for a run in the
-            // directory of the file, so the uses count in both directories.
-            .analysisRoot => (value as String?)?.let(
-              (path) => commonAncestor([
-                path.absoluteNormalized,
-                p.join(above, path).absoluteNormalized,
-              ]),
-            ),
-            _ => value,
-          };
+    if (above == null) {
+      return value;
+    }
+    return switch (_optionFor(name)) {
+      // The user scans a directory in the package, not the path that the
+      // file names.
+      .path => null,
+      // The path is relative to the working directory, as in a file in
+      // the scanned path. The user may have written it for a run in the
+      // directory of the file, so the uses count in both directories.
+      .analysisRoot => (value as String?)?.let(
+        (path) => commonAncestor([
+          path.absoluteNormalized,
+          p.join(above, path).absoluteNormalized,
+        ]),
+      ),
+      _ => value,
+    };
   }
 
   /// The value under [key], as the type its option takes.
