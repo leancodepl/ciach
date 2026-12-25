@@ -64,38 +64,68 @@ final class HierarchyLookup {
   /// Returns the subtypes of [type], the direct and the indirect ones.
   Future<List<Location>> subtypesOf(Location type) => _subtypes[type];
 
-  /// Every supertype of each type, the direct and the indirect ones.
-  late final _supertypes = CachedMap<Location, Future<Set<Location>>>(
+  /// Every supertype of each type, the direct and the indirect ones, or `null`
+  /// for the name of a mixin application class such as `class A = B with M;`,
+  /// which the server doesn't resolve.
+  late final _supertypes = CachedMap<Location, Future<Set<Location>?>>(
     (type) async =>
-        await (await _client.typeHierarchyItems(
-          .parse(type.uri),
-          type.range.start,
-        )).firstOrNull?.let(_supertypeLocations) ??
-        const {},
+        await (await _itemsAt(type)).firstOrNull?.let(_supertypeLocations),
   );
 
+  /// Every supertype of each subtype of each type. It has the mixin application
+  /// classes too, because the server returns them as subtypes.
+  late final _supertypesOfSubtypes =
+      CachedMap<Location, Future<Map<Location, Set<Location>>>>((type) async {
+        final supertypes = <Location, Set<Location>>{};
+        final pending = [...await _itemsAt(type)];
+        while (pending.isNotEmpty) {
+          for (final subtype in await _client.subtypes(pending.removeLast())) {
+            if (!supertypes.containsKey(subtype.location)) {
+              supertypes[subtype.location] = await _supertypeLocations(subtype);
+              pending.add(subtype);
+            }
+          }
+        }
+        return supertypes;
+      });
+
+  Future<List<TypeHierarchyItem>> _itemsAt(Location type) =>
+      _client.typeHierarchyItems(.parse(type.uri), type.range.start);
+
   Future<Set<Location>> _supertypeLocations(TypeHierarchyItem type) async => {
-    for (final item in await _client.allSupertypes(type))
-      .new(uri: item.uri, range: item.selectionRange),
+    for (final item in await _client.allSupertypes(type)) item.location,
   };
+
+  /// Returns every supertype of [subtype], a subtype of [type], or `null` when
+  /// the server doesn't return them.
+  Future<Set<Location>?> _supertypesOf(
+    Location subtype, {
+    required Location type,
+  }) async =>
+      await _supertypes[subtype] ??
+      (await _supertypesOfSubtypes[type])[subtype];
 
   /// Returns the members named [name] that [member] overrides and that
   /// override it, and those that a subtype of its type inherits along with
   /// it, as `Both` inherits both `+` in
   /// `abstract class Both implements Left, Right {}`. A member of an extension
-  /// has none.
-  Future<List<Location>> relatedTo(Location member, MemberName name) async {
+  /// has none. Returns `null` when the supertypes of a subtype are unknown.
+  Future<List<Location>?> relatedTo(Location member, MemberName name) async {
     final type = await _typeDeclaring(member);
     if (type == null) {
       return const [];
     }
-    return [
-      ...await _membersInSupertypes(type, name),
-      for (final subtype in await _subtypes[type]) ...[
-        ...await _declaredMembers(subtype, name),
-        ...await _membersInSupertypes(subtype, name),
-      ],
-    ];
+    final related = await _membersIn(await _supertypes[type] ?? const {}, name);
+    for (final subtype in await _subtypes[type]) {
+      final supertypes = await _supertypesOf(subtype, type: type);
+      if (supertypes == null) {
+        return null;
+      }
+      related
+        ..addAll(await _declaredMembers(subtype, name))
+        ..addAll(await _membersIn(supertypes, name));
+    }
+    return related;
   }
 
   /// Returns the members named [name] that [member] overrides.
@@ -104,7 +134,7 @@ final class HierarchyLookup {
     if (type == null) {
       return const [];
     }
-    return await _membersInSupertypes(type, name);
+    return await _membersIn(await _supertypes[type] ?? const {}, name);
   }
 
   /// Returns the type that declares [member].
@@ -124,8 +154,8 @@ final class HierarchyLookup {
   ///
   /// The reference search of a member already covers the members that it
   /// overrides and that override it, so the supertypes and subtypes of [type]
-  /// are left out.
-  Future<Set<Location>> inheritedAlongWith(
+  /// are left out. Returns `null` when the supertypes of a subtype are unknown.
+  Future<Set<Location>?> inheritedAlongWith(
     Location type,
     MemberName name,
   ) async {
@@ -133,24 +163,23 @@ final class HierarchyLookup {
     if (subtypes.isEmpty) {
       return const {};
     }
-    final hierarchy = {type, ...subtypes, ...await _supertypes[type]};
-    return {
-      for (final subtype in subtypes)
-        for (final other in await _supertypes[subtype])
-          if (!hierarchy.contains(other))
-            ...await _declaredMembers(other, name),
-    };
+    final hierarchy = {type, ...subtypes, ...?await _supertypes[type]};
+    final members = <Location>{};
+    for (final subtype in subtypes) {
+      final supertypes = await _supertypesOf(subtype, type: type);
+      if (supertypes == null) {
+        return null;
+      }
+      members.addAll(await _membersIn(supertypes.difference(hierarchy), name));
+    }
+    return members;
   }
 
-  /// Returns the members named [name] that the supertypes of [type] declare,
-  /// the direct and the indirect ones.
-  Future<List<Location>> _membersInSupertypes(
-    Location type,
+  /// Returns the members named [name] that [types] declare.
+  Future<List<Location>> _membersIn(
+    Set<Location> types,
     MemberName name,
-  ) async => [
-    for (final supertype in await _supertypes[type])
-      ...await _declaredMembers(supertype, name),
-  ];
+  ) async => [for (final type in types) ...await _declaredMembers(type, name)];
 
   /// Returns the members named [name] that [type] declares.
   Future<Iterable<Location>> _declaredMembers(
@@ -158,4 +187,9 @@ final class HierarchyLookup {
     MemberName name,
   ) async =>
       name.declaredBy(type, await _client.documentSymbol(.parse(type.uri)));
+}
+
+extension on TypeHierarchyItem {
+  /// The location of the type's name.
+  Location get location => .new(uri: uri, range: selectionRange);
 }

@@ -18,6 +18,7 @@ import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/logged_errors.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/lsp/server_version.dart';
 import 'package:ciach/src/lsp/start_folder.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
@@ -211,7 +212,7 @@ class LspClient {
       ),
     );
     _semanticTokensLegend = .fromCapabilities(result.capabilities.toJson());
-    _serverVersion = result.serverInfo?.version?.let(_parsedVersion);
+    _serverVersion = result.serverInfo?.version?.let(parsedVersion);
     if (startFolder == null) {
       return;
     }
@@ -665,6 +666,17 @@ class LspClient {
     return result ?? const [];
   }
 
+  /// The direct subtypes of [item], via `typeHierarchy/subtypes`.
+  Future<List<lsp.TypeHierarchyItem>> subtypes(
+    lsp.TypeHierarchyItem item,
+  ) async {
+    final result = await _guard(
+      lsp.RequestMethod.subtypes.value,
+      () => _client.server.typeHierarchy.subtypes(.new(item: item)),
+    );
+    return result ?? const [];
+  }
+
   /// Returns every supertype of [item], the direct and the indirect ones.
   /// They are requested once for each type, until [didOpen] or [didChange]
   /// gives a document new content.
@@ -739,15 +751,5 @@ class LspClient {
       _process.kill(.sigkill);
     }
     _startFolder?.delete();
-  }
-}
-
-/// Returns [version] parsed, or `null` when it isn't a semantic version, such
-/// as `3.14`.
-Version? _parsedVersion(String version) {
-  try {
-    return .parse(version);
-  } on FormatException {
-    return null;
   }
 }
