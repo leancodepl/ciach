@@ -499,10 +499,10 @@
   with `--report-tojson`. ([#17](https://github.com/leancodepl/ciach/pull/17))
 - Add `--generated-suffix` (repeatable) to treat extra filename suffixes as
   generated, on top of the built-in set (`*.g.dart`, `*.freezed.dart`, …).
-  ([#250](https://github.com/leancodepl/ciach/pull/250))
+  ([#13](https://github.com/leancodepl/ciach/pull/13))
 - Open generated files during analysis so a declaration referenced only from
   generated code is no longer misreported as unused.
-  ([#250](https://github.com/leancodepl/ciach/pull/250))
+  ([#13](https://github.com/leancodepl/ciach/pull/13))
 - Fix `--remove` corrupting compact single-line enums (`enum E { a, b, c }`)
   when removing one or more values.
   ([#11](https://github.com/leancodepl/ciach/pull/11))
