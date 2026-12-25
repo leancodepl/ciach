@@ -7,7 +7,10 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:io';
+
 import 'package:ciach/ciach.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/dart_analyze.dart';
@@ -96,6 +99,85 @@ void main() {
       },
     );
   });
+
+  test(
+    'removes the arguments of calls inside an interpolated string',
+    () async {
+      final root = writeTempPackage('parameters', {
+        'lib/a.dart': r'''
+String only(int unused) => 'only';
+String first(int unused, int x) => '$x';
+String middle(int x, int unused, int y) => '$x$y';
+String last(int x, int unused) => '$x';
+String named(int x, {int unused = 1}) => '$x';
+String negative(int x, int unused) => '$x';
+String outer(String x, int unused) => x;
+String inner(int unused) => 'inner';
+String multiline(int x, int unused) => '$x';
+String adjacent(int unused) => 'adjacent';
+String constant(int x, Duration unused) => '$x';
+String sideEffect(int x, int unused) => '$x';
+''',
+        'bin/main.dart': r'''
+import 'package:parameters/a.dart';
+
+int next() => 1;
+
+void main() {
+  final name = 'x';
+  print('${only(1)}');
+  print('a${first(1, 2)}b $name');
+  print("${middle(1, 2, 3)}");
+  print('${last(1, 2)}, 2)');
+  print('${named(1, unused: 2)}');
+  print('${negative(1, -2)}');
+  print('${outer('${inner(1)}', 2)}');
+  print("""
+${multiline(
+    1,
+    2,
+  )}
+""");
+  print('a' 'b ${adjacent(1)}' r'${adjacent(1)}');
+  print('${constant(1, const Duration(seconds: 2))}');
+  print('${sideEffect(1, next())}');
+}
+''',
+      }).path;
+      final unused = (await Ciach(
+        .new(rootPath: root, kinds: const {parameterKind}),
+      ).run()).unused;
+
+      removeDeclarations(unused, root);
+
+      expect(File(p.join(root, 'bin/main.dart')).readAsStringSync(), r'''
+import 'package:parameters/a.dart';
+
+int next() => 1;
+
+void main() {
+  final name = 'x';
+  print('${only()}');
+  print('a${first(2)}b $name');
+  print("${middle(1, 3)}");
+  print('${last(1)}, 2)');
+  print('${named(1)}');
+  print('${negative(1)}');
+  print('${outer('${inner()}')}');
+  print("""
+${multiline(
+    1,
+  )}
+""");
+  print('a' 'b ${adjacent()}' r'${adjacent(1)}');
+  print('${constant(1)}');
+  print('${sideEffect(1, next())}');
+}
+''');
+      final analysis = await dartAnalyze(root);
+      expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
+    },
+  );
 
   test(
     'keeps the parameters that the variants of a conditional import share',

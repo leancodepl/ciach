@@ -13,7 +13,8 @@
   now.
   ([#217](https://github.com/leancodepl/ciach/pull/217))
 - Report optional parameters that no call passes. `--remove` keeps them.
-  ([#218](https://github.com/leancodepl/ciach/pull/218))
+  ([#218](https://github.com/leancodepl/ciach/pull/218),
+  [#240](https://github.com/leancodepl/ciach/pull/240))
 - Stop reporting an unused parameter that an interface of a subclass needs.
   ([#218](https://github.com/leancodepl/ciach/pull/218))
 - Fix a scan waiting two minutes for a file that it doesn't cover.
@@ -55,6 +56,9 @@
 - Fix `--remove` deleting used code in a package that was scanned before at
   another path, such as another git worktree.
   ([#238](https://github.com/leancodepl/ciach/pull/238))
+- `--remove` now also deletes an unused parameter when a call that passes it is
+  inside a string, such as `'${greet('Ann', 1)}'`.
+  ([#240](https://github.com/leancodepl/ciach/pull/240))
 
 ## 0.8.0
 

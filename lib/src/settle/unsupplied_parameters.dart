@@ -78,16 +78,21 @@ final class UnsuppliedParameters {
     OptionalParameters function,
   ) async {
     final (:owner, :parameters, :calls) = function;
-    final arguments = _sources.argumentsOfAll(calls);
-    if (arguments == null) {
-      return const [];
-    }
+    // `null` where the arguments of a call can't be read.
+    final arguments = [
+      for (final call in calls)
+        (
+          names: _sources.argumentNamesOf(call),
+          positionalCount: _sources.argumentsOf(call)?.positional.length,
+        ),
+    ];
     final unsupplied = parameters
         .where(
-          (parameter) => arguments.none(
+          (parameter) => arguments.every(
             (call) => parameter.isNamed
-                ? call.named.containsKey(parameter.label)
-                : call.positional.length > parameter.index,
+                ? call.names?.contains(parameter.label) == false
+                : (call.positionalCount ?? parameter.index + 1) <=
+                      parameter.index,
           ),
         )
         .toList();
