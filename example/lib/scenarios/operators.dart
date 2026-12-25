@@ -125,12 +125,6 @@ class Version {
   bool operator >=(Version other) => major >= other.major;
 }
 
-extension Repeat on List<String> {
-  List<String> operator *(int times) => [
-    for (var i = 0; i < times; i++) ...this,
-  ];
-}
-
 enum Level {
   low,
   high;

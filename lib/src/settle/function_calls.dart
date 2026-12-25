@@ -121,16 +121,18 @@ final class FunctionCalls {
   /// another type, as `Both` inherits `Right.method` along with `Left.method`
   /// in `class Both extends Right implements Left {}`. A call of
   /// `Left.method` can then run [owner], and `Both` compiles only while the
-  /// two signatures match.
+  /// two signatures match. Also true when the supertypes of a subtype are
+  /// unknown.
   Future<bool> _isInheritedAlongWithAnother(Candidate owner) async =>
       owner.isClassOrMixinMember &&
-      (await _hierarchies.inheritedAlongWith(
-        .new(
-          uri: owner.uri.toString(),
-          range: owner.containerSymbol!.selectionRange,
-        ),
-        .of(owner.symbol),
-      )).isNotEmpty;
+      ((await _hierarchies.inheritedAlongWith(
+            .new(
+              uri: owner.uri.toString(),
+              range: owner.containerSymbol!.selectionRange,
+            ),
+            .of(owner.symbol),
+          ))?.isNotEmpty ??
+          true);
 
   /// Whether the class of the constructor [owner] is the superclass of a
   /// mixin application class, as `A` is in `class B = A with M;`. `B` gets a

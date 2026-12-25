@@ -92,6 +92,10 @@ void main() {
         element('EXTENSION', 'extension on List<T>').isUnnamedExtension,
         isTrue,
       );
+      expect(
+        element('EXTENSION', '<unnamed extension>').isUnnamedExtension,
+        isTrue,
+      );
     });
 
     test('a named extension, or another kind, is not one', () {
