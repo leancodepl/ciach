@@ -58,6 +58,10 @@ final class Directive {
   bool get keepsFile =>
       isAnnotated || keyword == 'export' || (keyword == 'part' && !isPartOf);
 
+  /// Whether it is an `import … deferred as …`, whose prefix has uses that name
+  /// no declaration, such as `prefix.loadLibrary()`.
+  bool get isDeferred => isImport && _deferred.hasMatch(body);
+
   /// Whether it has an `if (…)` clause.
   bool get isConditional => _condition.hasMatch(body);
 
@@ -239,4 +243,6 @@ final _identifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
 final _partOf = RegExp(r'^of\b');
 
 /// The parenthesized condition of an `if` clause.
+final _deferred = RegExp(r'\bdeferred\s+as\b');
+
 final _condition = RegExp(r'\bif\s*\([^)]*\)');
