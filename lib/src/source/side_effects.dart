@@ -25,9 +25,9 @@ extension SideEffects on SourceIndex {
   ///   literals, such as `<int>[1, 2]`
   ///
   /// A set or a map calls `hashCode` on its elements, so a parameter in one
-  /// can run code. Reading a variable or a getter can run code too, and the server doesn't tell
-  /// a constant from them. Needs the selection ranges at [effectProbesIn] of
-  /// [expression].
+  /// can run code. Reading a variable or a getter can run code too, and the
+  /// server doesn't tell a constant from them. Needs the selection ranges at
+  /// [effectProbesIn] of [expression].
   bool hasNoSideEffect(String path, Range expression) {
     final tokens = semanticTokens(path)
         ?.between(expression.start, expression.end)
