@@ -39,6 +39,19 @@ final class ThroughAlias extends AliasedStruct {
   external int value;
 }
 
+/// `external` getters and setters declare fields too.
+final class Accessors extends ffi.Struct {
+  @ffi.Int32()
+  external int get width;
+  external set width(int value);
+
+  @ffi.Int32()
+  external int get height;
+
+  @ffi.Int32()
+  external int depth;
+}
+
 /// Only the unread field of [Outer] names it.
 final class Inner extends ffi.Struct {
   @ffi.Int32()
@@ -97,6 +110,7 @@ int useStructs(
   return pixel.ref.alpha +
       ffi.sizeOf<Bits>() +
       ffi.sizeOf<ThroughAlias>() +
+      ffi.sizeOf<Accessors>() +
       ffi.sizeOf<Outer>() +
       callback.address +
       Lookalike().hashCode;

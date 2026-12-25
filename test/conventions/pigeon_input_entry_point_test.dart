@@ -163,9 +163,7 @@ void main() {
           ('send', SymbolKind.method),
           ('Message', SymbolKind.constructor),
         ])
-          members.any(
-            (kept) => kept.selection.includes(symbol(name, kind: kind)),
-          ),
+          members.any((kept) => kept.selection.includes(member(name, kind))),
       ],
       [true, true, true, true],
     );

@@ -132,7 +132,9 @@ final class KeptDeclarations {
     final reason =
         rule?.reasonFor(declaration) ??
         containerMembers
-            .firstWhereOrNull((members) => members.selection.includes(symbol))
+            .firstWhereOrNull(
+              (members) => members.selection.includes(declaration),
+            )
             ?.reason;
     if (reason == null) {
       return false;

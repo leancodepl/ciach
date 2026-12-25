@@ -30,3 +30,25 @@ ResolvedDeclaration declarationAt(
   inEnum: inEnum,
   annotationClasses: annotationClasses,
 );
+
+/// The member called [name] of a class, with [keywords] before its name.
+ResolvedDeclaration member(
+  String name,
+  SymbolKind kind, {
+  List<String> keywords = const [],
+}) => .new(
+  relativePath: 'lib/a.dart',
+  symbol: symbol(name, kind: kind),
+  container: 'Container',
+  tokensBeforeName: [
+    for (final keyword in keywords)
+      .new(
+        line: 0,
+        character: 0,
+        length: keyword.length,
+        type: 'keyword',
+        modifiers: const {},
+        text: keyword,
+      ),
+  ],
+);

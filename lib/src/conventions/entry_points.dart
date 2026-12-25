@@ -278,23 +278,28 @@ enum MemberSelection {
   /// exports to JavaScript.
   publicMembers,
 
-  /// The fields, which define the memory layout of an FFI struct.
-  fields,
+  /// The fields that define the memory layout of an FFI struct. An `external`
+  /// getter or setter declares such a field too.
+  structFields,
 
   /// The methods that `defineReflectiveTests` runs, such as `test_parses` and
   /// `setUp`.
   reflectiveTestMethods;
 
   /// Whether [member] is one of the selected members.
-  bool includes(DocumentSymbol member) => switch (this) {
-    allMembers => true,
-    fields => member.kind == .field,
-    _ when isPrivateName(member.name) => false,
-    publicMethods => member.kind == .method,
-    publicMembers => member.kind != .constructor,
-    reflectiveTestMethods =>
-      member.kind == .method && isReflectiveTestMethod(member.name),
-  };
+  bool includes(ResolvedDeclaration member) {
+    final DocumentSymbol(:name, :kind) = member.symbol;
+    return switch (this) {
+      allMembers => true,
+      structFields =>
+        kind == .field ||
+            kind == .property && member.keywords.contains('external'),
+      _ when isPrivateName(name) => false,
+      publicMethods => kind == .method,
+      publicMembers => kind != .constructor,
+      reflectiveTestMethods => kind == .method && isReflectiveTestMethod(name),
+    };
+  }
 }
 
 /// A kind of request that a rule needs the analysis server to answer before

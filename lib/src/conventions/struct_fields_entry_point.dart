@@ -17,7 +17,7 @@ final class StructFieldsEntryPoint extends EntryPoint {
 
   @override
   KeptMembers get members =>
-      const .new(.fields, 'part of the memory layout of an FFI struct');
+      const .new(.structFields, 'part of the memory layout of an FFI struct');
 
   @override
   Set<ServerLookup> get lookups => const {.structs};

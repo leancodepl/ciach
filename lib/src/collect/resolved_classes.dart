@@ -118,7 +118,7 @@ final class ResolvedClasses {
           (s) =>
               s.kind == .class$ &&
               _hasKeyword(tokens, s, const {'external'}) &&
-              _hasSupertypeClause(tokens, s),
+              _hasKeyword(tokens, s, const {'extends'}),
         ))
           _resolveStruct(client, path, symbol),
     ]);
@@ -222,8 +222,8 @@ final class ResolvedClasses {
     try {
       final items = await client.typeHierarchyItems(File(path).uri, name);
       final supertypes = (await Future.wait(
-        items.map(client.allSupertypes),
-      )).flattened.where((type) => type.name != 'Object');
+        items.map(client.supertypes),
+      )).flattened;
       final packages = await Future.wait([
         for (final type in supertypes)
           if (const {'Struct', 'Union'}.contains(type.name))
@@ -231,9 +231,10 @@ final class ResolvedClasses {
                 .hover(.parse(type.uri), type.selectionRange.start)
                 .then((hover) => hover?.let(declaringPackageIn)),
       ]);
-      // The server lists no supertype that it can't resolve, and names no
-      // package when it doesn't know it.
+      // The server lists `Object` in place of a superclass that it can't
+      // resolve.
       if (supertypes.isEmpty ||
+          supertypes.any((type) => type.name == 'Object') ||
           packages.any((package) => package == null || package == 'dart:ffi')) {
         _structs.add((path, name));
       }

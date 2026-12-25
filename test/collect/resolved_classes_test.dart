@@ -366,6 +366,10 @@ final class Overlay extends ffi.Union { external ffi.Pointer<ffi.Void> a; }
 
 final class Unresolved extends Missing { external int a; }
 
+final class PartlyResolved extends Missing implements Plain { external int a; }
+
+class Plain {}
+
 base class Struct {}
 
 base class Lookalike extends Struct { external int a; }
@@ -380,7 +384,7 @@ class Shown extends Struct { int a = 1; }
           for (final symbol in symbols)
             if (resolved.isStruct(path, symbol)) symbol.name,
         },
-        {'Exported', 'Aliased', 'Overlay', 'Unresolved'},
+        {'Exported', 'Aliased', 'Overlay', 'Unresolved', 'PartlyResolved'},
       );
     },
   );
