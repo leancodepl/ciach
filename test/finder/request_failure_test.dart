@@ -213,6 +213,33 @@ void main() => print(Mix(1));
   );
 
   test(
+    'keeps a type that only clauses name when the server cannot find its supertypes',
+    () async {
+      write('a.dart', '''
+mixin Mid {}
+mixin Unused {}
+class A with Mid, Unused {}
+void main() => print(A());
+''');
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(
+            method: 'textDocument/prepareTypeHierarchy',
+          ),
+        ),
+      ).run();
+
+      expect(result.unused.map((d) => d.name), ['Unused']);
+      expect(
+        result.problems.map((problem) => (problem.name, problem.location)),
+        [('Mid', 'lib/a.dart:1:7')],
+      );
+    },
+  );
+
+  test(
     'keeps the fields of a class that may be an FFI struct when the server cannot find its supertypes',
     () async {
       write('a.dart', '''

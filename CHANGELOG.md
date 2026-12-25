@@ -63,6 +63,9 @@
 - Fix `--remove` deleting unused fields of FFI structs, which changed the memory
   layout that native code expects.
   ([#242](https://github.com/leancodepl/ciach/pull/242))
+- Fix `--remove` deleting an interface or mixin that connects a class to a
+  supertype that is still used, as `Mid` does in `class Mid implements Base {}`.
+  ([#243](https://github.com/leancodepl/ciach/pull/243))
 
 ## 0.8.0
 
