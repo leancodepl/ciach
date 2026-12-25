@@ -79,6 +79,30 @@ void main() {
     });
   });
 
+  test(
+    'an extension that only doc comments mention is doc-only unless a member is used',
+    () async {
+      final result = await runFinder(
+        include: const ['lib/scenarios/doc_only_extensions.dart'],
+        exclude: const [],
+      );
+
+      expect(result.docOnly.map((d) => d.qualifiedName), [
+        'LinkedWithDeadMembers',
+        'LinkedWithLinkedMember',
+        'LinkedWithLinkedMember.linked',
+        'LinkedEmpty',
+        'LinkedNamesake.LinkedWithUse',
+      ]);
+      expect(result.unused.map((d) => d.qualifiedName), [
+        'LinkedWithUse.stale',
+        'LinkedWithDeadMembers.first',
+        'LinkedWithDeadMembers.second',
+        'useLinkedExtensions',
+      ]);
+    },
+  );
+
   const extensionFixture = [
     'lib/scenarios/extensions_emptied.dart',
     'lib/scenarios/extensions_emptied_uses.dart',

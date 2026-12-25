@@ -433,10 +433,11 @@ final class Settler {
           );
           unused.add(finding);
           candidateOf[finding] = i;
-        // A doc-only type reported once instead of its members, or one of its
-        // members: [WholeTypes.report] reports the type.
+        // An extension with a used member is used. A doc-only type is reported
+        // once, without its members, by [WholeTypes.report].
         case .docOnly
-            when reportOnlyTypes.containsKey(candidate.key) ||
+            when safety.isUsedExtension(candidate) ||
+                reportOnlyTypes.containsKey(candidate.key) ||
                 reportOnlyTypes.containsKey(candidate.containerKey):
           break;
         case .docOnly:
