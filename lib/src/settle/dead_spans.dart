@@ -65,7 +65,7 @@ final class DeadSpans {
   bool covers(String path, Position position) =>
       ownerOf(path, position) != null;
 
-  /// [refs] less the ones inside these spans.
+  /// Returns [refs] without the ones inside these spans.
   List<Location> liveAmong(List<Location> refs) => isEmpty
       ? refs
       : refs
