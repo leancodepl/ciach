@@ -139,9 +139,9 @@ final class ReferenceFetch {
 
   /// [candidates] and [refs], with the uses that the reference query misses
   /// added: the implicit uses of each `call` method, and the uses of each
-  /// operator. An operator whose uses can't be found, such as `==`, is left
-  /// out, and so is every `call` method or operator when its lookup fails, so
-  /// that they are never reported.
+  /// operator. A `call` method or an operator whose uses can't be found, such
+  /// as `==`, is left out, so that it is never reported. When a lookup fails,
+  /// all of its methods or operators are left out.
   Future<FetchedReferences> withImplicitUses(
     LspClient client,
     List<Candidate> candidates,
@@ -153,6 +153,7 @@ final class ReferenceFetch {
         client: client,
         sources: _sources,
         calls: candidates.where((c) => c.symbol.isCallMethod).toList(),
+        analysisRoot: analysisRoot,
         concurrency: options.concurrency,
       ),
       ...?await findOperatorUses(

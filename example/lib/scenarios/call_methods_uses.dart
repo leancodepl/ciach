@@ -1,6 +1,6 @@
 // Uses for the `call` method fixture: each `call` in
 // scenarios/call_methods.dart is used here in one form, except
-// `NeverCalled.call`, `UnusedStaticCall.call` and
+// `NeverCalled.call`, `UnusedStaticCall.call`, `NeverCalledBase.call` and
 // `OnlyCalledFromDeadCode.call`, which only dead code calls.
 
 import 'package:sample_pkg/scenarios/call_methods.dart';
@@ -31,4 +31,16 @@ void main() {
   print(NamedParameter()(x: 1));
   print(StaticCall.call());
   print([NeverCalled(), OnlyCalledFromDeadCode(), UnusedStaticCall]);
+  print(InvokedOverride()(1));
+  final int Function(int) tornOffOverride = TornOffOverride();
+  print(tornOffOverride);
+  print(OverrideWithoutAnnotation()(1));
+  print(Both()());
+  print(NeverCalledOverride());
+  print(CallReturningCallable()(1)(2));
+  final inferred = CallReturningInferred()(1);
+  print(inferred(2));
+  CascadeHolder()
+    ..held(1)
+    ..held(2);
 }

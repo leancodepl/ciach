@@ -15,7 +15,7 @@ library;
 import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/fetch/operator_hierarchies.dart';
+import 'package:ciach/src/fetch/override_hierarchies.dart';
 import 'package:ciach/src/fetch/unsaved_changes.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
@@ -56,9 +56,11 @@ Future<Map<Candidate, List<Location>>?> findOperatorUses({
     'Looking up the uses of ${plural(operators.length, 'operator', 'operators')}…',
   );
   try {
-    final hierarchies = await operatorHierarchies(
+    final hierarchies = await overrideHierarchies(
       client,
-      operators,
+      // Skipping `==` here saves the requests that would only reach
+      // `Object.==`, which every `==` overrides.
+      operators.where((o) => o.symbol.name != '==').toList(),
       analysisRoot: analysisRoot,
       concurrency: concurrency,
     );
@@ -75,19 +77,14 @@ Future<Map<Candidate, List<Location>>?> findOperatorUses({
 /// search finds.
 Future<Map<Candidate, List<Location>>> _usesFromReferences(
   LspClient client,
-  List<OperatorHierarchy> hierarchies,
+  List<OverrideHierarchy> hierarchies,
   int concurrency,
 ) async {
   final usesByHierarchy = await mapPooled(
     hierarchies,
     concurrency,
-    (hierarchy) async => (
-      hierarchy: hierarchy,
-      uses: [
-        for (final member in hierarchy.members)
-          ...await client.references(.parse(member.uri), member.range.start),
-      ],
-    ),
+    (hierarchy) async =>
+        (hierarchy: hierarchy, uses: await hierarchy.referencesFrom(client)),
   );
   return {
     for (final (:hierarchy, :uses) in usesByHierarchy)
@@ -100,7 +97,7 @@ Future<Map<Candidate, List<Location>>> _usesFromReferences(
 Future<Map<Candidate, List<Location>>> _usesFromErrors(
   LspClient client,
   SourceIndex sources,
-  List<OperatorHierarchy> hierarchies,
+  List<OverrideHierarchy> hierarchies,
 ) async {
   final renamedContentOf = {
     for (final hierarchy in hierarchies)
