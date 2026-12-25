@@ -9,6 +9,8 @@ import 'package:sample_pkg/scenarios/local_functions.dart';
 import 'package:sample_pkg/scenarios/overrides.dart';
 import 'package:sample_pkg/scenarios/overrides_impl.dart';
 import 'package:sample_pkg/scenarios/overrides_static.dart';
+import 'package:sample_pkg/scenarios/redirecting_factories.dart';
+import 'package:sample_pkg/scenarios/redirecting_factories_targets.dart';
 import 'package:sample_pkg/scenarios/self_references.dart';
 import 'package:sample_pkg/scenarios/serialization.dart';
 import 'package:sample_pkg/scenarios/transitive.dart';
@@ -57,6 +59,24 @@ void main() {
   print([Dial(), Spigot(), const Meter(1), Pair()]);
   print(Mixed().live);
   print(useStaticSubclass());
+
+  // Calls every redirecting factory except `RedirectingClass.dead`.
+  print([
+    RedirectingClass.unnamed(1, 2),
+    RedirectingClass.implicit(),
+    RedirectingClass.named(),
+    RedirectingClass.prefixed(),
+    RedirectingClass.generic(),
+    RedirectingClass.alias(),
+    RedirectingClass.implemented(),
+    RedirectingClass.commented(),
+    RedirectingClass.mixedIn(),
+    RedirectingClass.mixedInUnnamed(1),
+    RedirectingClass.primary(1),
+    RedirectingClass.sameNameAlias(),
+    ImplementingClass(),
+    RedirectingExtensionType.other(1),
+  ]);
 
   // References ReferencedAsTypeOnly as a *type* only (never constructs it), so
   // the class stays USED while its constructor is reported unused.

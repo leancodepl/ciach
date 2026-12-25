@@ -40,6 +40,9 @@
 - Fix `--remove` breaking the build by deleting every value of an enum that the
   remaining code still uses.
   ([#233](https://github.com/leancodepl/ciach/pull/233))
+- Fix `--remove` deleting a class that only a redirecting factory in another
+  file, such as `factory Shape() = Circle;`, uses.
+  ([#234](https://github.com/leancodepl/ciach/pull/234))
 
 ## 0.8.0
 
