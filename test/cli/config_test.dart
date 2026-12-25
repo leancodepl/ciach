@@ -78,8 +78,9 @@ dart: /sdk/bin/dart
 
       expect(resolved.rootPath, 'packages/app');
       expect(resolved.analysisRootPath, '.');
+      // The globs are held relative to the package root, which is ciach's here.
       expect(resolved.includePublic, isFalse);
-      expect(resolved.exportedPackages, ['packages/shared']);
+      expect(resolved.exportedPackages, ['packages/app/packages/shared']);
       expect(resolved.includeGenerated, isTrue);
       expect(resolved.projectConfig, isFalse);
       expect(resolved.unusedTranslations, isFalse);
