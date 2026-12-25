@@ -64,6 +64,7 @@ import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:ciach/src/workspace/path_dependents.dart';
 import 'package:ciach/src/workspace/public_api.dart';
+import 'package:ciach/src/workspace/server_cache.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 
@@ -285,7 +286,10 @@ class Ciach {
       }
       await client.initialize(
         Directory(analysisRoot).uri,
-        analysisOptions: analysisOptions,
+        unsavedEdits: {
+          ...analysisOptions,
+          ...editsWithPath(rootPath: rootPath, analysisRoot: analysisRoot),
+        },
       );
       _log.info('Waiting for initial analysis to complete…');
       await client.waitForAnalysisComplete();
@@ -503,7 +507,7 @@ class Ciach {
     if (content == null) {
       return false;
     }
-    client.didOpen(File(path).uri, content);
+    client.ensureOpen(File(path).uri, content);
     _sources.cacheLines(path, content.split('\n'));
     if (checkEmpty && isDirectiveOnly(content)) {
       _directiveOnly.add(path);

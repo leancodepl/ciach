@@ -52,6 +52,9 @@
 - Fix `--remove` deleting a constructor that code uses only through a class such
   as `class Mix = Base with M;`.
   ([#237](https://github.com/leancodepl/ciach/pull/237))
+- Fix `--remove` deleting used code in a package that was scanned before at
+  another path, such as another git worktree.
+  ([#238](https://github.com/leancodepl/ciach/pull/238))
 
 ## 0.8.0
 

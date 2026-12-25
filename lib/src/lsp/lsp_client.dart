@@ -94,6 +94,9 @@ class LspClient {
   /// The version of each open document, raised by every [didChange].
   final _versions = <String, int>{};
 
+  /// The files that [initialize] sent with content that isn't on disk.
+  final _editedUris = <String>{};
+
   /// The document that [didChange] changed last.
   Uri? _lastChanged;
 
@@ -170,18 +173,16 @@ class LspClient {
 
   /// Performs the `initialize` / `initialized` handshake for [rootUri].
   ///
-  /// [analysisOptions] maps a path to the content the server uses instead of
-  /// the file on disk, for this session only. The server reads analysis
-  /// options when it sets up a folder. So with [analysisOptions], the server
-  /// starts in a [StartFolder], gets the new content, and only then gets
-  /// [rootUri].
+  /// [unsavedEdits] maps a path to the content the server uses instead of the
+  /// file on disk, for this session only; [ensureOpen] keeps that content. The
+  /// server reads analysis options and package configs when it sets up a
+  /// folder. So with [unsavedEdits], the server starts in a [StartFolder], gets
+  /// the new content, and only then gets [rootUri].
   Future<void> initialize(
     Uri rootUri, {
-    Map<String, String> analysisOptions = const {},
+    Map<String, String> unsavedEdits = const {},
   }) async {
-    final startFolder = analysisOptions.isEmpty
-        ? null
-        : _startFolder = .create();
+    final startFolder = unsavedEdits.isEmpty ? null : _startFolder = .create();
     _awaitingAnalysis = startFolder != null;
     final startUri = (startFolder?.uri ?? rootUri).toString();
     final result = await _guard(
@@ -213,12 +214,14 @@ class LspClient {
     if (startFolder == null) {
       return;
     }
-    for (final MapEntry(key: path, value: text) in analysisOptions.entries) {
+    for (final MapEntry(key: path, value: text) in unsavedEdits.entries) {
+      final uri = File(path).uri.toString();
+      _editedUris.add(uri);
       _client.server.textDocument.didOpen(
         .new(
           textDocument: .new(
-            uri: File(path).uri.toString(),
-            languageId: .yAML,
+            uri: uri,
+            languageId: path.endsWith('.dart') ? .dart : .yAML,
             version: 1,
             text: text,
           ),
@@ -463,7 +466,8 @@ class LspClient {
 
   /// Opens [uri] with [text], unless it is open already.
   void ensureOpen(Uri uri, String text) {
-    if (!_versions.containsKey(uri.toString())) {
+    final key = uri.toString();
+    if (!_versions.containsKey(key) && !_editedUris.contains(key)) {
       didOpen(uri, text);
     }
   }
