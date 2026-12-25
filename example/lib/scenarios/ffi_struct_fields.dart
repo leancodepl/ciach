@@ -17,7 +17,10 @@ final class Pixel extends ffi.Struct {
   external int blue;
 
   @ffi.Uint8()
-  external int alpha;
+  external int alpha, padding;
+
+  /// Not part of the memory layout.
+  static const channels = 4;
 
   bool get isBlack => red == 0 && green == 0;
 
