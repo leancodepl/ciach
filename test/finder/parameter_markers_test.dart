@@ -188,6 +188,30 @@ void main() {
     expect(result.warnings, isEmpty);
   });
 
+  test('a marker keeps a parameter after a default value with `<`', () async {
+    final result = await scan(
+      '''
+int flags(
+  int a, {
+  int shifted = 1 << 3,
+  bool less = 1 < 2,
+  Map<int, int> map = const <int, int>{},
+  // ciach:ignore
+  int? kept,
+  int? reported,
+}) => less ? a + shifted : map.length;
+''',
+      '''
+void main() => print(
+  flags(1, shifted: 1, less: true, map: {}, kept: 1, reported: 1),
+);
+''',
+    );
+
+    expect(result.unused, {'flags.reported'});
+    expect(result.warnings, isEmpty);
+  });
+
   test('a marker that keeps no parameter gives a warning', () async {
     final result = await scan('''
 class Point {

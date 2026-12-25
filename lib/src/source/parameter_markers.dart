@@ -59,22 +59,21 @@ extension ParameterMarkers on SourceIndex {
     final starts = <int, ({int line, bool isOptional})>{};
     var isOptional = false;
     var isStart = true;
+    var inDefaultValue = false;
     var line = 0;
     var i = list + 1;
     while ((i = skipCommentsAndWhitespace(code, i)) < end) {
       if (isStart) {
         line = _lineWithDocComment(path, i);
+        inDefaultValue = false;
       }
       final char = code[i];
+      inDefaultValue |= char == '=';
       final opensOptional = isStart && (char == '{' || char == '[');
       isOptional |= opensOptional;
       isStart = opensOptional || char == ',';
       starts[i] = (line: line, isOptional: isOptional);
-      i = isStart
-          ? i + 1
-          : stringLiteralEnd(code, i) ??
-                ('([{<'.contains(char) ? bracketsEnd(code, i) : null) ??
-                i + 1;
+      i = isStart ? i + 1 : _skipAt(code, i, inDefaultValue: inDefaultValue);
     }
     return starts;
   }
@@ -88,4 +87,14 @@ extension ParameterMarkers on SourceIndex {
     }
     return line;
   }
+}
+
+/// The index just past the string or the brackets that open at [offset] in
+/// [code], or past the character there. A `<` in a default value can be an
+/// operator, as in `int a = 1 << 3`, so it opens nothing.
+int _skipAt(String code, int offset, {required bool inDefaultValue}) {
+  final brackets = inDefaultValue ? '([{' : '([{<';
+  return stringLiteralEnd(code, offset) ??
+      (brackets.contains(code[offset]) ? bracketsEnd(code, offset) : null) ??
+      offset + 1;
 }
