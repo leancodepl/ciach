@@ -101,7 +101,7 @@
   ([#251](https://github.com/leancodepl/ciach/pull/251))
 - With a format other than `text`, print the summary of `--remove` to stderr, so
   that stdout holds only the report.
-  ([#000](https://github.com/leancodepl/ciach/pull/000))
+  ([#252](https://github.com/leancodepl/ciach/pull/252))
 
 ## 0.8.0
 
