@@ -4,8 +4,10 @@
  *   harness: Claude Code
  */
 
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 
 import 'dart_executable.dart';
@@ -58,7 +60,7 @@ import 'dart:async';
 
 import '${File('test/support/server_messages.dart').absolute.uri}';
 
-void main(List<String> args) {
+void main() {
   var requests = 0;
   var idle = false;
   serve((message) {
@@ -69,8 +71,7 @@ void main(List<String> args) {
           'id': id,
           'result': {
             'capabilities': <String, Object?>{},
-            if (args.isNotEmpty)
-              'serverInfo': {'name': 'fake', 'version': args.first},
+            'serverInfo': ${jsonEncode(version?.let((version) => {'name': 'fake', 'version': version}))},
           },
         });
       case 'textDocument/references':
@@ -80,5 +81,5 @@ $onReferences
   });
 }
 ''');
-  return writeDartProxy(dir, server.path, arguments: [?version]);
+  return writeDartProxy(dir, server.path);
 }

@@ -18,15 +18,15 @@ String writeDartExecutable(Directory directory, String script) {
 }
 
 /// Writes a `dart` executable to [directory] that runs the Dart [program] with
-/// [arguments], or else with its own arguments, and returns its path.
+/// [arguments] and then its own arguments, and returns its path.
 String writeDartProxy(
   Directory directory,
   String program, {
-  List<String>? arguments,
+  List<String> arguments = const [],
 }) {
-  final passed = arguments?.map((argument) => '"$argument"').join(' ');
-  return writeDartExecutable(
-    directory,
-    'exec "${Platform.resolvedExecutable}" "$program" ${passed ?? r'"$@"'}',
-  );
+  final command = [
+    for (final part in [Platform.resolvedExecutable, program, ...arguments])
+      "'${part.replaceAll("'", r"'\''")}'",
+  ].join(' ');
+  return writeDartExecutable(directory, 'exec $command "\$@"');
 }

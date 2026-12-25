@@ -41,7 +41,7 @@ List<Map<String, Object?>> messagesReceivedIn(Directory dir) => [
 File _logIn(Directory dir) => .new(p.join(dir.path, 'received.jsonl'));
 
 Future<void> main(List<String> args) {
-  final log = File(args.single);
+  final log = File(args.first);
   late String marker;
   var reportedMarker = false;
   return serve((message) {
