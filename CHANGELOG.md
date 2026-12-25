@@ -88,6 +88,9 @@
 - Fix the scan never finishing when an unnamed extension on a type such as
   `Object` or `Iterable` declares an operator or a `call` method.
   ([#250](https://github.com/leancodepl/ciach/pull/250))
+- With a format other than `text`, print the summary of `--remove` to stderr, so
+  that stdout holds only the report.
+  ([#000](https://github.com/leancodepl/ciach/pull/000))
 
 ## 0.8.0
 
