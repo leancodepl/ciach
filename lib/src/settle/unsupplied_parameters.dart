@@ -14,6 +14,7 @@ import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/concurrency.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// A function, method or constructor with some of its optional parameters,
@@ -82,7 +83,10 @@ final class UnsuppliedParameters {
       for (final call in calls)
         (
           names: _sources.argumentNamesOf(call),
-          positionalCount: _sources.argumentsOf(call)?.positional.length,
+          positionalCount: _sources
+              .argumentsOf(call, ignoresComments: true)
+              ?.positional
+              .length,
         ),
     ];
     final unsupplied = parameters
@@ -90,10 +94,10 @@ final class UnsuppliedParameters {
           (parameter) => arguments.every(
             (call) => parameter.isNamed
                 ? call.names?.contains(parameter.label) == false
-                : switch (call.positionalCount) {
-                    final count? => count <= parameter.index,
-                    null => false,
-                  },
+                : call.positionalCount?.let(
+                        (count) => count <= parameter.index,
+                      ) ??
+                      false,
           ),
         )
         .toList();
