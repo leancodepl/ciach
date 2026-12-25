@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/project_config/project_files.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:path/path.dart' as p;
 
 /// Returns the files that `gen-l10n` generates, as `l10n.yaml` configures
