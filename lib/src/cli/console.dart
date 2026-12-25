@@ -6,7 +6,8 @@ import 'package:ciach/src/report/style.dart';
 import 'package:ciach/src/util/log.dart';
 
 /// The CLI's terminal; the only code that touches stdio. Results go to stdout
-/// via [output], log records to stderr via [attach].
+/// via [output], messages and log records to stderr via [message] and
+/// [attach].
 final class Console {
   Console({
     required StringSink out,
@@ -100,16 +101,21 @@ final class Console {
   }
 
   /// Writes the result to stdout.
-  void output(String text) {
+  void output(String text) => _write(_out, text);
+
+  /// Writes a message for the user to stderr.
+  void message(String text) => _write(_err, text);
+
+  void _write(StringSink sink, String text) {
     clearProgress();
-    _out.write(text.endsWith('\n') ? text : '$text\n');
+    sink.write(text.endsWith('\n') ? text : '$text\n');
   }
 
   /// Asks [question] on stderr; `true` for yes.
   bool confirm(String question, {String? preamble}) {
     clearProgress();
     if (preamble != null) {
-      _err.write(preamble.endsWith('\n') ? preamble : '$preamble\n');
+      message(preamble);
     }
     _err.write('${errStyle.heading(question)} [y/N] ');
     return switch (_readLine()?.trim().toLowerCase()) {

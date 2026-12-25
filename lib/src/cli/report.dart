@@ -10,6 +10,7 @@ import 'package:ciach/src/report/github_report.dart';
 import 'package:ciach/src/report/gitlab_report.dart';
 import 'package:ciach/src/report/json_report.dart';
 import 'package:ciach/src/report/sarif_report.dart';
+import 'package:ciach/src/report/style.dart';
 import 'package:ciach/src/report/teamcity_report.dart';
 import 'package:ciach/src/report/text_report.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -82,6 +83,17 @@ void writeReport(
       console.output(report(result, pathPrefix: prefix));
   }
 }
+
+/// Writes what `--remove` did, as [report] describes it: to stdout after a
+/// report in the text [format], and to stderr with any other format, so that a
+/// tool that reads stdout gets only the report.
+void writeRemovalReport(
+  Console console,
+  String format,
+  String Function(Style style) report,
+) => format == 'text'
+    ? console.output(report(console.outStyle))
+    : console.message(report(console.errStyle));
 
 /// The exit code for [result]: 1 when `--set-exit-if-changed` and a counted
 /// finding or an empty file remain, else 0.

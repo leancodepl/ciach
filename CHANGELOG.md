@@ -99,6 +99,9 @@
 - Fix `--also overrides --remove` breaking the build by deleting an override of
   a member that stays.
   ([#251](https://github.com/leancodepl/ciach/pull/251))
+- With a format other than `text`, print the summary of `--remove` to stderr, so
+  that stdout holds only the report.
+  ([#252](https://github.com/leancodepl/ciach/pull/252))
 - A scan of a directory in a package, such as `ciach lib`, now takes the rest
   of the package into account. It used to report code that `bin/` uses, or
   that `pubspec.yaml` names as a plugin class, and `--remove` deleted it. The

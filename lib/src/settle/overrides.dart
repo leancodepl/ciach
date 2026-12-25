@@ -205,9 +205,7 @@ final class OverrideRemovals {
   /// Whether the files at [a] and [b] belong to one library, or the library of
   /// one of them is unknown.
   bool _mayShareLibrary(String a, String b) {
-    final libraries = {
-      for (final path in [a, b]) libraryOf(path, _packages),
-    };
+    final libraries = {libraryOf(a, _packages), libraryOf(b, _packages)};
     return libraries.length == 1 || libraries.contains(null);
   }
 
