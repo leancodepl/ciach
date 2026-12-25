@@ -15,6 +15,7 @@ import 'dart:io';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
+import 'package:ciach/src/lsp/hover_text.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
@@ -33,6 +34,9 @@ const _unresolvedAnnotation =
 
 const _unresolvedClass =
     'Could not resolve the supertypes of this class; its members may be reported.';
+
+const _unresolvedStruct =
+    'Could not resolve the supertypes of this class; its unused fields are not reported.';
 
 /// A class with all its supertypes.
 typedef _Hierarchy = ({ResolvedClass type, Set<ResolvedClass> supertypes});
@@ -56,6 +60,10 @@ final class ResolvedClasses {
   /// class's name.
   final _byClassName = <(String, Position), Set<ResolvedClass>>{};
 
+  /// The classes for which [isStruct] returns true, by the file and the
+  /// position of the class's name.
+  final _structs = <(String, Position)>{};
+
   /// The classes that a definition declares, by its file and position. The
   /// same annotation in many places has the same definition.
   final _byDefinition = <(String, Position), Future<List<_Hierarchy>>>{};
@@ -66,9 +74,9 @@ final class ResolvedClasses {
 
   /// Resolves the annotations among [tokens] and the classes among [symbols],
   /// the semantic tokens and the document symbols of the open file [path] at
-  /// [relativePath], so that [annotationClassesOf] and [supertypesOf] can
-  /// return them. A class with no `extends`, `with` or `implements` clause,
-  /// whose only supertype is `Object`, gets no supertypes.
+  /// [relativePath], for [annotationClassesOf], [supertypesOf] and [isStruct].
+  /// A class with no `extends`, `with` or `implements` clause, whose only
+  /// supertype is `Object`, gets no supertypes.
   Future<void> resolve(
     LspClient client,
     String path,
@@ -104,6 +112,17 @@ final class ResolvedClasses {
           (s) => s.kind == .class$ && _hasSupertypeClause(tokens, s),
         ))
           _resolveClass(client, config, path, symbol),
+      if (lookups.contains(ServerLookup.structs))
+        for (final symbol in symbols.where(
+          // The fields of a struct have to be `external`.
+          (s) =>
+              s.kind == .class$ &&
+              _sources.hasKeyword('external', path: path, range: s.range) !=
+                  false &&
+              _sources.hasKeyword('extends', path: path, range: s.range) !=
+                  false,
+        ))
+          _resolveStruct(client, path, symbol),
     ]);
   }
 
@@ -134,6 +153,12 @@ final class ResolvedClasses {
   /// Returns all the supertypes of the class [symbol] in [path].
   Set<ResolvedClass> supertypesOf(String path, DocumentSymbol symbol) =>
       _byClassName[(path, symbol.selectionRange.start)] ?? const {};
+
+  /// Whether the class [symbol] in [path] extends `Struct` or `Union` from
+  /// `dart:ffi`. Also true when its supertypes can't be resolved, so that
+  /// the fields of a class that may be a struct are kept.
+  bool isStruct(String path, DocumentSymbol symbol) =>
+      _structs.contains((path, symbol.selectionRange.start));
 
   /// Records the class of the annotation called [name]. [definitions] are the
   /// definitions of the name. Records nothing when the class can't be
@@ -183,6 +208,38 @@ final class ResolvedClasses {
       };
     } on LspRequestException catch (e) {
       recordProblem(_unresolvedClass, e, path: path, position: name);
+    }
+  }
+
+  /// Records the class [symbol] if [isStruct] should return true for it.
+  Future<void> _resolveStruct(
+    LspClient client,
+    String path,
+    DocumentSymbol symbol,
+  ) async {
+    final name = symbol.selectionRange.start;
+    try {
+      final items = await client.typeHierarchyItems(File(path).uri, name);
+      final supertypes = (await Future.wait(
+        items.map(client.supertypes),
+      )).flattened;
+      final packages = await Future.wait([
+        for (final type in supertypes)
+          if (const {'Struct', 'Union'}.contains(type.name))
+            client
+                .hover(.parse(type.uri), type.selectionRange.start)
+                .then((hover) => hover?.let(declaringPackageIn)),
+      ]);
+      // The server lists `Object` in place of a superclass that it can't
+      // resolve.
+      if (supertypes.isEmpty ||
+          supertypes.any((type) => type.name == 'Object') ||
+          packages.any((package) => package == null || package == 'dart:ffi')) {
+        _structs.add((path, name));
+      }
+    } on LspRequestException catch (e) {
+      _structs.add((path, name));
+      recordProblem(_unresolvedStruct, e, path: path, position: name);
     }
   }
 

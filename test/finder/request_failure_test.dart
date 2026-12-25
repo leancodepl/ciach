@@ -240,6 +240,36 @@ void main() => print(A());
   );
 
   test(
+    'keeps the fields of a class that may be an FFI struct when the server cannot find its supertypes',
+    () async {
+      write('a.dart', '''
+import 'dart:ffi';
+final class Point extends Struct {
+  @Int32()
+  external int x;
+}
+void main() => print(sizeOf<Point>());
+''');
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(
+            method: 'textDocument/prepareTypeHierarchy',
+            failingLines: const {1},
+          ),
+        ),
+      ).run();
+
+      expect(result.unused, isEmpty);
+      expect(
+        result.problems.map((problem) => (problem.name, problem.location)),
+        [(null, 'lib/a.dart:2:13')],
+      );
+    },
+  );
+
+  test(
     'a declaration the server fails on is kept and reported as a problem, and the run goes on',
     () async {
       final result = await Ciach(

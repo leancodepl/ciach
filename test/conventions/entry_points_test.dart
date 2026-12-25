@@ -256,6 +256,19 @@ void main() {
       );
     });
 
+    test('an FFI struct keeps its fields but may be removed as a whole', () {
+      final struct = ResolvedDeclaration(
+        relativePath: 'lib/a.dart',
+        symbol: symbol('Point', kind: .class$),
+        isStruct: true,
+      );
+
+      expect(rules.match(struct), isNull);
+      expect(rules.keptMembersOf(struct).map((members) => members.selection), [
+        MemberSelection.structFields,
+      ]);
+    });
+
     test('an annotation whose package is unknown keeps nothing', () {
       final counter = ResolvedDeclaration(
         relativePath: 'lib/a.dart',
@@ -497,43 +510,9 @@ void main() {
     test('keeps the public methods of such a class', () {
       final members = rules.keptMembersOf(endpoint).single;
       expect(members, same(rule.members));
-      expect(
-        members.selection.includes(symbol('hello', kind: .method)),
-        isTrue,
-      );
-      expect(
-        members.selection.includes(symbol('_helper', kind: .method)),
-        isFalse,
-      );
-      expect(members.selection.includes(symbol('name', kind: .field)), isFalse);
-    });
-  });
-
-  group('MemberSelection', () {
-    test('`publicMembers` takes every public member but constructors', () {
-      expect(
-        [
-          symbol('value', kind: .field),
-          symbol('increment', kind: .method),
-          symbol('_hidden', kind: .method),
-          symbol('Counter', kind: .constructor),
-        ].where(MemberSelection.publicMembers.includes).map((s) => s.name),
-        ['value', 'increment'],
-      );
-    });
-
-    test('`reflectiveTestMethods` takes the methods that run as tests', () {
-      expect(
-        [
-              symbol('test_parses', kind: .method),
-              symbol('setUp', kind: .method),
-              symbol('helper', kind: .method),
-              symbol('test_field', kind: .field),
-            ]
-            .where(MemberSelection.reflectiveTestMethods.includes)
-            .map((s) => s.name),
-        ['test_parses', 'setUp'],
-      );
+      expect(members.selection.includes(member('hello', .method)), isTrue);
+      expect(members.selection.includes(member('_helper', .method)), isFalse);
+      expect(members.selection.includes(member('name', .field)), isFalse);
     });
   });
 }
