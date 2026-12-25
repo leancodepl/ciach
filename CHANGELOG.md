@@ -13,7 +13,8 @@
   now.
   ([#217](https://github.com/leancodepl/ciach/pull/217))
 - Report optional parameters that no call passes. `--remove` keeps them.
-  ([#218](https://github.com/leancodepl/ciach/pull/218))
+  ([#218](https://github.com/leancodepl/ciach/pull/218),
+  [#248](https://github.com/leancodepl/ciach/pull/248))
 - Stop reporting an unused parameter that an interface of a subclass needs.
   ([#218](https://github.com/leancodepl/ciach/pull/218))
 - Fix a scan waiting two minutes for a file that it doesn't cover.
@@ -63,6 +64,15 @@
 - Fix `--remove` deleting unused fields of FFI structs, which changed the memory
   layout that native code expects.
   ([#242](https://github.com/leancodepl/ciach/pull/242))
+- Fix `--remove` deleting an interface or mixin that connects a class to a
+  supertype that is still used, as `Mid` does in `class Mid implements Base {}`.
+  ([#243](https://github.com/leancodepl/ciach/pull/243))
+- Fix `--remove` deleting a `call` method that code uses through an override, or
+  only on the result of another call, as in `a(1)(2)`.
+  ([#247](https://github.com/leancodepl/ciach/pull/247))
+- `--remove` now also deletes an unused parameter when a call that passes it is
+  inside a string, such as `'${greet('Ann', 1)}'`.
+  ([#248](https://github.com/leancodepl/ciach/pull/248))
 - Fix `--remove` changing the `index` of the enum values after a removed one,
   when code reads it.
   ([#244](https://github.com/leancodepl/ciach/pull/244))

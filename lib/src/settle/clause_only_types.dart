@@ -42,10 +42,11 @@ final class ClauseOnlyTypes {
 
   /// Returns a finding, with its candidate index, for each such type whose
   /// members are all in [removable], the candidate indexes of the round's
-  /// removable findings. A type with a clause entry that can't be removed gets
-  /// no finding. Selection ranges are fetched only for the clauses of these
-  /// types. [refsByCandidate] still holds the references into [deadSpans],
-  /// which name what a type is only referenced from.
+  /// removable findings. A type with a clause entry that can't be removed, or
+  /// one that [isNeeded] accepts, gets no finding. Selection ranges are fetched
+  /// only for the clauses of these types. [refsByCandidate] still holds the
+  /// references into [deadSpans], which name what a type is only referenced
+  /// from.
   Future<List<({int candidate, UnusedDeclaration finding})>> findings(
     LspClient client,
     List<Candidate> candidates,
@@ -55,13 +56,15 @@ final class ClauseOnlyTypes {
     Set<int> removable,
     DeadSpans deadSpans,
     Set<String> scannedPaths,
-    String rootPath,
-  ) async {
+    String rootPath, {
+    required bool Function(Candidate type) isNeeded,
+  }) async {
     final members = removableMembers(candidates, removable);
     final entriesOf = <int, List<ClauseEntry>>{};
     for (final (i, candidate) in candidates.indexed) {
       final outline = candidate.outline.element;
       if (statuses[i] != .used ||
+          isNeeded(candidate) ||
           !const <OutlineKind>{.class$, .mixin}.contains(outline.kind) ||
           (candidate.symbol.children?.length ?? 0) !=
               (members[candidate.key]?.removable ?? 0)) {

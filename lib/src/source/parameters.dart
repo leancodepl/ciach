@@ -98,10 +98,16 @@ extension Parameters on SourceIndex {
         .map((token) => parameterListOf(path, function, token))
         .nonNulls
         .firstOrNull;
+    if (list == null) {
+      return null;
+    }
     // The list ends with the bracket of its optional parameters and `)`.
-    final beforeEnd = list
-        ?.let((list) => offsetsOf(path, list))
-        ?.let((r) => content(path).substring(r.start, r.end - 1).trimRight());
+    final beforeEnd = offsetsOf(path, list)?.let(
+      (r) => contentWithoutCommentsIn(
+        path,
+        list,
+      ).substring(r.start, r.end - 1).trimRight(),
+    );
     return beforeEnd != null &&
             (beforeEnd.endsWith('}') || beforeEnd.endsWith(']'))
         ? list
@@ -119,7 +125,9 @@ extension Parameters on SourceIndex {
       path,
       function,
     ).where((token) => parameterListOf(path, function, token) == list);
-    final entries = entriesOf(path, list, isParameterList: true) ?? const [];
+    final entries =
+        entriesOf(path, list, isParameterList: true, ignoresComments: true) ??
+        const [];
     return [
       for (final (i, entry) in entries.indexed)
         if (entry.group != null)

@@ -160,9 +160,10 @@ final class Candidate {
 
   /// Whether [location], such as a definition that the server returns, points
   /// at this candidate's name.
-  bool isNamedAt(Location location) =>
-      SourceIndex.pathOf(location.uri) == path &&
-      symbol.selectionRange.contains(location.range.start);
+  bool isNamedAt(Location location) => Location(
+    uri: uri.toString(),
+    range: symbol.selectionRange,
+  ).covers(location);
 
   /// The kind that a finding for this declaration is reported with.
   SymbolKind get reportedKind => symbol.reportedKind(

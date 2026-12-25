@@ -109,7 +109,7 @@ final class Verdict {
     if (freezedUnionArms.contains(index)) {
       return true;
     }
-    if (!options.reportToJson && isToJsonHook(candidate)) {
+    if (isExemptToJson(candidate)) {
       return true;
     }
     if (_isRemovedWithDeadClass(candidate, deadClassNames)) {
@@ -131,6 +131,11 @@ final class Verdict {
     return candidate.isEnumValue &&
         safety.enumValuesIterated.contains(containerKey);
   }
+
+  /// Whether [candidate] is a `toJson` hook that is never reported, because
+  /// `jsonEncode` may call it.
+  bool isExemptToJson(Candidate candidate) =>
+      !options.reportToJson && isToJsonHook(candidate);
 
   /// Whether a dead [candidate] is real but must *not* be auto-removed, because
   /// doing so would break the build:
