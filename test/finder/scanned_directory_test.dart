@@ -11,11 +11,14 @@ import 'dart:io';
 
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
+import 'package:ciach/src/project_config/project_config.dart';
 import 'package:ciach/src/remove/remover.dart';
+import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/temp_package.dart';
+import '../support/unlistable.dart';
 
 /// Tests scans of a directory in a package, such as `ciach lib`.
 void main() {
@@ -120,4 +123,75 @@ void main() => usedInIgnored();
       expect(await scan('.github/scripts'), {'deadHelper'});
     },
   );
+
+  test('the exclude globs apply to the dot directories outside it', () async {
+    write('.sdk/tool.dart', '''
+import 'package:core/core.dart';
+
+void main() => usedByApp();
+''');
+
+    Future<Set<String>> scan({List<String> exclude = const []}) async =>
+        namesOf(
+          await Ciach(
+            .new(
+              rootPath: p.join(package.path, 'lib'),
+              globRootPath: package.path,
+              excludeGlobs: exclude,
+            ),
+          ).run(),
+        );
+
+    expect(await scan(), {'deadEverywhere'});
+    expect(await scan(exclude: ['.sdk/**']), {'usedByApp', 'deadEverywhere'});
+  });
+
+  test('`**` in a scan of a dot directory does not name the ones in it', () {
+    write('.github/a.dart', '');
+    write('.github/.cache/b.dart', '');
+    List<String> candidates(String include) => [
+      for (final path in discoverDartFilesSplit(
+        .new(
+          rootPath: p.join(package.path, '.github'),
+          globRootPath: package.path,
+          includeGlobs: [include],
+        ),
+      ).candidates)
+        p.relative(path, from: package.path),
+    ];
+
+    expect(candidates('.github/**'), ['.github/a.dart']);
+    expect(candidates('.github/.cache/**'), ['.github/.cache/b.dart']);
+  });
+
+  test(
+    'its project config is read in a directory that a scan of the package skips',
+    () {
+      write('build/plugin/pubspec.yaml', '''
+name: plugin
+flutter: {plugin: {platforms: {linux: {dartPluginClass: PluginLinux}}}}
+''');
+      write('build/plugin/lib/plugin.dart', '');
+
+      final config = ProjectConfig.read(
+        package.path,
+        scannedPath: p.join(package.path, 'build'),
+      );
+
+      expect(config.entryPoints.single.files, ['build/plugin/lib/**']);
+    },
+  );
+
+  test('a directory outside it that cannot be listed is left out', () {
+    write('data/file.dart', '');
+    final lib = p.join(package.path, 'lib');
+
+    withUnlistable(
+      p.join(package.path, 'data'),
+      () => expect(
+        ProjectConfig.read(package.path, scannedPath: lib).entryPoints,
+        isEmpty,
+      ),
+    );
+  });
 }

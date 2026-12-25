@@ -30,18 +30,30 @@ PackageTree scanPackageTree(String root, {bool skipUnlistable = false}) {
   );
 }
 
-/// The Dart files under [rootPath] and [analysisRoot]. Each is scanned on its
-/// own, because [rootPath] may be in a directory that a scan of [analysisRoot]
-/// skips, such as `build`. A directory that can't be listed is left out when
-/// only [analysisRoot] holds it.
+/// Scans [rootPath] and [outerRoot], a directory that contains it, as
+/// [scanPackageTree] does. Each is scanned on its own, because [rootPath] may
+/// be in a directory that a scan of [outerRoot] skips, such as `build`. A
+/// directory that can't be listed is left out when only [outerRoot] holds it.
+PackageTree scanNestedTrees({
+  required String rootPath,
+  required String outerRoot,
+}) {
+  final inner = scanPackageTree(rootPath);
+  if (outerRoot == rootPath) {
+    return inner;
+  }
+  final outer = scanPackageTree(outerRoot, skipUnlistable: true);
+  return (
+    dartFiles: {...inner.dartFiles, ...outer.dartFiles},
+    libDirs: {...inner.libDirs, ...outer.libDirs},
+  );
+}
+
+/// The Dart files that [scanNestedTrees] finds.
 Set<String> dartFilesUnder({
   required String rootPath,
   required String analysisRoot,
-}) => {
-  ...scanPackageTree(rootPath).dartFiles,
-  if (analysisRoot != rootPath)
-    ...scanPackageTree(analysisRoot, skipUnlistable: true).dartFiles,
-};
+}) => scanNestedTrees(rootPath: rootPath, outerRoot: analysisRoot).dartFiles;
 
 /// The package config that `dart pub get` writes for the package in [dir].
 File packageConfigFile(String dir) =>

@@ -493,24 +493,30 @@ class Ciach {
 
   /// Makes the server analyze the files among [paths] that are in a dot
   /// directory of the [analysisRoot]. The server finds no uses in such a file
-  /// until a request makes it analyze the file. A file under the scanned path
-  /// that is not among the [opened] ones is excluded, so its uses don't count.
+  /// until a request makes it analyze the file. The uses in an excluded file
+  /// don't count. Under the scanned path, a file that is not among the [opened]
+  /// ones is excluded.
   Future<void> _analyzeDotDirs(
     LspClient client,
     Set<String> paths,
     Set<String> opened,
-  ) => mapPooled(
-    paths
-        .where((path) => isInDotDir(relativePosix(path, analysisRoot)))
-        .where(
-          (path) =>
-              opened.contains(path) ||
-              !p.isWithin(options.rootPath, path) && _openFile(client, path),
-        )
-        .toList(),
-    options.concurrency,
-    (path) => _sources.semanticTokensOf(client, path),
-  );
+  ) {
+    final isExcluded = excludedBy(options);
+    return mapPooled(
+      paths
+          .where((path) => isInDotDir(relativePosix(path, analysisRoot)))
+          .where(
+            (path) =>
+                opened.contains(path) ||
+                !p.isWithin(options.rootPath, path) &&
+                    !isExcluded(path) &&
+                    _openFile(client, path),
+          )
+          .toList(),
+      options.concurrency,
+      (path) => _sources.semanticTokensOf(client, path),
+    );
+  }
 
   /// Opens [path] in the server, noting it in [_directiveOnly] if [checkEmpty]
   /// and it has nothing but directives. `false` if the file cannot be read.
