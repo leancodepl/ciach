@@ -192,6 +192,7 @@ class Ciach {
   PublicApi? _exportedApi() {
     final api = PublicApi.scan(
       options.globRootPath,
+      scannedPath: options.rootPath,
       exportedPackages: options.exportedPackages,
     );
     for (final MapEntry(key: dir, value: exported) in api.packages.entries) {

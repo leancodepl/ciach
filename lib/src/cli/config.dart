@@ -171,9 +171,16 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
   final bool ignored;
 
   /// The directory that holds the file, absolute, when it is above the scanned
-  /// one, and `null` otherwise. The globs and the relative paths in the file
-  /// are then relative to this directory.
+  /// one, and `null` otherwise.
   final String? directoryAbove;
+
+  /// The directory that the globs in a file in [directoryAbove] are relative
+  /// to: the `path` in the file, or else [directoryAbove] itself. It is `null`
+  /// when [directoryAbove] is `null`, and the globs are then relative to the
+  /// scanned path.
+  String? get globDirectory => directoryAbove?.let(
+    (above) => p.join(above, _string('path') ?? '.').absoluteNormalized,
+  );
 
   /// The value for [key], a JSON pointer such as `/public`.
   @override
@@ -187,12 +194,14 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
             // The user scans a directory in the package, not the path that the
             // file names.
             .path => null,
+            // The path is relative to the working directory, as in a file in
+            // the scanned path. The user may have written it for a run in the
+            // directory of the file, so the uses count in both directories.
             .analysisRoot => (value as String?)?.let(
-              (path) => p.join(above, path),
-            ),
-            // A name without a directory is looked up in `PATH`.
-            .dart => (value as String?)?.let(
-              (path) => p.split(path).length > 1 ? p.join(above, path) : path,
+              (path) => commonAncestor([
+                path.absoluteNormalized,
+                p.join(above, path).absoluteNormalized,
+              ]),
             ),
             _ => value,
           };

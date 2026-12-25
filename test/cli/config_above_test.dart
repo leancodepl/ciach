@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:ciach/src/cli/config.dart';
 import 'package:ciach/src/cli/options.dart';
 import 'package:ciach/src/model/finder_options.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -56,13 +57,11 @@ void main() {
     Directory(lib).createSync(recursive: true);
     write('pubspec.yaml', 'name: app\n');
     write('ciach.yaml', '''
-path: other
 include: ['lib/**']
 exclude: ['lib/old/**']
 exported-packages: ['.']
 entry-points: [{name: bootstrap, glob: 'lib/*.dart'}]
 analysis-root: ..
-dart: sdk/bin/dart
 ''');
     FinderOptions options(List<String> arguments) {
       final config = ConfigFile.load(projectDir: lib);
@@ -70,7 +69,7 @@ dart: sdk/bin/dart
         resolveConfiguration(['--no-project-config', ...arguments], config),
         progressDefault: false,
         detectedCi: null,
-        configDirectory: config.directoryAbove,
+        configDirectory: config.globDirectory,
       ).finderOptions();
     }
 
@@ -81,16 +80,17 @@ dart: sdk/bin/dart
     expect(fromFile.excludeGlobs, ['lib/old/**']);
     expect(fromFile.exportedPackages, ['.']);
     expect(fromFile.entryPoints.single.files, ['lib/*.dart']);
-    expect(fromFile.analysisRootPath, p.dirname(package.path));
-    expect(fromFile.dartExecutable, p.join(package.path, 'sdk/bin/dart'));
-    // The path in the file does not replace the default of the command line.
-    expect(options([]).rootPath, p.current);
-
+    // `..` from the working directory and from the file.
+    expect(
+      fromFile.analysisRootPath,
+      commonAncestor([p.dirname(p.current), p.dirname(package.path)]),
+    );
     final fromCommandLine = options([
       lib,
       '--exclude=old/**',
       '--exported-packages=**',
       '--exported-packages=nested',
+      '--exported-packages=../..',
     ]);
     expect(fromCommandLine.includeGlobs, ['lib/**']);
     expect(fromCommandLine.excludeGlobs, ['lib/src/old/**']);
@@ -98,6 +98,13 @@ dart: sdk/bin/dart
       'lib/src/**',
       '.',
       'lib/src/nested',
+      '.',
     ]);
+
+    // The user named another path to scan than the file, whose globs stay
+    // relative to its own path.
+    write('ciach.yaml', "path: lib\nexclude: ['old/**']\n");
+    expect(options([]).rootPath, p.current);
+    expect(options([lib]).excludeGlobs, ['lib/old/**']);
   });
 }

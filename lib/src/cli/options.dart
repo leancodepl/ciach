@@ -162,7 +162,7 @@ CiachConfiguration resolveConfiguration(
 /// The settings of [configuration]. [detectedCi] is the service the environment
 /// says the run is on; `--ci` and `--no-ci` overrule it. [progressDefault]
 /// applies when progress is unset, outside CI. [configDirectory] is
-/// [ConfigFile.directoryAbove].
+/// [ConfigFile.globDirectory].
 ///
 /// The globs on the command line are relative to the scanned path, and those in
 /// the config file to [configDirectory], or to the scanned path when it is
@@ -265,12 +265,14 @@ String _globPrefix(String directory, String packagePath) =>
 
 /// Returns [globs], which match the directories of packages and are relative to
 /// the directory [prefix], relative to the package root. For a [prefix] that is
-/// not empty, the package that contains it is no directory in it. A glob that
-/// matches the directory itself, such as `**` or `.`, then selects that package
-/// too.
+/// not empty, a glob that matches the directory itself, such as `**` or `.`,
+/// also selects the package that contains it.
 List<String> _packageGlobs(Iterable<String> globs, String prefix) => [
-  for (final glob in globs) ...[
-    p.posix.join(prefix, glob),
-    if (prefix.isNotEmpty && Glob(glob, context: p.posix).matches('.')) '.',
-  ],
+  for (final glob in globs)
+    if (prefix.isEmpty)
+      glob
+    else ...[
+      p.posix.normalize(p.posix.join(prefix, glob)),
+      if (Glob(glob, context: p.posix).matches('.')) '.',
+    ],
 ];
