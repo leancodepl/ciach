@@ -8,7 +8,7 @@
 library;
 
 import 'package:checks/checks.dart';
-import 'package:ciach/src/finder.dart';
+import 'package:ciach/ciach.dart';
 import 'package:test/scaffolding.dart';
 
 import '../support/temp_package.dart';
@@ -35,33 +35,27 @@ class _Kept {
 }
 ''',
       ...files,
-    });
-    Future<Set<String>> scan({
-      required bool includePublic,
-      required List<String> exportedPackages,
-    }) async {
-      final result = await Ciach(
-        .new(
-          rootPath: root.path,
-          includePublic: includePublic,
-          exportedPackages: exportedPackages,
-          // Lists each dead member. With transitive reporting, a type whose
-          // only users are dead would be reported instead of its members.
-          transitive: false,
-        ),
-      ).run();
-      return result.unused.map((d) => d.qualifiedName).toSet();
-    }
-
-    return {
-      '--no-public': await scan(
+    }).path;
+    // With transitive reporting, a type whose only users are dead would be
+    // reported instead of its members.
+    final options = {
+      '--no-public': FinderOptions(
+        rootPath: root,
         includePublic: false,
-        exportedPackages: const [],
+        transitive: false,
       ),
-      'exported-packages': await scan(
-        includePublic: true,
+      'exported-packages': FinderOptions(
+        rootPath: root,
         exportedPackages: const ['**'],
+        transitive: false,
       ),
+    };
+    return {
+      for (final MapEntry(:key, :value) in options.entries)
+        key: {
+          for (final finding in (await Ciach(value).run()).unused)
+            finding.qualifiedName,
+        },
     };
   }
 

@@ -8,9 +8,7 @@
 library;
 
 import 'package:checks/checks.dart';
-import 'package:ciach/src/model/finder_result.dart';
-import 'package:ciach/src/model/unused_declaration.dart';
-import 'package:collection/collection.dart';
+import 'package:ciach/ciach.dart';
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
@@ -20,88 +18,46 @@ import '../support/example_scans.dart';
 void main() {
   setUpAll(resolveExample);
 
-  group('unused union members (opt-in --also union-members)', () {
-    // Scan only the union fixture; cross-file references (the live member
-    // constructed in bin/app.dart) still resolve, since the analysis server
-    // analyzes the whole package regardless of the candidate filter.
-    Future<FinderResult> runUnions({required bool flag}) => runFinder(
-      include: const ['lib/scenarios/unions.dart'],
-      exclude: const [],
-      transitive: true,
-      unusedUnionMembers: flag,
-    );
+  // Scan only the union fixture; cross-file references (the live member
+  // constructed in bin/app.dart) still resolve, since the analysis server
+  // analyzes the whole package regardless of the candidate filter.
+  Future<FinderResult> run({required bool unusedUnionMembers}) => runFinder(
+    include: const ['lib/scenarios/unions.dart'],
+    exclude: const [],
+    transitive: true,
+    unusedUnionMembers: unusedUnionMembers,
+  );
 
-    UnusedDeclaration? findByName(FinderResult result, String name) =>
-        result.unused.firstWhereOrNull((decl) => decl.name == name);
+  test(
+    'with `--also union-members`, reports the members that only patterns name as report-only',
+    () async {
+      final result = await run(unusedUnionMembers: true);
 
-    test(
-      'flag ON: a member matched only by a switch-statement case is '
-      'reported but report-only (removal blocked, no coupled arms)',
-      () async {
-        final result = await runUnions(flag: true);
-        final decl = findByName(result, 'StatementOnlySignal');
-        check(decl, because: 'should be flagged dead').isNotNull()
-          ..kind.equals(.class$)
-          // Report-only: the class is surfaced so a human sees it is never
-          // constructed, but `--remove` must not delete it or touch its arm.
-          ..removalBlocked.isTrue
-          ..coupledRemovals.isEmpty;
-      },
-    );
+      // `LiveSignal` is constructed, and `Signal` is the type of a parameter.
+      check(result.unused)
+        ..has(
+          'names, kinds and removalBlocked',
+          (it) =>
+              it.map((d) => (d.qualifiedName, d.kind.label, d.removalBlocked)),
+        ).deepEquals([
+          // Named only by a `case` of a switch statement, by an arm of a
+          // switch expression, and by an if-case.
+          ('StatementOnlySignal', 'class', true),
+          ('ExpressionOnlySignal', 'class', true),
+          ('IfCaseOnlySignal', 'class', true),
+          // The class stays, so its unused getter is reported on its own.
+          ('IfCaseOnlySignal.strength', 'property', false),
+        ])
+        // `--remove` leaves the arms.
+        ..every(.it()..coupledRemovals.isEmpty);
+    },
+  );
 
-    test(
-      'flag ON: a member matched only by a switch-expression arm is '
-      'reported but report-only (removal blocked, no coupled arms)',
-      () async {
-        final result = await runUnions(flag: true);
-        final decl = findByName(result, 'ExpressionOnlySignal');
-        check(decl).isNotNull()
-          ..removalBlocked.isTrue
-          ..coupledRemovals.isEmpty;
-      },
-    );
+  test('by default, counts a pattern as a use of the member', () async {
+    final result = await run(unusedUnionMembers: false);
 
-    test(
-      'flag ON: a member matched only by an if-case is reported but report-only (removal blocked, no coupled arms)',
-      () async {
-        final result = await runUnions(flag: true);
-        final decl = findByName(result, 'IfCaseOnlySignal');
-        check(decl, because: 'still reported as dead').isNotNull()
-          ..removalBlocked.isTrue
-          // Nothing is coupled: `--also union-members` never removes arms.
-          ..coupledRemovals.isEmpty;
-        // The class stays, so its unused getter is reported on its own.
-        check(findByName(result, 'strength')?.removalBlocked).equals(false);
-      },
-    );
-
-    test(
-      'flag ON: a member that is also constructed is never flagged, nor is the sealed supertype',
-      () async {
-        final names = (await runUnions(
-          flag: true,
-        )).unused.map((d) => d.qualifiedName).toSet();
-        // LiveSignal has a real, non-pattern reference (construction) -> alive.
-        check(names)
-          ..doesNotContain('LiveSignal')
-          // Signal appears as a parameter/scrutinee type -> a real use.
-          ..doesNotContain('Signal');
-      },
-    );
-
-    test(
-      'flag OFF: every pattern-matched member counts as used (Phase 1 behavior is unchanged)',
-      () async {
-        final names = (await runUnions(
-          flag: false,
-        )).unused.map((d) => d.qualifiedName).toSet();
-        check(names)
-          ..doesNotContain('StatementOnlySignal')
-          ..doesNotContain('ExpressionOnlySignal')
-          ..doesNotContain('IfCaseOnlySignal')
-          ..doesNotContain('LiveSignal')
-          ..doesNotContain('Signal');
-      },
-    );
+    check(
+      result.unused,
+    ).qualifiedNames.deepEquals(['IfCaseOnlySignal.strength']);
   });
 }

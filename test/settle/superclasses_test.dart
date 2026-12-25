@@ -3,21 +3,22 @@ import 'package:ciach/src/settle/superclasses.dart';
 import 'package:test/scaffolding.dart';
 
 void main() {
-  group('parameterListShape', () {
-    test('reads the shape from the parameter list text', () {
-      check(parameterListShape(null)).equals(.none);
-      check(parameterListShape('')).equals(.none);
-      check(parameterListShape('()')).equals(.none);
-      check(parameterListShape('(int x)')).equals(.positional);
-      check(parameterListShape('(int x, [int y])')).equals(.positional);
-      check(parameterListShape('([int x])')).equals(.optionalPositional);
-      check(parameterListShape('({int? x})')).equals(.named);
-      check(parameterListShape('({required int x})')).equals(.named);
-      check(parameterListShape('({super.key})')).equals(.named);
-      check(parameterListShape('(int x, {int? y})')).equals(.positional);
-      check(
-        parameterListShape('(int x, {required int y})'),
-      ).equals(.positional);
-    });
+  test('`parameterListShape` reads the shape from the parameter list text', () {
+    const expected = <String?, ParameterListShape>{
+      null: .none,
+      '': .none,
+      '()': .none,
+      '(int x)': .positional,
+      '(int x, [int y])': .positional,
+      '([int x])': .optionalPositional,
+      '({int? x})': .named,
+      '({required int x})': .named,
+      '({super.key})': .named,
+      '(int x, {int? y})': .positional,
+      '(int x, {required int y})': .positional,
+    };
+    check({
+      for (final list in expected.keys) list: parameterListShape(list),
+    }).deepEquals(expected);
   });
 }

@@ -21,10 +21,9 @@ import '../support/temp_package.dart';
 /// call needs them. The scenario in `unused_parameters_test.dart` covers the
 /// other reasons.
 void main() {
-  /// Runs `--remove` on a package with [files], checks that the code still
+  /// Runs `--remove` on the package at [root], checks that the code still
   /// compiles, and returns each unused parameter with whether it was kept.
-  Future<Map<String, bool>> remove(Map<String, String> files) async {
-    final root = writeTempPackage('parameters', files).path;
+  Future<Map<String, bool>> removeIn(String root) async {
     final unused = (await Ciach(
       .new(rootPath: root, kinds: const {parameterKind}),
     ).run()).unused;
@@ -41,6 +40,9 @@ void main() {
         finding.qualifiedName: finding.removalBlocked,
     };
   }
+
+  Future<Map<String, bool>> remove(Map<String, String> files) =>
+      removeIn(writeTempPackage('parameters', files).path);
 
   test('keeps a parameter that a subclass passes on as `super.x`', () async {
     check(
@@ -194,11 +196,8 @@ ${multiline(
 }
 ''',
       }).path;
-      final unused = (await Ciach(
-        .new(rootPath: root, kinds: const {parameterKind}),
-      ).run()).unused;
 
-      removeDeclarations(unused, root);
+      await removeIn(root);
 
       check(File(p.join(root, 'bin/main.dart')).readAsStringSync()).equals(r'''
 import 'package:parameters/a.dart';
@@ -224,8 +223,6 @@ ${multiline(
   print('${sideEffect(1, next())}');
 }
 ''');
-      final analysis = await dartAnalyze(root);
-      check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
     },
   );
 

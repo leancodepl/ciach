@@ -12,7 +12,7 @@
 library;
 
 import 'package:checks/checks.dart';
-import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
@@ -22,96 +22,51 @@ import '../support/example_scans.dart';
 void main() {
   setUpAll(resolveExample);
 
-  test('reports exactly the expected unused declarations by default', () async {
-    check(await findUnused()).deepEquals({
-      'danglingFunction',
-      '_danglingPrivate',
-      'unusedConstant',
-      'staleCounter',
-      '_referencesOnlyInDocs',
-      'UsedClass.named',
-      'UsedClass.shout',
-      'UsedClass.unusedMethod',
-      'UsedClass._unusedField',
-      // An unused class is reported without its members.
-      'UnusedClass',
-      // A fully dead class is reported as the whole CLASS, not just its
-      // constructor (which is removed with it).
-      'FullyDeadClass',
-      // Referenced only as a type: the class is used, only its constructor is
-      // reported.
-      'ReferencedAsTypeOnly.new',
-      'Animal.sound',
-      'Direction.south',
-      'Direction.west',
-      'Loud.whisper',
-      'IntExtras.tripled',
-      'Vector2.-',
-      // Private constructors are reported like any other dead code. The sole,
-      // zero-parameter `SoleMarker._()` also carries a prevent-instantiation
-      // hint (asserted separately below).
-      'SoleMarker._',
-      'MultiCtor._unused',
-      'ParamCtor._',
-    });
-  });
+  const unusedByDefault = {
+    'danglingFunction',
+    '_danglingPrivate',
+    'unusedConstant',
+    'staleCounter',
+    '_referencesOnlyInDocs',
+    'UsedClass.named',
+    'UsedClass.shout',
+    'UsedClass.unusedMethod',
+    'UsedClass._unusedField',
+    // An unused class is reported without its members and constructors.
+    'UnusedClass',
+    'FullyDeadClass',
+    // Code uses the class only as a type.
+    'ReferencedAsTypeOnly.new',
+    'Animal.sound',
+    'Direction.south',
+    'Direction.west',
+    'Loud.whisper',
+    'IntExtras.tripled',
+    'Vector2.-',
+    // Private constructors are reported like any other dead code.
+    'SoleMarker._',
+    'MultiCtor._unused',
+    'ParamCtor._',
+  };
 
-  test('does not report a `call` method that an invoked object uses', () async {
-    final unused = await findUnused();
-    check(unused)
-      ..doesNotContain('Multiplier.call')
-      // The rest of the fixture is genuinely used.
-      ..doesNotContain('Multiplier')
-      ..doesNotContain('Multiplier.new')
-      ..doesNotContain('Multiplier.factor');
-  });
-
-  test('reports unused private constructors like any other dead code', () async {
-    final unused = await findUnused();
-    // A sole, zero-parameter `Foo._()` is no longer special-cased away -> it is
-    // reported as unused.
-    check(unused)
-      ..contains('SoleMarker._')
-      // One of two private constructors -> genuinely dead, reported (`_used` is
-      // referenced by `describe`).
-      ..contains('MultiCtor._unused')
-      ..doesNotContain('MultiCtor._used')
-      // Sole private constructor that takes parameters -> also reported.
-      ..contains('ParamCtor._')
-      // The classes themselves are kept alive by their static references.
-      ..doesNotContain('SoleMarker')
-      ..doesNotContain('MultiCtor')
-      ..doesNotContain('ParamCtor');
-  });
+  test(
+    'reports exactly the unused declarations, and those that only a doc comment mentions, by default',
+    () async {
+      check(await runFinder())
+        ..unused.qualifiedNames.unorderedEquals(unusedByDefault)
+        ..docOnly.qualifiedNames.deepEquals(['_docOnlyMentioned']);
+    },
+  );
 
   test(
     'hints at `abstract final class` only for the sole zero-parameter prevent-instantiation constructor',
     () async {
       final result = await runFinder();
-      UnusedDeclaration byQualified(String qualified) =>
-          result.unused.firstWhere((d) => d.qualifiedName == qualified);
-      // The prevent-instantiation shape (sole, zero-parameter `Foo._()`) carries
-      // the hint.
-      final marker = byQualified('SoleMarker._');
-      check(marker)
+      check(result.unused.where((d) => d.hint != null)).single
+        ..has('qualifiedName', (d) => d.qualifiedName).equals('SoleMarker._')
         ..hint.isNotNull().contains('abstract final class')
-        // Removal is not blocked (no final instance fields), so it stays a
-        // normal, removable finding.
+        // The class has no final instance fields, so `--remove` can delete it.
         ..removalBlocked.isFalse;
-      // A private constructor that is not the sole zero-parameter shape carries
-      // no hint.
-      check(byQualified('MultiCtor._unused').hint).isNull;
-      check(byQualified('ParamCtor._').hint).isNull;
-    },
-  );
-
-  test(
-    'reports a declaration only mentioned in a doc comment link as doc-only, not unused',
-    () async {
-      final docOnly = await findDocOnly();
-      check(docOnly).contains('_docOnlyMentioned');
-      final unused = await findUnused();
-      check(unused).doesNotContain('_docOnlyMentioned');
     },
   );
 
@@ -127,70 +82,11 @@ void main() {
     });
   });
 
-  test('reports constructors without repeating the class name', () async {
-    final unused = await findUnused();
-    // Named constructor: `Class.ctor`, not `Class.Class.ctor`.
-    check(unused)
-      ..contains('UsedClass.named')
-      ..doesNotContain('UsedClass.UsedClass.named')
-      // Unnamed constructor of a still-live class: `Class.new`.
-      ..contains('ReferencedAsTypeOnly.new');
-  });
-
-  test(
-    'a fully dead class is reported as the class, not its constructor',
-    () async {
-      final unused = await findUnused();
-      // The whole class is dead: report it once, as the class.
-      check(unused)
-        ..contains('FullyDeadClass')
-        // Its unnamed constructor is not reported separately — the class removal
-        // takes the constructor with it, so a stray `FullyDeadClass.new` finding
-        // would be a redundant (and, on removal, build-breaking) double report.
-        ..doesNotContain('FullyDeadClass.new');
-    },
-  );
-
-  test('does not flag used, entry-point, or override declarations', () async {
-    final unused = await findUnused();
-    // Referenced within the package, so not unused.
-    check(unused)
-      ..doesNotContain('registerHandlers')
-      ..doesNotContain('_internalHelper')
-      ..doesNotContain('usedConstant')
-      ..doesNotContain('visitCount')
-      ..doesNotContain('UsedClass')
-      ..doesNotContain('UsedClass.greet')
-      ..doesNotContain('UsedClass._format')
-      ..doesNotContain('UsedClass.name')
-      ..doesNotContain('UsedClass.nickname')
-      ..doesNotContain('IntExtras.doubled')
-      ..doesNotContain('IntExtras')
-      ..doesNotContain('Loud')
-      ..doesNotContain('Loud.emphasize')
-      ..doesNotContain('Direction')
-      ..doesNotContain('Direction.north')
-      ..doesNotContain('Direction.east')
-      // Cross-file references from bin/app.dart keep these alive.
-      ..doesNotContain('Animal')
-      ..doesNotContain('Dog')
-      ..doesNotContain('Dog.pace')
-      ..doesNotContain('Vector2')
-      // `main` is an entry point and is always skipped.
-      ..doesNotContain('main')
-      // So is `testExecutable` in test/flutter_test_config.dart.
-      ..doesNotContain('testExecutable')
-      // Skipped because it is annotated with @override.
-      ..doesNotContain('Dog.sound');
-  });
-
   test('--no-public reports only private declarations', () async {
     check(await findUnused(includePublic: false)).deepEquals({
       '_danglingPrivate',
       '_referencesOnlyInDocs',
       'UsedClass._unusedField',
-      // Private constructors are private declarations, reported like any other
-      // dead code.
       'SoleMarker._',
       'MultiCtor._unused',
       'ParamCtor._',
@@ -198,47 +94,31 @@ void main() {
   });
 
   test('including overrides also reports the @override method', () async {
-    final unused = await findUnused(skipOverrides: false);
-    check(unused)
-      ..contains('Dog.sound')
-      ..contains('Animal.sound');
-  });
-
-  test('kind filter narrows results to the requested kinds', () async {
     check(
-      await findUnused(kinds: {.class$}),
-    ).deepEquals({'UnusedClass', 'FullyDeadClass'});
+      await findUnused(skipOverrides: false),
+    ).deepEquals({...unusedByDefault, 'Dog.sound'});
   });
 
   test(
-    'reports unused enum values under the enum-value kind, not enum',
+    'the kind filter selects the unused declarations of the kind, and an enum value is not an enum',
     () async {
-      final result = await runFinder();
-      final enumValues = {
-        for (final d in result.unused)
-          if (d.kind == .enumMember) d.qualifiedName,
+      const expected = <SymbolKind, Set<String>>{
+        .class$: {'UnusedClass', 'FullyDeadClass'},
+        .enumMember: {'Direction.south', 'Direction.west'},
+        .enum$: {},
       };
-      check(enumValues).deepEquals({'Direction.south', 'Direction.west'});
-      final enumTypes = {
-        for (final d in result.unused)
-          if (d.kind == .enum$) d.qualifiedName,
-      };
-      check(enumTypes)
-        ..doesNotContain('Direction.south')
-        ..doesNotContain('Direction.west');
+      check({
+        for (final kind in expected.keys) kind: await findUnused(kinds: {kind}),
+      }).deepEquals(expected);
     },
   );
 
-  test(
-    'enum-value kind filter selects unused enum values, enum does not',
-    () async {
-      check(
-        await findUnused(kinds: {.enumMember}),
-      ).deepEquals({'Direction.south', 'Direction.west'});
-      // `-k enum` no longer picks them up; the fixture has no unused enum type.
-      check(await findUnused(kinds: {.enum$})).isEmpty;
-    },
-  );
+  test('reports an unused enum value under the enum-value kind', () async {
+    final result = await runFinder();
+    check(
+      result.unused.where((d) => d.kind == .enumMember),
+    ).qualifiedNames.deepEquals(['Direction.south', 'Direction.west']);
+  });
 
   test('exclude globs remove files from the scan', () async {
     // Excluding lib leaves only bin/app.dart, whose only declaration is the

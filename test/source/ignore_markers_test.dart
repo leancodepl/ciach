@@ -69,12 +69,20 @@ void notKept() {}
       check(keeping(source, 2)).isNull;
     });
 
-    test('takes free text after the marker', () {
-      const source = '''
-// ciach:ignore kept for the widgetbook
-void kept() {}
-''';
-      check(keeping(source, 2)).equals((line: 1, marker: 'ciach:ignore'));
+    test('after a block comment on the same line keeps the declaration', () {
+      const source = 'void kept() {} /* legacy */ // ciach:ignore';
+      check(keeping(source, 1)).equals((line: 1, marker: 'ciach:ignore'));
+    });
+
+    test('takes free text or punctuation after the marker', () {
+      const marker = (line: 1, marker: 'ciach:ignore');
+      const expected = {
+        '// ciach:ignore kept for the widgetbook\nvoid kept() {}': marker,
+        '// ciach:ignore: kept for the widgetbook\nvoid kept() {}': marker,
+      };
+      check({
+        for (final source in expected.keys) source: keeping(source, 2),
+      }).deepEquals(expected);
     });
   });
 
@@ -90,10 +98,11 @@ class Kept {
 // ciach:ignore-end
 void after() {}
 ''';
-      check(keeping(source, 1)).isNull;
-      check(keeping(source, 3)).equals((line: 2, marker: 'ciach:ignore-start'));
-      check(keeping(source, 5)).equals((line: 2, marker: 'ciach:ignore-start'));
-      check(keeping(source, 8)).isNull;
+      const start = (line: 2, marker: 'ciach:ignore-start');
+      const expected = {1: null, 3: start, 5: start, 8: null};
+      check({
+        for (final line in expected.keys) line: keeping(source, line),
+      }).deepEquals(expected);
     });
 
     test('an unclosed range runs to the end of the file, with an issue', () {
@@ -150,52 +159,32 @@ void f() {}
       ).startsWith('unknown marker `ciach:ignroe`');
   });
 
-  test('a marker in a doc comment, a block comment or a string is text', () {
-    const source = '''
-/// ciach:ignore
-void a() {}
-/* ciach:ignore */
-void b() {}
+  test('text that is not a marker is ignored', () {
+    const sources = [
+      '/// ciach:ignore\nvoid a() {}',
+      '/* ciach:ignore */\nvoid b() {}',
+      '''
 const text = """
 // ciach:ignore-file
 """;
 void c() {}
-''';
-    final markers = IgnoreMarkers.parse(source);
-    check(markers)
-      ..isEmpty.isTrue
-      ..ignoresFile.isFalse
-      ..issues.isEmpty;
-  });
-
-  test('a marker in commented-out code is text', () {
-    const source = '''
+''',
+      '''
 /*
 // ciach:ignore-file
 // ciach:ignore
 void old() {}
 */
 void f() {}
-''';
-    final markers = IgnoreMarkers.parse(source);
-    check(markers)
-      ..ignoresFile.isFalse
-      ..isEmpty.isTrue;
-  });
-
-  test('punctuation may follow a marker', () {
-    const source = '''
-// ciach:ignore: kept for the widgetbook
-void kept() {}
-''';
-    check(keeping(source, 2)).equals((line: 1, marker: 'ciach:ignore'));
-  });
-
-  test('a marker after a block comment on the same line counts', () {
-    const source = '''
-void kept() {} /* legacy */ // ciach:ignore
-''';
-    check(keeping(source, 1)).equals((line: 1, marker: 'ciach:ignore'));
+''',
+      '// ciach: the tool\nvoid f() {}',
+    ];
+    check({
+      for (final source in sources)
+        source: IgnoreMarkers.parse(
+          source,
+        ).let((m) => (m.isEmpty, m.ignoresFile, m.issues.length)),
+    }).deepEquals({for (final source in sources) source: (true, false, 0)});
   });
 
   test('every marker keeping a declaration is among its keepers', () {
@@ -210,20 +199,9 @@ void kept() {}
       (line: 0, marker: 'ciach:ignore-start'),
     ]);
   });
-
-  test('a mention of ciach that is no marker is ignored', () {
-    final markers = IgnoreMarkers.parse('''
-// ciach: the tool
-void f() {}
-''');
-    check(markers)
-      ..isEmpty.isTrue
-      ..issues.isEmpty;
-  });
 }
 
 extension on Subject<IgnoreMarkers> {
   Subject<bool> get isEmpty => has('isEmpty', (m) => m.isEmpty);
-  Subject<bool> get ignoresFile => has('ignoresFile', (m) => m.ignoresFile);
   Subject<List<MarkerIssue>> get issues => has('issues', (m) => m.issues);
 }

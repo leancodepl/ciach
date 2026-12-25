@@ -23,9 +23,7 @@ void main() {
   String uri(String relative) =>
       Uri.directory(tmp.path).resolve(relative).toString();
 
-  void write(String relative, String contents) => File(path(relative))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => tmp.write(path, contents);
 
   Map<String, String> editsIn(String scanned) =>
       editsWithPath(rootPath: path(scanned), analysisRoot: path(scanned));

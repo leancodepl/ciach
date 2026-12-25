@@ -11,7 +11,7 @@ import 'dart:io';
 
 import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
-import 'package:ciach/src/model/finder_result.dart';
+import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:path/path.dart' as p;
@@ -25,8 +25,6 @@ import '../support/finder_log.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  final fixturePath = examplePath;
-
   setUpAll(resolveExample);
 
   group('classes and mixins used only in clauses', () {
@@ -55,7 +53,7 @@ void main() {
       '--remove removes them and their clause entries and keeps the rest',
       () async {
         final copy = createTempDir();
-        copyTree(.new(fixturePath), copy);
+        copyTree(.new(examplePath), copy);
         final result = await Ciach(
           .new(
             rootPath: copy.path,
@@ -98,57 +96,47 @@ void main() {
         const fixture = ['lib/scenarios/clause_only_transitive.dart'];
         final messages = finderLog(.INFO);
         final copy = createTempDir();
-        copyTree(.new(fixturePath), copy);
-        Future<FinderResult> run({required bool transitive}) => Ciach(
-          .new(
-            rootPath: copy.path,
-            includeGlobs: fixture,
-            transitive: transitive,
-          ),
-        ).run();
-        Set<({String name, String? hint, String onlyReferencedFrom})> findings(
-          FinderResult result,
+        copyTree(.new(examplePath), copy);
+        Future<List<UnusedDeclaration>> run({required bool transitive}) async =>
+            (await Ciach(
+              .new(
+                rootPath: copy.path,
+                includeGlobs: fixture,
+                transitive: transitive,
+              ),
+            ).run()).unused;
+        Map<String, ({String? hint, String onlyReferencedFrom})> findings(
+          List<UnusedDeclaration> unused,
         ) => {
-          for (final d in result.unused)
-            (
-              name: d.qualifiedName,
+          for (final d in unused)
+            d.qualifiedName: (
               hint: d.hint,
               onlyReferencedFrom: d.onlyReferencedFrom
                   .map((r) => r.qualifiedName)
                   .join(', '),
             ),
         };
-        const painter = (
-          name: 'Painter',
+        const inClauses = (
           hint: Verdict.namedOnlyInClausesHint,
           onlyReferencedFrom: '',
         );
-        const labeled = (
-          name: 'Labeled',
-          hint: Verdict.namedOnlyInClausesHint,
-          onlyReferencedFrom: '',
-        );
-        const bordered = (
-          name: 'Bordered',
-          hint: Verdict.namedOnlyInClausesHint,
-          onlyReferencedFrom: '',
-        );
+        const clauseOnly = {
+          'Painter': inClauses,
+          'Labeled': inClauses,
+          'Bordered': inClauses,
+        };
 
-        check(
-          findings(await run(transitive: false)),
-        ).deepEquals({painter, labeled, bordered});
-        final result = await run(transitive: true);
-        check(findings(result)).deepEquals({
-          (name: 'Shape', hint: null, onlyReferencedFrom: 'Painter'),
-          painter,
-          (name: 'Label', hint: null, onlyReferencedFrom: 'Labeled'),
-          labeled,
-          (name: 'Border', hint: null, onlyReferencedFrom: 'Bordered'),
-          bordered,
+        check(findings(await run(transitive: false))).deepEquals(clauseOnly);
+        final unused = await run(transitive: true);
+        check(findings(unused)).deepEquals({
+          ...clauseOnly,
+          'Shape': (hint: null, onlyReferencedFrom: 'Painter'),
+          'Label': (hint: null, onlyReferencedFrom: 'Labeled'),
+          'Border': (hint: null, onlyReferencedFrom: 'Bordered'),
         });
         check(messages).not(.it()..any(.it()..startsWith('Stopping after')));
 
-        removeDeclarations(result.unused, copy.path);
+        removeDeclarations(unused, copy.path);
 
         final source = File(
           p.join(copy.path, fixture.single),

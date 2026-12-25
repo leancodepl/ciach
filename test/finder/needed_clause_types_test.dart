@@ -20,8 +20,8 @@ import '../support/temp_package.dart';
 void main() {
   /// Runs `--remove` on a package with a library for each of [sources], named
   /// by its key, checks that the code still has no errors or warnings, and
-  /// returns the types that each library loses.
-  Future<Map<String, Set<String>>> removedTypes(
+  /// returns the types that the libraries lose.
+  Future<Set<({String library, String type})>> removedTypes(
     Map<String, String> sources, {
     bool transitive = true,
     bool unusedUnionMembers = false,
@@ -47,14 +47,12 @@ void main() {
       '${analysis.stdout}\n${analysis.stderr}',
     ).not(.it()..matchesPattern(RegExp('(?:error|warning) - ')));
     return {
-      for (final name in sources.keys)
-        name: {
-          for (final finding in unused)
-            if (p.url.basenameWithoutExtension(finding.filePath) == name &&
-                finding.container == null &&
-                !finding.removalBlocked)
-              finding.name,
-        },
+      for (final finding in unused)
+        if (finding.container == null && !finding.removalBlocked)
+          (
+            library: p.url.basenameWithoutExtension(finding.filePath),
+            type: finding.name,
+          ),
     };
   }
 
@@ -69,7 +67,7 @@ void main() {
       'void main() { final A a = B(); print(a.go()); }';
 
   test('keeps a type that gives a class a supertype still in use', () async {
-    final sources = {
+    const sources = {
       'implements_clause':
           '$base abstract class Mid implements Base {} class A implements Mid $body $usesBase',
       'extends_clause':
@@ -133,9 +131,7 @@ void main() {
           '$base abstract class Mid implements Base {} class A implements Mid $body void main() => print(A().go());',
     };
 
-    check(
-      await removedTypes(sources),
-    ).deepEquals({for (final name in sources.keys) name: <String>[]});
+    check(await removedTypes(sources)).isEmpty;
   });
 
   test(
@@ -143,7 +139,7 @@ void main() {
     () async {
       check(
         await removedTypes({'a': memberOfSupertype}, kinds: const {.class$}),
-      ).deepEquals({'a': <String>[]});
+      ).isEmpty;
     },
   );
 
@@ -155,7 +151,7 @@ void main() {
             'class A implements Mid {} void main() { '
             'final Object a = A(); switch (a) { case Base(): print(1); } }',
       }, unusedUnionMembers: true),
-    ).deepEquals({'a': <String>[]});
+    ).isEmpty;
   });
 
   test('keeps a type in every variant of a conditional import', () async {
@@ -170,12 +166,7 @@ void main() {
             "import 'io.dart' if (dart.library.js_interop) 'web.dart'; "
             'class A implements Mid $body $usesBase',
       }),
-    ).deepEquals({
-      'base': <String>[],
-      'io': <String>[],
-      'web': <String>[],
-      'main': <String>[],
-    });
+    ).isEmpty;
   });
 
   test('keeps a type but removes its unused members', () async {
@@ -228,14 +219,15 @@ void main() {
       () async {
         check(await removedTypes(removable, transitive: transitive)).deepEquals(
           {
-            'supertype_named_too': {'Mid'},
-            'supertype_from_superclass': {'Mid'},
-            'two_types_with_one_supertype': {'Second'},
-            'implicit_enum_supertype': {'Mid'},
-            'mixin_without_supertype': {'Mid'},
-            'mixin_application_without_supertype': {'Mid'},
-            'no_supertype': {'Mid'},
-            'unused_chain': {'Base', 'Mid', 'Low'},
+            (library: 'supertype_named_too', type: 'Mid'),
+            (library: 'supertype_from_superclass', type: 'Mid'),
+            (library: 'two_types_with_one_supertype', type: 'Second'),
+            (library: 'implicit_enum_supertype', type: 'Mid'),
+            (library: 'mixin_without_supertype', type: 'Mid'),
+            (library: 'mixin_application_without_supertype', type: 'Mid'),
+            (library: 'no_supertype', type: 'Mid'),
+            for (final type in ['Base', 'Mid', 'Low'])
+              (library: 'unused_chain', type: type),
           },
         );
       },

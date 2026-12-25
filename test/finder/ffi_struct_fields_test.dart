@@ -9,6 +9,7 @@ library;
 import 'package:checks/checks.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -24,7 +25,7 @@ void main() {
         transitive: true,
       );
 
-      check(result.unused.map((d) => d.qualifiedName)).unorderedEquals({
+      check(result.unused).qualifiedNames.unorderedEquals({
         'Pixel.channels',
         'Pixel.isBlack',
         'Pixel.reset',

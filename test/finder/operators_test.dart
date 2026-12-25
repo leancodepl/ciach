@@ -10,17 +10,17 @@ library;
 import 'dart:io';
 
 import 'package:checks/checks.dart';
-import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/example_package.dart';
+import '../support/example_scans.dart';
 import '../support/find_unused.dart';
 
 void main() {
-  final fixturePath = p.join(Directory.current.path, 'example');
   final fixtureLines = File(
-    p.join(fixturePath, 'lib/scenarios/operators.dart'),
+    p.join(examplePath, 'lib/scenarios/operators.dart'),
   ).readAsLinesSync();
 
   /// Returns the finding for the only fixture line that contains [code],
@@ -49,17 +49,16 @@ void main() {
     return (name: name, line: lines.single);
   }
 
-  Future<Set<({String name, int line})>> findUnused(
+  Future<Set<({String name, int line})>> scan(
     List<String> include, {
     bool skipOverrides = true,
   }) async {
-    final result = await Ciach(
-      .new(
-        rootPath: fixturePath,
-        includeGlobs: include,
-        skipOverrides: skipOverrides,
-      ),
-    ).run();
+    final result = await runFinder(
+      include: include,
+      exclude: const [],
+      skipOverrides: skipOverrides,
+      transitive: true,
+    );
     return {
       for (final declaration in result.unused)
         (name: declaration.qualifiedName, line: declaration.line),
@@ -109,7 +108,7 @@ void main() {
     'reports only the operators that no expression or relational pattern uses',
     () async {
       check(
-        await findUnused(const [
+        await scan(const [
           'lib/scenarios/operators.dart',
           'lib/scenarios/operators_uses.dart',
         ]),
@@ -121,7 +120,7 @@ void main() {
     'counts the uses of an operator in a file that is not scanned',
     () async {
       check(
-        await findUnused(const ['lib/scenarios/operators.dart']),
+        await scan(const ['lib/scenarios/operators.dart']),
       ).deepEquals(expected());
     },
   );
@@ -130,7 +129,7 @@ void main() {
     'with `--also overrides`, reports an unused override of an operator but never `==`',
     () async {
       check(
-        await findUnused(const [
+        await scan(const [
           'lib/scenarios/operators.dart',
           'lib/scenarios/operators_uses.dart',
         ], skipOverrides: false),

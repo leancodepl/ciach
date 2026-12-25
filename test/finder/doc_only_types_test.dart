@@ -11,31 +11,22 @@ import 'dart:io';
 
 import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
-import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  final fixturePath = examplePath;
-
   setUpAll(resolveExample);
 
   group('doc-only types', () {
     const fixture = ['lib/scenarios/doc_only_types.dart'];
-
-    Set<({String name, bool removalBlocked, String? hint})> findings(
-      FinderResult result,
-    ) => {
-      for (final d in result.unused)
-        (name: d.qualifiedName, removalBlocked: d.removalBlocked, hint: d.hint),
-    };
 
     for (final transitive in [false, true]) {
       test(
@@ -46,34 +37,28 @@ void main() {
             exclude: const [],
             transitive: transitive,
           );
-          check(
-            result.docOnly.map((d) => d.qualifiedName).toSet(),
-          ).deepEquals({'Bare', 'Tinted'});
-          check(findings(result)).deepEquals({
-            (
-              name: 'SafeInset',
-              removalBlocked: true,
-              hint: Verdict.docOnlyTypeHint,
-            ),
-            (name: 'Hue', removalBlocked: true, hint: Verdict.docOnlyTypeHint),
-            (
-              name: 'Padded',
-              removalBlocked: true,
-              hint: Verdict.docOnlyTypeHint,
-            ),
-            (
-              name: 'Shade.tint',
-              removalBlocked: true,
-              hint: Verdict.overriddenHint,
-            ),
-          });
+          check(result)
+            ..docOnly.qualifiedNames.unorderedEquals({'Bare', 'Tinted'})
+            ..unused
+                .has(
+                  'names, hints and whether the removal is blocked',
+                  (ds) => ds.map(
+                    (d) => (d.qualifiedName, d.hint, d.removalBlocked),
+                  ),
+                )
+                .unorderedEquals({
+                  ('SafeInset', Verdict.docOnlyTypeHint, true),
+                  ('Hue', Verdict.docOnlyTypeHint, true),
+                  ('Padded', Verdict.docOnlyTypeHint, true),
+                  ('Shade.tint', Verdict.overriddenHint, true),
+                });
         },
       );
     }
 
     test('--remove keeps a doc-only type and its members', () async {
       final copy = createTempDir();
-      copyTree(.new(fixturePath), copy);
+      copyTree(.new(examplePath), copy);
       final file = File(p.join(copy.path, fixture.single));
       final before = file.readAsStringSync();
 

@@ -9,6 +9,7 @@ import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
+import 'package:ciach/src/model/removal_result.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
@@ -30,14 +31,12 @@ void main() {
   // false positive under test.
   late Directory repo;
   late String corePath;
-  late String appFile;
 
   void write(String path, String contents) => repo.write(path, contents);
 
   setUp(() {
     repo = createTempDir();
     corePath = p.join(repo.path, 'pkgs', 'core');
-    appFile = p.join(repo.path, 'pkgs', 'app', 'lib', 'app.dart');
 
     write('pkgs/core/pubspec.yaml', '''
 name: core
@@ -88,6 +87,11 @@ void main() => usedByApp();
     for (final decl in result.unused) decl.name,
   };
 
+  /// Returns the files that name each empty file that [removal] keeps.
+  Map<String, List<String>> namedIn(RemovalResult removal) => {
+    for (final kept in removal.keptFiles) kept.filePath: kept.namedIn,
+  };
+
   test('without an analysis root a sibling package is invisible', () async {
     final result = await run();
 
@@ -96,22 +100,18 @@ void main() => usedByApp();
     check(namesOf(result)).deepEquals({'usedByApp', 'deadEverywhere'});
   });
 
-  test('an analysis root above the package counts its references', () async {
-    final result = await run(analysisRoot: repo.path);
+  test(
+    'an analysis root above the package counts the references of a sibling package, and only the package is scanned',
+    () async {
+      final result = await run(analysisRoot: repo.path);
 
-    check(namesOf(result)).deepEquals({'deadEverywhere'});
-  });
-
-  test('widening does not scan the sibling package', () async {
-    final result = await run(analysisRoot: repo.path);
-
-    // Only `core` is scanned, so paths stay relative to it.
-    check(result)
-      ..has('filesScanned', (f) => f.filesScanned).equals(1)
-      ..unused
-          .has('filePaths', (it) => it.map((d) => d.filePath))
-          .every(.it()..equals('lib/core.dart'));
-  });
+      check(result)
+        ..has('filesScanned', (r) => r.filesScanned).equals(1)
+        ..unused
+            .has('files and names', (ds) => ds.map((d) => (d.filePath, d.name)))
+            .deepEquals([('lib/core.dart', 'deadEverywhere')]);
+    },
+  );
 
   test(
     'a script in a dot directory is not scanned, but its uses count',
@@ -187,15 +187,10 @@ void main() => greet();
       analysisRootPath: 'pkgs/core/..',
     );
 
-    check(options)
-      ..has(
-        'rootPath',
-        (f) => f.rootPath,
-      ).equals(p.join(Directory.current.path, 'pkgs', 'core'))
-      ..has(
-        'analysisRootPath',
-        (f) => f.analysisRootPath,
-      ).equals(p.join(Directory.current.path, 'pkgs'));
+    check((options.rootPath, options.analysisRootPath)).equals((
+      p.join(Directory.current.path, 'pkgs', 'core'),
+      p.join(Directory.current.path, 'pkgs'),
+    ));
   });
 
   test('an analysis root beside the scanned one is rejected', () {
@@ -223,7 +218,8 @@ void main() => greet();
   );
 
   test('--remove only touches the scanned package', () async {
-    final before = File(appFile).readAsStringSync();
+    final appFile = File(p.join(repo.path, 'pkgs/app/lib/app.dart'));
+    final before = appFile.readAsStringSync();
     final result = await run(analysisRoot: repo.path);
 
     removeDeclarations(result.unused, corePath);
@@ -233,7 +229,7 @@ void main() => greet();
       ..contains('usedByApp')
       ..doesNotContain('deadEverywhere');
     // The sibling package is analyzed, never edited.
-    check(File(appFile).readAsStringSync()).equals(before);
+    check(appFile.readAsStringSync()).equals(before);
   });
 
   test(
@@ -254,15 +250,10 @@ void main() => greet();
         analysisRootPath: repo.path,
       );
 
-      check(removal.keptFiles.single)
-        ..has('filePath', (r) => r.filePath).equals('lib/exported.dart')
-        ..has(
-          'namedIn',
-          (r) => r.namedIn,
-        ).deepEquals(['pkgs/app/lib/barrel.dart']);
-      check(
-        File(p.join(corePath, 'lib', 'exported.dart')).existsSync(),
-      ).equals(true);
+      check(namedIn(removal)).deepEquals({
+        'lib/exported.dart': ['pkgs/app/lib/barrel.dart'],
+      });
+      check(File(p.join(corePath, 'lib', 'exported.dart')).existsSync()).isTrue;
       check(
         removal.deletedFiles.map((d) => d.filePath),
       ).deepEquals(['lib/own.dart', 'lib/barrel.dart']);
@@ -314,10 +305,12 @@ void f() {}
 
   group('a pub workspace', () {
     late String workspace;
+    late String core;
 
     setUp(() {
       // One package config at the root, as pub writes it for a workspace.
       workspace = p.join(repo.path, 'ws');
+      core = p.join(workspace, 'core');
       write('ws/pubspec.yaml', '''
 name: ws
 workspace: [core, app]
@@ -344,9 +337,8 @@ void main() => print(A());
 ''');
     });
 
-    Future<FinderResult> runCore({String? analysisRoot}) => Ciach(
-      .new(rootPath: p.join(workspace, 'core'), analysisRootPath: analysisRoot),
-    ).run();
+    Future<FinderResult> runCore({String? analysisRoot}) =>
+        Ciach(.new(rootPath: core, analysisRootPath: analysisRoot)).run();
 
     test(
       'the uses in `bin/` of another member count when one is scanned',
@@ -366,7 +358,7 @@ void main() => print(A());
     test(
       'an analysis root that is the member itself leaves out the uses in `bin/` of another member',
       () async {
-        final result = await runCore(analysisRoot: p.join(workspace, 'core'));
+        final result = await runCore(analysisRoot: core);
 
         check(namesOf(result)).deepEquals({'A', 'Dead'});
       },
@@ -415,7 +407,7 @@ dependencies:
 
     test('a scanned file that cannot be read is listed once', () async {
       File(
-        p.join(workspace, 'core', 'lib', 'b.dart'),
+        p.join(core, 'lib', 'b.dart'),
       ).writeAsBytesSync(latin1.encode('// é'));
 
       final result = await runCore();
@@ -441,20 +433,15 @@ dependencies:
       () async {
         write('ws/core/lib/gone.dart', 'class Gone {}\n');
         write('ws/app/lib/barrel.dart', "export 'package:core/gone.dart';\n");
-        final core = p.join(workspace, 'core');
         final result = await runCore();
 
         final removal = removeDeclarations(result.unused, core);
 
         check(namesOf(result)).deepEquals({'Dead', 'Gone'});
-        check(removal)
-          ..keptFiles.single
-              .has('filePath', (it) => it.filePath)
-              .equals('lib/gone.dart')
-          ..keptFiles.single.has('namedIn', (it) => it.namedIn).deepEquals([
-            'app/lib/barrel.dart',
-          ])
-          ..deletedFiles.isEmpty;
+        check(namedIn(removal)).deepEquals({
+          'lib/gone.dart': ['app/lib/barrel.dart'],
+        });
+        check(removal.deletedFiles).isEmpty;
 
         final narrow = removeDeclarations(
           const [],

@@ -2,6 +2,8 @@ import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/util/extensions.dart';
+import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
@@ -9,102 +11,75 @@ import '../support/declarations.dart';
 
 void main() {
   group('EntryPoint.fromConfig', () {
+    /// Checks which declarations [rule] matches, by their file, name, kind and
+    /// container.
+    void expectMatches(
+      EntryPoint rule,
+      Map<(String, String, SymbolKind, String?), bool> expected,
+    ) => check({
+      for (final (path, name, kind, container) in expected.keys)
+        (path, name, kind, container): rule.matches(
+          declarationAt(path, symbol(name, kind: kind), container),
+        ),
+    }).deepEquals(expected);
+
     test('a bare name matches in any file, whatever the kind', () {
       final rule = EntryPoint.fromConfig('bootstrap');
 
       check(rule.files).isEmpty;
-      check(
-        rule.matches(declarationAt('lib/a.dart', symbol('bootstrap'), null)),
-      ).isTrue;
-      check(
-        rule.matches(declarationAt('bin/b.dart', symbol('bootstrap'), null)),
-      ).isTrue;
-      check(
-        rule.matches(
-          declarationAt(
-            'lib/a.dart',
-            symbol('bootstrap', kind: .variable),
-            null,
-          ),
-        ),
-      ).isTrue;
-      check(
-        rule.matches(declarationAt('lib/a.dart', symbol('bootstrapped'), null)),
-      ).isFalse;
+      expectMatches(rule, const {
+        ('lib/a.dart', 'bootstrap', .function, null): true,
+        ('bin/b.dart', 'bootstrap', .function, null): true,
+        ('lib/a.dart', 'bootstrap', .variable, null): true,
+        ('lib/a.dart', 'bootstrapped', .function, null): false,
+      });
     });
 
     test('globs narrow the file, any of them matching', () {
-      final rule = EntryPoint.fromConfig(
-        'registerWith',
-        files: ['lib/**_plugin.dart', 'bin/**'],
+      expectMatches(
+        .fromConfig('registerWith', files: ['lib/**_plugin.dart', 'bin/**']),
+        const {
+          ('lib/src/my_plugin.dart', 'registerWith', .function, null): true,
+          ('bin/tool.dart', 'registerWith', .function, null): true,
+          ('lib/src/my_helper.dart', 'registerWith', .function, null): false,
+        },
       );
-
-      check(
-        rule.matches(
-          declarationAt('lib/src/my_plugin.dart', symbol('registerWith'), null),
-        ),
-      ).isTrue;
-      check(
-        rule.matches(
-          declarationAt('bin/tool.dart', symbol('registerWith'), null),
-        ),
-      ).isTrue;
-      check(
-        rule.matches(
-          declarationAt('lib/src/my_helper.dart', symbol('registerWith'), null),
-        ),
-      ).isFalse;
     });
 
     test('a qualified name matches a member of that container only', () {
-      final rule = EntryPoint.fromConfig('MyPlugin.registerWith');
-      final member = symbol('registerWith', kind: .method);
-
-      check(
-        rule.matches(declarationAt('lib/a.dart', member, 'MyPlugin')),
-      ).isTrue;
-      check(rule.matches(declarationAt('lib/a.dart', member, 'Other'))).isFalse;
-      check(
-        rule.matches(declarationAt('lib/a.dart', symbol('registerWith'), null)),
-      ).isFalse;
+      expectMatches(.fromConfig('MyPlugin.registerWith'), const {
+        ('lib/a.dart', 'registerWith', .method, 'MyPlugin'): true,
+        ('lib/a.dart', 'registerWith', .method, 'Other'): false,
+        ('lib/a.dart', 'registerWith', .function, null): false,
+      });
     });
 
     test('a constructor rule uses the name the report prints', () {
-      final unnamed = symbol('Parked', kind: .constructor);
-      final named = symbol('Parked.make', kind: .constructor);
-
-      check(
-        EntryPoint.fromConfig(
-          'Parked.new',
-        ).matches(declarationAt('a.dart', unnamed, 'Parked')),
-      ).isTrue;
-      check(
-        EntryPoint.fromConfig(
-          'Parked.make',
-        ).matches(declarationAt('a.dart', named, 'Parked')),
-      ).isTrue;
-      check(
-        EntryPoint.fromConfig(
-          'Parked.new',
-        ).matches(declarationAt('a.dart', named, 'Parked')),
-      ).isFalse;
+      expectMatches(.fromConfig('Parked.new'), const {
+        ('a.dart', 'Parked', .constructor, 'Parked'): true,
+        ('a.dart', 'Parked.make', .constructor, 'Parked'): false,
+      });
+      expectMatches(.fromConfig('Parked.make'), const {
+        ('a.dart', 'Parked.make', .constructor, 'Parked'): true,
+      });
     });
 
     test('a type name matches its unnamed constructor, except in an enum', () {
       final rule = EntryPoint.fromConfig('Card');
-      final unnamed = symbol('Card', kind: .constructor);
-      final named = symbol('Card.blank', kind: .constructor);
 
-      check(rule.matches(declarationAt('lib/a.dart', unnamed, 'Card'))).isTrue;
+      expectMatches(rule, const {
+        ('lib/a.dart', 'Card', .constructor, 'Card'): true,
+        ('lib/a.dart', 'Card.blank', .constructor, 'Card'): false,
+        ('lib/a.dart', 'Card', .method, 'Card'): false,
+      });
       check(
         rule.matches(
-          declarationAt('lib/a.dart', unnamed, 'Card', inEnum: true),
-        ),
-      ).isFalse;
-      check(rule.matches(declarationAt('lib/a.dart', named, 'Card'))).isFalse;
-      check(
-        rule.matches(
-          declarationAt('lib/a.dart', symbol('Card', kind: .method), 'Card'),
+          declarationAt(
+            'lib/a.dart',
+            symbol('Card', kind: .constructor),
+            'Card',
+            inEnum: true,
+          ),
         ),
       ).isFalse;
     });
@@ -116,17 +91,9 @@ void main() {
     });
 
     test('a bare name never matches a member', () {
-      final rule = EntryPoint.fromConfig('registerWith');
-
-      check(
-        rule.matches(
-          declarationAt(
-            'lib/a.dart',
-            symbol('registerWith', kind: .method),
-            'P',
-          ),
-        ),
-      ).isFalse;
+      expectMatches(.fromConfig('registerWith'), const {
+        ('lib/a.dart', 'registerWith', .method, 'P'): false,
+      });
     });
 
     test('prints as the name and its files', () {
@@ -163,97 +130,67 @@ void main() {
   group('built-in conventions', () {
     final rules = EntryPoints(const []);
 
-    /// A class annotated with `@[annotation]`, which [package] declares.
-    ResolvedDeclaration annotatedClass(
-      String annotation, {
-      required String package,
-    }) => .new(
-      relativePath: 'lib/a.dart',
-      symbol: symbol('Counter', kind: .class$),
-      annotationPackages: {const .new(line: 0, character: 1): package},
-      leadingMetadata: [
-        SemanticToken(
-          line: 0,
-          character: 1,
-          length: annotation.length,
-          type: 'class',
-          modifiers: const {'annotation'},
-          text: annotation,
-        ),
-      ],
-    );
+    /// A class annotated with `@[annotation]`, which [package] declares, or
+    /// an unknown package when it is `null`.
+    ResolvedDeclaration annotatedClass(String annotation, String? package) =>
+        .new(
+          relativePath: 'lib/a.dart',
+          symbol: symbol('Counter', kind: .class$),
+          annotationPackages: {const .new(line: 0, character: 1): ?package},
+          leadingMetadata: [
+            SemanticToken(
+              line: 0,
+              character: 1,
+              length: annotation.length,
+              type: 'class',
+              modifiers: const {'annotation'},
+              text: annotation,
+            ),
+          ],
+        );
 
-    test('`@JSExport` keeps the class and its public members', () {
-      final counter = annotatedClass('JSExport', package: 'dart:js_interop');
-
-      check(rules.match(counter)?.reason).isNotNull().contains('`@JSExport`');
-      check(
-        rules.keptMembersOf(counter).map((members) => members.selection),
-      ).deepEquals([MemberSelection.publicMembers]);
-    });
+    /// What the rules keep of [type]: the reason why they keep the type, if
+    /// they do, and the members that they select.
+    List<Object> kept(ResolvedDeclaration type) => [
+      ?rules.match(type)?.reason,
+      for (final members in rules.keptMembersOf(type)) members.selection,
+    ];
 
     test(
-      '`@JSExport` from `dart:_js_annotations` or `package:js` keeps the class',
+      '`@JSExport` keeps the class and its public members, and `@reflectiveTest` keeps the test methods, when a package that the rule names declares it',
       () {
-        for (final package in ['dart:_js_annotations', 'js']) {
-          check(
-            rules.match(annotatedClass('JSExport', package: package)),
-            because: 'for $package',
-          ).isNotNull();
-        }
+        const exported = [
+          'exported to JavaScript by `@JSExport`',
+          MemberSelection.publicMembers,
+        ];
+        const expected = {
+          ('JSExport', 'dart:js_interop'): exported,
+          ('JSExport', 'dart:_js_annotations'): exported,
+          ('JSExport', 'js'): exported,
+          ('JSExport', 'app'): <Object>[],
+          ('JSExport', null): <Object>[],
+          ('reflectiveTest', 'test_reflective_loader'): [
+            MemberSelection.reflectiveTestMethods,
+          ],
+          ('reflectiveTest', 'app'): <Object>[],
+        };
+        check({
+          for (final (annotation, package) in expected.keys)
+            (annotation, package): kept(annotatedClass(annotation, package)),
+        }).deepEquals(expected);
       },
     );
 
-    test('a `JSExport` from another package keeps nothing', () {
-      final counter = annotatedClass('JSExport', package: 'app');
-
-      check(rules.match(counter)).isNull;
-      check(rules.keptMembersOf(counter)).isEmpty;
-    });
-
-    test('`@reflectiveTest` keeps the test methods but not the class', () {
-      final test = annotatedClass(
-        'reflectiveTest',
-        package: 'test_reflective_loader',
-      );
-
-      check(rules.match(test)).isNull;
-      check(
-        rules.keptMembersOf(test).map((members) => members.selection),
-      ).deepEquals([MemberSelection.reflectiveTestMethods]);
-    });
-
-    test('a `reflectiveTest` from another package keeps no methods', () {
-      check(
-        rules.keptMembersOf(annotatedClass('reflectiveTest', package: 'app')),
-      ).isEmpty;
-    });
-
     test('an FFI struct keeps its fields but may be removed as a whole', () {
-      final struct = ResolvedDeclaration(
-        relativePath: 'lib/a.dart',
-        symbol: symbol('Point', kind: .class$),
-        isStruct: true,
-      );
-
-      check(rules.match(struct)).isNull;
       check(
-        rules.keptMembersOf(struct).map((members) => members.selection),
+        kept(
+          .new(
+            relativePath: 'lib/a.dart',
+            symbol: symbol('Point', kind: .class$),
+            isStruct: true,
+          ),
+        ),
       ).deepEquals([MemberSelection.structFields]);
-    });
-
-    test('an annotation whose package is unknown keeps nothing', () {
-      final counter = ResolvedDeclaration(
-        relativePath: 'lib/a.dart',
-        symbol: symbol('Counter', kind: .class$),
-        leadingMetadata: annotatedClass(
-          'JSExport',
-          package: 'dart:js_interop',
-        ).leadingMetadata,
-      );
-
-      check(rules.match(counter)).isNull;
-      check(rules.keptMembersOf(counter)).isEmpty;
     });
 
     test(
@@ -296,132 +233,92 @@ void main() {
       token('annotation', ')'),
     ];
 
-    /// A function whose annotation has the tokens [leadingMetadata] and is
-    /// declared in [package].
-    ResolvedDeclaration annotatedFunction(
+    /// The reason to keep a function whose annotation has the tokens
+    /// [leadingMetadata] and is declared in [package].
+    String? reasonFor(
       List<SemanticToken> leadingMetadata, {
       String package = 'dart:core',
-    }) => .new(
-      relativePath: 'lib/a.dart',
-      symbol: symbol('callback'),
-      leadingMetadata: leadingMetadata,
-      annotationPackages: {const .new(line: 0, character: 0): package},
-    );
+    }) => rules
+        .match(
+          .new(
+            relativePath: 'lib/a.dart',
+            symbol: symbol('callback'),
+            leadingMetadata: leadingMetadata,
+            annotationPackages: {const .new(line: 0, character: 0): package},
+          ),
+        )
+        ?.reason;
 
     test(
-      "`@pragma('vm:entry-point')` keeps the declaration, with an import prefix, any quotes or a second argument",
+      "only `@pragma` with `'vm:entry-point'` as its first argument keeps the declaration, with an import prefix, any quotes or a second argument",
       () {
-        for (final leadingMetadata in [
-          annotation('pragma', ["'vm:entry-point'"]),
-          annotation('pragma', ['"vm:entry-point"'], prefix: 'core'),
-          annotation('pragma', ["r'vm:entry-point'", "'call'"]),
-        ]) {
-          check(
-            rules.match(annotatedFunction(leadingMetadata))?.reason,
-            because: 'for ${leadingMetadata.map((t) => t.text).join()}',
-          ).equals(
-            "marked `@pragma('vm:entry-point')` for native code or reflection",
-          );
-        }
-      },
-    );
-
-    test(
-      "another `@pragma` value, `vm:entry-point` as a second argument and `@Deprecated('vm:entry-point')` keep nothing",
-      () {
-        for (final leadingMetadata in [
-          annotation('pragma', ["'vm:prefer-inline'"]),
-          annotation('pragma', ["'dart2js:noInline'", "'vm:entry-point'"]),
-          annotation('Deprecated', ["'vm:entry-point'"]),
-        ]) {
-          check(
-            rules.match(annotatedFunction(leadingMetadata)),
-            because: 'for ${leadingMetadata.map((t) => t.text).join()}',
-          ).isNull;
-        }
+        const reason =
+            "marked `@pragma('vm:entry-point')` for native code or reflection";
+        check({
+          for (final tokens in [
+            annotation('pragma', ["'vm:entry-point'"]),
+            annotation('pragma', ['"vm:entry-point"'], prefix: 'core'),
+            annotation('pragma', ["r'vm:entry-point'", "'call'"]),
+            annotation('pragma', ["'vm:prefer-inline'"]),
+            annotation('pragma', ["'dart2js:noInline'", "'vm:entry-point'"]),
+            annotation('Deprecated', ["'vm:entry-point'"]),
+          ])
+            tokens.map((token) => token.text).join(): reasonFor(tokens),
+        }).deepEquals({
+          "@pragma('vm:entry-point')": reason,
+          '@core.pragma("vm:entry-point")': reason,
+          "@pragma(r'vm:entry-point''call')": reason,
+          "@pragma('vm:prefer-inline')": null,
+          "@pragma('dart2js:noInline''vm:entry-point')": null,
+          "@Deprecated('vm:entry-point')": null,
+        });
       },
     );
 
     test('a `pragma` from another package keeps nothing', () {
       check(
-        rules.match(
-          annotatedFunction(
-            annotation('pragma', ["'vm:entry-point'"]),
-            package: 'app',
-          ),
-        ),
+        reasonFor(annotation('pragma', ["'vm:entry-point'"]), package: 'app'),
       ).isNull;
     });
 
-    test('main is an entry point in every file, but not as a member', () {
-      check(
-        rules.match(declarationAt('bin/app.dart', symbol('main'), null))?.label,
-      ).equals('main');
-      check(
-        rules.match(declarationAt('test/a_test.dart', symbol('main'), null)),
-      ).isNotNull();
-      check(
-        rules.match(
-          declarationAt('lib/a.dart', symbol('main', kind: .method), 'Runner'),
-        ),
-      ).isNull;
-    });
-
-    group('testExecutable', () {
-      test('in a flutter_test_config.dart at any depth', () {
-        for (final path in [
-          'test/flutter_test_config.dart',
-          'flutter_test_config.dart',
-          'integration_test/nested/flutter_test_config.dart',
-        ]) {
-          final rule = rules.match(
-            declarationAt(path, symbol('testExecutable'), null),
-          );
-          check(rule, because: 'for $path').isNotNull()
-            ..has('label', (r) => r.label).equals('testExecutable')
-            ..has(
-              'reason',
-              (r) => r.reason,
-            ).isNotNull().contains('flutter test');
-        }
-      });
-
-      test('whatever its shape — the bootstrap calls it regardless', () {
-        check(
-          rules.match(
-            declarationAt(
-              'test/flutter_test_config.dart',
-              symbol('testExecutable', kind: .variable),
-              null,
-            ),
-          ),
-        ).isNotNull();
-      });
-
-      test('is not exempt in any other file', () {
-        for (final path in [
-          'test/test_config.dart',
-          'test/my_flutter_test_config.dart',
-        ]) {
-          check(
-            rules.match(declarationAt(path, symbol('testExecutable'), null)),
-            because: 'for $path',
-          ).isNull;
-        }
-      });
-
-      test('is not exempt as a member', () {
-        check(
-          rules.match(
-            declarationAt(
-              'test/flutter_test_config.dart',
-              symbol('testExecutable', kind: .method),
-              'Config',
-            ),
-          ),
-        ).isNull;
-      });
-    });
+    test(
+      '`main` in any file and `testExecutable` in a `flutter_test_config.dart` are entry points, but not as members',
+      () {
+        const main = (label: 'main', reason: 'the program entry point');
+        const testExecutable = (
+          label: 'testExecutable',
+          reason: 'called by the `flutter test` bootstrap',
+        );
+        const config = 'flutter_test_config.dart';
+        const expected =
+            <
+              (String, String, SymbolKind, String?),
+              ({String label, String reason})?
+            >{
+              ('bin/app.dart', 'main', .function, null): main,
+              ('test/a_test.dart', 'main', .function, null): main,
+              ('lib/a.dart', 'main', .method, 'Runner'): null,
+              (config, 'testExecutable', .function, null): testExecutable,
+              ('test/$config', 'testExecutable', .function, null):
+                  testExecutable,
+              ('test/a/$config', 'testExecutable', .function, null):
+                  testExecutable,
+              // The bootstrap calls it, whatever its shape.
+              ('test/$config', 'testExecutable', .variable, null):
+                  testExecutable,
+              ('test/$config', 'testExecutable', .method, 'Config'): null,
+              ('test/my_$config', 'testExecutable', .function, null): null,
+              ('test/test_config.dart', 'testExecutable', .function, null):
+                  null,
+            };
+        check({
+          for (final (path, name, kind, container) in expected.keys)
+            (path, name, kind, container): rules
+                .match(declarationAt(path, symbol(name, kind: kind), container))
+                ?.let((rule) => (label: rule.label, reason: rule.reason)),
+        }).deepEquals(expected);
+      },
+    );
   });
 
   test('a project rule is consulted after the built-in ones', () {
@@ -472,11 +369,16 @@ void main() {
     });
 
     test('keeps the public methods of such a class', () {
-      final members = rules.keptMembersOf(endpoint).single;
-      check(members).identicalTo(rule.members!);
-      check(members.selection.includes(member('hello', .method))).isTrue;
-      check(members.selection.includes(member('_helper', .method))).isFalse;
-      check(members.selection.includes(member('name', .field))).isFalse;
+      check(rules.keptMembersOf(endpoint).single)
+        ..identicalTo(rule.members!)
+        ..has(
+          'selected',
+          (members) => [
+            member('hello', .method),
+            member('_helper', .method),
+            member('name', .field),
+          ].where(members.selection.includes).map((m) => m.symbol.name),
+        ).deepEquals(['hello']);
     });
   });
 }

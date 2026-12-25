@@ -17,10 +17,10 @@ import 'package:test/scaffolding.dart';
 import '../support/checks.dart';
 import '../support/copy_tree.dart';
 import '../support/dart_analyze.dart';
+import '../support/example_package.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  final fixturePath = p.join(Directory.current.path, 'example');
   const fixture = [
     'lib/scenarios/type_aliases.dart',
     'lib/scenarios/type_aliases_uses.dart',
@@ -36,7 +36,7 @@ void main() {
   test(
     'reports each unused type alias as a `typedef`, and a mixin application class as a `class`',
     () async {
-      final result = await run(fixturePath);
+      final result = await run(examplePath);
 
       check([
         for (final d in result.unused) (d.qualifiedName, d.kind.label),
@@ -54,9 +54,9 @@ void main() {
   );
 
   test('`--kinds=typedef` reports only the type aliases', () async {
-    final result = await run(fixturePath, kinds: {.object});
+    final result = await run(examplePath, kinds: {.object});
 
-    check(result.unused.map((d) => d.qualifiedName)).deepEquals([
+    check(result.unused).qualifiedNames.deepEquals([
       'DeadAlias',
       'DeadCallback',
       'DeadCompare',
@@ -69,7 +69,7 @@ void main() {
     '`--remove` deletes the unused type aliases and leaves code that compiles',
     () async {
       final copy = createTempDir();
-      copyTree(.new(fixturePath), copy);
+      copyTree(.new(examplePath), copy);
 
       removeDeclarations((await run(copy.path)).unused, copy.path);
 

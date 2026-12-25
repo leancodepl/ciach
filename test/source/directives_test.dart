@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:checks/checks.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/workspace/packages.dart';
@@ -13,54 +11,46 @@ void main() {
     for (final directive in Directive.allIn(content)) ...directive.uris,
   ];
 
-  group('isDirectiveOnly', () {
-    test('holds for nothing, whitespace and comments', () {
-      check(isDirectiveOnly('')).isTrue;
-      check(isDirectiveOnly(' \n\t\r\n')).isTrue;
-      check(
-        isDirectiveOnly('''
+  test(
+    '`isDirectiveOnly` is true for comments and `library`, `import` and `part of` directives',
+    () {
+      const expected = {
+        '': true,
+        ' \n\t\r\n': true,
+        '''
 // a
 /* b /* nested */ c */
-/// d'''),
-      ).isTrue;
-    });
-
-    test('holds for library, import and part-of directives', () {
-      check(
-        isDirectiveOnly('''
+/// d''':
+            true,
+        '''
 // Copyright.
 library;
 
 import 'dart:async' show Future;
 import r'raw.dart' as raw;
 import "a.dart" if (dart.library.io) "b.dart";
-'''),
-      ).isTrue;
-      check(isDirectiveOnly('library my.lib;')).isTrue;
-      check(isDirectiveOnly("part of 'owner.dart';")).isTrue;
-      check(isDirectiveOnly('part of my.lib;')).isTrue;
-      check(isDirectiveOnly("library;import 'a.dart';")).isTrue;
-    });
-
-    test(
-      'reads past comments and semicolons in strings inside a directive',
-      () {
-        check(isDirectiveOnly("import 'a.dart' // why\n  show A;")).isTrue;
-        check(isDirectiveOnly("import 'a;b.dart';")).isTrue;
-      },
-    );
-
-    test('fails on anything else', () {
-      check(isDirectiveOnly('void f() {}')).isFalse;
-      check(isDirectiveOnly("import 'a.dart';\nconst x = 1;")).isFalse;
-      check(isDirectiveOnly("export 'a.dart';")).isFalse;
-      check(isDirectiveOnly("part 'a_part.dart';")).isFalse;
-      check(isDirectiveOnly('libraryX;')).isFalse;
-      check(isDirectiveOnly("import 'a.dart'")).isFalse;
-      check(isDirectiveOnly('import;')).isFalse;
-      check(isDirectiveOnly('import')).isFalse;
-    });
-  });
+''':
+            true,
+        'library my.lib;': true,
+        "part of 'owner.dart';": true,
+        'part of my.lib;': true,
+        "library;import 'a.dart';": true,
+        "import 'a.dart' // why\n  show A;": true,
+        "import 'a;b.dart';": true,
+        'void f() {}': false,
+        "import 'a.dart';\nconst x = 1;": false,
+        "export 'a.dart';": false,
+        "part 'a_part.dart';": false,
+        'libraryX;': false,
+        "import 'a.dart'": false,
+        'import;': false,
+        'import': false,
+      };
+      check({
+        for (final source in expected.keys) source: isDirectiveOnly(source),
+      }).deepEquals(expected);
+    },
+  );
 
   test(
     '`Directive.importsIn` returns the imports that are not commented out',
@@ -156,16 +146,13 @@ export 'b.dart';
     }).deepEquals(expected);
   });
 
-  group('libraryOf and filesOfLibrary', () {
-    late Directory dir;
-
-    setUp(() => dir = createTempDir());
-
-    /// Writes [files], by name, into [dir] and returns their paths.
-    Map<String, String> write(Map<String, String> files) => {
-      for (final MapEntry(key: name, value: content) in files.entries)
-        name: (File(p.join(dir.path, name))..writeAsStringSync(content)).path,
-    };
+  group('`libraryOf` and `filesOfLibrary`', () {
+    /// Writes [files], by name, into a new directory and returns their paths.
+    Map<String, String> write(Map<String, String> files) {
+      final dir = createTempDir();
+      files.forEach(dir.write);
+      return {for (final name in files.keys) name: p.join(dir.path, name)};
+    }
 
     test('a part of a part belongs to the library at the top', () {
       final paths = write({
@@ -173,14 +160,13 @@ export 'b.dart';
         'a.dart': "part of 'lib.dart';\npart 'b.dart';",
         'b.dart': "part of 'a.dart';",
       });
+      final library = paths['lib.dart']!;
       final packages = PackageResolver();
 
       check({
         for (final path in paths.values) path: libraryOf(path, packages),
-      }).deepEquals({for (final path in paths.values) path: paths['lib.dart']});
-      check(
-        filesOfLibrary(paths['lib.dart']!, packages),
-      ).deepEquals({...paths.values});
+      }).deepEquals({for (final path in paths.values) path: library});
+      check(filesOfLibrary(library, packages)).deepEquals({...paths.values});
     });
 
     test(
@@ -198,22 +184,21 @@ export 'b.dart';
     );
 
     test('a file with a `part of` directive in a string is a library', () {
-      final paths = write({
+      final path = write({
         'generator.dart': """
 const header = '''
 part of 'lib.dart';
 ''';
 """,
-      });
-      final path = paths['generator.dart']!;
+      }).values.single;
 
       check(libraryOf(path, .new())).equals(path);
     });
 
     test('a part that names its library by name has no known library', () {
-      final paths = write({'a.dart': 'part of my.lib;'});
+      final path = write({'a.dart': 'part of my.lib;'}).values.single;
 
-      check(libraryOf(paths['a.dart']!, .new())).isNull;
+      check(libraryOf(path, .new())).isNull;
     });
 
     test('`part of` directives that form a cycle have no library', () {

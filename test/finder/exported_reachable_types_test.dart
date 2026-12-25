@@ -42,36 +42,32 @@ void main() {
   test(
     'keeps the members of a type from a package that is not exported when an exported package returns it',
     () async {
-      final root = createTempDir();
-      for (final MapEntry(key: path, value: contents) in {
-        'pubspec.yaml': 'name: _',
-        'a/pubspec.yaml': '''
+      final root = createTempDir()
+        ..write('pubspec.yaml', 'name: _')
+        ..write('a/pubspec.yaml', '''
 name: a
 environment: {sdk: ^3.10.0}
-''',
-        'a/.dart_tool/package_config.json': packageConfig({'a': '.'}),
-        'a/lib/src/foo.dart': '''
+''')
+        ..write('a/.dart_tool/package_config.json', packageConfig({'a': '.'}))
+        ..write('a/lib/src/foo.dart', '''
 class Foo {
   void bar() {}
 }
-''',
-        'b/pubspec.yaml': '''
+''')
+        ..write('b/pubspec.yaml', '''
 name: b
 environment: {sdk: ^3.10.0}
 dependencies: {a: {path: ../a}}
-''',
-        'b/.dart_tool/package_config.json': packageConfig({
-          'a': '../a',
-          'b': '.',
-        }),
-        'b/lib/b.dart': '''
+''')
+        ..write(
+          'b/.dart_tool/package_config.json',
+          packageConfig({'a': '../a', 'b': '.'}),
+        )
+        ..write('b/lib/b.dart', '''
 import 'package:a/src/foo.dart';
 
 Foo get foo => Foo();
-''',
-      }.entries) {
-        root.write(path, contents);
-      }
+''');
 
       check(
         await findUnused(root, exportedPackages: const ['b']),

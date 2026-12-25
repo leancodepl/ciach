@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:checks/checks.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/analysis_options.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
@@ -16,10 +17,13 @@ void main() {
 
   String path(String relative) => p.normalize(p.join(root.path, relative));
 
-  Map<String, Object?> decoded(
-    Map<String, String> rewritten,
-    String relative,
-  ) => jsonDecode(rewritten[path(relative)]!) as Map<String, Object?>;
+  /// Returns the decoded options that replace those of each file, by its path
+  /// relative to [root], in an analysis of [scanned].
+  Map<String, Object?> rewrittenIn(String scanned) => {
+    for (final MapEntry(key: file, value: contents)
+        in analysisOptionsWithoutLints(path(scanned)).entries)
+      relativePosix(file, root.path): jsonDecode(contents),
+  };
 
   setUp(() => root = createTempDir());
 
@@ -43,24 +47,23 @@ plugins:
     path: packages/app_lint
 ''');
 
-    check(
-      decoded(analysisOptionsWithoutLints(root.path), 'analysis_options.yaml'),
-    ).deepEquals({
-      'include': 'package:lints/recommended.yaml',
-      'analyzer': {
-        'exclude': ['**.g.dart'],
-        'enable-experiment': ['macros'],
-        'errors': {'todo': 'ignore'},
+    check(rewrittenIn('.')).deepEquals({
+      'analysis_options.yaml': {
+        'include': 'package:lints/recommended.yaml',
+        'analyzer': {
+          'exclude': ['**.g.dart'],
+          'enable-experiment': ['macros'],
+          'errors': {'todo': 'ignore'},
+        },
       },
     });
   });
 
   test('does not follow a link to a directory', () {
     write('outside/analysis_options.yaml', 'linter: {rules: [avoid_print]}\n');
-    Directory(p.join(root.path, 'app')).createSync();
-    Link(p.join(root.path, 'app', 'shared')).createSync(path('outside'));
+    Link(path('app/shared')).createSync(path('outside'), recursive: true);
 
-    check(analysisOptionsWithoutLints(path('app'))).isEmpty;
+    check(rewrittenIn('app')).isEmpty;
   });
 
   test('leaves out a file with nothing to drop', () {
@@ -70,7 +73,7 @@ analyzer:
     - "**.g.dart"
 ''');
 
-    check(analysisOptionsWithoutLints(root.path)).isEmpty;
+    check(rewrittenIn('.')).isEmpty;
   });
 
   test('rewrites the files a relative include names', () {
@@ -90,17 +93,12 @@ linter:
     - prefer_final_locals
 ''');
 
-    final rewritten = analysisOptionsWithoutLints(root.path);
-
-    check(
-      rewritten.keys,
-    ).unorderedEquals({path('shared/base.yaml'), path('shared/strict.yaml')});
-    check(
-      decoded(rewritten, 'shared/base.yaml'),
-    ).deepEquals({'include': 'strict.yaml'});
-    check(decoded(rewritten, 'shared/strict.yaml')).deepEquals({
-      'analyzer': {
-        'language': {'strict-casts': true},
+    check(rewrittenIn('.')).deepEquals({
+      'shared/base.yaml': {'include': 'strict.yaml'},
+      'shared/strict.yaml': {
+        'analyzer': {
+          'language': {'strict-casts': true},
+        },
       },
     });
   });
@@ -126,10 +124,9 @@ linter:
     - prefer_final_locals
 ''');
 
-    check(analysisOptionsWithoutLints(path('app')).keys).unorderedEquals({
-      path('lints/lib/recommended.yaml'),
-      path('lints/lib/core.yaml'),
-    });
+    check(
+      rewrittenIn('app').keys,
+    ).unorderedEquals({'lints/lib/recommended.yaml', 'lints/lib/core.yaml'});
   });
 
   test(
@@ -145,9 +142,9 @@ linter:
       write('build/analysis_options.yaml', options);
       write('.dart_tool/analysis_options.yaml', options);
 
-      check(analysisOptionsWithoutLints(root.path).keys).unorderedEquals({
-        path('analysis_options.yaml'),
-        path('packages/core/analysis_options.yaml'),
+      check(rewrittenIn('.').keys).unorderedEquals({
+        'analysis_options.yaml',
+        'packages/core/analysis_options.yaml',
       });
     },
   );
@@ -162,7 +159,7 @@ plugins:
 ''');
 
     check(
-      analysisOptionsWithoutLints(root.path).keys,
-    ).unorderedEquals({path('packages/core/analysis_options.yaml')});
+      rewrittenIn('.').keys,
+    ).deepEquals(['packages/core/analysis_options.yaml']);
   });
 }

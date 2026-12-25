@@ -31,6 +31,21 @@ void main() {
   const fixture = 'lib/scenarios/unused_parameters.dart';
   const callers = 'lib/scenarios/unused_parameters_callers.dart';
 
+  /// The parameters that `--remove` keeps.
+  const reportOnly = {
+    'Printer.write.prefix',
+    '_Ledger._post.memo',
+    'notify.code',
+    'record.level',
+    'send.priority',
+    'greet.suffix',
+    'enroll.sample',
+    'wait.delay',
+    'tick.time',
+    'Box.new.unused',
+    'ping.unused',
+  };
+
   setUpAll(resolveExample);
 
   Future<FinderResult> run({
@@ -105,27 +120,14 @@ void main() {
   test(
     'reports the parameters that `--remove` keeps as report-only, with a hint',
     () async {
-      final reportOnly = (await run()).unused.where(
-        (finding) => finding.kind == parameterKind && finding.removalBlocked,
-      );
+      final result = await run();
 
       check({
-        for (final finding in reportOnly) (finding.qualifiedName, finding.hint),
+        for (final finding in result.unused)
+          if (finding.kind == parameterKind && finding.removalBlocked)
+            (finding.qualifiedName, finding.hint),
       }).deepEquals({
-        for (final name in [
-          'Printer.write.prefix',
-          '_Ledger._post.memo',
-          'notify.code',
-          'record.level',
-          'send.priority',
-          'greet.suffix',
-          'enroll.sample',
-          'wait.delay',
-          'tick.time',
-          'Box.new.unused',
-          'ping.unused',
-        ])
-          (name, UnusedParameters.hint),
+        for (final name in reportOnly) (name, UnusedParameters.hint),
       });
     },
   );
@@ -133,9 +135,7 @@ void main() {
   test(
     'reports an unused function, not its parameter, among the other kinds',
     () async {
-      final names = (await run()).unused.map((f) => f.qualifiedName);
-
-      check(names)
+      check((await run()).unused).qualifiedNames
         ..contains('deadFunction')
         ..doesNotContain('deadFunction.unused');
     },
@@ -146,9 +146,7 @@ void main() {
     () async {
       final result = await run(kinds: const {parameterKind});
 
-      check(
-        result.unused.map((f) => f.kind).toSet(),
-      ).deepEquals({parameterKind});
+      check(result.unused).every(.it()..kind.equals(parameterKind));
       check(parameters(result)).contains('deadFunction.unused');
     },
   );
@@ -204,20 +202,9 @@ void main() {
       ).equals(0);
       // `relay` passed its `value` to `log`, whose `level` went with that
       // argument.
-      check(parameters(await runOnCopy())).deepEquals({
-        'Printer.write.prefix',
-        '_Ledger._post.memo',
-        'notify.code',
-        'record.level',
-        'send.priority',
-        'greet.suffix',
-        'enroll.sample',
-        'wait.delay',
-        'tick.time',
-        'Box.new.unused',
-        'ping.unused',
-        'relay.value',
-      });
+      check(
+        parameters(await runOnCopy()),
+      ).deepEquals({...reportOnly, 'relay.value'});
     },
   );
 

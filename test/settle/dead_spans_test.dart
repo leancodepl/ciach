@@ -31,25 +31,25 @@ void main() {
     test('picks the span that ends later when two start together', () {
       final short = finding('short', (0, 0), (2, 0));
       final long = finding('long', (0, 0), (5, 0));
-      for (final order in [
-        [short, long],
-        [long, short],
-      ]) {
-        check(DeadSpans.of(order, rootPath).ownerOf(path, inside)).equals(long);
-      }
+      check([
+        for (final order in [
+          [short, long],
+          [long, short],
+        ])
+          DeadSpans.of(order, rootPath).ownerOf(path, inside),
+      ]).deepEquals([long, long]);
     });
 
     test('picks the span that starts earlier', () {
       final inner = finding('inner', (1, 0), (2, 0));
       final outer = finding('outer', (0, 0), (5, 0));
-      for (final order in [
-        [inner, outer],
-        [outer, inner],
-      ]) {
-        check(
+      check([
+        for (final order in [
+          [inner, outer],
+          [outer, inner],
+        ])
           DeadSpans.of(order, rootPath).ownerOf(path, inside),
-        ).equals(outer);
-      }
+      ]).deepEquals([outer, outer]);
     });
 
     test('is null outside every span', () {
@@ -122,12 +122,10 @@ void main() {
     final c = clauseOnly('C', 0, 16, 22);
     final d = clauseOnly('D', 1, 24, 32);
 
-    test('keeps a reference to the type at the start of its own entry', () {
-      check(DeadSpans.of([c], rootPath).ownerOf(path, atC)).isNull;
-    });
-
-    test('lists the type as an owner of the start of its own entry', () {
-      check(DeadSpans.of([c], rootPath).ownersOf(path, atC)).deepEquals([c]);
+    test('only `ownersOf` has the type at the start of its own entry', () {
+      check(DeadSpans.of([c], rootPath))
+        ..has('ownerOf', (spans) => spans.ownerOf(path, atC)).isNull
+        ..has('ownersOf', (spans) => spans.ownersOf(path, atC)).deepEquals([c]);
     });
 
     // In both tests, the type whose entry holds the reference comes second,
@@ -147,14 +145,12 @@ void main() {
     });
   });
 
-  group('DeadSpans.sameAs', () {
-    test('compares the ranges, not the findings that own them', () {
-      DeadSpans spans(List<(int, int)> ends) =>
-          .of([for (final end in ends) finding('f', (0, 0), end)], rootPath);
-      check(spans([(2, 0)]).sameAs(spans([(2, 0)]))).isTrue;
-      check(spans([(2, 0)]).sameAs(spans([(3, 0)]))).isFalse;
-      check(spans([(2, 0)]).sameAs(spans([(2, 0), (3, 0)]))).isFalse;
-      check(spans([(2, 0)]).sameAs(.empty)).isFalse;
-    });
+  test('`sameAs` compares the ranges, not the findings that own them', () {
+    DeadSpans spans(List<(int, int)> ends) =>
+        .of([for (final end in ends) finding('f', (0, 0), end)], rootPath);
+    check(spans([(2, 0)]).sameAs(spans([(2, 0)]))).isTrue;
+    check(spans([(2, 0)]).sameAs(spans([(3, 0)]))).isFalse;
+    check(spans([(2, 0)]).sameAs(spans([(2, 0), (3, 0)]))).isFalse;
+    check(spans([(2, 0)]).sameAs(.empty)).isFalse;
   });
 }

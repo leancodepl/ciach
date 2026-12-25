@@ -7,59 +7,46 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:test/scaffolding.dart';
 
-import '../support/package_config.dart';
-import '../support/temp_dir.dart';
+import '../support/temp_package.dart';
 
 /// An exported package with an internal `Helper` type in two variants of a
 /// conditional import. The server resolves every use to `helper_io.dart`.
 /// `Helper.close` is used in dead code and live only in the excluded
 /// `bin/main.dart`, which doesn't name `Helper`.
 void main() {
-  late Directory root;
-
-  void write(String path, String contents) => root.write(path, contents);
-
-  setUpAll(() {
-    root = createTempDir();
-    write('.dart_tool/package_config.json', packageConfig({'demo': '.'}));
-    write('pubspec.yaml', '''
-name: demo
-environment: {sdk: ^3.10.0}
-''');
-    write('lib/demo.dart', '''
-import 'src/helper_io.dart' if (dart.library.js_interop) 'src/helper_web.dart';
-
-void _dead() => Helper().close();
-''');
-    for (final variant in ['io', 'web']) {
-      write('lib/src/helper_$variant.dart', '''
+  test(
+    'a member of both variants used in dead code and live only in an excluded file is used in both',
+    () async {
+      const helper = '''
 class Helper {
   void close() {}
 }
-''');
-    }
-    write('bin/make.dart', '''
+''';
+      final root = writeTempPackage('demo', {
+        'lib/demo.dart': '''
+import 'src/helper_io.dart' if (dart.library.js_interop) 'src/helper_web.dart';
+
+void _dead() => Helper().close();
+''',
+        'lib/src/helper_io.dart': helper,
+        'lib/src/helper_web.dart': helper,
+        'bin/make.dart': '''
 import 'package:demo/src/helper_io.dart'
     if (dart.library.js_interop) 'package:demo/src/helper_web.dart';
 
 Helper make() => Helper();
-''');
-    write('bin/main.dart', '''
+''',
+        'bin/main.dart': '''
 import 'make.dart';
 
 void main() => make().close();
-''');
-  });
+''',
+      });
 
-  test(
-    'a member of both variants used in dead code and live only in an excluded file is used in both',
-    () async {
       final result = await Ciach(
         .new(
           rootPath: root.path,
@@ -67,6 +54,7 @@ void main() => make().close();
           excludeGlobs: const ['bin/**'],
         ),
       ).run();
+
       check(
         result.unused.map((d) => (d.filePath, d.qualifiedName)),
       ).deepEquals([('lib/demo.dart', '_dead')]);

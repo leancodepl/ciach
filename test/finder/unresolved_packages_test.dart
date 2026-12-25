@@ -18,9 +18,7 @@ void main() {
   String abs(String relative) =>
       p.joinAll([root.path, ...p.posix.split(relative)]);
 
-  void write(String path, [String contents = '']) => File(abs(path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => root.write(path, contents);
 
   /// The root-relative paths of the unresolved packages that hold [files].
   List<String> unresolved(List<String> files) => [
@@ -146,12 +144,7 @@ void main() {
 
       check(
         Ciach(.new(rootPath: root.path, includeGlobs: ['lib/**'])).run(),
-      ).completes(
-        .it()
-          ..isA<FinderResult>()
-              .has('filesScanned', (r) => r.filesScanned)
-              .equals(1),
-      );
+      ).completes(.it()..has('filesScanned', (r) => r.filesScanned).equals(1));
     });
 
     test('runs when the unresolved package is excluded', () {
@@ -159,12 +152,7 @@ void main() {
         Ciach(
           .new(rootPath: root.path, excludeGlobs: ['packages/ds/**']),
         ).run(),
-      ).completes(
-        .it()
-          ..isA<FinderResult>()
-              .has('filesScanned', (r) => r.filesScanned)
-              .equals(1),
-      );
+      ).completes(.it()..has('filesScanned', (r) => r.filesScanned).equals(1));
     });
   });
 }

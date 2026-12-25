@@ -2,20 +2,32 @@ import 'dart:io';
 
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
-import '../support/checks.dart';
-import '../support/removal.dart';
+import '../support/findings_in_source.dart';
+import '../support/package_removal.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  late Directory tempDir;
-
-  setUp(() => tempDir = createTempDir());
-
-  String applyRemoval(String content, List<UnusedDeclaration> decls) =>
-      removeFrom(tempDir, content, decls);
+  /// Returns the removal of the first [code] in [source], or of [cut], that
+  /// goes with a finding.
+  CoupledRemoval coupled(
+    String source,
+    String code, {
+    SymbolKind kind = .field,
+    String? cut,
+  }) {
+    final range = rangeOf(source, code);
+    return (
+      filePath: 'lib.dart',
+      kind: kind,
+      range: range,
+      fullRange: range,
+      cut: cut?.let((cut) => rangeOf(source, cut)),
+    );
+  }
 
   test('removes a top-level function along with its doc comment', () {
     const source = '''
@@ -26,29 +38,43 @@ void danglingFunction() {}
 
 void alsoKept() {}
 ''';
-    // `void danglingFunction() {}` is line index 3, columns 0..26.
-    final result = applyRemoval(source, [
-      decl(startLine: 3, startColumn: 0, endLine: 3, endColumn: 26, docLine: 2),
-    ]);
-    check(result)
-      ..doesNotContain('danglingFunction')
-      ..doesNotContain('Never referenced')
-      ..contains('void kept() {}')
-      ..contains('void alsoKept() {}');
+    check(
+      removeFrom(source, [
+        findingOf(
+          source,
+          'void danglingFunction() {}',
+          doc: '/// Never referenced.',
+        ),
+      ]),
+    ).equals('''
+void kept() {}
+
+
+void alsoKept() {}
+''');
   });
 
-  group('a field or variable', () {
-    /// The `variable` of `lib.dart` named at [line]:[column], with [cut].
-    UnusedDeclaration declarator(int line, int column, DeclarationRange? cut) =>
-        decl(
-          startLine: line,
-          startColumn: column,
-          endLine: line,
-          endColumn: column + 1,
-          kind: .variable,
-          cut: cut,
-        );
+  test(
+    'removes a declaration at the start or the end of a line or of the file',
+    () {
+      const expected = {
+        (source: 'void a() {}\nvoid b() {}\n', removed: 'void a() {}'):
+            'void b() {}\n',
+        (source: 'void a() {} void b() {}', removed: 'void b() {}'):
+            'void a() {} ',
+        (source: 'void a() {}\nvoid b() {}', removed: 'void b() {}'):
+            'void a() {}\n',
+      };
+      check({
+        for (final (:source, :removed) in expected.keys)
+          (source: source, removed: removed): removeFrom(source, [
+            findingOf(source, removed),
+          ]),
+      }).deepEquals(expected);
+    },
+  );
 
+  group('a field or variable', () {
     test('deletes its cut, extended to whole lines', () {
       const source = '''
 class C {
@@ -58,15 +84,16 @@ class C {
   void method() {}
 }
 ''';
-      final result = applyRemoval(source, [
-        declarator(2, 12, (
-          startLine: 1,
-          startColumn: 2,
-          endLine: 2,
-          endColumn: 29,
-        )),
-      ]);
-      check(result).equals('''
+      check(
+        removeFrom(source, [
+          findingOf(
+            source,
+            '_unusedField = 0',
+            kind: .variable,
+            cut: '/// Doc.\n  final int _unusedField = 0;',
+          ),
+        ]),
+      ).equals('''
 class C {
 
   void method() {}
@@ -76,117 +103,86 @@ class C {
 
     test('deletes only its cut when the statement keeps other variables', () {
       const source = 'int a = 1, b = 2, c = 3;\n';
-      final result = applyRemoval(source, [
-        declarator(0, 11, (
-          startLine: 0,
-          startColumn: 11,
-          endLine: 0,
-          endColumn: 18,
-        )),
-      ]);
-      check(result).equals('int a = 1, c = 3;\n');
+      check(
+        removeFrom(source, [
+          findingOf(source, 'b = 2', kind: .variable, cut: 'b = 2, '),
+        ]),
+      ).equals('int a = 1, c = 3;\n');
     });
 
     test('stays when it has no cut', () {
       const source = 'int a = 1, b = 2;\n';
-      check(applyRemoval(source, [declarator(0, 4, null)])).equals(source);
+      check(
+        removeFrom(source, [findingOf(source, 'a = 1', kind: .variable)]),
+      ).equals(source);
     });
   });
 
-  test('collapses a fully-unused class into a single removal', () {
-    const lines = [
-      'class Kept {}',
-      '',
-      '/// Never referenced.',
-      'class UnusedClass {',
-      '  /// Never referenced.',
-      '  void orphanMethod() {}',
-      '}',
-      '',
-      'class AlsoKept {}',
-      '',
-    ];
-    final source = lines.join('\n');
+  test('removes a class and its member once when both are unused', () {
+    const member = '''
+  /// Never referenced.
+  void orphanMethod() {}
+''';
+    const code = 'class UnusedClass {\n$member}';
+    const source =
+        '''
+class Kept {}
 
-    final result = applyRemoval(source, [
-      // Ranges start at the declaration's keyword (`class`/`void`), not at
-      // the name — matching how the analysis server reports whole-node
-      // kinds (only `field`/`variable`/`constant` exclude their prefix).
-      decl(
-        startLine: 3,
-        startColumn: 0,
-        endLine: 6,
-        endColumn: 1,
-        kind: .class$,
-        docLine: 2,
-      ),
-      decl(
-        startLine: 5,
-        startColumn: 2,
-        endLine: 5,
-        endColumn: 2 + 'void orphanMethod() {}'.length,
-        kind: .method,
-        docLine: 4,
-        docColumn: 2,
-      ),
-    ]);
-    check(result)
-      ..doesNotContain('UnusedClass')
-      ..doesNotContain('orphanMethod')
-      ..contains('class Kept {}')
-      ..contains('class AlsoKept {}');
-    expectBalanced(result);
+/// Never referenced.
+$code
+
+class AlsoKept {}
+''';
+    check(
+      removeFrom(source, [
+        findingOf(source, code, kind: .class$, doc: '/// Never referenced.'),
+        findingOf(
+          source,
+          'void orphanMethod() {}',
+          kind: .method,
+          doc: '/// Never referenced.',
+        ),
+      ]),
+    ).equals('''
+class Kept {}
+
+
+class AlsoKept {}
+''');
   });
 
   test('a variable both reported and coupled is removed once', () {
     // `right` is a finding, and is also coupled to the dead member it
     // overrides; `left` is coupled too. All three entries have the whole
     // statement as their cut.
-    const source = '''
+    const statement = 'final int left = 1, right = 2;';
+    const source =
+        '''
 class Pair {
-  final int left = 1, right = 2;
+  $statement
 }
 ''';
-    const statement = (startLine: 1, startColumn: 2, endLine: 1, endColumn: 32);
-    const right = UnusedDeclaration(
-      name: 'right',
-      kind: .field,
-      filePath: 'lib.dart',
-      line: 2,
-      column: 23,
-      isPrivate: false,
-      range: (startLine: 1, startColumn: 22, endLine: 1, endColumn: 31),
-      cut: statement,
-      coupledRemovals: [
-        // `right` again, coupled to the member it overrides.
-        (
-          filePath: 'lib.dart',
+    check(
+      removeFrom(source, [
+        findingOf(
+          source,
+          'right = 2',
           kind: .field,
-          range: (startLine: 1, startColumn: 22, endLine: 1, endColumn: 31),
-          fullRange: (startLine: 1, startColumn: 22, endLine: 1, endColumn: 31),
           cut: statement,
+          coupledRemovals: [
+            coupled(source, 'right = 2', cut: statement),
+            coupled(source, 'left = 1', cut: statement),
+          ],
         ),
-        // `left`, the statement's other variable.
-        (
-          filePath: 'lib.dart',
-          kind: .field,
-          range: (startLine: 1, startColumn: 12, endLine: 1, endColumn: 20),
-          fullRange: (startLine: 1, startColumn: 12, endLine: 1, endColumn: 20),
-          cut: statement,
-        ),
-      ],
-    );
-    check(applyRemoval(source, [right])).equals('''
+      ]),
+    ).equals('''
 class Pair {
 }
 ''');
   });
-  test(
-    'a coupled declarator is taken out of a statement that keeps the rest',
-    () {
-      // The implementing declarator shares its statement with a live one: the
-      // statement stays, one declarator goes.
-      const source = '''
+
+  test('a coupled field leaves a live one in its statement', () {
+    const source = '''
 abstract class Halved {
   int get dead;
 }
@@ -195,33 +191,16 @@ class Mixed implements Halved {
   final int dead = 1, live = 2;
 }
 ''';
-      // `int get dead;` is line 1, cols 2..15. The cut of its override is
-      // `dead = 1, ` on line 5, cols 12..22, up to the next variable.
-      const member = UnusedDeclaration(
-        name: 'dead',
-        kind: .property,
-        filePath: 'lib.dart',
-        line: 2,
-        column: 11,
-        isPrivate: false,
-        range: (startLine: 1, startColumn: 2, endLine: 1, endColumn: 15),
-        coupledRemovals: [
-          (
-            filePath: 'lib.dart',
-            kind: .field,
-            range: (startLine: 5, startColumn: 12, endLine: 5, endColumn: 20),
-            fullRange: (
-              startLine: 5,
-              startColumn: 12,
-              endLine: 5,
-              endColumn: 20,
-            ),
-            cut: (startLine: 5, startColumn: 12, endLine: 5, endColumn: 22),
-          ),
-        ],
-      );
-      final result = applyRemoval(source, [member]);
-      check(result).equals('''
+    check(
+      removeFrom(source, [
+        findingOf(
+          source,
+          'int get dead;',
+          kind: .property,
+          coupledRemovals: [coupled(source, 'dead = 1', cut: 'dead = 1, ')],
+        ),
+      ]),
+    ).equals('''
 abstract class Halved {
 }
 
@@ -229,71 +208,48 @@ class Mixed implements Halved {
   final int live = 2;
 }
 ''');
-    },
-  );
+  });
 
   test('removing nothing leaves the file untouched', () {
     const source = 'void kept() {}\n';
-    check(applyRemoval(source, const [])).equals(source);
+    check(removeFrom(source, const [])).equals(source);
   });
 
-  test(
-    'a coupled removal deletes a second whole-node span in the same file',
-    () {
-      // A dead StatefulWidget and its paired State subclass: removing only the
-      // widget would leave `State<DeadWidget>` dangling, so the State's span is
-      // coupled to the widget's removal.
-      const source = '''
+  test('a dead widget takes its coupled `State` class with it', () {
+    const widget = '''
 class DeadWidget {
   const DeadWidget();
 
   State<DeadWidget> createState() => _DeadWidgetState();
-}
+}''';
+    const state = 'class _DeadWidgetState extends State<DeadWidget> {}';
+    const source =
+        '''
+$widget
 
-class _DeadWidgetState extends State<DeadWidget> {}
+$state
 
 class Kept {}
 ''';
-      // `class DeadWidget { ... }` spans line 0 col 0 .. line 4 col 1.
-      // `class _DeadWidgetState ... {}` is line 6, cols 0..51.
-      const widget = UnusedDeclaration(
-        name: 'DeadWidget',
-        kind: .class$,
-        filePath: 'lib.dart',
-        line: 1,
-        column: 7,
-        isPrivate: false,
-        range: (startLine: 0, startColumn: 0, endLine: 4, endColumn: 1),
-        coupledRemovals: [
-          (
-            filePath: 'lib.dart',
-            kind: .class$,
-            range: (startLine: 6, startColumn: 0, endLine: 6, endColumn: 51),
-            fullRange: (
-              startLine: 6,
-              startColumn: 0,
-              endLine: 6,
-              endColumn: 51,
-            ),
-            cut: null,
-          ),
-        ],
-      );
-      final result = applyRemoval(source, [widget]);
-      check(result)
-        ..doesNotContain('DeadWidget')
-        ..doesNotContain('_DeadWidgetState')
-        ..contains('class Kept {}');
-      expectBalanced(result);
-    },
-  );
+    check(
+      removeFrom(source, [
+        findingOf(
+          source,
+          widget,
+          kind: .class$,
+          coupledRemovals: [coupled(source, state, kind: .class$)],
+        ),
+      ]),
+    ).equals('''
+
+
+class Kept {}
+''');
+  });
 
   test(
-    'a report-only (removalBlocked) finding is left in place, and nothing coupled to it is removed either',
+    'a report-only class with coupled code, enum value and constructor stay',
     () {
-      // A `--also union-members` finding is reported but never auto-removed:
-      // the remover must skip the declaration entirely — including any span that
-      // was coupled to it — so the source is left untouched.
       const source = '''
 sealed class S {}
 
@@ -305,102 +261,49 @@ String describe(S s) => switch (s) {
   Kept() => 'kept',
   Dead() => 'dead',
 };
-''';
-      const dead = UnusedDeclaration(
-        name: 'Dead',
-        kind: .class$,
-        filePath: 'lib.dart',
-        line: 5,
-        column: 7,
-        isPrivate: false,
-        range: (startLine: 4, startColumn: 0, endLine: 4, endColumn: 23),
-        removalBlocked: true,
-        // Even if a coupled span were attached, a blocked finding is skipped
-        // whole — so the arm must survive too.
-        coupledRemovals: [
-          (
-            filePath: 'lib.dart',
-            kind: .class$,
-            range: (startLine: 8, startColumn: 2, endLine: 9, endColumn: 0),
-            fullRange: (startLine: 8, startColumn: 2, endLine: 9, endColumn: 0),
-            cut: null,
-          ),
-        ],
-      );
 
-      final result = applyRemoval(source, [dead]);
-      check(result, because: 'report-only: nothing removed').equals(source);
-    },
-  );
-
-  test(
-    'a removalBlocked enum value is reported but left in place by --remove',
-    () {
-      // The remove-safety guard for an about-to-be-emptied enum marks the value
-      // finding `removalBlocked`; the remover must leave the enum untouched so it
-      // keeps a value (an empty `enum {}` would not compile).
-      const source = '''
 enum Status {
   only,
 }
 
-Status? statusHolder;
-''';
-      // `only` is line index 1, columns 2..6.
-      const blockedValue = UnusedDeclaration(
-        name: 'only',
-        kind: .enum$,
-        filePath: 'lib.dart',
-        line: 2,
-        column: 3,
-        isPrivate: false,
-        isEnumValue: true,
-        range: (startLine: 1, startColumn: 2, endLine: 1, endColumn: 6),
-        removalBlocked: true,
-      );
-
-      final result = applyRemoval(source, [blockedValue]);
-      check(result, because: 'report-only: nothing removed').equals(source);
-    },
-  );
-
-  test(
-    'a removalBlocked constructor is reported but left in place by --remove',
-    () {
-      // The sole-constructor guards (final fields / super forwarding) mark the
-      // constructor finding `removalBlocked`; removing it would leave an implicit
-      // default constructor that strands final fields or breaks `super()`.
-      const source = '''
 class Holder {
   const Holder(this.label);
 
   final String label;
 }
-
-Holder? holderRef;
 ''';
-      // `const Holder(this.label);` is line index 1, columns 2..27.
-      const blockedCtor = UnusedDeclaration(
-        name: 'new',
-        kind: .constructor,
-        filePath: 'lib.dart',
-        line: 2,
-        column: 3,
-        isPrivate: false,
-        container: 'Holder',
-        range: (startLine: 1, startColumn: 2, endLine: 1, endColumn: 27),
-        removalBlocked: true,
-      );
-
-      final result = applyRemoval(source, [blockedCtor]);
-      check(result, because: 'report-only: nothing removed').equals(source);
+      check(
+        removeFrom(source, [
+          findingOf(
+            source,
+            'class Dead extends S {}',
+            kind: .class$,
+            removalBlocked: true,
+            coupledRemovals: [
+              coupled(source, "Dead() => 'dead',\n", kind: .class$),
+            ],
+          ),
+          findingOf(
+            source,
+            'only',
+            kind: .enum$,
+            isEnumValue: true,
+            removalBlocked: true,
+          ),
+          findingOf(
+            source,
+            'const Holder(this.label);',
+            kind: .constructor,
+            removalBlocked: true,
+          ),
+        ]),
+      ).equals(source);
     },
   );
 
   test(
     'removes a dead class declared with a primary constructor and a `;` body',
     () {
-      // The whole declaration is the header; the class range covers the `;`.
       const source = '''
 class Kept(var int x);
 
@@ -409,23 +312,21 @@ class DeadPoint(var int x, var int y);
 
 int useKept() => Kept(1).x;
 ''';
-      // `class DeadPoint(var int x, var int y);` is line index 3, columns 0..38.
-      final result = applyRemoval(source, [
-        decl(
-          startLine: 3,
-          startColumn: 0,
-          endLine: 3,
-          endColumn: 38,
-          kind: .class$,
-          docLine: 2,
-        ),
-      ]);
-      check(result)
-        ..doesNotContain('DeadPoint')
-        ..doesNotContain('Never referenced')
-        ..contains('class Kept(var int x);')
-        ..contains('int useKept() => Kept(1).x;');
-      expectBalanced(result);
+      check(
+        removeFrom(source, [
+          findingOf(
+            source,
+            'class DeadPoint(var int x, var int y);',
+            kind: .class$,
+            doc: '/// Never referenced.',
+          ),
+        ]),
+      ).equals('''
+class Kept(var int x);
+
+
+int useKept() => Kept(1).x;
+''');
     },
   );
 
@@ -445,57 +346,44 @@ class Registry {
   final String? tag;
 }
 ''';
-      final result = applyRemoval(source, [
-        // `new deadNamed() : tag = null;` is line index 4, columns 2..30.
-        decl(
-          startLine: 4,
-          startColumn: 2,
-          endLine: 4,
-          endColumn: 30,
-          kind: .constructor,
-          docLine: 3,
-          docColumn: 2,
-        ),
-        // `factory deadRedirect() = Registry;` is line index 7, columns 2..35.
-        decl(
-          startLine: 7,
-          startColumn: 2,
-          endLine: 7,
-          endColumn: 35,
-          kind: .constructor,
-          docLine: 6,
-          docColumn: 2,
-        ),
-      ]);
-      check(result)
-        ..doesNotContain('deadNamed')
-        ..doesNotContain('deadRedirect')
-        ..contains('new() : tag = null;')
-        ..contains('final String? tag;');
-      expectBalanced(result);
+      check(
+        removeFrom(source, [
+          // The server leaves the `;` out of the range.
+          findingOf(
+            source,
+            'new deadNamed() : tag = null',
+            kind: .constructor,
+            doc: '/// Never invoked.',
+          ),
+          findingOf(
+            source,
+            'factory deadRedirect() = Registry',
+            kind: .constructor,
+            doc: '/// Never invoked either.',
+          ),
+        ]),
+      ).equals('''
+class Registry {
+  new() : tag = null;
+
+
+
+  final String? tag;
+}
+''');
     },
   );
 
   test('a file it cannot rewrite stops it, naming what it already rewrote', () {
-    File(
-      p.join(tempDir.path, 'lib.dart'),
-    ).writeAsStringSync('void a() {}\nvoid b() {}\n');
+    const source = 'void a() {}\nvoid b() {}\n';
+    final tempDir = createTempDir()..write('lib.dart', source);
     // A directory where the next file should be: reading it fails.
     Directory(p.join(tempDir.path, 'other.dart')).createSync();
-    const unreadable = UnusedDeclaration(
-      name: 'c',
-      kind: .function,
-      filePath: 'other.dart',
-      line: 1,
-      column: 6,
-      isPrivate: false,
-      range: (startLine: 0, startColumn: 0, endLine: 0, endColumn: 11),
-    );
 
     check(
         () => removeDeclarations([
-          decl(startLine: 0, startColumn: 0, endLine: 0, endColumn: 11),
-          unreadable,
+          findingOf(source, 'void a() {}'),
+          findingOf(source, 'void a() {}', filePath: 'other.dart'),
         ], tempDir.path),
       ).throws<RemovalException>()
       ..has('filePath', (e) => e.filePath).equals('other.dart')
@@ -514,17 +402,17 @@ class C {
   int b() => 1; int c() => 2; // About both.
 }
 ''';
-    final result = applyRemoval(source, [
-      decl(startLine: 1, startColumn: 2, endLine: 1, endColumn: 14),
-      decl(startLine: 2, startColumn: 2, endLine: 2, endColumn: 14),
-      decl(startLine: 4, startColumn: 2, endLine: 4, endColumn: 14),
-    ]);
-    check(result)
-      ..startsWith('''
+    check(
+      removeFrom(source, [
+        for (final code in ['void _a() {}', 'void _b() {}', 'int b() => 1'])
+          findingOf(source, code),
+      ]),
+    ).equals('''
 class C {
   void kept() {}
-''')
-      ..contains('int c() => 2; // About both.');
+ int c() => 2; // About both.
+}
+''');
   });
 
   test('keeps a tool directive at the end of a removed declaration', () {
@@ -535,173 +423,12 @@ class C {
   // coverage:ignore-end
 }
 ''';
-    final result = applyRemoval(source, [
-      decl(startLine: 1, startColumn: 2, endLine: 1, endColumn: 14),
-    ]);
-    check(result).contains('// coverage:ignore-start\n  void kept() {}');
-  });
-
-  group('a comment above removed code', () {
-    /// Removes [decls] from [content] in `lib.dart` and returns the lines of
-    /// the comments it kept above them.
-    List<int> leftCommentLines(String content, List<UnusedDeclaration> decls) {
-      File(p.join(tempDir.path, 'lib.dart')).writeAsStringSync(content);
-      return [
-        for (final (:filePath, :line) in removeDeclarations(
-          decls,
-          tempDir.path,
-        ).leftComments)
-          if (filePath == 'lib.dart') line,
-      ];
-    }
-
-    test('stays and is listed by its line after removal', () {
-      const source = '''
-void a() {}
-
-// About b,
-// on two lines.
-/// Doc of b.
-void b() {}
-
-void c() {}
-''';
-      final lines = leftCommentLines(source, [
-        decl(startLine: 0, startColumn: 0, endLine: 0, endColumn: 11),
-        decl(
-          startLine: 5,
-          startColumn: 0,
-          endLine: 5,
-          endColumn: 11,
-          docLine: 4,
-        ),
-      ]);
-      check(File(p.join(tempDir.path, 'lib.dart')).readAsStringSync()).equals(
-        '''
-
-// About b,
-// on two lines.
-
-void c() {}
-''',
-      );
-      check(lines).deepEquals([2]);
-    });
-
-    test('is not listed with a blank line after it', () {
-      const source = '''
-// Section.
-
-void a() {}
-
-void b() {}
-''';
-      check(
-        leftCommentLines(source, [
-          decl(startLine: 2, startColumn: 0, endLine: 2, endColumn: 11),
-        ]),
-      ).isEmpty;
-    });
-
-    test('is not listed when it is a tool directive or goes too', () {
-      const source = '''
-// ciach:ignore-end
-// dart format on
-void a() {}
-
+    check(removeFrom(source, [findingOf(source, 'void _a() {}')])).equals('''
 class C {
-  // About m.
-  void m() {}
+ // coverage:ignore-start
+  void kept() {}
+  // coverage:ignore-end
 }
-
-void b() {}
-''';
-      check(
-        leftCommentLines(source, [
-          decl(startLine: 2, startColumn: 0, endLine: 2, endColumn: 11),
-          decl(
-            startLine: 4,
-            startColumn: 0,
-            endLine: 7,
-            endColumn: 1,
-            kind: .class$,
-          ),
-          decl(
-            startLine: 6,
-            startColumn: 2,
-            endLine: 6,
-            endColumn: 13,
-            kind: .method,
-          ),
-        ]),
-      ).isEmpty;
-    });
-
-    test('goes when it applies to the next line, and the rest is listed', () {
-      const source = '''
-void a() {}
-
-// About b.
-//ciach:ignore-end
-// ignore: unused_element
-// expect_lint: some_lint
-// cspell:disable-next-line
-void _b() {}
-''';
-      final lines = leftCommentLines(source, [
-        decl(startLine: 7, startColumn: 0, endLine: 7, endColumn: 12),
-      ]);
-      check(File(p.join(tempDir.path, 'lib.dart')).readAsStringSync()).equals(
-        '''
-void a() {}
-
-// About b.
-//ciach:ignore-end
-''',
-      );
-      check(lines).deepEquals([3]);
-    });
-
-    test('is listed by its line once imports of deleted files go', () {
-      File(p.join(tempDir.path, 'gone.dart')).writeAsStringSync('');
-      const source = '''
-import 'gone.dart';
-
-void a() {}
-
-// About b.
-void b() {}
-''';
-      File(p.join(tempDir.path, 'lib.dart')).writeAsStringSync(source);
-      final result = removeDeclarations(
-        [decl(startLine: 5, startColumn: 0, endLine: 5, endColumn: 11)],
-        tempDir.path,
-        emptyFiles: ['gone.dart'],
-      );
-      check(File(p.join(tempDir.path, 'lib.dart')).readAsStringSync()).equals(
-        '''
-
-void a() {}
-
-// About b.
-''',
-      );
-      check(result.leftComments).deepEquals([(filePath: 'lib.dart', line: 4)]);
-    });
-
-    test('is not listed when its file is deleted', () {
-      const source = '''
-import 'dart:math';
-
-// About a.
-int a() => max(1, 2);
-''';
-      check(
-        leftCommentLines(source, [
-          decl(startLine: 3, startColumn: 0, endLine: 3, endColumn: 20),
-        ]),
-      ).isEmpty;
-      check(File(p.join(tempDir.path, 'lib.dart')).existsSync()).isFalse;
-    });
+''');
   });
 }

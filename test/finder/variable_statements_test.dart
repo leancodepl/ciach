@@ -11,21 +11,15 @@ import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:test/scaffolding.dart';
 
-import '../support/package_config.dart';
-import '../support/temp_dir.dart';
+import '../support/checks.dart';
+import '../support/temp_package.dart';
 
 void main() {
   test(
     'an annotation on a statement that declares several variables applies to each of them',
     () async {
-      final root = createTempDir();
-      void write(String path, String contents) => root.write(path, contents);
-      write('.dart_tool/package_config.json', packageConfig({'vars': '.'}));
-      write('pubspec.yaml', '''
-name: vars
-environment: {sdk: ^3.13.0}
-''');
-      write('lib/vars.dart', '''
+      final root = writeTempPackage('vars', {
+        'lib/vars.dart': '''
 @pragma('vm:entry-point')
 int first = 0, second = 0;
 
@@ -37,13 +31,14 @@ class Holder {
 }
 
 void main() => print(Holder());
-''');
+''',
+      });
 
       final result = await Ciach(.new(rootPath: root.path)).run();
 
       check(
-        result.unused.map((d) => d.qualifiedName),
-      ).unorderedEquals({'reported', 'alsoReported'});
+        result.unused,
+      ).qualifiedNames.unorderedEquals(['reported', 'alsoReported']);
     },
   );
 }

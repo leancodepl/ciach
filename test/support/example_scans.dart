@@ -86,10 +86,5 @@ Future<Set<String>> findUnused({
   return result.unused.map((d) => d.qualifiedName).toSet();
 }
 
-Future<Set<String>> findDocOnly() async {
-  final result = await runFinder();
-  return result.docOnly.map((d) => d.qualifiedName).toSet();
-}
-
 UnusedDeclaration? findByQualified(FinderResult result, String qualified) =>
     result.unused.firstWhereOrNull((d) => d.qualifiedName == qualified);

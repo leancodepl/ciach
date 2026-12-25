@@ -1,401 +1,288 @@
-import 'dart:io';
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-6
+ *   harness: Claude Code
+ */
 
 import 'package:checks/checks.dart';
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
-import 'package:path/path.dart' as p;
-import 'package:pro_lsp/pro_lsp.dart'
-    show DocumentSymbol, Location, Position, Range, SymbolKind;
+import 'package:ciach/src/util/extensions.dart';
+import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
 import 'package:test/scaffolding.dart';
 
+import '../support/parsed_file.dart';
+
 void main() {
-  late Directory tempDir;
-  late String path;
-  late SourceIndex sources;
+  /// Returns, for each of [sources], what [predicate] returns for the first
+  /// reference to [name] in it.
+  Map<String, bool> forReferenceIn(
+    Iterable<String> sources,
+    String name,
+    bool Function(SourceIndex sources, Location ref) predicate,
+  ) => {
+    for (final source in sources)
+      source: ParsedFile(
+        source,
+      ).let((file) => predicate(file.sources, file.reference(name))),
+  };
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_syntax_test_');
-    path = p.join(tempDir.path, 'a.dart');
-    sources = .new();
-  });
-
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
-
-  Position at(int line, int character) =>
-      .new(line: line, character: character);
-
-  Range range(int l1, int c1, int l2, int c2) =>
-      .new(start: at(l1, c1), end: at(l2, c2));
-
-  SemanticToken token(
-    int line,
-    int character,
-    String text,
-    String type, {
-    Set<String> modifiers = const {},
+  Outline outline(
+    String name, {
+    required Range range,
+    Range? nameRange,
+    List<Outline> children = const [],
   }) => .new(
-    line: line,
-    character: character,
-    length: text.length,
-    type: type,
-    modifiers: modifiers,
-    text: text,
+    element: .new(kind: .field, name: name, range: nameRange),
+    range: range,
+    codeRange: nameRange ?? range,
+    children: children,
   );
 
-  /// Loads [source] into [sources] with the given tokens.
-  void load(String source, List<SemanticToken> tokens) {
-    File(path).writeAsStringSync(source);
-    sources
-      ..cacheLines(path, source.split('\n'))
-      ..cacheSemanticTokens(path, tokens);
+  /// Returns the declaration with the first [name] in [file], as a member of a
+  /// type. Its code and its type are all of [file], and its kind is irrelevant
+  /// to the checks.
+  Candidate candidate(ParsedFile file, String name) {
+    final all = file.sources.rangeBetween(file.path, 0, file.source.length);
+    return .new(
+      uri: file.uri,
+      path: file.path,
+      symbol: .new(
+        name: name,
+        kind: .field,
+        range: all,
+        selectionRange: file.reference(name).range,
+      ),
+      outline: outline(name, range: all),
+      container: 'Type',
+      containerOutline: outline('Type', range: all),
+      isEnumValue: false,
+      isPreventInstantiationCtor: false,
+    );
   }
-
-  Location ref(int line, int character, int length) => .new(
-    uri: File(path).uri.toString(),
-    range: .new(start: at(line, character), end: at(line, character + length)),
-  );
 
   test('`isPatternRef` is true for a type that heads a whole pattern', () {
     const expected = {
-      'if (s case ^Circle()) {}': true,
-      'if (s case ^Circle(r: 1) when a) {}': true,
-      'if (s case ^Circle c) {}': true,
-      'switch (s) { case ^Circle(): break; }': true,
-      'final a = switch (s) { ^Circle() => 1, };': true,
-      'if (s case final ^Circle c) {}': false,
-      'if (s case ^Circle() || Square()) {}': false,
-      'if (s case Box(of: ^Circle())) {}': false,
-      'if (s case (^Circle())) {}': false,
-      'if (s case List<^Circle>()) {}': false,
-      'if (s case ^Circle.unit) {}': false,
-      'final c = ^Circle();': false,
-      'if (s is ^Circle) {}': false,
+      'void f() { if (s case Circle()) {} }': true,
+      'void f() { if (s case Circle(r: 1) when a) {} }': true,
+      'void f() { if (s case Circle c) {} }': true,
+      'void f() { switch (s) { case Circle(): break; } }': true,
+      'void f() { final a = switch (s) { Circle() => 1, }; }': true,
+      'void f() { if (s case final Circle c) {} }': false,
+      'void f() { if (s case Circle() || Square()) {} }': false,
+      'void f() { if (s case Box(of: Circle())) {} }': false,
+      'void f() { if (s case (Circle())) {} }': false,
+      'void f() { if (s case List<Circle>()) {} }': false,
+      'void f() { if (s case Circle.unit) {} }': false,
+      'void f() { final c = Circle(); }': false,
+      'void f() { if (s is Circle) {} }': false,
       // The syntax is unknown after an error.
-      'if (s case ^Circle()) {': false,
+      'void f() { if (s case Circle()) { }': false,
     };
+    check(
+      forReferenceIn(
+        expected.keys,
+        'Circle',
+        (sources, ref) => sources.isPatternRef(ref),
+      ),
+    ).deepEquals(expected);
+  });
+
+  test('`isDotValuesRef` is true for an enum name before `.values`', () {
+    const expected = {
+      'final a = Color.values.contains(x);': true,
+      'final a = Color.red;': false,
+      // The syntax is unknown after an error.
+      'final a = Color..values ; }': true,
+    };
+    check(
+      forReferenceIn(
+        expected.keys,
+        'Color',
+        (sources, ref) => sources.isDotValuesRef(ref),
+      ),
+    ).deepEquals(expected);
+  });
+
+  test('`enumIteratesOwnValues` is true for `values` without a receiver', () {
+    const expected = {
+      'static bool any2(bool Function(Color) f) => values.any(f);': true,
+      'static List<Color> get all => [...values];': true,
+      'bool has(Object x) => Color.values.contains(x) || x.values;': false,
+      'bool has(Object x) => Color.values.contains(x) || values.isEmpty;': true,
+      // The syntax is unknown after an error.
+      'int f() => Color..values ; }': true,
+    };
+    bool iterates(String member) {
+      final file = ParsedFile('enum Color { red; $member }');
+      file.sources.cacheSemanticTokens(file.path, [
+        for (final values in 'values'.allMatches(file.source))
+          file.token(
+            'values',
+            'property',
+            after: file.source.substring(0, values.start),
+          ),
+      ]);
+      return file.sources.enumIteratesOwnValues(candidate(file, 'Color'));
+    }
+
     check({
-      for (final code in expected.keys)
-        code: () {
-          final [before, after] = 'void f() { $code }'.split('^');
-          load('$before$after', const []);
-          return sources.isPatternRef(ref(0, before.length, 6));
-        }(),
+      for (final member in expected.keys) member: iterates(member),
     }).deepEquals(expected);
   });
 
-  group('.values', () {
-    const source = '''
-enum Color {
-  red;
-  static bool any2(bool Function(Color) f) => values.any(f);
-  bool has(Object x) => Color.values.contains(x) || x.values;
-}
-''';
-    final tokens = [
-      token(0, 5, 'Color', 'enum', modifiers: {'declaration'}),
-      token(2, 46, 'values', 'property', modifiers: {'static'}),
-      token(3, 24, 'Color', 'enum'),
-      token(3, 30, 'values', 'property', modifiers: {'static'}),
-      token(3, 54, 'values', 'source'),
-    ];
-    Candidate enumCandidate() {
-      final symbol = DocumentSymbol(
-        name: 'Color',
-        kind: .enum$,
-        range: range(0, 0, 4, 1),
-        selectionRange: range(0, 5, 0, 10),
-      );
-      return .new(
-        uri: File(path).uri,
-        path: path,
-        symbol: symbol,
-        outline: .new(
-          element: const .new(kind: .enum$, name: 'Color'),
-          range: range(0, 0, 4, 1),
-          codeRange: range(0, 0, 4, 1),
-          children: const [],
-        ),
-        container: null,
-        isEnumValue: false,
-        isPreventInstantiationCtor: false,
-      );
-    }
-
-    setUp(() => load(source, tokens));
-
-    test('a reference followed by .values is a values reference', () {
-      check(sources.isDotValuesRef(ref(3, 24, 5))).isTrue;
-    });
-
-    test('a bare values in the body counts as own iteration', () {
-      check(sources.enumIteratesOwnValues(enumCandidate())).isTrue;
-    });
-
-    test('a values with a receiver is not bare', () {
-      sources.cacheSemanticTokens(path, [tokens[0], tokens[3]]);
-      check(sources.enumIteratesOwnValues(enumCandidate())).isFalse;
-    });
-
-    test('a bare values after a spread counts as own iteration', () {
-      load(
-        '''
-enum Color {
-  red;
-  static List<Color> get all => [...values];
-}
-''',
-        [token(2, 36, 'values', 'property')],
-      );
-      check(sources.enumIteratesOwnValues(enumCandidate())).isTrue;
-    });
-
-    test('both are assumed in a file with a syntax error', () {
-      load('enum Color { red; int f() => Color..values ; } }', [
-        token(0, 36, 'values', 'property'),
-      ]);
-      check(sources.enumIteratesOwnValues(enumCandidate())).isTrue;
-      check(sources.isDotValuesRef(ref(0, 29, 5))).isTrue;
-    });
-  });
-
-  group('isRedirectingFactory', () {
-    // A declaration's node spans its doc comment, as the outline's range does.
-    const source = '''
+  test('`isRedirectingFactory` is true only for `factory A() = B`', () {
+    final file = ParsedFile('''
 class Foo {
   /// Doc.
   factory Foo.a() = Bar.named;
   factory Foo.b() => Bar();
   Foo.c() : this.a();
 }
-''';
-    final tokens = [
-      token(1, 2, '/// Doc.', 'comment', modifiers: {'documentation'}),
-      token(2, 2, 'factory', 'keyword'),
-      token(2, 10, 'Foo', 'class', modifiers: {'constructor', 'declaration'}),
-      token(2, 14, 'a', 'method', modifiers: {'constructor', 'declaration'}),
-      token(2, 20, 'Bar', 'class'),
-      token(2, 24, 'named', 'method', modifiers: {'constructor'}),
-      token(3, 2, 'factory', 'keyword'),
-      token(3, 10, 'Foo', 'class', modifiers: {'constructor', 'declaration'}),
-      token(3, 14, 'b', 'method', modifiers: {'constructor', 'declaration'}),
-      token(3, 21, 'Bar', 'class', modifiers: {'constructor'}),
-      token(4, 2, 'Foo', 'class', modifiers: {'constructor', 'declaration'}),
-      token(4, 6, 'c', 'method', modifiers: {'constructor', 'declaration'}),
-      token(4, 17, 'a', 'method', modifiers: {'constructor'}),
-    ];
-    Candidate ctor(
-      String name,
-      Range codeRange,
-      Range nameRange, {
-      Range? fullRange,
-    }) => .new(
-      uri: File(path).uri,
-      path: path,
-      symbol: .new(
-        name: name,
-        kind: .constructor,
-        range: codeRange,
-        selectionRange: nameRange,
+''');
+    const expected = {'a': true, 'b': false, 'c': false};
+    check({
+      for (final name in expected.keys)
+        name: file.sources.isRedirectingFactory(candidate(file, name)),
+    }).deepEquals(expected);
+  });
+
+  test('`isFactory` reads the keyword, and is true without tokens', () {
+    final file = ParsedFile(
+      'class Foo { factory Foo.a() = Bar; Foo.c() : this.a(); }',
+    );
+    bool isFactory(String start, String end) => file.sources.isFactory(
+      file.path,
+      outline(
+        'Foo',
+        range: .new(start: file.positionOf(start), end: file.positionOf(end)),
       ),
-      outline: .new(
-        element: .new(kind: .constructor, name: name),
-        range: fullRange ?? codeRange,
-        codeRange: codeRange,
-        children: const [],
-      ),
-      container: 'Foo',
-      isEnumValue: false,
-      isPreventInstantiationCtor: false,
     );
 
-    setUp(() => load(source, tokens));
-
-    test("a target that is the declaration's own child redirects", () {
-      final a = ctor(
-        'Foo.a',
-        range(2, 2, 2, 30),
-        range(2, 14, 2, 15),
-        fullRange: range(1, 2, 2, 30),
-      );
-      check(sources.isRedirectingFactory(a)).isTrue;
-    });
-
-    test('`isFactory` reads the keyword, and is true without tokens', () {
-      final a = ctor('Foo.a', range(2, 2, 2, 30), range(2, 14, 2, 15)).outline;
-      final c = ctor('Foo.c', range(4, 2, 4, 21), range(4, 6, 4, 7)).outline;
-      check(sources.isFactory(path, a)).isTrue;
-      check(sources.isFactory(path, c)).isFalse;
-      load(source, const []);
-      check(sources.isFactory(path, c)).isTrue;
-    });
-
-    test('an expression body does not, nor does a generative constructor', () {
-      final b = ctor('Foo.b', range(3, 2, 3, 27), range(3, 14, 3, 15));
-      check(sources.isRedirectingFactory(b)).isFalse;
-      final c = ctor('Foo.c', range(4, 2, 4, 21), range(4, 6, 4, 7));
-      check(sources.isRedirectingFactory(c)).isFalse;
-    });
+    file.sources.cacheSemanticTokens(file.path, [
+      file.token('factory', 'keyword'),
+      file.token('Foo', 'class', after: 'factory '),
+      file.token('Foo', 'class', after: '; '),
+    ]);
+    check(isFactory('factory', ' Foo.c')).isTrue;
+    check(isFactory('Foo.c', ' }')).isFalse;
+    file.sources.cacheSemanticTokens(file.path, const []);
+    check(isFactory('Foo.c', ' }')).isTrue;
   });
 
   test('`fieldsWithoutValue` treats a field as `final` without tokens', () {
-    Outline outline(OutlineKind kind, Range range, Range name) => .new(
-      element: .new(kind: kind, name: 'x', range: name),
-      range: range,
-      codeRange: name,
-      children: const [],
+    final file = ParsedFile('class C { int? x; }');
+    final name = file.reference('x').range;
+    final type = outline(
+      'C',
+      range: file.sources.rangeBetween(file.path, 0, file.source.length),
+      children: [
+        outline(
+          'x',
+          range: .new(start: file.positionOf('int'), end: name.end),
+          nameRange: name,
+        ),
+      ],
     );
-    final type = Outline(
-      element: const .new(kind: .class$, name: 'C'),
-      range: range(0, 0, 0, 19),
-      codeRange: range(0, 0, 0, 19),
-      children: [outline(.field, range(0, 10, 0, 17), range(0, 15, 0, 16))],
-    );
-    const source = 'class C { int? x; }';
-    load(source, [token(0, 10, 'int', 'class')]);
-    check(sources.fieldsWithoutValue(path, type).single.isFinal).isFalse;
-    load(source, const []);
-    check(sources.fieldsWithoutValue(path, type).single.isFinal).isTrue;
+    bool isFinal(List<SemanticToken> tokens) {
+      file.sources.cacheSemanticTokens(file.path, tokens);
+      return file.sources.fieldsWithoutValue(file.path, type).single.isFinal;
+    }
+
+    check(isFinal([file.token('int', 'class')])).isFalse;
+    check(isFinal(const [])).isTrue;
   });
 
-  group('isStatic', () {
-    const source = '''
-class C {
-  static void s() {}
-  void i() {}
-}
-''';
-    final tokens = [
-      token(1, 2, 'static', 'keyword'),
-      token(1, 9, 'void', 'keyword', modifiers: {'void'}),
-      token(1, 14, 's', 'method', modifiers: {'declaration', 'static'}),
-      token(2, 2, 'void', 'keyword', modifiers: {'void'}),
-      token(2, 7, 'i', 'method', modifiers: {'declaration', 'instance'}),
-    ];
+  test('`isStatic` is true for a static method, and false without tokens', () {
+    final file = ParsedFile('class C { static void s() {} void i() {} }');
+    Map<String, bool> areStatic() => {
+      for (final name in ['s', 'i'])
+        name: file.sources.isStatic(file.path, candidate(file, name).symbol),
+    };
 
-    DocumentSymbol method(String name, Position start) => .new(
-      name: name,
-      kind: .method,
-      range: .new(start: start, end: at(start.line, 20)),
-      selectionRange: .new(
-        start: start,
-        end: at(start.line, start.character + 1),
+    check(areStatic()).deepEquals({'s': false, 'i': false});
+    file.sources.cacheSemanticTokens(file.path, [
+      file.token(
+        's',
+        'method',
+        after: 'void ',
+        modifiers: {'declaration', 'static'},
       ),
-    );
-
-    setUp(() => load(source, tokens));
-
-    test('is true for a static method and false for an instance method', () {
-      check(sources.isStatic(path, method('s', at(1, 14)))).isTrue;
-      check(sources.isStatic(path, method('i', at(2, 7)))).isFalse;
-    });
-
-    test('is false for a file without semantic tokens', () {
-      final other = p.join(tempDir.path, 'b.dart');
-      check(sources.isStatic(other, method('s', at(1, 14)))).isFalse;
-    });
+      file.token(
+        'i',
+        'method',
+        after: '} void ',
+        modifiers: {'declaration', 'instance'},
+      ),
+    ]);
+    check(areStatic()).deepEquals({'s': true, 'i': false});
   });
 
-  group('isDeclaredInTypeHeader', () {
-    const source = '''
-class Point(var int x) {
-  int get sum => x;
+  test('`isExternalField` is true only for an `external` field', () {
+    final file = ParsedFile('''
+class Point extends Struct {
+  @Int32()
+  external int one;
+  external int two, three;
+  external static int four;
+  int external_ = 0;
 }
-''';
-    final classRange = range(0, 0, 2, 1);
-    final classOutline = Outline(
-      element: const .new(kind: .class$, name: 'Point'),
-      range: classRange,
-      codeRange: classRange,
-      children: const [],
-    );
-    Candidate member(String name, SymbolKind kind, Range nameRange) => .new(
-      uri: File(path).uri,
-      path: path,
-      symbol: .new(
-        name: name,
-        kind: kind,
-        range: nameRange,
-        selectionRange: nameRange,
-      ),
-      outline: .new(
-        element: .new(kind: .field, name: name),
-        range: nameRange,
-        codeRange: nameRange,
-        children: const [],
-      ),
-      container: 'Point',
-      containerOutline: classOutline,
-      isEnumValue: false,
-      isPreventInstantiationCtor: false,
-    );
+class Box({final int five}) {}
+class Bag({final int six});
+''');
+    const expected = {
+      'one': true,
+      'two': true,
+      'three': true,
+      'four': true,
+      'external_': false,
+      'five': false,
+      'six': false,
+    };
+    check({
+      for (final name in expected.keys)
+        name: file.sources.isExternalField(candidate(file, name)),
+    }).deepEquals(expected);
+  });
 
-    setUp(() => load(source, const []));
+  test('`isExternalField` is true in a file with an unclosed bracket', () {
+    final file = ParsedFile('class A { int one = (; }');
+    check(file.sources.isExternalField(candidate(file, 'one'))).isTrue;
+  });
 
-    test('a declaring parameter is in the header', () {
-      check(
-        sources.isDeclaredInTypeHeader(
-          member('x', .field, range(0, 20, 0, 21)),
+  test('`isDeclaredInTypeHeader` is true for a declaring parameter', () {
+    const expected = {
+      ('class Point(var int x) { int get sum => x; }', 'x'): true,
+      ('class Point(var int x) { int get sum => x; }', 'sum'): false,
+      ('class Point(var int x) { int ; }', 'x'): true,
+    };
+    check({
+      for (final (source, name) in expected.keys)
+        (source, name): ParsedFile(source).let(
+          (file) => file.sources.isDeclaredInTypeHeader(candidate(file, name)),
         ),
-      ).isTrue;
-    });
-
-    test('a body member is not', () {
-      check(
-        sources.isDeclaredInTypeHeader(
-          member('sum', .property, range(1, 10, 1, 13)),
-        ),
-      ).isFalse;
-    });
-
-    test('a declaring parameter of a syntax that is unknown is', () {
-      load('class Point(var int x) { int ; }', const []);
-      check(sources.isNameInTypeHeader(path, at(0, 20))).isTrue;
-    });
+    }).deepEquals(expected);
   });
 
   test('`isMixinApplicationSuperclass` finds the `A` of `class B = A`', () {
     const expected = {
-      'class B = ^A /* c */ with M;': true,
-      'class B = ^A<int> with M;': true,
-      'class B = C with ^A;': false,
-      'class B = C<^A> with M;': false,
-      'class B extends ^A with M {}': false,
+      'class B = A /* c */ with M;': true,
+      'class B = A<int> with M;': true,
+      'class B = C with A;': false,
+      'class B = C<A> with M;': false,
+      'class B extends A with M {}': false,
       // The syntax is unknown after an error.
-      'class B extends ^A with M {': true,
+      'class B extends A with M {': true,
     };
-    check({
-      for (final code in expected.keys)
-        code: () {
-          final [before, after] = code.split('^');
-          load('$before$after', const []);
-          return sources.isMixinApplicationSuperclass(ref(0, before.length, 1));
-        }(),
-    }).deepEquals(expected);
-  });
-
-  test('`isStatePairingReference` finds the widget of an `extends State`', () {
-    const expected = {
-      'class _S extends State<^Foo> {}': true,
-      'class _S extends w.State<^Foo> with M {}': true,
-      'class _S extends State<Bar<^Foo>> {}': false,
-      'class _S extends State<^Foo, Bar> {}': false,
-      'class _S extends Other<^Foo> {}': false,
-      'class _S implements State<^Foo> {}': false,
-      'final State<^Foo> s = State();': false,
-    };
-    check({
-      for (final code in expected.keys)
-        code: () {
-          final [before, after] = code.split('^');
-          load('$before$after', const []);
-          return sources.isStatePairingReference(ref(0, before.length, 3));
-        }(),
-    }).deepEquals(expected);
+    check(
+      forReferenceIn(
+        expected.keys,
+        'A',
+        (sources, ref) => sources.isMixinApplicationSuperclass(ref),
+      ),
+    ).deepEquals(expected);
   });
 }

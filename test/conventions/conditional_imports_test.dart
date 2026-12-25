@@ -12,12 +12,7 @@ import '../support/temp_dir.dart';
 void main() {
   late Directory package;
 
-  setUp(() {
-    package = createTempDir();
-    File(p.join(package.path, 'pubspec.yaml')).writeAsStringSync('name: pkg');
-  });
-
-  void write(String path, String content) => package.write(path, content);
+  setUp(() => package = createTempDir()..write('pubspec.yaml', 'name: pkg'));
 
   String path(String relative) => p.join(package.path, 'lib', relative);
 
@@ -30,7 +25,7 @@ void main() {
   };
 
   test('the default file and the file of every if clause are counterparts', () {
-    write('lib/a.dart', '''
+    package.write('lib/a.dart', '''
 import 'stub.dart'
     if (dart.library.io) 'io.dart'
     if (dart.library.js_interop) 'web.dart' as impl;
@@ -41,7 +36,7 @@ import 'stub.dart'
   });
 
   test('a conditional import after another directive on the line counts', () {
-    write('lib/a.dart', '''
+    package.write('lib/a.dart', '''
 import 'dart:io'; import 'io.dart' if (dart.library.js_interop) 'web.dart';
 ''');
 
@@ -49,10 +44,11 @@ import 'dart:io'; import 'io.dart' if (dart.library.js_interop) 'web.dart';
   });
 
   test('the variants of one directive are not counterparts of another', () {
-    write('lib/a.dart', '''
+    package
+      ..write('lib/a.dart', '''
 export 'io.dart' if (dart.library.js_interop) "web.dart" show f;
-''');
-    write('lib/b.dart', '''
+''')
+      ..write('lib/b.dart', '''
 import 'web.dart' if (dart.library.ffi) 'native.dart';
 ''');
 
@@ -61,17 +57,18 @@ import 'web.dart' if (dart.library.ffi) 'native.dart';
   });
 
   test('a variant includes its parts and the files it exports', () {
-    write('lib/a.dart', '''
+    package
+      ..write('lib/a.dart', '''
 import 'io.dart' if (dart.library.js_interop) 'web.dart';
-''');
-    write('lib/io.dart', '''
+''')
+      ..write('lib/io.dart', '''
 export 'src/io_impl.dart';
 import 'src/helper.dart';
 part 'io_part.dart';
-''');
-    write('lib/src/io_impl.dart', 'void f() {}');
-    write('lib/src/helper.dart', 'void g() {}');
-    write('lib/io_part.dart', "part of 'io.dart';");
+''')
+      ..write('lib/src/io_impl.dart', 'void f() {}')
+      ..write('lib/src/helper.dart', 'void g() {}')
+      ..write('lib/io_part.dart', "part of 'io.dart';");
 
     check(
       counterpartsOf('web.dart'),
@@ -80,7 +77,7 @@ part 'io_part.dart';
   });
 
   test('a string compared in the condition is not a variant', () {
-    write('lib/a.dart', '''
+    package.write('lib/a.dart', '''
 import 'stub.dart' if (dart.library.io == 'true') 'io.dart';
 ''');
 
@@ -88,7 +85,7 @@ import 'stub.dart' if (dart.library.io == 'true') 'io.dart';
   });
 
   test('a commented-out directive and a plain import are ignored', () {
-    write('lib/a.dart', '''
+    package.write('lib/a.dart', '''
 // import 'stub.dart' if (dart.library.io) 'io.dart';
 import 'plain.dart';
 ''');
@@ -105,7 +102,7 @@ import 'plain.dart';
   test(
     'a package in a directory that a scan of the analysis root skips is read',
     () {
-      write('build/lib/a.dart', '''
+      package.write('build/lib/a.dart', '''
 import 'io.dart' if (dart.library.js_interop) 'web.dart';
 ''');
       final web = p.join(package.path, 'build', 'lib', 'web.dart');

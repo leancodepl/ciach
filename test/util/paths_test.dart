@@ -15,28 +15,17 @@ void main() {
     ).equals(r'a\*b\?\[c\]\{d\,e\}\\f.dart');
   });
 
-  group('relativeUsagePosix', () {
-    test('gives a path inside the scanned package relative to it', () {
-      check(
-        relativeUsagePosix(
-          '/repo/pkgs/app/lib/x.dart',
-          '/repo/pkgs/app',
-          '/repo',
-        ),
-      ).equals('lib/x.dart');
-    });
-
-    test(
-      'gives a path outside the scanned package relative to the analysis root',
-      () {
-        check(
-          relativeUsagePosix(
-            '/repo/pkgs/other/lib/x.dart',
-            '/repo/pkgs/app',
-            '/repo',
-          ),
-        ).equals('pkgs/other/lib/x.dart');
-      },
-    );
-  });
+  test(
+    '`relativeUsagePosix` starts at the scanned package, or at the analysis root for a path outside the package',
+    () {
+      const expected = {
+        '/repo/pkgs/app/lib/x.dart': 'lib/x.dart',
+        '/repo/pkgs/other/lib/x.dart': 'pkgs/other/lib/x.dart',
+      };
+      check({
+        for (final path in expected.keys)
+          path: relativeUsagePosix(path, '/repo/pkgs/app', '/repo'),
+      }).deepEquals(expected);
+    },
+  );
 }

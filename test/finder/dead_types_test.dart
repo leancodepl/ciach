@@ -24,8 +24,6 @@ import '../support/example_scans.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  final fixturePath = examplePath;
-
   setUpAll(resolveExample);
 
   group('dead types', () {
@@ -55,7 +53,7 @@ void main() {
 
     test('--remove deletes each unused type and its members', () async {
       final copy = createTempDir();
-      copyTree(.new(fixturePath), copy);
+      copyTree(.new(examplePath), copy);
       final file = File(p.join(copy.path, fixture.single));
       Future<FinderResult> run() =>
           Ciach(.new(rootPath: copy.path, includeGlobs: fixture)).run();
@@ -117,7 +115,7 @@ void main() {
       include: const ['lib/scenarios/private_types.dart'],
       exclude: const [],
     );
-    check(result.unused.map((d) => d.qualifiedName)).deepEquals([
+    check(result.unused).qualifiedNames.deepEquals([
       '_Settings.new',
       '_Settings.reset',
       '_Painter.repaint',
@@ -143,9 +141,7 @@ void main() {
           include: const ['lib/scenarios/private_types_leaked.dart'],
           exclude: const [],
         );
-        check(
-          result.unused.map((d) => d.qualifiedName),
-        ).deepEquals(['_Tool._spare']);
+        check(result.unused).qualifiedNames.deepEquals(['_Tool._spare']);
       },
     );
   }

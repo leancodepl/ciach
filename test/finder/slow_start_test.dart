@@ -19,14 +19,11 @@ import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
 void main() {
-  late Directory tmp;
-
-  setUp(() => tmp = createTempDir());
-
   /// Returns the path of a `dart` executable that runs the real analysis
   /// server, but passes the change of the workspace folders on a second late.
   String slowDart() {
-    final proxy = File(p.join(tmp.path, 'proxy.dart'))
+    final directory = createTempDir();
+    final proxy = File(p.join(directory.path, 'proxy.dart'))
       ..writeAsStringSync('''
 import 'dart:convert';
 import 'dart:io';
@@ -52,7 +49,7 @@ Future<void> main(List<String> args) async {
   }
 }
 ''');
-    final script = File(p.join(tmp.path, 'dart'))
+    final script = File(p.join(directory.path, 'dart'))
       ..writeAsStringSync(
         '#!/bin/sh\nexec "${Platform.resolvedExecutable}" "${proxy.path}" "\$@"\n',
       );

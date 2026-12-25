@@ -44,28 +44,26 @@ void main() {
   );
 
   test('selects a class without `abstract`, such as a data class', () {
-    for (final keywords in [
-      {'class'},
-      {'sealed', 'class'},
-      {'final', 'class'},
-    ]) {
-      check(
-        rule.matches(declaration(.class$, keywords: keywords)),
-        because: 'for $keywords',
-      ).isTrue;
-    }
+    const expected = {'class': true, 'sealed class': true, 'final class': true};
+    check({
+      for (final keywords in expected.keys)
+        keywords: rule.matches(
+          declaration(.class$, keywords: keywords.split(' ').toSet()),
+        ),
+    }).deepEquals(expected);
   });
 
   test('selects an abstract class only with a Pigeon API annotation', () {
+    const expected = {
+      'HostApi': true,
+      'FlutterApi': true,
+      'EventChannelApi': true,
+      'ProxyApi': true,
+      'Deprecated': false,
+      null: false,
+    };
     check({
-      for (final annotation in [
-        'HostApi',
-        'FlutterApi',
-        'EventChannelApi',
-        'ProxyApi',
-        'Deprecated',
-        null,
-      ])
+      for (final annotation in expected.keys)
         annotation: rule.matches(
           declaration(
             .class$,
@@ -73,14 +71,7 @@ void main() {
             annotations: [?annotation],
           ),
         ),
-    }).deepEquals({
-      'HostApi': true,
-      'FlutterApi': true,
-      'EventChannelApi': true,
-      'ProxyApi': true,
-      'Deprecated': false,
-      null: false,
-    });
+    }).deepEquals(expected);
   });
 
   test('selects an enum and a `const` top-level variable', () {
@@ -91,37 +82,35 @@ void main() {
   });
 
   test('leaves out what Pigeon skips', () {
-    for (final (kind, keywords) in const <(OutlineKind, Set<String>)>[
-      (.topLevelVariable, {}),
-      (.topLevelVariable, {'final'}),
-      (.function, {}),
-      (.mixin, {'mixin'}),
-      (.classTypeAlias, {'class'}),
-      (.typeAlias, {'typedef'}),
-      (.functionTypeAlias, {'typedef'}),
-      (.extension, {'extension'}),
-      (.extensionType, {'extension', 'type'}),
-    ]) {
-      check(
-        rule.matches(declaration(kind, keywords: keywords)),
-        because: 'for $kind with $keywords',
-      ).isFalse;
-    }
+    check([
+      for (final (kind, keywords) in const <(OutlineKind, Set<String>)>[
+        (.topLevelVariable, {}),
+        (.topLevelVariable, {'final'}),
+        (.function, {}),
+        (.mixin, {'mixin'}),
+        (.classTypeAlias, {'class'}),
+        (.typeAlias, {'typedef'}),
+        (.functionTypeAlias, {'typedef'}),
+        (.extension, {'extension'}),
+        (.extensionType, {'extension', 'type'}),
+      ])
+        if (rule.matches(declaration(kind, keywords: keywords)))
+          (kind, keywords),
+    ]).isEmpty;
   });
 
   test('selects a declaration that `@ConfigurePigeon` annotates', () {
-    for (final kind in [OutlineKind.function, OutlineKind.class$]) {
-      check(
-        rule.matches(
+    const expected = {OutlineKind.function: true, OutlineKind.class$: true};
+    check({
+      for (final kind in expected.keys)
+        kind: rule.matches(
           declaration(
             kind,
             keywords: const {'abstract', 'class'},
             annotations: const ['ConfigurePigeon'],
           ),
         ),
-        because: 'for $kind',
-      ).isTrue;
-    }
+    }).deepEquals(expected);
   });
 
   test('selects nothing outside the input files', () {

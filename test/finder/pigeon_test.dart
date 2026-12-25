@@ -13,6 +13,7 @@ import 'package:ciach/src/project_config/project_config.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
 
@@ -20,10 +21,9 @@ void main() {
   test(
     'keeps what Pigeon reads from an input file, and reports what it skips',
     () async {
-      final root = createTempDir();
-      void write(String path, String contents) => root.write(path, contents);
-      // A stand-in for the library of Pigeon that declares the annotations.
-      write('pigeon/lib/pigeon.dart', '''
+      final root = createTempDir()
+        // A stand-in for the library of Pigeon that declares the annotations.
+        ..write('pigeon/lib/pigeon.dart', '''
 class ConfigurePigeon {
   const ConfigurePigeon(this.options);
   final PigeonOptions options;
@@ -41,18 +41,18 @@ class HostApi {
 class FlutterApi {
   const FlutterApi();
 }
-''');
-      write(
-        'app/.dart_tool/package_config.json',
-        packageConfig({'app': '.', 'pigeon': '../pigeon'}),
-      );
-      write('app/pubspec.yaml', '''
+''')
+        ..write(
+          'app/.dart_tool/package_config.json',
+          packageConfig({'app': '.', 'pigeon': '../pigeon'}),
+        )
+        ..write('app/pubspec.yaml', '''
 name: app
 environment: {sdk: ^3.13.0}
 dev_dependencies:
   pigeon: any
-''');
-      write('app/pigeons/messages.dart', '''
+''')
+        ..write('app/pigeons/messages.dart', '''
 import 'package:pigeon/pigeon.dart';
 
 // What Pigeon reads.
@@ -104,8 +104,8 @@ typedef Alias = Message;
 extension MessageText on Message {
   bool get isEmpty => text?.isEmpty ?? true;
 }
-''');
-      write('app/lib/app.dart', '''
+''')
+        ..write('app/lib/app.dart', '''
 class Unused {}
 ''');
 
@@ -117,7 +117,7 @@ class Unused {}
         ),
       ).run();
 
-      check(result.unused.map((d) => d.qualifiedName).toSet()).deepEquals({
+      check(result.unused).qualifiedNames.unorderedEquals([
         'NotAnApi',
         'notAConstant',
         'notAConstantEither',
@@ -126,7 +126,7 @@ class Unused {}
         'Alias',
         'MessageText',
         'Unused',
-      });
+      ]);
     },
   );
 }

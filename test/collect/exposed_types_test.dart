@@ -16,6 +16,7 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/package_server.dart';
 import '../support/temp_dir.dart';
 
 /// Reads which private types a public declaration exposes, as the analysis
@@ -27,28 +28,25 @@ void main() {
 
   setUpAll(() async {
     tempDir = createTempDir();
-    client = await LspClient.start();
-    addTearDown(client.dispose);
-    await client.initialize(tempDir.uri);
-    await client.waitForAnalysisComplete();
+    client = await startServer(tempDir);
   });
 
-  /// Writes [files], by name, into a new directory, opens them in the server,
-  /// and returns what `ExposedTypes.of` reads for the first of them.
+  /// Writes [source] to `a.dart` and [files] by name in a new directory, opens
+  /// them in the server, and returns what `ExposedTypes.of` reads for `a.dart`.
   Future<Map<String, ExposedMembers>> exposedIn(
-    Map<String, String> files,
-  ) async {
-    final dir = Directory(p.join(tempDir.path, 'lib${libraries++}'))
-      ..createSync();
-    final sources = {
-      for (final MapEntry(key: name, value: source) in files.entries)
-        p.join(dir.path, name): source,
-    };
-    for (final MapEntry(key: path, value: source) in sources.entries) {
-      File(path).writeAsStringSync(source);
+    String source, [
+    Map<String, String> files = const {},
+  ]) async {
+    final directory = p.join(tempDir.path, 'lib${libraries++}');
+    for (final MapEntry(key: name, value: source) in {
+      'a.dart': source,
+      ...files,
+    }.entries) {
+      final path = p.join(directory, name);
+      tempDir.write(path, source);
       client.didOpen(File(path).uri, source);
     }
-    final library = sources.keys.first;
+    final library = p.join(directory, 'a.dart');
     final unit = await client.outline(File(library).uri);
     return await ExposedTypes(client, .new()).of(library, unit);
   }
@@ -70,13 +68,11 @@ void main() {
 
   test('a supertype of a public class exposes its instance members', () async {
     check(
-      await exposedIn({
-        'a.dart': '''
+      await exposedIn('''
 class _Root {}
 class _Base extends _Root {}
 class Circle extends _Base {}
-''',
-      }),
+'''),
     ).deepEquals({
       '_Root': ExposedMembers.instance,
       '_Base': ExposedMembers.instance,
@@ -85,14 +81,12 @@ class Circle extends _Base {}
 
   test('a type alias of a class or an enum exposes all its members', () async {
     check(
-      await exposedIn({
-        'a.dart': '''
+      await exposedIn('''
 class _Aliased {}
 enum _Level { low }
 typedef Alias = _Aliased;
 typedef Level = _Level;
-''',
-      }),
+'''),
     ).deepEquals({
       '_Aliased': ExposedMembers.all,
       '_Level': ExposedMembers.all,
@@ -103,13 +97,11 @@ typedef Level = _Level;
     'a type alias exposes all the members of a type that a public function exposed first',
     () async {
       check(
-        await exposedIn({
-          'a.dart': '''
+        await exposedIn('''
 class _Shared {}
 _Shared make() => _Shared();
 typedef Shared = _Shared;
-''',
-        }),
+'''),
       ).deepEquals({'_Shared': ExposedMembers.all});
     },
   );
@@ -118,14 +110,12 @@ typedef Shared = _Shared;
     'a type alias that names the type only as a type argument exposes its instance members',
     () async {
       check(
-        await exposedIn({
-          'a.dart': '''
+        await exposedIn('''
 class _Crate {}
 class _Visited {}
 typedef Stock = List<_Crate>;
 typedef Visit = void Function(_Visited);
-''',
-        }),
+'''),
       ).deepEquals({
         '_Crate': ExposedMembers.instance,
         '_Visited': ExposedMembers.instance,
@@ -137,8 +127,7 @@ typedef Visit = void Function(_Visited);
     'a public function exposes its return type, and that type its getter type',
     () async {
       check(
-        await exposedIn({
-          'a.dart': '''
+        await exposedIn('''
 _Tool makeTool() => _Tool();
 class _Tool {
   _Part get part => _Part();
@@ -146,8 +135,7 @@ class _Tool {
 }
 class _Part {}
 class _Hidden {}
-''',
-        }),
+'''),
       ).deepEquals({
         '_Tool': ExposedMembers.instance,
         '_Part': ExposedMembers.instance,
@@ -157,12 +145,10 @@ class _Hidden {}
 
   test('a public variable exposes the types of its inferred type', () async {
     check(
-      await exposedIn({
-        'a.dart': '''
+      await exposedIn('''
 final items = [_Item()];
 class _Item {}
-''',
-      }),
+'''),
     ).deepEquals({'_Item': ExposedMembers.instance});
   });
 
@@ -170,16 +156,14 @@ class _Item {}
     'a bound exposes a type only when the class uses its type parameter',
     () async {
       check(
-        await exposedIn({
-          'a.dart': '''
+        await exposedIn('''
 class _Unused {}
 class _Held {}
 class Circle<T extends _Unused> {}
 class Holder<T extends _Held> {
   T? held;
 }
-''',
-        }),
+'''),
       ).deepEquals({'_Held': ExposedMembers.instance});
     },
   );
@@ -187,8 +171,7 @@ class Holder<T extends _Held> {
   test('a concrete class exposes the types that it implements, and an '
       'extension does not expose its `on` type', () async {
     check(
-      await exposedIn({
-        'a.dart': '''
+      await exposedIn('''
 class _Gauge {
   void calibrate() {}
 }
@@ -198,21 +181,18 @@ class Ruler implements _Gauge {
 }
 class _Extended {}
 extension Doubling on _Extended {}
-''',
-      }),
+'''),
     ).deepEquals({'_Gauge': ExposedMembers.instance});
   });
 
   test('a body and a private declaration expose nothing', () async {
     check(
-      await exposedIn({
-        'a.dart': '''
+      await exposedIn('''
 void run() => _InBody();
 _Private _make() => _Private();
 class _InBody {}
 class _Private {}
-''',
-      }),
+'''),
     ).isEmpty;
   });
 
@@ -220,8 +200,7 @@ class _Private {}
     'a public declaration whose signature lets a caller receive any type exposes the types that its body names',
     () async {
       check(
-        await exposedIn({
-          'a.dart': '''
+        await exposedIn('''
 untyped() => _Untyped();
 void callBack(cb) => cb(_Argument());
 Function closure() => () => _Closure();
@@ -240,8 +219,7 @@ class _Generic {}
 class _Variable {}
 class _Held {}
 class _Getter {}
-''',
-        }),
+'''),
       ).deepEquals({
         for (final type in [
           '_Untyped',
@@ -261,8 +239,7 @@ class _Getter {}
     'a typed body, an `Object` return type and the arguments of an enum value expose nothing',
     () async {
       check(
-        await exposedIn({
-          'a.dart': '''
+        await exposedIn('''
 int typed() => _InTypedBody().hashCode;
 Object object() => _AsObject();
 enum Level {
@@ -276,24 +253,25 @@ class _AsObject {}
 class _InArgument {
   const _InArgument();
 }
-''',
-        }),
+'''),
       ).isEmpty;
     },
   );
 
   test('a subtype in a part file exposes a type of the library', () async {
     check(
-      await exposedIn({
-        'a.dart': '''
+      await exposedIn(
+        '''
 part 'a_part.dart';
 class _InPart {}
 ''',
-        'a_part.dart': '''
+        {
+          'a_part.dart': '''
 part of 'a.dart';
 class FromPart extends _InPart {}
 ''',
-      }),
+        },
+      ),
     ).deepEquals({'_InPart': ExposedMembers.instance});
   });
 
@@ -301,13 +279,13 @@ class FromPart extends _InPart {}
     'every private type is exposed in full when the library is unknown',
     () async {
       check(
-        await exposedIn({
-          'a.dart': '''
+        await exposedIn(
+          '''
 part of 'b.dart';
 class _Kept {}
 ''',
-          'b.dart': "part of 'a.dart';",
-        }),
+          {'b.dart': "part of 'a.dart';"},
+        ),
       ).deepEquals({'_Kept': ExposedMembers.all});
     },
   );

@@ -11,234 +11,137 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
 import 'package:checks/checks.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:collection/collection.dart';
-import 'package:path/path.dart' as p;
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 import 'package:test/scaffolding.dart';
 
+import '../support/analysis_server.dart';
 import '../support/parsed_file.dart';
 
 /// Reads parameters, their reads and the calls of a function as the analysis
 /// server sees them: its tokens and outline.
 void main() {
-  late Directory tempDir;
-  late LspClient client;
-  var files = 0;
+  late AnalysisServer server;
 
-  setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_parameters_');
-    client = await LspClient.start();
-    await client.initialize(tempDir.uri);
-    await client.waitForAnalysisComplete();
-  });
+  setUpAll(() async => server = await .start());
 
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
-  });
+  /// Returns the function, method or constructor of [file] named [name].
+  Future<Outline> functionIn(ParsedFile file, String name) async =>
+      (await server.client.outline(file.uri)).descendants.firstWhere(
+        (node) =>
+            node.element.name == name &&
+            const <OutlineKind>{
+              .function,
+              .method,
+              .constructor,
+            }.contains(node.element.kind),
+      );
 
-  /// Opens [source] as a new file, and returns it with its function, method
-  /// or constructor named [name].
-  Future<({String path, SourceIndex sources, Outline function})> index(
-    String source,
-    String name,
-  ) async {
-    final path = p.join(tempDir.path, 'lib${files++}.dart');
-    // Not written to disk: when the whole suite ran, a later `references`
-    // request then sometimes got no answer.
-    client.didOpen(File(path).uri, source);
-    final sources = SourceIndex()..cacheLines(path, source.split('\n'));
-    await sources.semanticTokensOf(client, path);
-    final function = (await client.outline(File(path).uri)).descendants
-        .firstWhere(
-          (node) =>
-              node.element.name == name &&
-              const <OutlineKind>{
-                .function,
-                .method,
-                .constructor,
-              }.contains(node.element.kind),
-        );
-    return (path: path, sources: sources, function: function);
-  }
-
-  group('parameterListOf', () {
-    Future<List<String>> ownOf(String source, String name) async {
-      final (:path, :sources, :function) = await index(source, name);
-      return [
-        for (final parameter
-            in sources.parameterListOf(path, function)!.parameters)
-          if (parameter.kind == .plain) parameter.name.text,
-      ];
-    }
-
-    test(
-      'lists positional, optional and named parameters of a function',
-      () async {
-        check(
-          await ownOf('void f(int a, [int b = 0]) {}\n', 'f'),
-        ).deepEquals(['a', 'b']);
-        check(
-          await ownOf('void f(int a, {int c = 1, required int d}) {}\n', 'f'),
-        ).deepEquals(['a', 'c', 'd']);
-      },
-    );
-
-    test('lists a `final` parameter outside a primary constructor', () async {
-      const source = '''
-void f(final int a, {final int b = 0}) {}
-class C {
-  C.named(final int a);
-}
-''';
-      check(await ownOf(source, 'f')).deepEquals(['a', 'b']);
-      check(await ownOf(source, 'C.named')).deepEquals(['a']);
-    });
-
-    test('lists the parameters of a generic function and method', () async {
-      check(
-        await ownOf('T f<T>(T a, [int b = 0]) => a;\n', 'f'),
-      ).deepEquals(['a', 'b']);
-      check(
-        await ownOf('''
-class C {
-  void m<T>(T a, [int b = 0]) {}
-}
-''', 'm'),
-      ).deepEquals(['a', 'b']);
-    });
-
-    test('lists the parameters of a method and a named constructor', () async {
-      const source = '''
-class C {
-  C.named(int a, this.b);
-  final int b;
-  void m(int x) {}
-}
-''';
-      check(await ownOf(source, 'C.named')).deepEquals(['a']);
-      check(await ownOf(source, 'm')).deepEquals(['x']);
-    });
-
-    test(
-      'leaves out the parameters of closures and function types inside',
-      () async {
-        check(
-          await ownOf('''
-void f(void Function(int inType) callback, int a) {
-  [1].map((inClosure) => a);
-}
-''', 'f'),
-        ).deepEquals(['callback', 'a']);
-      },
-    );
-
-    test(
-      'finds no `plain` parameter in `super.x` and the declaring parameters of a header',
-      () async {
-        const source = '''
+  test('`parameterListOf` finds the `plain` parameters', () async {
+    const superInBody = '''
 class A(final int kept, int plain) {}
 class B extends A {
   B(super.kept, super.plain, int own);
 }
 ''';
-        check(await ownOf(source, 'A')).deepEquals(['plain']);
-        check(await ownOf(source, 'B')).deepEquals(['own']);
-      },
-    );
-
-    test(
-      'finds no `plain` parameter in each form of `super.x` in a primary constructor',
-      () async {
-        const source = '''
+    const superInHeader = '''
 class A(int a, int Function(int) f, [int b = 0]) {}
 class B(int super.a, int super.f(int inner), [super.b = 1, int own = 0]) extends A;
 class C({required int c}) {}
 class D({required super.c, int own = 0}) extends C;
 ''';
-        check(await ownOf(source, 'B')).deepEquals(['own']);
-        check(await ownOf(source, 'D')).deepEquals(['own']);
-      },
-    );
-
-    test(
-      'finds no `plain` parameter in each form of a declaring parameter and `this.x`',
-      () async {
-        const source = '''
+    const declaring = '''
 class C(var int a, final b, covariant var int c, final int Function(int x) f, this.g, int plain, [final int d = 0]) {
   final int g;
 }
 class D(int plain, {required final int e});
 ''';
-        check(await ownOf(source, 'C')).deepEquals(['plain']);
-        check(await ownOf(source, 'D')).deepEquals(['plain']);
-      },
-    );
+    const expected = {
+      ('void f(int a, [int b = 0]) {}', 'f'): ['a', 'b'],
+      ('void f(int a, {int c = 1, required int d}) {}', 'f'): ['a', 'c', 'd'],
+      ('T f<T>(T a, [int b = 0]) => a;', 'f'): ['a', 'b'],
+      ('class C { void m(int x) {} }', 'm'): ['x'],
+      ('class C { void m<T>(T a, [int b = 0]) {} }', 'm'): ['a', 'b'],
+      ('class C { C.named(int a, this.b); final int b; }', 'C.named'): ['a'],
+      // `final` declares a field only in a primary constructor.
+      ('void f(final int a, {final int b = 0}) {}', 'f'): ['a', 'b'],
+      ('class C { C.named(final int a); }', 'C.named'): ['a'],
+      ('class C.named(final int a, int plain);', 'C.named'): ['plain'],
+      ('class const C(final int a, int plain);', 'C'): ['plain'],
+      (declaring, 'C'): ['plain'],
+      (declaring, 'D'): ['plain'],
+      (superInBody, 'A'): ['plain'],
+      (superInBody, 'B'): ['own'],
+      (superInHeader, 'B'): ['own'],
+      (superInHeader, 'D'): ['own'],
+      // The parameters of a function type and of a closure.
+      (
+        'void f(void Function(int inType) g, int a) { [1].map((b) => a); }',
+        'f',
+      ): [
+        'g',
+        'a',
+      ],
+    };
 
-    test(
-      'lists the parameters of a named and a `const` primary constructor',
-      () async {
-        check(
-          await ownOf('class C.named(final int a, int plain);\n', 'C.named'),
-        ).deepEquals(['plain']);
-        check(
-          await ownOf('class const C(final int a, int plain);\n', 'C'),
-        ).deepEquals(['plain']);
-      },
-    );
+    Future<List<String>> plainIn(String source, String name) async {
+      final file = await server.open(source);
+      final function = await functionIn(file, name);
+      return [
+        for (final parameter
+            in file.sources.parameterListOf(file.path, function)!.parameters)
+          if (parameter.kind == .plain) parameter.name.text,
+      ];
+    }
+
+    check({
+      for (final (source, name) in expected.keys)
+        (source, name): await plainIn(source, name),
+    }).deepEquals(expected);
   });
 
-  group('isRead', () {
-    Future<bool> isReadIn(String source) async {
-      final (:path, :sources, :function) = await index(source, 'f');
-      return sources.isRead(
-        path,
+  group('`isRead`', () {
+    /// Returns whether the function `f` of [source] reads its first parameter,
+    /// by the semantic tokens in [sources] or else those of the server.
+    Future<bool> isReadIn(String source, {SourceIndex? sources}) async {
+      final file = await server.open(source);
+      final function = await functionIn(file, 'f');
+      return (sources ?? file.sources).isRead(
+        file.path,
         function.codeRange,
-        sources.parameterListOf(path, function)!.parameters.first.name,
+        file.sources
+            .parameterListOf(file.path, function)!
+            .parameters
+            .first
+            .name,
       );
     }
 
-    test('is true for a read in the body', () async {
-      check(await isReadIn('int f(int a) => a + 1;\n')).isTrue;
-    });
-
-    test('is false for a named argument of the same name', () async {
-      check(
-        await isReadIn('void f(int a) => g(a: 1);\nvoid g({int a = 0}) {}\n'),
-      ).isFalse;
-    });
-
-    test('is true for a closure parameter of the same name', () async {
-      check(
-        await isReadIn('int f(int a) => [1].map((a) => a).length;\n'),
-      ).isTrue;
-    });
+    test(
+      'is true for a read or a closure parameter of the same name',
+      () async {
+        const expected = {
+          'int f(int a) => a + 1;': true,
+          'int f(int a) => [1].map((a) => a).length;': true,
+          'void f(int a) => g(a: 1); void g({int a = 0}) {}': false,
+        };
+        check({
+          for (final source in expected.keys) source: await isReadIn(source),
+        }).deepEquals(expected);
+      },
+    );
 
     test('is true for a file without semantic tokens', () async {
-      final (:path, :sources, :function) = await index(
-        'void f(int a) {}\n',
-        'f',
-      );
-      final parameter = sources
-          .parameterListOf(path, function)!
-          .parameters
-          .first
-          .name;
-      check(SourceIndex().isRead(path, function.codeRange, parameter)).isTrue;
+      check(await isReadIn('void f(int a) {}', sources: .new())).isTrue;
     });
   });
 
   test('`canReadParameters` is true for a function that runs code', () async {
-    const source = '''
+    final file = await server.open('''
 int arrow(int a) => 1;
 T generic<T>(T a) => a;
 void block(int a) {}
@@ -251,7 +154,7 @@ abstract class C {
   void method(int a);
 }
 class D(int a) implements C;
-''';
+''');
     const expected = {
       'arrow': true,
       'generic': true,
@@ -264,207 +167,91 @@ class D(int a) implements C;
       'method': false,
       'D': true,
     };
-    final canRead = <String, bool>{};
-    for (final name in expected.keys) {
-      final (:path, :sources, :function) = await index(source, name);
-      canRead[name] = sources.canReadParameters(path, function);
-    }
-    check(canRead).deepEquals(expected);
+    check({
+      for (final name in expected.keys)
+        name: file.sources.canReadParameters(
+          file.path,
+          await functionIn(file, name),
+        ),
+    }).deepEquals(expected);
   });
 
-  /// Returns [source]'s file and the references to [name] declared at
-  /// [declaration], in source order.
-  Future<({String path, SourceIndex sources, List<Location> refs})>
-  referencesTo(String source, String name, Position declaration) async {
-    final (:path, :sources, function: _) = await index(source, name);
-    final uri = File(path).uri;
-    final refs = await client.references(uri, declaration);
-    return (
-      path: path,
-      sources: sources,
-      refs: refs.sortedBy<num>(
-        (ref) => sources.offsetOf(path, ref.range.start)!,
-      ),
-    );
-  }
+  test(
+    '`argumentsOf` finds the arguments of a call, and none of a tear-off',
+    () async {
+      // For each source and the start of a declaration in it, the arguments at
+      // each reference to the declaration.
+      const expected = {
+        (
+          'void f(int a) { f(1); f<Object?>; [1].forEach(f); (f)(1); }',
+          'f(int a',
+        ): [
+          '(1)',
+          null,
+          null,
+          null,
+        ],
+        (
+          'T f<T>(T a, [T? b]) => a; void use() { f(1); f<int>(f(2, 3), 4); }',
+          'f<T>',
+        ): [
+          '(1)',
+          '(f(2, 3), 4)',
+          '(2, 3)',
+        ],
+        (
+          'class C { void m(int a) {} } void use(C c) { c.m(1); c..m(2); [1].forEach(c.m); }',
+          'm(int a',
+        ): [
+          '(1)',
+          '(2)',
+          null,
+        ],
+        (
+          'class C { C.named(int a); } void use() { C.named(1); final g = C.named; }',
+          'named(int a',
+        ): [
+          '(1)',
+          null,
+        ],
+        (
+          'class A { A(int a); } class B extends A { B() : super(1); }',
+          'A(int a',
+        ): [
+          '(1)',
+        ],
+        ('enum E { a(1); const E(int w); }', 'E(int w'): ['(1)'],
+      };
 
-  group('argumentsOf', () {
-    /// Returns, for each reference to [name] declared at [declaration] in
-    /// [source], in source order, whether it is a call.
-    Future<List<bool>> callsOf(
-      String source,
-      String name,
-      Position declaration,
-    ) async {
-      final (path: _, :sources, :refs) = await referencesTo(
-        source,
-        name,
-        declaration,
-      );
-      return [for (final ref in refs) sources.argumentsOf(ref) != null];
-    }
+      Future<List<String?>> argumentsIn(
+        String source,
+        String declaration,
+      ) async {
+        final file = await server.open(source);
+        return [
+          for (final ref in await server.references(
+            file,
+            file.positionOf(declaration),
+          ))
+            file.sources
+                .argumentsOf(ref)
+                ?.let(
+                  (call) => file.sources.textOf(file.path, call.list.range),
+                ),
+        ];
+      }
 
-    test('tells calls of a function from its tear-offs', () async {
-      check(
-        await callsOf(
-          '''
-void f(int a) {}
-void use(List<int> xs) {
-  f(1);
-  f<Object?>;
-  xs.forEach(f);
-  (f)(1);
-}
-''',
-          'f',
-          const .new(line: 0, character: 5),
-        ),
-      ).deepEquals([true, false, false, false]);
-    });
-
-    test('tells calls of a method from its tear-offs', () async {
-      check(
-        await callsOf(
-          '''
-class C {
-  void m(int a) {}
-}
-void use(C c, List<int> xs) {
-  c.m(1);
-  c..m(1);
-  xs.forEach(c.m);
-}
-''',
-          'm',
-          const .new(line: 1, character: 7),
-        ),
-      ).deepEquals([true, true, false]);
-    });
-
-    test('tells calls of a constructor from its tear-offs', () async {
-      check(
-        await callsOf(
-          '''
-class C {
-  C.named(int a);
-}
-void use() {
-  C.named(1);
-  final g = C.named;
-}
-''',
-          'C.named',
-          const .new(line: 1, character: 4),
-        ),
-      ).deepEquals([true, false]);
-    });
-
-    test('takes a generic call for a call', () async {
-      check(
-        await callsOf(
-          '''
-T f<T>(T a) => a;
-void use() async {
-  f<int>(1);
-}
-''',
-          'f',
-          const .new(line: 0, character: 2),
-        ),
-      ).deepEquals([true]);
-    });
-
-    /// Returns the text of the arguments of each reference to [name] declared
-    /// at [declaration] in [source], in source order.
-    Future<List<String?>> argumentTextsOf(
-      String source,
-      String name,
-      Position declaration,
-    ) async {
-      final (:path, :sources, :refs) = await referencesTo(
-        source,
-        name,
-        declaration,
-      );
-      return [
-        for (final ref in refs)
-          sources
-              .argumentsOf(ref)
-              ?.let((call) => sources.textOf(path, call.list.range)),
-      ];
-    }
-
-    test(
-      'finds the arguments of a call of a function, also a generic one',
-      () async {
-        check(
-          await argumentTextsOf(
-            '''
-T f<T>(T a, [T? b]) => a;
-void use() {
-  f(1);
-  f<int>(f(2, 3), 4);
-}
-''',
-            'f',
-            const .new(line: 0, character: 2),
-          ),
-        ).deepEquals(['(1)', '(f(2, 3), 4)', '(2, 3)']);
-      },
-    );
-
-    test('finds the arguments of a call of a method and a cascade', () async {
-      check(
-        await argumentTextsOf(
-          '''
-class C {
-  void m(int a) {}
-}
-void use(C c) {
-  c.m(1);
-  c..m(2);
-}
-''',
-          'm',
-          const .new(line: 1, character: 7),
-        ),
-      ).deepEquals(['(1)', '(2)']);
-    });
-
-    test('finds the arguments of `super(…)` and of an enum value', () async {
-      check(
-        await argumentTextsOf(
-          '''
-class A {
-  A(int a);
-}
-class B extends A {
-  B() : super(1);
-}
-''',
-          'A',
-          const .new(line: 1, character: 2),
-        ),
-      ).deepEquals(['(1)']);
-      check(
-        await argumentTextsOf(
-          '''
-enum E {
-  a(1);
-  const E(int w);
-}
-''',
-          'E',
-          const .new(line: 2, character: 8),
-        ),
-      ).deepEquals(['(1)']);
-    });
-  });
+      check({
+        for (final (source, declaration) in expected.keys)
+          (source, declaration): await argumentsIn(source, declaration),
+      }).deepEquals(expected);
+    },
+  );
 
   test('`argumentsOf` tells the named arguments from the positional ones', () {
     final file = ParsedFile('final x = f(1, b: 2, 3, c: [b, 4]);');
-    final arguments = file.sources.argumentsOf(file.reference('f', after: '='));
-    check(arguments?.named).isNotNull().deepEquals({'b': 1, 'c': 3});
-    check(arguments?.positional).isNotNull().deepEquals([0, 2]);
+    check(file.sources.argumentsOf(file.reference('f'))).isNotNull()
+      ..has('named', (a) => a.named).deepEquals({'b': 1, 'c': 3})
+      ..has('positional', (a) => a.positional).deepEquals([0, 2]);
   });
 }

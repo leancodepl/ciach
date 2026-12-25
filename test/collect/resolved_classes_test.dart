@@ -21,6 +21,7 @@ import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
 import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
+import '../support/package_server.dart';
 import '../support/temp_dir.dart';
 
 void main() {
@@ -76,10 +77,7 @@ class Holder {
   static const held = DarkPreview();
 }
 ''');
-    client = await LspClient.start();
-    addTearDown(client.dispose);
-    await client.initialize(tempDir.uri);
-    await client.waitForAnalysisComplete();
+    client = await startServer(tempDir);
   });
 
   /// Writes [source] to a file in the package, resolves it for [rules], and
@@ -103,6 +101,23 @@ class Holder {
     final classes = ResolvedClasses(sources, .new(rules));
     await classes.resolve(client, path, 'lib/uses.dart', tokens, symbols);
     return (path: path, symbols: symbols, tokens: tokens, classes: classes);
+  }
+
+  /// The classes that [ResolvedClasses] finds for [rule] in the annotations on
+  /// each line of [source] that has any.
+  Future<Map<String, List<AnnotationClass>>> annotationClassesIn(
+    String source,
+    EntryPoint rule,
+  ) async {
+    final (:path, :tokens, :classes, symbols: _) = await resolve(source, [
+      rule,
+    ]);
+    return {
+      for (final (i, line) in source.split('\n').indexed)
+        if (classes.annotationClassesOf(path, tokens.where((t) => t.line == i))
+            case final found when found.isNotEmpty)
+          line: found,
+    };
   }
 
   const object = ResolvedClass('Object', null);
@@ -129,7 +144,16 @@ class Holder {
   test(
     'resolves the class of each annotation with all its supertypes',
     () async {
-      const source = '''
+      final preview = [annotationClass('Preview', [])];
+      final darkPreview = [
+        annotationClass('DarkPreview', ['Preview']),
+      ];
+      final typed = [
+        annotationClass('Typed', ['Preview']),
+      ];
+
+      check(
+        await annotationClassesIn('''
 import 'previews.dart';
 import 'previews.dart' as previews;
 
@@ -153,79 +177,41 @@ void h() {}
 @previewList void r() {}
 @previews.Preview.named() void s() {}
 @previews.Holder.held void t() {}
-''';
-      final (:path, :tokens, :classes, symbols: _) = await resolve(source, [
-        rule,
-      ]);
-
-      check({
-        for (final (line, _) in source.split('\n').indexed)
-          line: classes.annotationClassesOf(
-            path,
-            tokens.where((token) => token.line == line),
-          ),
-      }).deepEquals({
-        0: <AnnotationClass>[],
-        1: <AnnotationClass>[],
-        2: <AnnotationClass>[],
-        3: [annotationClass('Preview', [])],
-        4: [
-          annotationClass('DarkPreview', ['Preview']),
-        ],
-        5: [
+''', rule),
+      ).deepEquals({
+        '@Preview() void a() {}': preview,
+        '@DarkPreview() void b() {}': darkPreview,
+        '@ThemedPreview() void c() {}': [
           annotationClass('ThemedPreview', [
             'Themed',
             'DarkPreview',
             'Preview',
           ]),
         ],
-        6: [
-          annotationClass('DarkPreview', ['Preview']),
-        ],
-        7: [annotationClass('Preview', [])],
-        8: [annotationClass('Preview', [])],
+        '@previews.DarkPreview() void d() {}': darkPreview,
+        '@Preview.named() void e() {}': preview,
+        '@preview void f() {}': preview,
         // `override` is an object of the private class `_Override`.
-        9: [
+        '@override void g() {}': [
           AnnotationClass(const .new('_Override', null), {object}),
         ],
-        10: <AnnotationClass>[],
         // The name of a generic class has no type parameters.
-        11: [
-          annotationClass('Typed', ['Preview']),
-        ],
+        '@Typed<int>() void i() {}': typed,
         // A typedef stands for the class that it names.
-        12: [
-          annotationClass('DarkPreview', ['Preview']),
-        ],
-        13: [
-          annotationClass('DarkPreview', ['Preview']),
-        ],
-        14: [
-          annotationClass('Typed', ['Preview']),
-        ],
+        '@AliasPreview() void j() {}': darkPreview,
+        '@previews.AliasOfAlias() void k() {}': darkPreview,
+        '@AliasTyped<int>() void l() {}': typed,
         // A typedef in the type arguments is not the annotation's class.
-        15: [
-          annotationClass('Typed', ['Preview']),
-        ],
+        '@Typed<AliasPreview>() void m() {}': typed,
         // A static constant, not a constructor of `Holder`.
-        16: [
-          annotationClass('DarkPreview', ['Preview']),
-        ],
-        17: [annotationClass('Preview', [])],
+        '@Holder.held void n() {}': darkPreview,
+        '@previews.preview void o() {}': preview,
         // A constant that holds another one.
-        18: [annotationClass('Preview', [])],
-        19: [
-          annotationClass('DarkPreview', ['Preview']),
-        ],
-        // A list is not created by a constructor call.
-        20: <AnnotationClass>[],
-        // A named constructor of a prefixed class.
-        21: [annotationClass('Preview', [])],
-        // A static constant of a prefixed class.
-        22: [
-          annotationClass('DarkPreview', ['Preview']),
-        ],
-        23: <AnnotationClass>[],
+        '@sameAsPreview void p() {}': preview,
+        '@heldPreview void q() {}': darkPreview,
+        // `@previewList` is left out: no constructor call creates a list.
+        '@previews.Preview.named() void s() {}': preview,
+        '@previews.Holder.held void t() {}': darkPreview,
       });
     },
   );
@@ -233,8 +219,10 @@ void h() {}
   test(
     'records the first argument of the constructor call, at the `@` or in the value of a constant',
     () async {
-      final (:path, :tokens, :classes, symbols: _) = await resolve(
-        '''
+      final held = [annotationClass('Preview', [], argument: 'held')];
+
+      check(
+        await annotationClassesIn('''
 import 'previews.dart';
 
 @Preview.titled('shown') void a() {}
@@ -242,49 +230,31 @@ import 'previews.dart';
 @sameAsTitled void c() {}
 @twoTitles void d() {}
 @Preview() void e() {}
-''',
-        [rule],
-      );
-
-      check([
-        for (final line in [2, 3, 4, 5, 6])
-          classes.annotationClassesOf(
-            path,
-            tokens.where((t) => t.line == line),
-          ),
-      ]).deepEquals([
-        [annotationClass('Preview', [], argument: 'shown')],
-        [annotationClass('Preview', [], argument: 'held')],
+''', rule),
+      ).deepEquals({
+        "@Preview.titled('shown') void a() {}": [
+          annotationClass('Preview', [], argument: 'shown'),
+        ],
+        '@titledPreview void b() {}': held,
         // A constant that holds another one.
-        [annotationClass('Preview', [], argument: 'held')],
-        [annotationClass('Preview', [], argument: 'held')],
-        [annotationClass('Preview', [])],
-      ]);
+        '@sameAsTitled void c() {}': held,
+        '@twoTitles void d() {}': held,
+        '@Preview() void e() {}': [annotationClass('Preview', [])],
+      });
     },
   );
 
   test(
     'resolves no annotations for rules that match the name after the `@`',
     () async {
-      final (:path, :tokens, :classes, symbols: _) = await resolve(
-        '''
+      check(
+        await annotationClassesIn('''
 import 'previews.dart';
 
 @preview void a() {}
 @Preview() void b() {}
-''',
-        [
-          .annotationNamed('Preview', packages: const {'app'}, reason: 'shown'),
-        ],
-      );
-
-      check([
-        for (final line in [2, 3])
-          classes.annotationClassesOf(
-            path,
-            tokens.where((t) => t.line == line),
-          ),
-      ]).deepEquals([<AnnotationClass>[], <AnnotationClass>[]]);
+''', .annotationNamed('Preview', packages: const {'app'}, reason: 'shown')),
+      ).isEmpty;
     },
   );
 

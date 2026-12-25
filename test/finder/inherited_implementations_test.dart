@@ -20,162 +20,59 @@ import 'package:test/scaffolding.dart';
 import '../support/checks.dart';
 import '../support/copy_tree.dart';
 import '../support/dart_analyze.dart';
+import '../support/example_package.dart';
+import '../support/example_scans.dart';
+import '../support/find_unused.dart';
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
 void main() {
-  final fixturePath = p.join(Directory.current.path, 'example');
+  setUpAll(resolveExample);
+
   const fixture = [
     'lib/scenarios/inherited_implementations.dart',
     'lib/scenarios/inherited_implementations_uses.dart',
   ];
 
-  Future<FinderResult> run(String rootPath, {bool transitive = true}) => Ciach(
-    .new(rootPath: rootPath, includeGlobs: fixture, transitive: transitive),
-  ).run();
-
-  /// The fixture's findings: the members of the unrelated classes.
-  const expected = {
-    (name: 'UnrelatedSuperclass.method', hint: null),
-    (name: 'UnrelatedSuperclass.getter', hint: null),
-    (name: 'UnrelatedSuperclass.setter', hint: null),
-    (name: 'UnrelatedSuperclass.field', hint: null),
-    (name: 'UnrelatedSuperclass._private', hint: null),
-    (name: 'UnrelatedSuperclass.+', hint: null),
-    (name: 'UnrelatedMixin.viaMixin', hint: null),
-    (name: 'UnrelatedClauseOnlyMixin', hint: Verdict.namedOnlyInClausesHint),
-    (name: 'UnrelatedSdkNamesakeClass.message', hint: null),
-    (
-      name: 'UnrelatedInitializingFormalClass.message',
-      hint: NeverReadFields.hint,
-    ),
-  };
-
-  /// Returns the name and the hint of each of [unused].
-  Set<({String name, String? hint})> namesAndHints(
-    List<UnusedDeclaration> unused,
-  ) => {for (final d in unused) (name: d.qualifiedName, hint: d.hint)};
-
-  group(
-    'a member that a class inherits as the implementation of an interface member',
-    () {
-      late Set<({String name, String? hint})> findings;
-
-      setUpAll(() async {
-        findings = namesAndHints((await run(fixturePath)).unused);
-      });
-
-      /// Returns the findings for the declarations named [names].
-      Set<({String name, String? hint})> findingsAmong(Set<String> names) =>
-          findings.where((finding) => names.contains(finding.name)).toSet();
-
-      test(
-        'is never reported, while the members of the same names in unrelated classes are',
-        () {
-          check(findings).deepEquals(expected);
-        },
-      );
-
-      test(
-        'is kept when it is a method, getter, setter or field of a superclass',
-        () {
-          check(
-            findingsAmong({
-              for (final type in [
-                'ImplementingSuperclass',
-                'UnrelatedSuperclass',
-              ])
-                for (final member in ['method', 'getter', 'setter', 'field'])
-                  '$type.$member',
-            }),
-          ).deepEquals({
-            (name: 'UnrelatedSuperclass.method', hint: null),
-            (name: 'UnrelatedSuperclass.getter', hint: null),
-            (name: 'UnrelatedSuperclass.setter', hint: null),
-            (name: 'UnrelatedSuperclass.field', hint: null),
-          });
-        },
-      );
-
-      test(
-        'is kept when it is private and the interface is in the same library',
-        () {
-          check(
-            findingsAmong({
-              'ImplementingSuperclass._private',
-              'UnrelatedSuperclass._private',
-            }),
-          ).deepEquals({(name: 'UnrelatedSuperclass._private', hint: null)});
-        },
-      );
-
-      test('is kept when it is a method of a mixin', () {
-        check(
-          findingsAmong({
-            'ImplementingMixin.viaMixin',
-            'UnrelatedMixin.viaMixin',
-          }),
-        ).deepEquals({(name: 'UnrelatedMixin.viaMixin', hint: null)});
-      });
-
-      test(
-        'keeps the mixin that declares it when only a `with` clause names the mixin',
-        () {
-          check(
-            findingsAmong({
-              'ClauseOnlyMixin',
-              'ClauseOnlyMixin.scope',
-              'UnrelatedClauseOnlyMixin',
-              'UnrelatedClauseOnlyMixin.scope',
-            }),
-          ).deepEquals({
-            (
-              name: 'UnrelatedClauseOnlyMixin',
-              hint: Verdict.namedOnlyInClausesHint,
-            ),
-          });
-        },
-      );
-
-      test('is kept when the SDK declares the interface member', () {
-        check(
-          findingsAmong({
-            'SdkInterfaceSuperclass.message',
-            'UnrelatedSdkNamesakeClass.message',
-          }),
-        ).deepEquals({(name: 'UnrelatedSdkNamesakeClass.message', hint: null)});
-      });
-
-      test('is kept when it is a field that an initializing formal sets', () {
-        check(
-          findingsAmong({
-            'InitializingFormalSuperclass.message',
-            'UnrelatedInitializingFormalClass.message',
-          }),
-        ).deepEquals({
-          (
-            name: 'UnrelatedInitializingFormalClass.message',
-            hint: NeverReadFields.hint,
-          ),
+  for (final transitive in const [true, false]) {
+    test(
+      'keeps a member that a class inherits as the implementation of an interface member, and reports the members of the same names in unrelated classes, with `transitive: $transitive`',
+      () async {
+        final result = await runFinder(
+          include: fixture,
+          exclude: const [],
+          transitive: transitive,
+        );
+        check({
+          for (final d in result.unused) d.qualifiedName: d.hint,
+        }).deepEquals({
+          // Comments in the fixture say why the namesake of each one stays.
+          'UnrelatedSuperclass.method': null,
+          'UnrelatedSuperclass.getter': null,
+          'UnrelatedSuperclass.setter': null,
+          'UnrelatedSuperclass.field': null,
+          'UnrelatedSuperclass._private': null,
+          'UnrelatedSuperclass.+': null,
+          'UnrelatedMixin.viaMixin': null,
+          'UnrelatedClauseOnlyMixin': Verdict.namedOnlyInClausesHint,
+          'UnrelatedSdkNamesakeClass.message': null,
+          'UnrelatedInitializingFormalClass.message': NeverReadFields.hint,
         });
-      });
-
-      test('is kept when it is an operator', () {
-        check(
-          findingsAmong({'ImplementingSuperclass.+', 'UnrelatedSuperclass.+'}),
-        ).deepEquals({(name: 'UnrelatedSuperclass.+', hint: null)});
-      });
-    },
-  );
+      },
+    );
+  }
 
   test(
     '`--remove` deletes the members of the unrelated classes and leaves code that compiles',
     () async {
       final copy = createTempDir();
-      copyTree(.new(fixturePath), copy);
+      copyTree(.new(examplePath), copy);
+      final result = await Ciach(
+        .new(rootPath: copy.path, includeGlobs: fixture),
+      ).run();
 
-      removeDeclarations((await run(copy.path)).unused, copy.path);
+      removeDeclarations(result.unused, copy.path);
 
       final source = File(p.join(copy.path, fixture.first)).readAsStringSync();
       check(source)
@@ -183,15 +80,6 @@ void main() {
         ..doesNotContain("String get message => 'message';");
       final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
       check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
-    },
-  );
-
-  test(
-    'with `--no-transitive`, reports only the members of the unrelated classes',
-    () async {
-      check(
-        namesAndHints((await run(fixturePath, transitive: false)).unused),
-      ).deepEquals(expected);
     },
   );
 
@@ -209,16 +97,6 @@ void main() {
       ).run(),
     );
   }
-
-  /// Returns the names that a scan reports in a package made of [library] in
-  /// `lib/ops.dart` and [main] in `bin/main.dart`.
-  Future<Set<String>> findUnusedIn({
-    required String library,
-    required String main,
-  }) async => (await scan({
-    'lib/ops.dart': library,
-    'bin/main.dart': main,
-  })).result.unused.map((d) => d.qualifiedName).toSet();
 
   test(
     'keeps an inherited implementation, also an operator, when the interface member is in a file that is not scanned',
@@ -260,8 +138,9 @@ void main() => print([Right(), Both()]);
       // `--remove` takes `Sub.run` with the unused `Base.run`, so after round
       // 1 nothing uses `SdkSuperclass.message` directly. `SdkSubclass` still
       // needs it to implement `FormatException.message`.
-      final (:result, root: _) = await scan(const {
-        'lib/ops.dart': '''
+      check(
+        await findUnusedIn(
+          library: '''
 class Base {
   void run() {}
 }
@@ -289,14 +168,13 @@ class SdkSubclass extends SdkSuperclass implements FormatException {
   int? get offset => null;
 }
 ''',
-        'bin/main.dart': '''
+          main: '''
 import 'package:ops/ops.dart';
 
 void main() => print([Sub(), SdkSubclass('message')]);
 ''',
-      });
-
-      check(result.unused.map((d) => d.qualifiedName)).deepEquals(['Base.run']);
+        ),
+      ).deepEquals({'Base.run'});
     },
   );
 
@@ -399,8 +277,8 @@ void main() {
 ''',
       });
       check(
-        result.unused.map((d) => d.qualifiedName),
-      ).deepEquals(['Super.unused', 'Implementing.unused']);
+        result.unused,
+      ).qualifiedNames.deepEquals(['Super.unused', 'Implementing.unused']);
 
       removeDeclarations(result.unused, root.path);
 
@@ -443,20 +321,19 @@ void main() => print([call, types]);
   test(
     'with `--also overrides`, reports an unused override of a member that a package outside the analysis root declares, in a class that has a subclass',
     () async {
-      final repo = createTempDir();
-      for (final MapEntry(key: path, value: contents) in {
-        'outside/pubspec.yaml': 'name: outside\n',
-        'outside/lib/outside.dart': '''
+      final repo = createTempDir()
+        ..write('outside/pubspec.yaml', 'name: outside\n')
+        ..write('outside/lib/outside.dart', '''
 abstract class Hooked {
   void hook();
 }
-''',
-        'app/pubspec.yaml': 'name: app\n',
-        'app/.dart_tool/package_config.json': packageConfig({
-          'app': '.',
-          'outside': '../outside',
-        }),
-        'app/lib/app.dart': '''
+''')
+        ..write('app/pubspec.yaml', 'name: app\n')
+        ..write(
+          'app/.dart_tool/package_config.json',
+          packageConfig({'app': '.', 'outside': '../outside'}),
+        )
+        ..write('app/lib/app.dart', '''
 import 'package:outside/outside.dart';
 
 class Base implements Hooked {
@@ -467,18 +344,13 @@ class Base implements Hooked {
 class Sub extends Base {}
 
 void main() => print(Sub());
-''',
-      }.entries) {
-        repo.write(path, contents);
-      }
+''');
 
       final result = await Ciach(
         .new(rootPath: p.join(repo.path, 'app'), skipOverrides: false),
       ).run();
 
-      check(
-        result.unused.map((d) => d.qualifiedName),
-      ).deepEquals(['Base.hook']);
+      check(result.unused).qualifiedNames.deepEquals(['Base.hook']);
     },
   );
 }

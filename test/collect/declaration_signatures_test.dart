@@ -17,20 +17,16 @@ import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/package_server.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  late Directory tempDir;
   late LspClient client;
   late String path;
   late Outline unit;
 
   setUpAll(() async {
-    tempDir = createTempDir();
-    client = await .start();
-    addTearDown(client.dispose);
-    await client.initialize(tempDir.uri);
-    await client.waitForAnalysisComplete();
+    final tempDir = createTempDir();
     path = p.join(tempDir.path, 'a.dart');
     const source = '''
 int typed(String s) => 0;
@@ -52,7 +48,8 @@ class Box<T> {
 }
 ''';
     File(path).writeAsStringSync(source);
-    client.didOpen(File(path).uri, source);
+    client = await startServer(tempDir)
+      ..didOpen(File(path).uri, source);
     unit = await client.outline(File(path).uri);
   });
 
@@ -67,14 +64,15 @@ class Box<T> {
     '`of` joins the outline text of a function and gives the inferred type of a variable without one',
     () async {
       final signatures = DeclarationSignatures(client);
-      check({
-        for (final name in ['typed', 'inferred', 'typedVariable'])
-          name: await signatures.of(path, declaration(name).element),
-      }).deepEquals({
+      const expected = {
         'typed': '(String s) int',
         'inferred': 'List<int> inferred',
         'typedVariable': 'int',
-      });
+      };
+      check({
+        for (final name in expected.keys)
+          name: await signatures.of(path, declaration(name).element),
+      }).deepEquals(expected);
     },
   );
 
@@ -82,26 +80,7 @@ class Box<T> {
     '`letsCallerReceiveAnyType` holds for `dynamic`, a bare `Function`, a type parameter, a member of a generic class and an untyped function or parameter',
     () async {
       final signatures = DeclarationSignatures(client);
-      check({
-        for (final name in [
-          'typed',
-          'untyped',
-          'callBack',
-          'dynamicReturn',
-          'closure',
-          'typedClosure',
-          'generic',
-          'dynamicVariable',
-          'typedVariable',
-          'size',
-        ])
-          name: await signatures.letsCallerReceiveAnyType(
-            path,
-            declaration(name),
-            ownerOf(name),
-            await signatures.of(path, declaration(name).element),
-          ),
-      }).deepEquals({
+      const expected = {
         'typed': false,
         'untyped': true,
         'callBack': true,
@@ -112,29 +91,32 @@ class Box<T> {
         'dynamicVariable': true,
         'typedVariable': false,
         'size': true,
-      });
+      };
+      check({
+        for (final name in expected.keys)
+          name: await signatures.letsCallerReceiveAnyType(
+            path,
+            declaration(name),
+            ownerOf(name),
+            await signatures.of(path, declaration(name).element),
+          ),
+      }).deepEquals(expected);
     },
   );
 
   test('`isNullable` reads the type that the server resolves', () async {
     final signatures = DeclarationSignatures(client);
-    check({
-      for (final name in [
-        'inferred',
-        'dynamicVariable',
-        'typedVariable',
-        'aliasVariable',
-        'callbackVariable',
-        'callbackToNullable',
-      ])
-        name: await signatures.isNullable(path, declaration(name).element),
-    }).deepEquals({
+    const expected = {
       'inferred': false,
       'dynamicVariable': true,
       'typedVariable': false,
       'aliasVariable': true,
       'callbackVariable': true,
       'callbackToNullable': false,
-    });
+    };
+    check({
+      for (final name in expected.keys)
+        name: await signatures.isNullable(path, declaration(name).element),
+    }).deepEquals(expected);
   });
 }

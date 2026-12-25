@@ -7,8 +7,6 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
 import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/finder.dart';
@@ -16,22 +14,24 @@ import 'package:ciach/src/project_config/project_config.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
+import '../support/example_package.dart';
+import '../support/example_scans.dart';
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  final fixturePath = p.join(Directory.current.path, 'example');
+  setUpAll(resolveExample);
 
   Future<Set<String>> findUnused({
     List<EntryPoint> entryPoints = const [],
   }) async {
-    final result = await Ciach(
-      .new(
-        rootPath: fixturePath,
-        includeGlobs: const ['lib/scenarios/annotation_entry_points.dart'],
-        entryPoints: entryPoints,
-      ),
-    ).run();
+    final result = await runFinder(
+      include: const ['lib/scenarios/annotation_entry_points.dart'],
+      exclude: const [],
+      transitive: true,
+      entryPoints: entryPoints,
+    );
     return result.unused.map((d) => d.qualifiedName).toSet();
   }
 
@@ -111,10 +111,9 @@ void main() {
   test(
     'keeps the declarations whose annotation is a `Preview` or a `MultiPreview` from Flutter, or a subtype of either',
     () async {
-      final root = createTempDir();
-      void write(String path, String contents) => root.write(path, contents);
-      // A stand-in for the library of Flutter that declares the classes.
-      write('flutter/lib/src/widget_previews/widget_previews.dart', '''
+      final root = createTempDir()
+        // A stand-in for the library of Flutter that declares the classes.
+        ..write('flutter/lib/src/widget_previews/widget_previews.dart', '''
 base class Preview {
   const Preview();
 }
@@ -122,26 +121,26 @@ base class Preview {
 abstract base class MultiPreview {
   const MultiPreview();
 }
-''');
-      write('flutter/lib/widget_previews.dart', '''
+''')
+        ..write('flutter/lib/widget_previews.dart', '''
 export 'src/widget_previews/widget_previews.dart';
-''');
-      write(
-        'app/.dart_tool/package_config.json',
-        packageConfig({'app': '.', 'flutter': '../flutter'}),
-      );
-      write('app/pubspec.yaml', '''
+''')
+        ..write(
+          'app/.dart_tool/package_config.json',
+          packageConfig({'app': '.', 'flutter': '../flutter'}),
+        )
+        ..write('app/pubspec.yaml', '''
 name: app
 environment: {sdk: ^3.13.0}
 dependencies:
   flutter: {sdk: flutter}
-''');
-      write('app/lib/other.dart', '''
+''')
+        ..write('app/lib/other.dart', '''
 class Preview {
   const Preview();
 }
-''');
-      write('app/lib/previews.dart', '''
+''')
+        ..write('app/lib/previews.dart', '''
 import 'package:app/other.dart' as other;
 import 'package:flutter/widget_previews.dart';
 
@@ -177,7 +176,7 @@ String notAPreview() => 'OK';
         ),
       ).run();
 
-      check(result.unused.map((d) => d.qualifiedName)).unorderedEquals({
+      check(result.unused).qualifiedNames.unorderedEquals({
         // The `Preview` of other.dart, which only `otherPreview` uses.
         'Preview',
         'otherPreview',

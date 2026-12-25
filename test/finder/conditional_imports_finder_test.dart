@@ -21,10 +21,10 @@ void main() {
   setUpAll(resolveExample);
 
   group('conditional imports', () {
-    Set<String> unusedIn(FinderResult result) => {
+    Set<({String file, String name})> unusedIn(FinderResult result) => {
       for (final d in result.unused)
         if (d.filePath != 'lib/scenarios/conditional/conditional_uses.dart')
-          '${p.basename(d.filePath)}:${d.qualifiedName}',
+          (file: p.basename(d.filePath), name: d.qualifiedName),
     };
 
     test('namesakes in the variants share their references', () async {
@@ -34,13 +34,13 @@ void main() {
       );
 
       check(unusedIn(result)).deepEquals({
-        'platform_io.dart:conditionalDeadOnBoth',
-        'platform_web.dart:conditionalDeadOnBoth',
-        'platform_web.dart:conditionalWebOnly',
-        'platform_web.dart:ConditionalPlatform._unusedWebOnly',
-        'platform_web.dart:extension on String',
-        'unrelated.dart:conditionalIsWeb',
-        'web_label.dart:deadWebLabel',
+        (file: 'platform_io.dart', name: 'conditionalDeadOnBoth'),
+        (file: 'platform_web.dart', name: 'conditionalDeadOnBoth'),
+        (file: 'platform_web.dart', name: 'conditionalWebOnly'),
+        (file: 'platform_web.dart', name: 'ConditionalPlatform._unusedWebOnly'),
+        (file: 'platform_web.dart', name: 'extension on String'),
+        (file: 'unrelated.dart', name: 'conditionalIsWeb'),
+        (file: 'web_label.dart', name: 'deadWebLabel'),
       });
     });
 
@@ -54,9 +54,9 @@ void main() {
       );
 
       check(unusedIn(result)).deepEquals({
-        'platform_web.dart:ConditionalPlatform._unusedWebOnly',
-        'platform_web.dart:extension on String',
-        'web_label.dart:deadWebLabel',
+        (file: 'platform_web.dart', name: 'ConditionalPlatform._unusedWebOnly'),
+        (file: 'platform_web.dart', name: 'extension on String'),
+        (file: 'web_label.dart', name: 'deadWebLabel'),
       });
     });
 
