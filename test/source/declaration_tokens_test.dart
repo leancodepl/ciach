@@ -56,6 +56,6 @@ void main() {
         body.inside,
       ))
         source.substring(range.first.offset, range.last.end),
-    ]).equals(members);
+    ]).deepEquals(members);
   });
 }
