@@ -96,7 +96,7 @@ Found 4 unused declarations in 1 file (scanned 1 file, 14 declarations, 1.1s)
 `--remove` deletes such a parameter together with its argument at every call. The finding is report-only, with the hint `also remove its argument at every call`, when ciach can't delete every argument safely:
 
 - in an instance method that code can call through `dynamic`, which leaves no reference: a public one, a private one that its library calls that way, and a private one in a library with parts;
-- when a call passes an argument other than a literal, such as `-1`, `'a'` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`. Deleting any other argument could drop a side effect;
+- when a call passes an argument other than a parameter or a value [without a side effect](#report-only-findings). Deleting any other argument could drop a side effect;
 - when the parameter's type names a type parameter that a call infers from the argument: one of the function, as `T` in `void add<T>(T item)`, or the class type parameter of a constructor;
 - when the doc comment links to the parameter, as `[level]` does;
 - when a subclass passes it on as `super.x`;
@@ -116,7 +116,8 @@ lib/scenarios/unsupplied_parameters.dart
 
 This finding is always report-only, because the default value has to replace the parameter in the code. Such a parameter is not reported in these cases:
 
-- when a call that passes it may exist but ciach can't tell: a file uses a member of the same name through `dynamic`, a call has an argument such as `[]`, an annotation calls the constructor, or the function is in a file that a conditional import chooses;
+- when a call that passes it may exist but ciach can't tell: a file uses a member of the same name through `dynamic`, an annotation calls the constructor, or the function is in a file that a conditional import chooses;
+- when the parameter is positional and a call has an argument such as `[]`;
 - when nothing calls the function;
 - when the constructor only passes the parameter to `super(…)`, as it does with `key` in `Button({Key? key}) : super(key: key)`;
 - when a subclass passes it as `super.x`.
@@ -163,6 +164,6 @@ This finding is always report-only, because the code that sets the field has to 
 
 If the analysis server fails on a declaration or a file, the run goes on. That code is kept and listed under "Not analyzed" (`problems` in JSON); `-v` adds the stack traces. When the server fails on a type, the members of the type are kept too.
 
-A file that can't be read, for example because of its permissions, is listed under "Not analyzed" as well. In a scan of a pub workspace member, a directory outside that member that can't be listed also appears there. The uses in such files and directories are not counted: code that nothing else uses is reported as unused, and `--remove` deletes it.
+A file that can't be read, for example because of its permissions, is listed under "Not analyzed" as well. In a scan of a pub workspace member or of a directory in a package, a directory outside the scanned path that can't be listed also appears there. The uses in such files and directories are not counted: code that nothing else uses is reported as unused, and `--remove` deletes it.
 
 If the server doesn't answer a request within a minute, ciach stops with an error and removes nothing. This can happen when a file changes during the run.

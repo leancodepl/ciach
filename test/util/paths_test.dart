@@ -8,6 +8,10 @@ import 'package:ciach/src/util/paths.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('`escapeGlob` escapes each glob metacharacter with a backslash', () {
+    expect(escapeGlob(r'a*b?[c]{d,e}\f.dart'), r'a\*b\?\[c\]\{d\,e\}\\f.dart');
+  });
+
   group('relativeUsagePosix', () {
     test('gives a path inside the scanned package relative to it', () {
       expect(

@@ -100,6 +100,18 @@ Without it, ciach would report code it uses as unused.
 To skip it instead, use `--exclude`.
 ''',
     );
+    expect(
+      describeFatalError(
+        const UnresolvedPackagesException(['../..']),
+        stack,
+        verbose: false,
+      ),
+      '''
+error: Run `dart pub get` (or `flutter pub get`) in this package first:
+  ../..
+Without it, ciach would report code it uses as unused.
+''',
+    );
   });
 
   test('-v adds no stack trace to an error the user can fix', () {

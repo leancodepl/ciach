@@ -112,7 +112,7 @@ void second() {}
       expect(
         lines,
         contains(
-          'Analyzing within $pkgs: references outside the scanned package count.',
+          'Analyzing within $pkgs: references outside the scanned path count.',
         ),
       );
       expect(lines, isNot(contains(startsWith('Not counting uses in '))));

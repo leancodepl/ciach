@@ -86,11 +86,11 @@ Examples:
   # Remove without asking (e.g. in a script)
   ciach --remove --force''';
 
-/// [text] as [indent]-prefixed lines of at most [width] characters.
-String _wrapped(String text, {String indent = '', int width = 76}) {
+/// [text] as [indent]-prefixed lines of at most 76 characters.
+String _wrapped(String text, {String indent = ''}) {
   final lines = <String>[];
   for (final word in text.split(' ')) {
-    if (lines.isEmpty || '${lines.last} $word'.length > width) {
+    if (lines.isEmpty || '${lines.last} $word'.length > 76) {
       lines.add('$indent$word');
     } else {
       lines[lines.length - 1] = '${lines.last} $word';

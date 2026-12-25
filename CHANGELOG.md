@@ -13,7 +13,8 @@
   now.
   ([#217](https://github.com/leancodepl/ciach/pull/217))
 - Report optional parameters that no call passes. `--remove` keeps them.
-  ([#218](https://github.com/leancodepl/ciach/pull/218))
+  ([#218](https://github.com/leancodepl/ciach/pull/218),
+  [#248](https://github.com/leancodepl/ciach/pull/248))
 - Stop reporting an unused parameter that an interface of a subclass needs.
   ([#218](https://github.com/leancodepl/ciach/pull/218))
 - Fix a scan waiting two minutes for a file that it doesn't cover.
@@ -73,6 +74,50 @@
 - Fix `--remove` deleting a `call` method that code uses through an override, or
   only on the result of another call, as in `a(1)(2)`.
   ([#247](https://github.com/leancodepl/ciach/pull/247))
+- `--remove` now also deletes an unused parameter when a call that passes it is
+  inside a string, such as `'${greet('Ann', 1)}'`.
+  ([#248](https://github.com/leancodepl/ciach/pull/248))
+- Fix `--remove` changing the `index` of the enum values after a removed one,
+  when code reads it.
+  ([#244](https://github.com/leancodepl/ciach/pull/244))
+- Fix `--remove` deleting an unused field whose initializer may have a side
+  effect, such as `final sub = stream.listen(print);`.
+  ([#246](https://github.com/leancodepl/ciach/pull/246))
+- `--remove` now also deletes an unused parameter whose argument is an enum
+  value, a type, a function or a collection of constants.
+  ([#246](https://github.com/leancodepl/ciach/pull/246))
+- Fix `--remove` deleting a used operator when an extension declares the same
+  operator for the same value.
+  ([#249](https://github.com/leancodepl/ciach/pull/249))
+- Fix the scan never finishing when an unnamed extension on a type such as
+  `Object` or `Iterable` declares an operator or a `call` method.
+  ([#250](https://github.com/leancodepl/ciach/pull/250))
+- Fix `--also overrides --remove` breaking the build by deleting an override of
+  a member that stays.
+  ([#251](https://github.com/leancodepl/ciach/pull/251))
+- With a format other than `text`, print the summary of `--remove` to stderr, so
+  that stdout holds only the report.
+  ([#252](https://github.com/leancodepl/ciach/pull/252))
+- Fix `--remove` deleting used declarations, and those that `// ciach:ignore`
+  keeps, after a string such as `'${path.replaceAll(r'\', '/')}'`.
+  ([#253](https://github.com/leancodepl/ciach/pull/253))
+- `// ciach:ignore` and `// ciach:ignore-start` keep a parameter that they mark,
+  instead of warning that they keep no declaration.
+  ([#254](https://github.com/leancodepl/ciach/pull/254))
+- Fix a scan of a directory in a package, such as `ciach lib`, reporting, and
+  `--remove` deleting, code that the rest of the package uses. Such a scan now
+  also needs `dart pub get`.
+  ([#255](https://github.com/leancodepl/ciach/pull/255))
+- With `--analysis-root`, or in a pub workspace, ciach now counts the uses in
+  every directory such as `.github` under the analysis root. It used to report
+  code that only a script in such a directory uses.
+  ([#255](https://github.com/leancodepl/ciach/pull/255))
+- A scan of a directory in a package, such as `ciach lib`, now reads the
+  `ciach.yaml` of the package. With `remove: true` and `force: true` in that
+  file, it deletes code without a prompt.
+  ([#256](https://github.com/leancodepl/ciach/pull/256))
+- `--exported-packages` now also works in such a scan.
+  ([#256](https://github.com/leancodepl/ciach/pull/256))
 
 ## 0.8.0
 

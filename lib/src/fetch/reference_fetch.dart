@@ -146,6 +146,7 @@ final class ReferenceFetch {
     LspClient client,
     List<Candidate> candidates,
     List<List<Location>> refs, {
+    required Iterable<String> paths,
     required String analysisRoot,
   }) async {
     final usesOf = {
@@ -161,6 +162,7 @@ final class ReferenceFetch {
         client: client,
         sources: _sources,
         operators: candidates.where((c) => c.symbol.isOperator).toList(),
+        paths: paths,
         analysisRoot: analysisRoot,
         concurrency: options.concurrency,
       ),

@@ -25,6 +25,15 @@ final class MemberName {
   final String name;
   final bool _isUnaryOperator;
 
+  @override
+  bool operator ==(Object other) =>
+      other is MemberName &&
+      other.name == name &&
+      other._isUnaryOperator == _isUnaryOperator;
+
+  @override
+  int get hashCode => Object.hash(name, _isUnaryOperator);
+
   /// Returns the members with this name that [type] declares among the
   /// [symbols] of its file.
   Iterable<Location> declaredBy(Location type, List<DocumentSymbol> symbols) =>
@@ -32,9 +41,7 @@ final class MemberName {
         type,
         symbols,
         (member) =>
-            member.kind != .constructor &&
-            member.name == name &&
-            member.isUnaryOperator == _isUnaryOperator,
+            member.kind != .constructor && MemberName.of(member) == this,
       );
 }
 
@@ -111,14 +118,10 @@ final class HierarchyLookup {
   /// `abstract class Both implements Left, Right {}`. A member of an extension
   /// has none. Returns `null` when the supertypes of a subtype are unknown.
   Future<List<Location>?> relatedTo(Location member, MemberName name) async {
-    final declaring = symbolCovering(
-      await _client.documentSymbol(.parse(member.uri)),
-      member.range.start,
-    );
-    if (declaring == null) {
+    final type = await _typeDeclaring(member);
+    if (type == null) {
       return const [];
     }
-    final type = Location(uri: member.uri, range: declaring.selectionRange);
     final related = await _membersIn(await _supertypes[type] ?? const {}, name);
     for (final subtype in await _subtypes[type]) {
       final supertypes = await _supertypesOf(subtype, type: type);
@@ -130,6 +133,25 @@ final class HierarchyLookup {
         ..addAll(await _membersIn(supertypes, name));
     }
     return related;
+  }
+
+  /// Returns the members named [name] that [member] overrides.
+  Future<List<Location>> overriddenBy(Location member, MemberName name) async {
+    final type = await _typeDeclaring(member);
+    if (type == null) {
+      return const [];
+    }
+    return await _membersIn(await _supertypes[type] ?? const {}, name);
+  }
+
+  /// Returns the type that declares [member].
+  Future<Location?> _typeDeclaring(Location member) async {
+    final symbols = await _client.documentSymbol(.parse(member.uri));
+    final type = symbolCovering(symbols, member.range.start);
+    if (type == null) {
+      return null;
+    }
+    return .new(uri: member.uri, range: type.selectionRange);
   }
 
   /// Returns the members named [name] that a subtype of [type] inherits along

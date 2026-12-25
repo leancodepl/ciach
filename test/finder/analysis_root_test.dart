@@ -16,6 +16,7 @@ import '../support/copy_tree.dart';
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
+import '../support/unlistable.dart';
 
 void main() {
   // A two-package monorepo wired by a `path:` dependency, the layout whose
@@ -340,7 +341,7 @@ void main() => print(A());
         expect(
           lines,
           contains(
-            'Analyzing within $workspace: references outside the scanned package count.',
+            'Analyzing within $workspace: references outside the scanned path count.',
           ),
         );
       },
@@ -446,36 +447,4 @@ dependencies:
       },
     );
   });
-}
-
-/// Runs [body] with the directory at [unlistable] failing to list. `chmod`
-/// wouldn't do, because the superuser can list a directory without permissions.
-T withUnlistable<T>(String unlistable, T Function() body) =>
-    IOOverrides.runZoned(
-      body,
-      createDirectory: (path) => path == unlistable
-          ? _UnlistableDirectory(path)
-          : IOOverrides.runWithIOOverrides(() => .new(path), _NoOverrides()),
-    );
-
-final class _NoOverrides extends IOOverrides {}
-
-final class _UnlistableDirectory implements Directory {
-  _UnlistableDirectory(this.path);
-
-  @override
-  final String path;
-
-  @override
-  Uri get uri => .directory(path);
-
-  @override
-  String resolveSymbolicLinksSync() => path;
-
-  @override
-  Never listSync({bool recursive = false, bool followLinks = true}) =>
-      throw FileSystemException('Directory listing failed', path);
-
-  @override
-  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

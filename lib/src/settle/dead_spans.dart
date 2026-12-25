@@ -15,7 +15,8 @@ final class DeadSpans {
 
   /// The spans of the findings `--remove` would delete, by absolute path.
   /// With [withReportOnly], the spans of the report-only findings are
-  /// included.
+  /// included, without their coupled removals, which stay in the code and
+  /// aren't reported.
   factory DeadSpans.of(
     Iterable<UnusedDeclaration> findings,
     String rootPath, {
@@ -33,6 +34,9 @@ final class DeadSpans {
             owner: finding,
             isClauseEntry: false,
           ));
+      if (finding.removalBlocked) {
+        continue;
+      }
       for (final coupled in finding.coupledRemovals) {
         byPath
             .putIfAbsent(absoluteUnder(coupled.filePath, rootPath), () => [])

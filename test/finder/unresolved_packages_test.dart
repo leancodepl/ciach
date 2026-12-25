@@ -23,7 +23,7 @@ void main() {
 
   /// The root-relative paths of the unresolved packages that hold [files].
   List<String> unresolved(List<String> files) => [
-    for (final package in unresolvedPackages(files.map(abs), root.path))
+    for (final package in unresolvedPackages(files.map(abs)))
       relativePosix(package, root.path),
   ];
 
@@ -91,13 +91,6 @@ void main() {
     test('ignores a file outside any package', () {
       expect(unresolved(['tool/script.dart']), isEmpty);
     });
-
-    test('ignores a package whose pubspec is above the scanned root', () {
-      write('pubspec.yaml', 'name: outer\n');
-      final scripts = abs('scripts');
-
-      expect(unresolvedPackages([p.join(scripts, 'a.dart')], scripts), isEmpty);
-    });
   });
 
   group('Ciach.run', () {
@@ -121,6 +114,22 @@ void main() {
         ),
       );
     });
+
+    test(
+      'throws when the package that the scanned directory is in is unresolved',
+      () {
+        expect(
+          Ciach(.new(rootPath: abs('packages/ds/test'))).run(),
+          throwsA(
+            isA<UnresolvedPackagesException>().having(
+              (e) => e.packages,
+              'packages',
+              ['..'],
+            ),
+          ),
+        );
+      },
+    );
 
     test('throws for a package in a dot directory', () {
       write(

@@ -22,13 +22,19 @@ typedef Arguments = ({
 });
 
 extension CallArguments on SourceIndex {
-  /// The arguments of [call], or `null` when they can't be read. Needs the
+  /// The arguments of [call], or `null` when they can't be read. A comment
+  /// between them prevents that, except with [ignoresComments]. Needs the
   /// selection ranges that `ReferenceFetch.fetchArguments` fetches.
-  Arguments? argumentsOf(Location call) {
+  Arguments? argumentsOf(Location call, {bool ignoresComments = false}) {
     final path = SourceIndex.pathOf(call.uri);
     final list = argumentListOf(call);
     final entries = list?.let(
-      (list) => entriesOf(path, list, isParameterList: false),
+      (list) => entriesOf(
+        path,
+        list,
+        isParameterList: false,
+        ignoresComments: ignoresComments,
+      ),
     );
     if (list == null || entries == null) {
       return null;
@@ -53,6 +59,35 @@ extension CallArguments on SourceIndex {
   List<Arguments>? argumentsOfAll(List<Location> calls) {
     final arguments = [for (final call in calls) ?argumentsOf(call)];
     return arguments.length == calls.length ? arguments : null;
+  }
+
+  /// The names of the named arguments of [call], or `null` when they can't be
+  /// read. Unlike [argumentsOf], reads them also when an argument without a token,
+  /// such as `[]`, or a comment is in the list. Needs what [argumentsOf]
+  /// needs.
+  Set<String>? argumentNamesOf(Location call) {
+    final path = SourceIndex.pathOf(call.uri);
+    final list = argumentListOf(call);
+    final tokens = semanticTokens(path);
+    // No tokens at all means that the server failed to send them.
+    if (list == null || tokens == null || tokens.isEmpty) {
+      return null;
+    }
+    final labels = tokens
+        .between(list.start, list.end)
+        .where((token) => token.modifiers.contains('label'));
+    final names = <String>{};
+    for (final label in labels) {
+      final argument = childrenAt(path, list, [label.start])?.single;
+      if (argument == null) {
+        return null;
+      }
+      // A label further inside the argument belongs to another call.
+      if (argument.start == label.start) {
+        names.add(label.text);
+      }
+    }
+    return names;
   }
 
   /// The name of the named argument [argument] in [path], such as `tag` in

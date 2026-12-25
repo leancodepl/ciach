@@ -4,6 +4,7 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/cli/config.dart';
 import 'package:ciach/src/cli/options.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -275,4 +276,70 @@ void unusedRouteHelper() {}
       }
     },
   );
+
+  group('a scan of a directory in the package', () {
+    Future<Map<String, String?>> scan(
+      String directory, {
+      List<String> arguments = const [],
+      ConfigFile config = const .empty(),
+    }) async {
+      final resolved = resolveOptions(
+        resolveConfiguration([
+          p.join(package.path, directory),
+          ...arguments,
+        ], config),
+        progressDefault: false,
+        detectedCi: null,
+      );
+      final result = await Ciach(resolved.finderOptions()).run();
+      return {
+        for (final d in result.unused)
+          '${d.filePath}:${d.qualifiedName}': d.hint,
+      };
+    }
+
+    test('finds in it what a scan of the package finds in it', () async {
+      final whole = await scan('.');
+
+      for (final directory in ['lib', 'lib/l10n', 'routes']) {
+        expect(await scan(directory), {
+          for (final MapEntry(:key, :value) in whole.entries)
+            if (key.startsWith('$directory/'))
+              key.substring(directory.length + 1): value,
+        }, reason: directory);
+      }
+    });
+
+    test('leaves out the API of its package when it is exported', () async {
+      write('lib/api.dart', "export 'src/shown.dart';\n");
+      write('lib/src/shown.dart', 'void shown() {}\n');
+      write('lib/src/hidden.dart', 'void hidden() {}\n');
+
+      expect(await scan('lib/src', arguments: ['--exported-packages=**']), {
+        'hidden.dart:hidden': null,
+      });
+    });
+
+    test("takes the user's globs from the scanned directory", () async {
+      write('lib/a/[b]/kept.dart', 'void keptByRule() {}\nvoid dead() {}\n');
+      write('lib/a/[b]/excluded/file.dart', 'void excluded() {}\n');
+      write('lib/a/[b]/written.dart', 'void written() {}\n');
+
+      expect(
+        await scan(
+          'lib/a/[b]',
+          arguments: [
+            '--exclude=excluded/**',
+            '--generated-glob=written.dart',
+            '--include=**',
+          ],
+          config: .parse(
+            'entry-points: [{name: keptByRule, glob: kept.dart}]',
+            origin: 'ciach.yaml',
+          ),
+        ),
+        {'kept.dart:dead': null},
+      );
+    });
+  });
 }
