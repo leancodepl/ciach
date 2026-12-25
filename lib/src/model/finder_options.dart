@@ -58,8 +58,8 @@ class FinderOptions {
   /// include/exclude globs stay on [rootPath].
   final String? analysisRootPath;
 
-  /// The directory that the globs of files, the globs of the [entryPoints] and
-  /// the paths of the [translations] are relative to, absolute and normalized.
+  /// The directory that every glob, also one of the [entryPoints], and the paths
+  /// of the [translations] are relative to, absolute and normalized.
   /// It is [rootPath], or a directory above it: for a scan of `lib/`, the
   /// package root, which a `ProjectConfig` read from there is relative to.
   final String globRootPath;

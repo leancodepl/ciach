@@ -91,18 +91,21 @@ dart: /sdk/bin/dart
       expect(resolved.setExitIfChanged, isTrue);
       expect(resolved.remove, isTrue);
       expect(resolved.force, isTrue);
-      expect(resolved.excludeGlobs, ['test/**', 'tool/**']);
-      expect(resolved.includeGlobs, ['lib/**']);
+      expect(resolved.excludeGlobs, [
+        'packages/app/test/**',
+        'packages/app/tool/**',
+      ]);
+      expect(resolved.includeGlobs, ['packages/app/lib/**']);
       expect(resolved.entryPoints.map((e) => '$e'), [
-        'registerWith in lib/**_plugin.dart',
-        'bootstrap',
-        'Harness.start in test/a.dart or test/b.dart',
-        'declarations annotated with `@Story` from `package:stories` or a subtype of it in lib/stories/**',
+        'registerWith in packages/app/lib/**_plugin.dart',
+        'bootstrap in packages/app/**',
+        'Harness.start in packages/app/test/a.dart or packages/app/test/b.dart',
+        'declarations annotated with `@Story` from `package:stories` or a subtype of it in packages/app/lib/stories/**',
       ]);
       expect(resolved.rangeComments.map((pair) => (pair.start, pair.end)), [
         ('my-tool:off', 'my-tool:on'),
       ]);
-      expect(resolved.additionalGeneratedGlobs, ['lib/l10n/**']);
+      expect(resolved.additionalGeneratedGlobs, ['packages/app/lib/l10n/**']);
       expect(resolved.kinds, <SymbolKind>{.class$, .function});
       expect(resolved.format, 'github');
       expect(resolved.color, isTrue);

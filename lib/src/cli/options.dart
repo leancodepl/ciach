@@ -55,6 +55,9 @@ class ResolvedOptions {
   /// The directory to analyze within, as written, or `null` for [rootPath]
   /// itself.
   final String? analysisRootPath;
+
+  /// These globs, the [exportedPackages] and the [entryPoints] are relative to
+  /// [packagePath].
   final List<String> includeGlobs;
   final List<String> excludeGlobs;
   final List<String> additionalGeneratedGlobs;
