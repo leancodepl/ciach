@@ -95,8 +95,9 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   ).where((path) => path.endsWith('.dart'));
   for (final path in dartFiles) {
     // In POSIX form so globs behave predictably.
-    final relative = relativePosix(path, rootPath);
-    if (isInDotDir(relative) && !_matchesAny(dotIncludeGlobs, relative)) {
+    final relative = relativePosix(path, options.globRootPath);
+    if (isInDotDir(relativePosix(path, rootPath)) &&
+        !_matchesAny(dotIncludeGlobs, relative)) {
       if (!_matchesAny(excludeGlobs, relative)) {
         warmOnly.add(path);
       }

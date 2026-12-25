@@ -213,19 +213,25 @@ sealed class EntryPoint {
   bool _selects(ResolvedDeclaration declaration);
 
   /// Returns this rule, with [files] in place of its globs.
-  EntryPoint withFiles(List<String> files);
+  EntryPoint _withFiles(List<String> files);
 
   /// The text that shows what the rule selects to the user.
   String get label;
 
-  /// Whether this rule applies to the file at [relativePath], POSIX and
-  /// relative to the package root.
-  bool appliesTo(String relativePath) =>
-      _globs.isEmpty || _globs.any((glob) => glob.matches(relativePath));
+  /// Whether this rule applies to the file at [relativePath], which is POSIX
+  /// and relative to [directory]. The globs are relative to the package root,
+  /// and [directory] is a directory in the package, or the package root when it
+  /// is empty.
+  bool appliesTo(String relativePath, {String directory = ''}) {
+    final path = p.posix.normalize(p.posix.join(directory, relativePath));
+    return _globs.isEmpty || _globs.any((glob) => glob.matches(path));
+  }
 
-  /// Whether this rule selects [declaration] in a file that it applies to.
-  bool matches(ResolvedDeclaration declaration) =>
-      _selects(declaration) && appliesTo(declaration.relativePath);
+  /// Whether this rule selects [declaration] in a file that it applies to. The
+  /// path of [declaration] is relative to [directory], as in [appliesTo].
+  bool matches(ResolvedDeclaration declaration, {String directory = ''}) =>
+      _selects(declaration) &&
+      appliesTo(declaration.relativePath, directory: directory);
 
   /// Why [declaration], which this rule matches, is kept, for `--verbose`,
   /// or `null` when the rule doesn't keep it.
@@ -241,7 +247,7 @@ sealed class EntryPoint {
   /// empty [prefix] means the scanned root itself.
   EntryPoint within(String prefix) => prefix.isEmpty
       ? this
-      : withFiles(
+      : _withFiles(
           files.isEmpty
               ? ['$prefix/**']
               : [for (final file in files) '$prefix/$file'],
@@ -305,28 +311,35 @@ enum ServerLookup {
 /// [EntryPoint.builtIn] followed by a project's own rules; the first match
 /// wins.
 final class EntryPoints {
-  EntryPoints(List<EntryPoint> extra)
+  /// Creates the rules for a scan of [directory], which is relative to the
+  /// directory that the globs of [extra] are relative to. The paths that the
+  /// methods take are relative to [directory].
+  EntryPoints(List<EntryPoint> extra, {this.directory = ''})
     : _rules = [...EntryPoint.builtIn, ...extra];
 
+  final String directory;
   final List<EntryPoint> _rules;
 
   /// The first rule that keeps [declaration], or `null` for an ordinary
   /// declaration.
   EntryPoint? match(ResolvedDeclaration declaration) => _rules.firstWhereOrNull(
-    (rule) => rule.reason != null && rule.matches(declaration),
+    (rule) =>
+        rule.reason != null && rule.matches(declaration, directory: directory),
   );
 
   /// The members that the rules keep in [type].
   List<KeptMembers> keptMembersOf(ResolvedDeclaration type) => [
     for (final rule in _rules)
-      if (rule.members case final members? when rule.matches(type)) members,
+      if (rule.members case final members?
+          when rule.matches(type, directory: directory))
+        members,
   ];
 
   /// Returns the requests that the analysis server has to answer in the file
   /// at [relativePath] for the rules that apply to it.
   Set<ServerLookup> lookupsIn(String relativePath) => {
     for (final rule in _rules)
-      if (rule.appliesTo(relativePath)) ...rule.lookups,
+      if (rule.appliesTo(relativePath, directory: directory)) ...rule.lookups,
   };
 
   /// Returns the names after the `@` whose declaring package the analysis
@@ -334,6 +347,7 @@ final class EntryPoints {
   /// apply to it.
   Set<String> annotationNamesIn(String relativePath) => {
     for (final rule in _rules)
-      if (rule.appliesTo(relativePath)) ...rule.annotationNames,
+      if (rule.appliesTo(relativePath, directory: directory))
+        ...rule.annotationNames,
   };
 }

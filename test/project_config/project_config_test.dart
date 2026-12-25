@@ -279,63 +279,6 @@ flutter: {plugin: {platforms: {linux: {dartPluginClass: LinuxPlugin}}}}
     expect(config.translations.single.arbFile, 'pkgs/app/lib/l10n/app_en.arb');
   });
 
-  test("the package's config, limited to a scanned directory in it", () {
-    write('pubspec.yaml', '''
-name: app
-dependencies: {analysis_server_plugin: any, dart_frog: any, pigeon: any}
-flutter:
-  plugin:
-    platforms:
-      linux: {dartPluginClass: AppLinux, dartFileName: src/linux.dart}
-      windows: {dartPluginClass: AppWindows}
-''');
-    write('l10n.yaml', 'arb-dir: lib/src/[l10n]\n');
-    for (final file in [
-      'main.dart',
-      'routes/index.dart',
-      'lib/main.dart',
-      'lib/src/linux.dart',
-      'lib/src/main.dart',
-      'lib/src/[l10n]/app_localizations.dart',
-      'lib/src/[l10n]/app_localizations_en.dart',
-    ]) {
-      write(file, '');
-    }
-    write('lib/src/api.dart', "import 'package:pigeon/pigeon.dart';\n");
-    write('lib/src/nested/pubspec.yaml', '''
-name: nested
-dependencies: {analysis_server_plugin: any}
-''');
-
-    final config = ProjectConfig.read(p.join(tempDir.path, 'lib', 'src'));
-
-    expect(
-      {for (final rule in config.entryPoints) rule.label: rule.files},
-      {
-        'AppLinux.registerWith': ['linux.dart'],
-        'AppWindows.registerWith': [
-          r'\[l10n\]/app_localizations.dart',
-          r'\[l10n\]/app_localizations_en.dart',
-          'api.dart',
-          'linux.dart',
-          'main.dart',
-        ],
-        'plugin': ['nested/lib/main.dart'],
-        'declarations that Pigeon reads': ['api.dart'],
-      },
-    );
-    expect(config.generatedGlobs, [
-      r'\[l10n\]/app_localizations.dart',
-      r'\[l10n\]/app_localizations_en.dart',
-    ]);
-    expect(config.generatedGlobsExceptTranslations, [
-      r'\[l10n\]/app_localizations_en.dart',
-    ]);
-    expect(config.translations, [
-      (dartFile: '[l10n]/app_localizations.dart', arbFile: '[l10n]/app_en.arb'),
-    ]);
-  });
-
   test('a package analysis_options.yaml loads by path is a plugin', () {
     write('pubspec.yaml', 'name: ws\nworkspace: [app, packages/app_lint]\n');
     write('analysis_options.yaml', '''

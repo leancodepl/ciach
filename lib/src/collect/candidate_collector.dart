@@ -58,7 +58,10 @@ final class CandidateCollector {
   final ConditionalImports _conditionalImports;
 
   /// What this run leaves unchecked on purpose, and why.
-  late final _entryPoints = EntryPoints(options.entryPoints);
+  late final _entryPoints = EntryPoints(
+    options.entryPoints,
+    directory: relativePosix(options.rootPath, options.globRootPath),
+  );
 
   late final _resolvedClasses = ResolvedClasses(_sources, _entryPoints);
 
@@ -315,7 +318,7 @@ final class CandidateCollector {
     }
     // Only the messages of a gen-l10n file are checked: removing one from the
     // ARB file leaves the code around them.
-    if (translationsOf(candidate, options.translations, options.rootPath) !=
+    if (translationsOf(candidate, options.translations, options.globRootPath) !=
             null &&
         !isTranslationMessage(candidate)) {
       return false;

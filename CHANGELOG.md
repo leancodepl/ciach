@@ -64,6 +64,10 @@
   that `pubspec.yaml` names as a plugin class, and `--remove` deleted it. The
   scan now also stops when the package needs `dart pub get`.
   ([#999](https://github.com/leancodepl/ciach/pull/999))
+- With `--analysis-root`, or in a pub workspace, ciach now counts the uses in
+  every directory such as `.github` under the analysis root. It used to report
+  code that only a script in such a directory uses.
+  ([#999](https://github.com/leancodepl/ciach/pull/999))
 
 ## 0.8.0
 
