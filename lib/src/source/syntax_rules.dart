@@ -8,11 +8,13 @@
  *     - mark-ai-provenance
  */
 
+import 'package:analyzer/dart/ast/ast.dart' show Annotation;
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Location, Position, Range, SelectionRange;
@@ -93,28 +95,15 @@ extension StructuralChecks on SourceIndex {
   }
 
   /// Whether [ref] is in an annotation, as its name or in its arguments. Also
-  /// true when the selection range at [ref] isn't cached.
+  /// true when the file of [ref] can't be read.
   bool isInAnnotation(Location ref) {
     final path = SourceIndex.pathOf(ref.uri);
-    final node = selectionRangeAt(path, ref.range.start);
-    if (node == null) {
-      return true;
-    }
-    var start = node.range.start;
-    for (var parent = node.parent; parent != null; parent = parent.parent) {
-      // The node of an annotated declaration starts with `@` too, but the text
-      // before the declaration's name or body is more than the annotation's.
-      final before = textOf(path, .new(start: parent.range.start, end: start));
-      if (before != null && _annotationStart.hasMatch(before)) {
-        return true;
-      }
-      start = parent.range.start;
-    }
-    return false;
+    final node = offsetOf(
+      path,
+      ref.range.start,
+    )?.let((offset) => syntax(path).nodeCovering(offset: offset));
+    return node == null || node.thisOrAncestorOfType<Annotation>() != null;
   }
-
-  /// `@` and the start of the annotation's name, or all of it.
-  static final _annotationStart = RegExp(r'^@[\w$.]*$');
 
   /// The last token of [ctor], where [isRedirectingFactory] needs a selection
   /// range. `null` unless [ctor] is a `factory`.

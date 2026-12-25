@@ -66,6 +66,6 @@ void main() {
       ("'held'", 'string'),
     ]).toList();
 
-    expect(callArgumentAfter(sources, path, tokens, tokens[2]), 'held');
+    expect(callArgumentAfter(sources, path, tokens[2]), 'held');
   });
 }

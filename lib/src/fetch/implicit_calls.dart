@@ -276,8 +276,10 @@ final class _RewrittenFile {
               :final end,
             ))
               // An invoked expression needs no parentheses, and in the cascade
-              // `a..b(1)` they would be a syntax error.
-              if (content.startsWith(_argumentsStart, end))
+              // `a..b(1)` they would be a syntax error. When the `<` starts no
+              // type arguments, the use is left without a method, and then
+              // every `call` method is kept.
+              if (content.startsWith('(', end) || content.startsWith('<', end))
                 (offset: end, otherEnd: start, text: '.$_renamed', use: use)
               else ...[
                 (offset: start, otherEnd: end, text: '(', use: null),
@@ -322,11 +324,6 @@ final class _RewrittenFile {
       lineStarts,
     );
   }
-
-  /// The start of the arguments or type arguments of an invocation. A regex is
-  /// enough here: a wrong guess leaves the use without a method, and then every
-  /// `call` method is kept.
-  static final _argumentsStart = RegExp('[(<]');
 
   final String path;
 

@@ -5,8 +5,9 @@ library;
 import 'dart:math';
 
 import 'package:ciach/src/model/unused_declaration.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/tool_comments.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/whitespace.dart';
 import 'package:collection/collection.dart';
 
 /// A `[start, end)` character-offset span within a file's content.

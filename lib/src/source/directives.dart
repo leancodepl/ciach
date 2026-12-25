@@ -1,93 +1,93 @@
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:analyzer/dart/ast/ast.dart' hide Directive;
+import 'package:analyzer/dart/ast/ast.dart' as ast show Directive;
+import 'package:ciach/src/source/dart_syntax.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 
-/// A `library`, `import`, `export` or `part` directive, read without the
-/// analyzer: files are read before the analysis server starts and after it
-/// stops.
-final class Directive {
-  Directive._({
-    required this.keyword,
-    required this.body,
-    required this.isAnnotated,
-    required this.start,
-    required this.end,
-  });
-
+/// A `library`, `import`, `export`, `part` or `part of` directive.
+extension type Directive(ast.Directive _node) {
   /// The directives of the file with [content]. Offsets index [content].
-  static Iterable<Directive> allIn(String content) sync* {
-    final from = content.startsWith('#!')
-        ? content.indexOfOrNull('\n') ?? content.length
-        : 0;
-    for (
-      var directive = _directiveAt(content, from);
-      directive != null;
-      directive = _directiveAt(content, directive.end)
-    ) {
-      yield directive;
-    }
-  }
+  static Iterable<Directive> allIn(String content) =>
+      parseDart(content).unit.directives.map(Directive.new);
 
   /// The `import` directives of the file with [content].
   static Iterable<Directive> importsIn(String content) =>
       allIn(content).where((directive) => directive.isImport);
 
-  /// `library`, `import`, `export` or `part`.
-  final String keyword;
+  bool get isImport => _node is ImportDirective;
 
-  /// Everything between the keyword and the `;`, with comments blanked.
-  final String body;
+  bool get isExport => _node is ExportDirective;
+
+  bool get isPart => _node is PartDirective;
+
+  bool get isPartOf => _node is PartOfDirective;
 
   /// Whether annotations, which a tool may read, come before [start].
-  final bool isAnnotated;
+  bool get isAnnotated => _node.metadata.isNotEmpty;
 
   /// Where the keyword starts.
-  final int start;
+  int get start => _node.firstTokenAfterCommentAndMetadata.offset;
 
-  final int end;
-
-  bool get isImport => keyword == 'import';
-
-  bool get isPartOf => keyword == 'part' && _partOf.hasMatch(body);
+  int get end => _node.end;
 
   /// Whether the file that holds it is needed even when it has no
   /// declarations: other files use code through an `export` or a `part`, and a
   /// code generator may read annotations such as `@GenerateMocks([A])`.
-  bool get keepsFile =>
-      isAnnotated || keyword == 'export' || (keyword == 'part' && !isPartOf);
+  bool get keepsFile => isAnnotated || isExport || isPart;
 
   /// Whether it is an `import … deferred as …`, whose prefix has uses that name
   /// no declaration, such as `prefix.loadLibrary()`.
-  bool get isDeferred => isImport && _deferred.hasMatch(body);
+  bool get isDeferred => switch (_node) {
+    ImportDirective(:final deferredKeyword) => deferredKeyword != null,
+    _ => false,
+  };
 
   /// Whether it has an `if (…)` clause.
-  bool get isConditional => _condition.hasMatch(body);
+  bool get isConditional => switch (_node) {
+    NamespaceDirective(:final configurations) => configurations.isNotEmpty,
+    _ => false,
+  };
 
-  /// The URIs it names, the default one first, and where each one ends in
-  /// [body]. Strings compared in its conditions are not URIs.
-  List<({String uri, int end})> get uris {
-    final conditions = _condition.allMatches(body).toList();
-    return [
-      for (final literals in _adjacentLiterals.allMatches(body))
-        if (conditions.none(
-          (c) => c.start <= literals.start && literals.end <= c.end,
-        ))
-          (
-            uri: _literal
-                .allMatches(literals[0]!)
-                .map((literal) => literal.namedGroup('value'))
-                .join(),
-            end: literals.end,
-          ),
-    ];
-  }
+  /// The URIs it names, the default one first.
+  List<String> get uris => [
+    ?switch (_node) {
+      UriBasedDirective(:final uri) => uri,
+      PartOfDirective(:final uri) => uri,
+      _ => null,
+    }?.stringValue,
+    if (_node case NamespaceDirective(:final configurations))
+      for (final configuration in configurations)
+        ?configuration.uri.stringValue,
+  ];
+
+  /// The names that its `show` clauses let through, or `null` when it has
+  /// none.
+  Set<String>? get shown => _combinators
+      .whereType<ShowCombinator>()
+      .map((clause) => _namesOf(clause.shownNames))
+      .fold(null, (shown, names) => shown?.intersection(names) ?? names);
+
+  /// The names that its `hide` clauses leave out.
+  Set<String> get hidden => {
+    for (final clause in _combinators.whereType<HideCombinator>())
+      ..._namesOf(clause.hiddenNames),
+  };
+
+  Iterable<Combinator> get _combinators => switch (_node) {
+    NamespaceDirective(:final combinators) => combinators,
+    _ => const [],
+  };
+
+  static Set<String> _namesOf(Iterable<SimpleIdentifier> identifiers) => {
+    for (final identifier in identifiers) identifier.name,
+  };
 
   /// The files it names, written in [from], as absolute paths. URIs of other
   /// schemes and unknown packages are left out.
   List<String> pathsFrom(String from, PackageResolver packages) => [
-    for (final (:uri, end: _) in uris)
+    for (final uri in uris)
       if (packages.resolve(uri, from) case final path? && != unknownPackage)
         path,
   ];
@@ -100,7 +100,7 @@ final class Directive {
 String? libraryOf(String path, PackageResolver packages) {
   final seen = <String>{};
   for (String? file = path; file != null && seen.add(file);) {
-    final partOf = _partDirectivesIn(
+    final partOf = _directivesOf(
       file,
     ).firstWhereOrNull((directive) => directive.isPartOf);
     if (partOf == null) {
@@ -116,116 +116,21 @@ Set<String> filesOfLibrary(String library, PackageResolver packages) =>
     reachableFrom(
       [library],
       (path) => [
-        for (final directive in _partDirectivesIn(path))
-          if (!directive.isPartOf) ...directive.pathsFrom(path, packages),
+        for (final directive in _directivesOf(path))
+          if (directive.isPart) ...directive.pathsFrom(path, packages),
       ],
     );
 
-/// The `part` and `part of` directives of the file at [path].
-Iterable<Directive> _partDirectivesIn(String path) =>
-    Directive.allIn(readSource(path) ?? '').where((d) => d.keyword == 'part');
+/// The directives of the file at [path].
+Iterable<Directive> _directivesOf(String path) =>
+    readSource(path)?.let(Directive.allIn) ?? const [];
 
 /// Whether [content] has nothing but comments and `library`, `import` or
 /// `part of` directives without annotations. Any other directive counts as
-/// content. Reads only up to the first other token.
+/// content, and so that no code is lost, a syntax error does too.
 bool isDirectiveOnly(String content) {
-  final directives = Directive.allIn(content).toList();
-  final end = directives.lastOrNull?.end ?? 0;
-  return directives.none((directive) => directive.keepsFile) &&
-      skipCommentsAndWhitespace(content, end) == content.length;
+  final result = parseDart(content);
+  return result.errors.isEmpty &&
+      result.unit.declarations.isEmpty &&
+      result.unit.directives.map(Directive.new).none((d) => d.keepsFile);
 }
-
-/// The first directive at or after [from], or `null` when another token comes
-/// first: directives stand before all other code.
-Directive? _directiveAt(String content, int from) {
-  final first = skipCommentsAndWhitespace(content, from);
-  var start = first;
-  while (content.startsWith('@', start)) {
-    final end = _annotationEnd(content, start);
-    if (end == null) {
-      return null;
-    }
-    start = skipCommentsAndWhitespace(content, end);
-  }
-  final keyword = _wordAt(content, start);
-  final bodyStart = skipCommentsAndWhitespace(content, start + keyword.length);
-  final namesFile =
-      bodyStart < content.length &&
-      stringLiteralEnd(content, bodyStart) != null;
-  final isDirective = switch (keyword) {
-    'library' => true,
-    'import' || 'export' => namesFile,
-    'part' => namesFile || _wordAt(content, bodyStart) == 'of',
-    _ => false,
-  };
-  if (!isDirective) {
-    return null;
-  }
-  return _statementEnd(content, bodyStart)?.let(
-    (end) => ._(
-      keyword: keyword,
-      body: stripComments(content.substring(bodyStart, end - 1)),
-      isAnnotated: start != first,
-      start: start,
-      end: end,
-    ),
-  );
-}
-
-/// The index just past the annotation at [from], such as `@A<int>.b(1)`, or
-/// `null` when a bracket in it isn't closed.
-int? _annotationEnd(String content, int from) {
-  int? end = _wordEnd(content, from + 1);
-  while (end != null) {
-    final next = skipCommentsAndWhitespace(content, end);
-    if (content.startsWith('.', next)) {
-      end = _wordEnd(content, next + 1);
-    } else if (content.startsWith('<', next) || content.startsWith('(', next)) {
-      end = bracketsEnd(content, next);
-    } else {
-      return end;
-    }
-  }
-  return null;
-}
-
-/// The index just past the first identifier at or after [from], with only
-/// comments and whitespace before it.
-int _wordEnd(String content, int from) {
-  final start = skipCommentsAndWhitespace(content, from);
-  return start + _wordAt(content, start).length;
-}
-
-/// The index just past the first `;` at or after [from] outside comments and
-/// strings, or `null` when there is none.
-int? _statementEnd(String content, int from) {
-  for (var i = skipCommentsAndWhitespace(content, from); i < content.length;) {
-    if (content[i] == ';') {
-      return i + 1;
-    }
-    i = skipCommentsAndWhitespace(
-      content,
-      stringLiteralEnd(content, i) ?? i + 1,
-    );
-  }
-  return null;
-}
-
-/// The identifier at [from], or `''` when none starts there.
-String _wordAt(String content, int from) =>
-    _identifier.matchAsPrefix(content, from)?.group(0) ?? '';
-
-final _identifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
-
-final _partOf = RegExp(r'^of\b');
-
-final _deferred = RegExp(r'\bdeferred\s+as\b');
-
-/// The parenthesized condition of an `if` clause.
-final _condition = RegExp(r'\bif\s*\([^)]*\)');
-
-/// A string literal without a line break.
-final _literal = RegExp(r'''r?(?<quote>['"])(?<value>[^'"\n]*)\k<quote>''');
-
-/// The string literals that make up one URI, as in `'package:a/' 'b.dart'`.
-final _adjacentLiterals = RegExp('(?:${_literal.pattern}\\s*)+');

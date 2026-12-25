@@ -1,7 +1,7 @@
 /// `// ciach:ignore` comments, which keep declarations from being reported.
 library;
 
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/dart_syntax.dart';
 import 'package:ciach/src/source/line_starts.dart';
 import 'package:collection/collection.dart';
 
@@ -50,7 +50,7 @@ final class IgnoreMarkers {
     final issues = <MarkerIssue>[];
     int? openedAt;
     final lines = _Lines(content);
-    for (final (:offset, :text) in lineComments(content)) {
+    for (final (:offset, :text) in lineCommentsIn(content)) {
       final (:line, :ownLine) = lines.at(offset);
       final marker = text.startsWith('///')
           ? null

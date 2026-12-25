@@ -16,7 +16,7 @@
 /// |-------------------|-----------------------------------------------------------------------|
 /// | `model/`          | The options a run takes and the findings and results it returns.      |
 /// | `workspace/`      | The package on disk: Dart files, pubspecs, directives, public API.    |
-/// | `source/`         | Source text and the server's view of it: tokens, shapes, markers.     |
+/// | `source/`         | Source text, parsed or as the server sees it: tokens, markers.        |
 /// | `lsp/`            | The analysis server session and what can go wrong with it.            |
 /// | `conventions/`    | Framework rules that keep declarations alive: Flutter, freezed, l10n. |
 /// | `project_config/` | Entry points and generated files read from the project's own config.  |

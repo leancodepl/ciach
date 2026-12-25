@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:ciach/src/model/removal_result.dart';
-import 'package:ciach/src/remove/doc_imports.dart';
 import 'package:ciach/src/remove/text_spans.dart';
 import 'package:ciach/src/source/directives.dart';
+import 'package:ciach/src/source/doc_imports.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
@@ -215,7 +215,7 @@ final class _Package {
 
   _Link _link(Directive directive, String from, String target) {
     var link = _Link.none;
-    for (final (:uri, end: _) in directive.uris) {
+    for (final uri in directive.uris) {
       final resolved = _packages.resolve(uri, from);
       if (resolved == null) {
         continue;
@@ -250,7 +250,8 @@ final class _Package {
     }
     var updated = source;
     // From the last one on, so that the offsets before it stay valid.
-    for (final Directive(:start, :end, :isAnnotated) in dropped.reversed) {
+    for (final directive in dropped.reversed) {
+      final Directive(:start, :end, :isAnnotated) = directive;
       var before = updated.substring(0, start);
       if (!isAnnotated) {
         before = before.replaceFirst(_blankAtEnd, '');
@@ -273,14 +274,17 @@ final class _Package {
   Set<String> dropDocImportsOf(String target) {
     final changed = <String>{};
     for (final path in _files) {
-      // From the last one on, so that the offsets before it stay valid.
-      final dropped = _docImports[path].reversed.where(
+      // What goes with a doc import depends on the lines around it, so each
+      // one is removed from the text that the one before it left.
+      DocImport? next() => _docImports[path].firstWhereOrNull(
         (docImport) => _link(docImport.directive, path, target) != .none,
       );
-      if (dropped.isNotEmpty) {
+      for (var docImport = next(); docImport != null; docImport = next()) {
+        final source = content(path)!;
+        final (:start, :end) = docImport.removedCode;
         _write(
           path,
-          dropped.fold(content(path)!, (text, d) => d.removeFrom(text)),
+          source.replaceRange(start, consumeLineEnd(source, end), ''),
         );
         changed.add(path);
       }

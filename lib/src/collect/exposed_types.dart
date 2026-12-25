@@ -13,7 +13,7 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/dart_syntax.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -336,17 +336,13 @@ final class ExposedTypes {
     if (element.typeParameters?.isEmpty ?? true) {
       return nameEnd;
     }
-    final content = _sources.content(path);
-    final start = _sources
-        .offsetOf(path, nameEnd)
-        ?.let((end) => skipCommentsAndWhitespace(content, end));
-    if (start == null || !content.startsWith('<', start)) {
-      return null;
-    }
-    return bracketsEnd(
-      content,
-      start,
-    )?.let((end) => _sources.positionOf(path, end));
+    final parameters = _sources
+        .offsetOf(path, element.range!.start)
+        ?.let(_sources.syntax(path).tokenAt)
+        ?.next;
+    return parameters?.type == .LT
+        ? parameters?.endGroup?.end.let((end) => _sources.positionOf(path, end))
+        : null;
   }
 
   /// Returns the types that the function, variable or member [node], declared

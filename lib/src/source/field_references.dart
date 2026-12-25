@@ -4,34 +4,38 @@
  */
 
 /// Tells the references that set a field, or copy it into the same field, from
-/// the ones that read it, by the server's semantic tokens and selection ranges
-/// cached in [SourceIndex].
+/// the ones that read it, by the server's semantic tokens and the parsed
+/// files cached in [SourceIndex].
 library;
 
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/token.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/dart_syntax.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/source/symbols.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Range, SelectionRange;
+import 'package:ciach/src/util/extensions.dart';
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 extension FieldReferences on SourceIndex {
   /// Whether [ref], a reference to a field, may set or copy the field, by the
-  /// token at its name and the text after it. When this is false, [setsField]
-  /// and [copiesField] are false too, and need no selection range.
+  /// token at its name and the one after it. When this is false, [setsField]
+  /// and [copiesField] are false too.
   bool maySetOrCopyField(Location ref) {
     if (_isSetByToken(ref)) {
       return true;
     }
-    final path = SourceIndex.pathOf(ref.uri);
-    final end = offsetOf(path, ref.range.end);
-    if (end == null || _tokenAt(ref)?.type != 'property') {
+    if (_tokenAt(ref)?.type != 'property') {
       return false;
     }
-    final text = content(path);
-    final next = nextNonWhitespace(text, end);
+    final next = _offsetOf(ref)?.let(_syntaxOf(ref).tokenAt)?.next?.type;
     return next != null &&
-        (const {',', ')', ';', ':'}.contains(text[next]) ||
-            _assignment.matchAsPrefix(text, next) != null);
+        (_isAssignment(next) ||
+            const {
+              TokenType.COMMA,
+              TokenType.CLOSE_PAREN,
+              TokenType.SEMICOLON,
+              TokenType.COLON,
+            }.contains(next));
   }
 
   /// Whether [ref], a reference to a field `x`, only sets it: `this.x` and
@@ -39,58 +43,43 @@ extension FieldReferences on SourceIndex {
   /// of an argument, as in `A(x: 1)`, and an assignment whose value nothing
   /// uses, such as `a.x = 1;` or `x++;`.
   ///
-  /// `x ??= 1;` reads the field to decide whether to set it. Needs the
-  /// selection range at [ref].
+  /// `x ??= 1;` reads the field to decide whether to set it.
   bool setsField(Location ref) =>
       _isSetByToken(ref) || _isAssignmentStatement(ref);
 
   /// Whether [ref], a reference to a field `x`, only copies its value into the
   /// same field, as `this.x` does in `A(x: x ?? this.x)` and `other.x` does in
   /// `x = other.x;`. [setters] are the references that [setsField] accepts.
-  /// Needs the selection range at [ref].
   ///
   /// A positional argument counts as a read, because it doesn't name the field
   /// that it sets.
   bool copiesField(Location ref, Set<Location> setters) {
-    final path = SourceIndex.pathOf(ref.uri);
     if (_tokenAt(ref)?.type != 'property') {
       return false;
     }
-    var node = selectionRangeAt(path, ref.range.start);
+    final setterOffsets = {
+      for (final setter in setters)
+        if (setter.uri == ref.uri) ?_offsetOf(setter),
+    };
+    var node = _nodeAt(ref);
     while (node != null) {
-      final parent = node.parent;
-      final around = _textAround(path, node);
-      if (parent == null || around == null) {
-        return false;
-      }
-      final (:before, :after) = around;
-      if (after.isEmpty && _isValueOfSetter(path, node, setters)) {
+      if (_isValueOfSetter(node, setterOffsets)) {
         return true;
       }
-      // The value of [parent] is the value of [node] or doesn't depend on it.
-      final passesOn = switch (after) {
-        '' =>
-          before.isEmpty ||
-              before.endsWith('.') ||
-              before.endsWith('??') ||
-              (before.endsWith(':') && before.contains('?')),
-        _ =>
-          after.startsWith(':') &&
-              before.endsWith('?') &&
-              !before.endsWith('??'),
-      };
-      if (!passesOn) {
-        return false;
-      }
-      node = parent;
+      node = _passesOnValue(node) ? node.parent : null;
     }
     return false;
   }
 
-  /// `=`, a compound assignment other than `??=`, `++` or `--`.
-  static final _assignment = RegExp(
-    r'=(?![=>])|(?:[-+*/%&|^]|~/|<<|>>>?)=|\+\+|--',
-  );
+  CompilationUnit _syntaxOf(Location ref) =>
+      syntax(SourceIndex.pathOf(ref.uri));
+
+  int? _offsetOf(Location ref) =>
+      offsetOf(SourceIndex.pathOf(ref.uri), ref.range.start);
+
+  AstNode? _nodeAt(Location ref) => _offsetOf(
+    ref,
+  )?.let((offset) => _syntaxOf(ref).nodeCovering(offset: offset));
 
   SemanticToken? _tokenAt(Location ref) =>
       semanticTokens(SourceIndex.pathOf(ref.uri))?.startingAt(ref.range.start);
@@ -109,75 +98,58 @@ extension FieldReferences on SourceIndex {
   };
 
   bool _isAssignmentStatement(Location ref) {
-    final path = SourceIndex.pathOf(ref.uri);
-    var target = selectionRangeAt(path, ref.range.start);
-    // The largest node that ends with the name: `a.x` in `a.x = 1`, and all of
-    // `++a.x`.
-    while (target?.parent?.range.end == ref.range.end) {
-      target = target?.parent;
-    }
+    final name = _nodeAt(ref);
+    // All of `a.x` in `a.x = 1`.
+    final target = switch (name?.parent) {
+      final PrefixedIdentifier access when access.identifier == name => access,
+      final PropertyAccess access when access.propertyName == name => access,
+      _ => name,
+    };
     final assignment = target?.parent;
-    if (target == null || assignment == null) {
-      return false;
-    }
-    if (_startsWith(path, target.range, _prefixStep)) {
-      return _isStatement(path, target);
-    }
-    final operator = _textAround(path, target)?.after;
-    return operator != null &&
-        _assignment.matchAsPrefix(operator) != null &&
-        (_startsWith(path, assignment.range, _cascade) ||
-            _isStatement(path, assignment));
-  }
-
-  static final _cascade = RegExp(r'\??\.\.');
-  static final _prefixStep = RegExp(r'\+\+|--');
-
-  bool _startsWith(String path, Range range, RegExp pattern) =>
-      textOf(path, range)?.startsWith(pattern) ?? false;
-
-  /// Whether [expression] is a statement of its own, so nothing uses its value.
-  bool _isStatement(String path, SelectionRange expression) =>
-      _textAround(path, expression) == (before: '', after: ';');
-
-  /// Whether the parent of [node], its last child, sets the field to its value:
-  /// the argument `x: value`, or the assignment `x = value`.
-  bool _isValueOfSetter(
-    String path,
-    SelectionRange node,
-    Set<Location> setters,
-  ) => setters.any(
-    (setter) =>
-        SourceIndex.pathOf(setter.uri) == path &&
-        (node.parent?.range.contains(setter.range.start) ?? false) &&
-        setter.range.end.atOrBefore(node.range.start) &&
-        const {':', '='}.contains(
-          textOf(
-            path,
-            .new(start: setter.range.end, end: node.range.start),
-          )?.trim(),
-        ),
-  );
-
-  /// Returns the text of [node]'s parent before and after [node], without the
-  /// whitespace around it, or `null` when [node] has no parent.
-  ({String before, String after})? _textAround(
-    String path,
-    SelectionRange node,
-  ) {
-    final parent = node.parent?.range;
-    if (parent == null) {
-      return null;
-    }
-    return switch ((
-      textOf(path, .new(start: parent.start, end: node.range.start)),
-      textOf(path, .new(start: node.range.end, end: parent.end)),
-    )) {
-      (final before?, final after?) => (
-        before: before.trim(),
-        after: after.trim(),
-      ),
+    final operator = switch (assignment) {
+      AssignmentExpression(:final leftHandSide, :final operator)
+          when leftHandSide == target =>
+        operator,
+      PrefixExpression(:final operator) ||
+      PostfixExpression(:final operator) => operator,
       _ => null,
     };
+    return operator != null &&
+        _isAssignment(operator.type) &&
+        switch (assignment?.parent) {
+          ExpressionStatement() => true,
+          CascadeExpression(:final target) => target != assignment,
+          _ => false,
+        };
+  }
+
+  /// Whether [operator] sets its operand without a condition: `=`, a compound
+  /// assignment other than `??=`, `++` or `--`.
+  static bool _isAssignment(TokenType operator) =>
+      operator.isIncrementOperator ||
+      operator.isAssignmentOperator && operator != .QUESTION_QUESTION_EQ;
+
+  /// Whether the value of [node]'s parent is the value of [node] or doesn't
+  /// depend on it.
+  static bool _passesOnValue(AstNode node) => switch (node.parent) {
+    PrefixedIdentifier(:final identifier) => identifier == node,
+    PropertyAccess(:final propertyName) => propertyName == node,
+    BinaryExpression(
+      operator: Token(type: .QUESTION_QUESTION),
+      :final rightOperand,
+    ) =>
+      rightOperand == node,
+    ConditionalExpression(:final condition) => condition != node,
+    _ => false,
+  };
+
+  /// Whether [node] is all of the value that one of the names at
+  /// [setterOffsets] is set to: by the argument `x: value`, or by the
+  /// assignment `x = value`.
+  static bool _isValueOfSetter(AstNode node, Set<int> setterOffsets) {
+    final operator = node.beginToken.previous;
+    return node.end == node.parent?.end &&
+        (operator?.type == .COLON || operator?.type == .EQ) &&
+        setterOffsets.contains(operator?.previous?.offset);
   }
 }

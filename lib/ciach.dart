@@ -51,5 +51,5 @@ export 'src/model/unused_declaration.dart'
         parameterKind;
 export 'src/project_config/project_config.dart' show ProjectConfig;
 export 'src/remove/remover.dart' show RemovalException, removeDeclarations;
-export 'src/source/comment_stripping.dart' show RangeComments;
+export 'src/source/tool_comments.dart' show RangeComments;
 export 'src/workspace/packages.dart' show UnresolvedPackagesException;

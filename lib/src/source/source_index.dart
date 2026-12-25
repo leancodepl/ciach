@@ -10,12 +10,13 @@
 
 import 'dart:io';
 
+import 'package:analyzer/dart/ast/ast.dart' show CompilationUnit;
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/dart_syntax.dart';
 import 'package:ciach/src/source/line_starts.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
@@ -26,9 +27,9 @@ import 'package:pro_lsp/pro_lsp.dart'
 const _noSemanticTokens =
     'Could not read comments and annotations; findings may be missed.';
 
-/// Per-file view of the source under analysis: its lines, content and line
-/// starts, plus the server's semantic tokens and selection ranges, each cached
-/// on first use.
+/// Per-file view of the source under analysis: its lines, content, line starts
+/// and syntax, plus the server's semantic tokens and selection ranges, each
+/// cached on first use.
 class SourceIndex {
   final _lines = CachedMap<String, List<String>>(
     (path) => readFile(path)?.split('\n') ?? const [],
@@ -42,8 +43,8 @@ class SourceIndex {
   late final _content = CachedMap<String, String>(
     (path) => lines(path).join('\n'),
   );
-  late final _codeWithoutComments = CachedMap<String, String>(
-    (path) => stripComments(content(path)),
+  late final _syntax = CachedMap<String, CompilationUnit>(
+    (path) => parseDart(content(path)).unit,
   );
   late final _lineStarts = CachedMap<String, List<int>>(
     (path) => lineStartsOf(content(path)),
@@ -180,7 +181,7 @@ class SourceIndex {
   void cacheLines(String path, List<String> lines) {
     _lines[path] = lines;
     _content.invalidate(path);
-    _codeWithoutComments.invalidate(path);
+    _syntax.invalidate(path);
     _lineStarts.invalidate(path);
     _scanned.add(path);
   }
@@ -189,8 +190,8 @@ class SourceIndex {
   /// the document content the analysis server resolved positions against.
   String content(String path) => _content[path];
 
-  /// The content of the file at [path], with its comments blanked.
-  String codeWithoutComments(String path) => _codeWithoutComments[path];
+  /// The parsed content of the file at [path]. Names in it aren't resolved.
+  CompilationUnit syntax(String path) => _syntax[path];
 
   List<int> lineStarts(String path) => _lineStarts[path];
 

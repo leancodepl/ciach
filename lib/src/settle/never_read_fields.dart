@@ -231,35 +231,34 @@ final class NeverReadFields {
     List<int> indices,
   ) async {
     final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, deadSpans);
-    final possible = {
+    final unread = {
       for (final i in indices)
-        if (liveRefs[i].whereNot(_sources.isDocReference).toList()
-            case final refs
-            when refs.isNotEmpty && refs.every(_sources.maySetOrCopyField))
-          i: refs,
+        if (_settersAmong(liveRefs[i].whereNot(_sources.isDocReference))
+            case final setters? when setters.isNotEmpty)
+          i: setters,
     };
     await _fetch.fetchSelectionRangesAt(client, [
-      for (final MapEntry(key: i, value: refs) in possible.entries) ...[
+      for (final i in unread.keys)
         (
           path: candidates[i].path,
           position: candidates[i].symbol.selectionRange.start,
         ),
-        for (final ref in refs)
-          (path: SourceIndex.pathOf(ref.uri), position: ref.range.start),
-      ],
     ]);
     return {
-      for (final MapEntry(key: i, value: refs) in possible.entries)
-        if (refs.where(_sources.setsField).toSet() case final setters
-            when setters.isNotEmpty &&
-                !_sources.isExternalField(candidates[i]) &&
-                refs.every(
-                  (ref) =>
-                      setters.contains(ref) ||
-                      _sources.copiesField(ref, setters),
-                ))
-          i: setters,
+      for (final MapEntry(key: i, value: setters) in unread.entries)
+        if (!_sources.isExternalField(candidates[i])) i: setters,
     };
+  }
+
+  /// Returns the references of [refs], which are those of one field, that set
+  /// it, or `null` when one of the others reads it.
+  Set<Location>? _settersAmong(Iterable<Location> refs) {
+    final setters = refs.where(_sources.setsField).toSet();
+    return refs.every(
+          (ref) => setters.contains(ref) || _sources.copiesField(ref, setters),
+        )
+        ? setters
+        : null;
   }
 
   /// Whether something that leaves no reference may read [field]. That is also

@@ -329,7 +329,7 @@ final class ResolvedClasses {
             client,
             config,
             definition,
-            callArgumentAfter(_sources, path, tokens, value),
+            callArgumentAfter(_sources, path, value),
           ),
     ]);
     return classes.flattened.toList();

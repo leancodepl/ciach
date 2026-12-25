@@ -6,9 +6,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 void main() {
-  List<String?> urisIn(String content) => [
-    for (final directive in Directive.allIn(content))
-      for (final (:uri, end: _) in directive.uris) uri,
+  List<String> urisIn(String content) => [
+    for (final directive in Directive.allIn(content)) ...directive.uris,
   ];
 
   group('isDirectiveOnly', () {
@@ -72,7 +71,7 @@ import 'a.dart';
 export 'c.dart';
 part 'd.dart';
 import "e.dart" as e;
-''').map((import) => import.uris.single.uri),
+''').map((import) => import.uris.single),
         ['a.dart', 'e.dart'],
       );
     },

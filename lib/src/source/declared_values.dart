@@ -4,10 +4,11 @@
  *   harness: Claude Code
  */
 
+import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/token.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position;
 
 /// Returns the token that names the value after the `=` of the typedef or
@@ -23,38 +24,34 @@ SemanticToken? valueNameAfter(
   List<SemanticToken> tokens,
   Position name,
 ) {
-  final content = sources.content(path);
-  // The server gives `=` no token, so it is found in the text. It comes after
-  // the type parameters of a typedef, whose bounds can't hold one.
-  final equals = sources
-      .offsetOf(path, name)
-      ?.let((offset) => content.indexOfOrNull('=', offset));
-  if (equals == null) {
-    return null;
-  }
-  final value = tokens
-      .skip(tokens.firstIndexAtOrAfter(sources.positionOf(path, equals)))
-      .firstWhereOrNull((token) => !token.isKeyword && !token.isImportPrefix);
-  if (value == null ||
-      !_beforeValue.hasMatch(
-        content.substring(equals + 1, sources.offsetOf(path, value.start)),
-      )) {
-    return null;
-  }
-  // In `Holder.held`, the value is the constant `held`.
-  final next = tokens.elementAtOrNull(
-    tokens.firstIndexAtOrAfter(value.start) + 1,
+  SemanticToken? semanticTokenOf(Token? token) => token?.let(
+    (token) => tokens.startingAt(sources.positionOf(path, token.offset)),
   );
-  return switch (next) {
-    SemanticToken(type: 'property')
-        when _dot.hasMatch(
-          content.substring(
-            sources.offsetOf(path, value.start)! + value.length,
-            sources.offsetOf(path, next.start),
-          ),
-        ) =>
-      next,
-    _ => value,
+
+  /// The token of the name after [token] and a `.`.
+  SemanticToken? memberOf(Token? token) => switch (token?.next) {
+    Token(type: .PERIOD, :final next) => semanticTokenOf(next),
+    _ => null,
+  };
+
+  final declaration = sources
+      .offsetOf(path, name)
+      ?.let((offset) => sources.syntax(path).nodeCovering(offset: offset));
+  final afterEquals = switch (declaration) {
+    GenericTypeAlias(:final equals) => equals.next,
+    VariableDeclaration(:final equals) => equals?.next,
+    _ => null,
+  };
+  final first = switch (afterEquals) {
+    Token(keyword: .CONST || .NEW, :final next) => next,
+    _ => afterEquals,
+  };
+  final hasPrefix = semanticTokenOf(first)?.isImportPrefix ?? false;
+  final value = hasPrefix ? first?.next?.next : first;
+  // In `Holder.held`, the value is the constant `held`.
+  return switch (memberOf(value)) {
+    final member? when member.type == 'property' => member,
+    _ => semanticTokenOf(value),
   };
 }
 
@@ -62,43 +59,32 @@ SemanticToken? valueNameAfter(
 /// constructor call that [value] names in [path]: `held` for `Story` in
 /// `const story = Story<int>('held');` or `Story.dark('held')`. Returns
 /// `null` when no call follows [value], as for a typedef, and when the first
-/// argument is not a plain string literal. [tokens] are the semantic tokens
-/// of [path].
+/// argument is not a string literal, or has an interpolation.
 String? callArgumentAfter(
   SourceIndex sources,
   String path,
-  List<SemanticToken> tokens,
   SemanticToken value,
 ) {
-  final i = tokens.indexWhere(
-    (token) => token.type == 'string',
-    tokens.firstIndexAtOrAfter(value.start) + 1,
-  );
-  if (i < 0) {
-    return null;
-  }
-  final between = sources
-      .content(path)
-      .substring(
-        sources.offsetOf(path, value.start)! + value.length,
-        sources.offsetOf(path, tokens[i].start),
+  final offset = sources.offsetOf(path, value.start)!;
+  final call = sources
+      .syntax(path)
+      .nodeCovering(offset: offset)
+      ?.thisOrAncestorMatching(
+        (node) =>
+            node is MethodInvocation || node is InstanceCreationExpression,
       );
-  return _beforeArgument.hasMatch(between) ? tokens[i].stringValue : null;
+  final arguments = switch (call) {
+    MethodInvocation(:final argumentList) ||
+    InstanceCreationExpression(:final argumentList) => argumentList,
+    _ => null,
+  };
+  return switch (arguments) {
+    ArgumentList(
+      arguments: [final StringLiteral first, ...],
+      offset: final start,
+    )
+        when offset < start =>
+      first.stringValue,
+    _ => null,
+  };
 }
-
-/// Matches what may come between the `=` and the name of the value: `const`,
-/// `new` and an import prefix. Regexes read the text around the value because
-/// the server gives none of `=`, `.`, `[` and `(` a token there.
-final _beforeValue = RegExp(
-  r'^\s*(?:(?:const|new)\s+)?(?:[A-Za-z_$][\w$]*\s*\.\s*)?$',
-);
-
-/// Matches what may come between the name of a class and the string literal
-/// that the call to its constructor starts with: type arguments, the name of
-/// a named constructor and the `(`.
-final _beforeArgument = RegExp(
-  r'^\s*(?:<[^();]*>)?\s*(?:\.\s*[A-Za-z_$][\w$]*)?\s*\(\s*$',
-);
-
-/// Matches the `.` between a class name and a static constant.
-final _dot = RegExp(r'^\s*\.\s*$');
