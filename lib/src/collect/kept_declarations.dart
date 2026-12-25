@@ -14,6 +14,7 @@ import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:collection/collection.dart';
+import 'package:pro_lsp/pro_lsp.dart' show Position;
 
 final _log = Logger('ciach.finder');
 
@@ -164,13 +165,33 @@ final class KeptDeclarations {
       _entryPointContainers[DeclKey(relativePath, container)] ??=
           'declares $qualified, kept by `// ${kept.marker}`';
     }
-    _skippedEntryPoints.add((
-      path: relativePath,
-      line: symbol.selectionRange.start.line + 1,
-      name: qualified,
-      reason: 'kept by `// ${kept.marker}` on line ${kept.line + 1}',
-    ));
+    _addMarked(relativePath, symbol.selectionRange.start, qualified, kept);
   }
+
+  /// Records [parameter] of [function] as kept by the marker [kept].
+  void parameterByMarker(
+    String relativePath,
+    Candidate function,
+    SemanticToken parameter,
+    MarkerAt kept,
+  ) => _addMarked(
+    relativePath,
+    parameter.start,
+    '${function.parameterContainer}.${parameter.text}',
+    kept,
+  );
+
+  void _addMarked(
+    String relativePath,
+    Position position,
+    String name,
+    MarkerAt kept,
+  ) => _skippedEntryPoints.add((
+    path: relativePath,
+    line: position.line + 1,
+    name: name,
+    reason: 'kept by `// ${kept.marker}` on line ${kept.line + 1}',
+  ));
 }
 
 /// A skipped entry point: root-relative POSIX path, one-based line, the name

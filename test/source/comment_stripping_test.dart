@@ -190,6 +190,16 @@ a(); // one
       },
     );
 
+    test(r'skips `${…}` with a raw string that ends in a backslash', () {
+      check(stringLiteralEnd(r"'${r'\'}' x", 0)).equals(9);
+      check(stringLiteralEnd(r"""'${r"\"}' x""", 0)).equals(9);
+    });
+
+    test(r'skips `${…}` with a quote or a brace in a comment', () {
+      check(stringLiteralEnd(r"'${a /* it's } */}' x", 0)).equals(19);
+      check(stringLiteralEnd("'\${a // it's }\n}' x", 0)).equals(17);
+    });
+
     test(r'ends an unterminated `${…}` at the end of the content', () {
       check(stringLiteralEnd(r"'${a", 0)).equals(4);
     });

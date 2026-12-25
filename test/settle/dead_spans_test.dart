@@ -59,6 +59,30 @@ void main() {
     });
   });
 
+  test('leaves out the coupled removals of a report-only finding', () {
+    const range = (startLine: 7, startColumn: 0, endLine: 9, endColumn: 0);
+    final member = finding('member', (0, 0), (2, 0)).copyWith(
+      coupledRemovals: const [
+        (
+          filePath: 'lib/a.dart',
+          kind: .method,
+          range: range,
+          fullRange: range,
+          cut: null,
+        ),
+      ],
+    );
+    const inOverride = Position(line: 8, character: 0);
+
+    DeadSpans spans(UnusedDeclaration finding) =>
+        .of([finding], rootPath, withReportOnly: true);
+
+    check(spans(member).covers(path, inOverride)).isTrue;
+    final reportOnly = spans(member.copyWith(removalBlocked: true));
+    check(reportOnly.covers(path, inOverride)).isFalse;
+    check(reportOnly.covers(path, const .new(line: 1, character: 0))).isTrue;
+  });
+
   group('DeadSpans.ownerOf in a clause entry', () {
     // Line 3 is `class Held with C<Arg>, D<Other> {}`, and removing `C` and `D`
     // deletes ` with C<Arg>, D<Other>`.

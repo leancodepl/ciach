@@ -96,6 +96,204 @@ void main() => called();
     ).deepEquals({'called.b'});
   });
 
+  test('reads the calls inside an interpolated string', () async {
+    check(
+      await unsuppliedIn({
+        'lib/a.dart': r'''
+String only({int len = 1}) => '$len';
+String empty({int len = 1}) => '$len';
+String first(String x, {int len = 1, int max = 1}) => '$x$len$max';
+String last(String x, {int len = 1, int max = 1}) => '$x$len$max';
+String outer(String x, {int len = 1}) => '$x$len';
+String inner({int len = 1, int max = 1}) => '$len$max';
+String positional(String x, [int len = 1, int max = 1]) => '$x$len$max';
+String multiline({int len = 1, int max = 1}) => '$len$max';
+String adjacent({int len = 1, int max = 1}) => '$len$max';
+String brackets(List<int> x, {int len = 1, int max = 1}) => '$x$len$max';
+String closure(void Function() x, {int len = 1}) => '$x$len';
+String getter({int len = 1}) => '$len';
+String get text => getter();
+''',
+        'bin/main.dart': r'''
+import 'package:unsupplied/a.dart';
+
+void main() {
+  print('${only(len: 2)}');
+  print('${empty()} ${text} $text len: 2');
+  print('${first(len: 2, 'x')}');
+  print("${last('x', max: 2)}");
+  print('${outer('${inner(len: 2)}')}');
+  print('a ${positional('x', 2)} b');
+  print("""
+${multiline(
+    len: 2,
+  )}
+max: 2
+""");
+  print('a' 'b ${adjacent(len: 2)}' r'${adjacent(max: 2)}');
+  print('${brackets([], len: 2)}');
+  print('${closure(() {})}');
+}
+''',
+      }),
+    ).deepEquals({
+      'empty.len',
+      'first.max',
+      'last.len',
+      'outer.len',
+      'inner.max',
+      'positional.max',
+      'multiline.max',
+      'adjacent.max',
+      'brackets.max',
+      'closure.len',
+      'getter.len',
+    });
+  });
+
+  test(
+    'reads the names of the arguments next to a comment, an empty literal or a function',
+    () async {
+      check(
+        await unsuppliedIn({
+          'lib/a.dart': '''
+void line({int a = 1, int never = 1}) => print(a + never);
+void block({int a = 1, int never = 1}) => print(a + never);
+void doc({int a = 1, int never = 1}) => print(a + never);
+void beforeColon({int a = 1, int never = 1}) => print(a + never);
+void onlyComment({int never = 1}) => print(never);
+void list(List<int> x, {int a = 1, int never = 1}) => print([x, a, never]);
+void map(Map<int, int> x, {int a = 1, int never = 1}) => print([x, a, never]);
+void record(() x, {int a = 1, int never = 1}) => print([x, a, never]);
+void function(void Function() x, {int a = 1, int never = 1}) =>
+    print([x, a, never]);
+void namedEmpty({List<int> a = const [1], int never = 1}) => print([a, never]);
+void nested(Object x, {int a = 1}) => print([x, a]);
+int inner({int a = 1}) => a;
+void field(({int a}) x, {int a = 1}) => print([x, a]);
+void positional(List<int> x, [int a = 1]) => print([x, a]);
+void mixed(List<int> x, {int never = 1}) => print([x, never]);
+void commented(int x, [int a = 1, int never = 1]) => print([x, a, never]);
+''',
+          'bin/main.dart': '''
+import 'package:unsupplied/a.dart';
+
+void main() {
+  line(
+    // never: 2, (
+    a: 2, // never: 3
+  );
+  block(/* never: 2, ) */ a: 2 /* , never: 3 */);
+  doc(
+    /// The [never] of `doc(never: 2)`.
+    a: 2,
+  );
+  beforeColon(a /* never: */ : /* , */ 2);
+  onlyComment(/* never: 2 */);
+  list([], a: 2);
+  map({}, a: 2);
+  record((), a: 2);
+  function(() {}, a: 2);
+  namedEmpty(a: []);
+  nested([inner(a: 2) /* a: 2 */]);
+  field((a: 2) /* a: 2 */);
+  positional([]);
+  mixed([]);
+  commented(1, /* 2, 3 */ 2 // , 3
+  );
+}
+''',
+        }),
+      ).deepEquals({
+        'line.never',
+        'block.never',
+        'doc.never',
+        'beforeColon.never',
+        'onlyComment.never',
+        'list.never',
+        'map.never',
+        'record.never',
+        'function.never',
+        'namedEmpty.never',
+        'nested.a',
+        'field.a',
+        'mixed.never',
+        'commented.never',
+      });
+    },
+  );
+
+  test('reads a parameter list that has comments', () async {
+    check(
+      await unsuppliedIn({
+        'lib/a.dart': '''
+void named(
+  int x, { // }, int other = 1
+  int a = 1, // int b = 1,
+  /// The [never] of `named(never: 2)`.
+  int never = 1 /* ) */,
+  /* required */ int last = 1, // ]
+}) => print([x, a, never, last]);
+
+void positional(/* ( */ int x, /* { */ [int a = 1, /* , */ int never = 1] /**/) =>
+    print([x, a, never]);
+
+void needed({/* int a = 1, */ required int b, /* c */ int never = 1}) =>
+    print([b, never]);
+
+class A {
+  A({
+    // The color.
+    this.color = 1, // this.never = 1
+    this.never = 1,
+  });
+  final int color;
+  final int never;
+  int get sum => color + never;
+}
+''',
+        'bin/main.dart': '''
+import 'package:unsupplied/a.dart';
+
+void main() {
+  named(1, a: 2);
+  positional(1, 2);
+  needed(b: 1);
+  print(A(color: 2).sum);
+}
+''',
+      }),
+    ).deepEquals({
+      'named.never',
+      'named.last',
+      'positional.never',
+      'needed.never',
+      'A.new.never',
+    });
+  });
+
+  test('counts an argument after strings that look like a comment', () async {
+    check(
+      await unsuppliedIn({
+        'lib/a.dart': '''
+bool log(String url, [int level = 0]) => level > url.length;
+''',
+        'bin/main.dart': r'''
+import 'package:unsupplied/a.dart';
+
+void main(List<String> args) {
+  final path = args.first;
+  if (args.length > 1) {
+    print('${path.replaceAll(r'\', '/')}');
+  } else if (log('http://x', 2)) {
+    print('logged');
+  }
+}
+''',
+      }),
+    ).isEmpty;
+  });
+
   test('counts a call through `dynamic` in another file', () async {
     check(
       await unsuppliedIn({

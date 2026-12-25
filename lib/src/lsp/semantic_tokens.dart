@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:ciach/src/source/symbols.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
@@ -56,6 +58,11 @@ final class SemanticToken {
 
   int get end => character + length;
 
+  Range get range => .new(
+    start: start,
+    end: .new(line: line, character: end),
+  );
+
   bool get isComment => type == 'comment';
 
   bool get isDocComment => isComment && modifiers.contains('documentation');
@@ -74,6 +81,11 @@ final class SemanticToken {
 
   /// Whether this is a use of a member named [name] on a `dynamic` value.
   bool isDynamicUseOf(String name) => type == 'source' && text == name;
+
+  /// Whether this is the text between two other tokens in the `${…}` of a
+  /// string, such as `${`, `, ` or `)}`.
+  bool get _isInterpolationPunctuation =>
+      type == 'source' && modifiers.contains('interpolation');
 
   /// Whether this is the name of an `@[name]` annotation.
   bool isAnnotationNamed(String name) =>
@@ -114,7 +126,10 @@ typedef AnnotationName = ({
 });
 
 /// Decodes the relative-encoded [data] of a `semanticTokens/full` response.
-/// Tokens outside the legend or the file are dropped.
+/// Drops the tokens outside the legend or the file, and those for the
+/// punctuation in a `${…}`, so that a call in a string has the same tokens as
+/// any other call. The token of a line in a multi-line string or comment
+/// includes the line break, which is cut off.
 List<SemanticToken> decodeSemanticTokens(
   List<int> data,
   SemanticTokensLegend legend,
@@ -131,7 +146,6 @@ List<SemanticToken> decodeSemanticTokens(
     } else {
       character += data[i + 1];
     }
-    final length = data[i + 2];
     final typeIndex = data[i + 3];
     final modifierBits = data[i + 4];
     if (typeIndex < 0 ||
@@ -139,22 +153,24 @@ List<SemanticToken> decodeSemanticTokens(
         line < 0 ||
         line >= lines.length ||
         character < 0 ||
-        character + length > lines[line].length) {
+        character >= lines[line].length) {
       continue;
     }
-    tokens.add(
-      .new(
-        line: line,
-        character: character,
-        length: length,
-        type: legend.tokenTypes[typeIndex],
-        modifiers: {
-          for (final (bit, tokenModifier) in legend.tokenModifiers.indexed)
-            if ((modifierBits >> bit) & 1 == 1) tokenModifier,
-        },
-        text: lines[line].substring(character, character + length),
-      ),
+    final length = min(data[i + 2], lines[line].length - character);
+    final token = SemanticToken(
+      line: line,
+      character: character,
+      length: length,
+      type: legend.tokenTypes[typeIndex],
+      modifiers: {
+        for (final (bit, tokenModifier) in legend.tokenModifiers.indexed)
+          if ((modifierBits >> bit) & 1 == 1) tokenModifier,
+      },
+      text: lines[line].substring(character, character + length),
     );
+    if (!token._isInterpolationPunctuation) {
+      tokens.add(token);
+    }
   }
   return tokens;
 }

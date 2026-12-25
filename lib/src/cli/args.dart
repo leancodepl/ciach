@@ -81,7 +81,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
       argName: 'config',
       valueHelp: 'path',
       helpText:
-          'Path to a YAML config file. Defaults to $configFileName in the analyzed package root, when present.',
+          'Path to a YAML config file. Defaults to the $configFileName in the scanned path, or else to the nearest one above it in the same package.',
     ),
   ),
   // A flag of its own, not a negated `config` — that name is the option above.
@@ -208,7 +208,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
       configKey: '/analysis-root',
       valueHelp: 'path',
       helpText:
-          'Count references from this whole directory, not just the scanned package — for a monorepo where sibling packages depend on it by `path:`. Must contain the scanned path; what is scanned, reported and removed is unchanged. Defaults to the root of the pub workspace for a workspace member, and to the scanned path otherwise.',
+          'Count references from this whole directory, not just the scanned package — for a monorepo where sibling packages depend on it by `path:`. Must contain the scanned path; what is scanned, reported and removed is unchanged. Defaults to the root of the package that the scanned path is in, or, for a pub workspace member, to the root of the workspace.',
     ),
   ),
   generated(

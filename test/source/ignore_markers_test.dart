@@ -41,6 +41,16 @@ void kept() {}
       check(keeping(source, 2, 3)).equals((line: 1, marker: 'ciach:ignore'));
     });
 
+    test('keeps the declaration after an interpolation', () {
+      const source = r'''
+final raw = '${path.replaceAll(r'\', '/')}';
+final comment = '${name /* it's optional */}';
+// ciach:ignore
+void kept() {}
+''';
+      check(keeping(source, 4)).equals((line: 3, marker: 'ciach:ignore'));
+    });
+
     test('keeps nothing across a blank line', () {
       const source = '''
 // ciach:ignore
@@ -93,7 +103,7 @@ void kept() {}
 ''');
       check(markers)
         ..has('keeping', (m) => m.keeping(start: 1, nameLine: 1)).isNotNull()
-        ..has('issues', (m) => m.issues).deepEquals([
+        ..issues.deepEquals([
           (
             line: 0,
             message:
@@ -133,7 +143,7 @@ void f() {}
 void f() {}
 ''');
     check(markers)
-      ..has('isEmpty', (i) => i.isEmpty).isTrue
+      ..isEmpty.isTrue
       ..has(
         'issues.single.message',
         (i) => i.issues.single.message,
@@ -153,9 +163,9 @@ void c() {}
 ''';
     final markers = IgnoreMarkers.parse(source);
     check(markers)
-      ..has('isEmpty', (i) => i.isEmpty).isTrue
-      ..has('ignoresFile', (i) => i.ignoresFile).isFalse
-      ..has('issues', (i) => i.issues).isEmpty;
+      ..isEmpty.isTrue
+      ..ignoresFile.isFalse
+      ..issues.isEmpty;
   });
 
   test('a marker in commented-out code is text', () {
@@ -169,8 +179,8 @@ void f() {}
 ''';
     final markers = IgnoreMarkers.parse(source);
     check(markers)
-      ..has('ignoresFile', (i) => i.ignoresFile).isFalse
-      ..has('isEmpty', (i) => i.isEmpty).isTrue;
+      ..ignoresFile.isFalse
+      ..isEmpty.isTrue;
   });
 
   test('punctuation may follow a marker', () {
@@ -207,7 +217,13 @@ void kept() {}
 void f() {}
 ''');
     check(markers)
-      ..has('isEmpty', (i) => i.isEmpty).isTrue
-      ..has('issues', (i) => i.issues).isEmpty;
+      ..isEmpty.isTrue
+      ..issues.isEmpty;
   });
+}
+
+extension on Subject<IgnoreMarkers> {
+  Subject<bool> get isEmpty => has('isEmpty', (m) => m.isEmpty);
+  Subject<bool> get ignoresFile => has('ignoresFile', (m) => m.ignoresFile);
+  Subject<List<MarkerIssue>> get issues => has('issues', (m) => m.issues);
 }

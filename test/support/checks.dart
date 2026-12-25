@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/cli/config.dart';
 import 'package:config/config.dart' show UsageException;
 
 extension IterableLacks<T> on Subject<Iterable<T>> {
@@ -34,6 +35,15 @@ extension ProcessResultChecks on Subject<ProcessResult> {
   Subject<int> get exitCode => has('exitCode', (r) => r.exitCode);
   Subject<String> get stdout => has('stdout', (r) => r.stdout as String);
   Subject<String> get stderr => has('stderr', (r) => r.stderr as String);
+}
+
+extension ConfigFileChecks on Subject<ConfigFile> {
+  Subject<String?> get path => has('path', (c) => c.path);
+  Subject<Map<String, Object?>> get settings =>
+      has('settings', (c) => c.settings);
+  Subject<String?> get directoryAbove =>
+      has('directoryAbove', (c) => c.directoryAbove);
+  Subject<bool> get ignored => has('ignored', (c) => c.ignored);
 }
 
 extension FinderResultChecks on Subject<FinderResult> {

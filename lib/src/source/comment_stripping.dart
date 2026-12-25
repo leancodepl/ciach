@@ -159,25 +159,26 @@ bool _isTripleQuote(String content, int at, String quote) =>
     content.startsWith(quote * 3, at);
 
 /// Skips a `$`-interpolation starting at [from] (the `$`), returning the
-/// index just past it. Handles both `$identifier` and brace-matched `${…}`.
+/// index just past it. Handles both `$identifier` and brace-matched `${…}`,
+/// where a brace in a nested string or a comment doesn't count.
 int _skipInterpolation(String content, int from) {
   final n = content.length;
   if (from + 1 < n && content[from + 1] == '{') {
     var i = from + 2;
     var depth = 1;
     while (i < n && depth > 0) {
-      final c = content[i];
-      if (c == '{') {
-        depth++;
-        i++;
-      } else if (c == '}') {
-        depth--;
-        i++;
-      } else if (c == "'" || c == '"') {
-        i = _skipString(content, i, raw: false);
-      } else {
-        i++;
+      final next =
+          stringLiteralEnd(content, i) ?? skipCommentsAndWhitespace(content, i);
+      if (next > i) {
+        i = next;
+        continue;
       }
+      depth += switch (content[i]) {
+        '{' => 1,
+        '}' => -1,
+        _ => 0,
+      };
+      i++;
     }
     return i;
   }

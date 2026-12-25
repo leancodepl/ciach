@@ -1,4 +1,4 @@
-import 'package:ciach/src/project_config/project_files.dart';
+import 'package:ciach/src/util/paths.dart';
 
 /// Returns globs that match the Dart files that a builder declares in its
 /// `build_extensions`. The patterns are expanded in the same way as

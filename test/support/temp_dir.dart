@@ -7,7 +7,7 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 /// Creates a directory that is deleted after the test or, when `setUpAll`
 /// calls this, after the last test of the group.

@@ -54,7 +54,6 @@ void main() {
       print('two');
   }
 
-  print(['a'] * 2);
   if (Level.low case < Level.high) {
     print('low');
   }

@@ -7,10 +7,10 @@
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/settle/removed_declarators.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 
@@ -37,53 +37,35 @@ final class VariableCuts {
     List<UnusedDeclaration> unused,
     String rootPath,
   ) async {
-    DeclaratorAt at(String filePath, int line, int column) => (
-      path: absoluteUnder(filePath, rootPath),
-      name: .new(line: line, character: column),
-    );
-    DeclaratorAt ofFinding(UnusedDeclaration finding) =>
-        at(finding.filePath, finding.line - 1, finding.column - 1);
-    DeclaratorAt ofCoupled(CoupledRemoval coupled) => at(
-      coupled.filePath,
-      coupled.range.startLine,
-      coupled.range.startColumn,
-    );
-    bool isDeclarator(SymbolKind kind) => declaratorKinds.contains(kind);
-
-    final removable = unused.whereNot((finding) => finding.removalBlocked);
-    final declarators = [
-      for (final finding in removable) ...[
-        if (isDeclarator(finding.kind)) ofFinding(finding),
-        for (final coupled in finding.coupledRemovals)
-          if (isDeclarator(coupled.kind)) ofCoupled(coupled),
-      ],
-    ];
-    await _fetch.fetchSelectionRangesAt(client, [
-      for (final declarator in declarators)
-        (path: declarator.path, position: declarator.name),
-    ]);
+    final declarators = unused
+        .whereNot((finding) => finding.removalBlocked)
+        .expand((finding) => finding.declarators(rootPath))
+        .toList();
+    await _fetch.fetchDeclarators(client, declarators);
     await _fetch.fetchSelectionRangesAt(
       client,
       _sources.otherDeclaratorNames(declarators),
     );
     final cuts = _sources.declaratorCuts(declarators);
     UnusedDeclaration withCuts(UnusedDeclaration finding) {
-      final cut = isDeclarator(finding.kind) ? cuts[ofFinding(finding)] : null;
+      final cut = declaratorKinds.contains(finding.kind)
+          ? cuts[finding.declaratorAt(rootPath)]
+          : null;
       final coupledRemovals = [
         for (final coupled in finding.coupledRemovals)
-          if (isDeclarator(coupled.kind))
+          if (declaratorKinds.contains(coupled.kind))
             (
               filePath: coupled.filePath,
               kind: coupled.kind,
               range: coupled.range,
               fullRange: coupled.fullRange,
-              cut: cuts[ofCoupled(coupled)],
+              cut: cuts[coupled.declaratorAt(rootPath)],
             )
           else
             coupled,
       ];
       bool lacksCut(SymbolKind kind, DeclarationRange? cut) =>
-          isDeclarator(kind) && cut == null;
+          declaratorKinds.contains(kind) && cut == null;
       if (lacksCut(finding.kind, cut) ||
           coupledRemovals.any(
             (coupled) => lacksCut(coupled.kind, coupled.cut),

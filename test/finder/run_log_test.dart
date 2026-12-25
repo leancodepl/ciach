@@ -112,7 +112,7 @@ void second() {}
 
       check(lines)
         ..contains(
-          'Analyzing within $pkgs: references outside the scanned package count.',
+          'Analyzing within $pkgs: references outside the scanned path count.',
         )
         ..not(.it()..any(.it()..startsWith('Not counting uses in ')));
     },

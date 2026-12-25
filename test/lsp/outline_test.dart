@@ -104,6 +104,9 @@ void main() {
       check(
         element('EXTENSION', 'extension on List<T>').isUnnamedExtension,
       ).isTrue;
+      check(
+        element('EXTENSION', '<unnamed extension>').isUnnamedExtension,
+      ).isTrue;
     });
 
     test('a named extension, or another kind, is not one', () {

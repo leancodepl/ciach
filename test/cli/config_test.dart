@@ -81,8 +81,10 @@ dart: /sdk/bin/dart
       check(resolved)
         ..rootPath.equals('packages/app')
         ..analysisRootPath.equals('.')
+        // The globs are held relative to the package root, which is ciach's
+        // here.
         ..includePublic.isFalse
-        ..exportedPackages.deepEquals(['packages/shared'])
+        ..exportedPackages.deepEquals(['packages/app/packages/shared'])
         ..includeGenerated.isTrue
         ..projectConfig.isFalse
         ..unusedTranslations.isFalse
@@ -93,19 +95,22 @@ dart: /sdk/bin/dart
         ..setExitIfChanged.isTrue
         ..remove.isTrue
         ..force.isTrue
-        ..excludeGlobs.deepEquals(['test/**', 'tool/**'])
-        ..includeGlobs.deepEquals(['lib/**'])
+        ..excludeGlobs.deepEquals([
+          'packages/app/test/**',
+          'packages/app/tool/**',
+        ])
+        ..includeGlobs.deepEquals(['packages/app/lib/**'])
         ..has('entryPoints', (r) => r.entryPoints.map((e) => '$e')).deepEquals([
-          'registerWith in lib/**_plugin.dart',
-          'bootstrap',
-          'Harness.start in test/a.dart or test/b.dart',
-          'declarations annotated with `@Story` from `package:stories` or a subtype of it in lib/stories/**',
+          'registerWith in packages/app/lib/**_plugin.dart',
+          'bootstrap in packages/app/**',
+          'Harness.start in packages/app/test/a.dart or packages/app/test/b.dart',
+          'declarations annotated with `@Story` from `package:stories` or a subtype of it in packages/app/lib/stories/**',
         ])
         ..has(
           'rangeComments',
           (r) => r.rangeComments.map((pair) => (pair.start, pair.end)),
         ).deepEquals([('my-tool:off', 'my-tool:on')])
-        ..additionalGeneratedGlobs.deepEquals(['lib/l10n/**'])
+        ..additionalGeneratedGlobs.deepEquals(['packages/app/lib/l10n/**'])
         ..kinds.deepEquals(<SymbolKind>{.class$, .function})
         ..format.equals('github')
         ..color.equals(true)
@@ -448,7 +453,7 @@ concurrency: 4
         ..settings.isEmpty;
     });
 
-    test('does not look outside the project directory', () {
+    test('does not look above a directory that is in no package', () {
       write('ciach.yaml', 'public: false');
       final nested = Directory(p.join(tempDir.path, 'nested'))..createSync();
 
@@ -972,11 +977,4 @@ extension on Subject<ResolvedOptions> {
   Subject<int> get concurrency => has('concurrency', (o) => o.concurrency);
   Subject<String?> get dartExecutable =>
       has('dartExecutable', (o) => o.dartExecutable);
-}
-
-extension on Subject<ConfigFile> {
-  Subject<String?> get path => has('path', (c) => c.path);
-  Subject<Map<String, Object?>> get settings =>
-      has('settings', (c) => c.settings);
-  Subject<bool> get ignored => has('ignored', (c) => c.ignored);
 }

@@ -126,6 +126,19 @@ void f() {}
       check(decoded.map((t) => t.text)).deepEquals(['/// Doc for [']);
     });
 
+    test('cuts the line break off the token of a multi-line string', () {
+      final decoded = decodeSemanticTokens(
+        [
+          0, 0, 5, type('string'), 0, // `'''a` and the line break
+          1, 0, 1, type('string'), 0, // an empty line
+          1, 0, 3, type('string'), 0,
+        ],
+        legend,
+        ["'''a", '', "'''"],
+      );
+      check(decoded.map((t) => t.text)).deepEquals(["'''a", "'''"]);
+    });
+
     test('drops a token on the line after the last line of the file', () {
       final decoded = decodeSemanticTokens(
         [...data.take(5), lines.length, 0, 0, type('keyword'), 0],
@@ -133,6 +146,23 @@ void f() {}
         lines,
       );
       check(decoded.map((t) => t.text)).deepEquals(['/// Doc for [']);
+    });
+
+    test('drops the punctuation in an interpolation, but not a name', () {
+      final decoded = decodeSemanticTokens(
+        [
+          0, 0, 1, type('string'), 0, // '
+          0, 1, 2, type('source'), mods(['interpolation']), // ${
+          0, 2, 1, type('parameter'), 0, // d
+          0, 1, 1, type('source'), mods(['interpolation']), // .
+          0, 1, 3, type('source'), 0, // foo
+          0, 3, 3, type('source'), mods(['interpolation']), // ()}
+          0, 3, 1, type('string'), 0, // '
+        ],
+        legend,
+        [r"'${d.foo()}'"],
+      );
+      check(decoded.map((t) => t.text)).deepEquals(["'", 'd', 'foo', "'"]);
     });
 
     test('ignores the numbers after the last whole token', () {

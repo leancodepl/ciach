@@ -4,15 +4,17 @@ import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/conventions/freezed.dart';
 import 'package:ciach/src/fetch/cross_library_refs.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
+import 'package:ciach/src/fetch/enum_index_reads.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/model/finder_options.dart';
-import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/clause_only_types.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/emptied_containers.dart';
+import 'package:ciach/src/settle/enum_index_shifts.dart';
 import 'package:ciach/src/settle/inherited_uses.dart';
+import 'package:ciach/src/settle/initializer_effects.dart';
 import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/needed_declarations.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
@@ -22,6 +24,7 @@ import 'package:ciach/src/settle/recovery.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/removable.dart';
 import 'package:ciach/src/settle/remove_safety.dart';
+import 'package:ciach/src/settle/settled.dart';
 import 'package:ciach/src/settle/superclasses.dart';
 import 'package:ciach/src/settle/test_only.dart';
 import 'package:ciach/src/settle/transitive.dart';
@@ -35,26 +38,6 @@ import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 final _log = Logger('ciach.finder');
-
-/// What a run reports, sorted by location.
-typedef Settled = ({
-  List<UnusedDeclaration> unused,
-  List<UnusedDeclaration> docOnly,
-  List<UnusedDeclaration> testOnly,
-  List<NeverReadField> neverRead,
-  List<RecoveredReference> recovered,
-  List<EmptiedContainer> emptied,
-});
-
-/// What one round settles.
-typedef _Verdicts = ({
-  List<UnusedDeclaration> unused,
-  List<UnusedDeclaration> docOnly,
-  List<RecoveredReference> recovered,
-
-  /// The used candidates, by index, that are not suppressed.
-  List<int> used,
-});
 
 /// From references to findings: settles each candidate's verdict — classifies
 /// it, applies the conventions and remove-safety, couples overrides — and
@@ -106,6 +89,8 @@ final class Settler {
     verdict: _verdict,
   );
 
+  late final _effects = InitializerEffects(fetch: _fetch, sources: _sources);
+
   late final _variableCuts = VariableCuts(fetch: _fetch, sources: _sources);
 
   late final _wholeTypes = WholeTypes(verdict: _verdict);
@@ -148,6 +133,7 @@ final class Settler {
     required String rootPath,
     required String analysisRoot,
     required DynamicUses dynamicUses,
+    required EnumIndexReads enumIndexReads,
     required SuperclassChecks superclasses,
     Set<Candidate> probed = const {},
   }) async {
@@ -156,6 +142,7 @@ final class Settler {
       _sources,
       scannedPaths: scannedPaths,
       rootPath: rootPath,
+      skipOverrides: options.skipOverrides,
     );
 
     final late = LateReferences(
@@ -211,7 +198,7 @@ final class Settler {
         'Round 1: checking the ${plural(deadSpans.length, 'declaration', 'declarations')} no live code reaches…',
       );
     }
-    _Verdicts settled;
+    RoundVerdicts settled;
     Map<UnusedDeclaration, int> candidateOf;
     for (var round = 1; ; round++) {
       final liveRefs = TransitiveSweep.liveRefs(refs, deadSpans);
@@ -229,6 +216,7 @@ final class Settler {
         needed,
         overrides,
         hasUnknownReferences,
+        enumIndexReads,
         scannedPaths,
         rootPath,
         analysisRoot,
@@ -314,7 +302,8 @@ final class Settler {
   /// One round, classifying from [liveRefs], with each unused finding's
   /// candidate index. [refsByCandidate] still holds the references into
   /// [deadSpans], for [DeadSpans.referrersAmong].
-  Future<({_Verdicts settled, Map<UnusedDeclaration, int> candidateOf})> _round(
+  Future<({RoundVerdicts settled, Map<UnusedDeclaration, int> candidateOf})>
+  _round(
     LspClient client,
     List<Candidate> candidates,
     List<List<Location>> refsByCandidate,
@@ -325,6 +314,7 @@ final class Settler {
     NeededDeclarations needed,
     OverrideRemovals overrides,
     bool Function(Candidate candidate) hasUnknownReferences,
+    EnumIndexReads enumIndexReads,
     Set<String> scannedPaths,
     String rootPath,
     String analysisRoot,
@@ -440,10 +430,21 @@ final class Settler {
           break;
       }
     }
-    // Make the fields and variables `--remove` can't cut out report-only now,
-    // so that the next `--transitive` round keeps alive what they reference,
-    // and a class that keeps one isn't listed as left empty.
-    final cut = await _variableCuts.withCuts(client, unused, rootPath);
+    // Make the findings `--remove` can't delete report-only now, so that the
+    // next `--transitive` round keeps alive what they reference, and a class
+    // that keeps one isn't listed as left empty.
+    final withIndexesKept = await withReadIndexesKept(
+      unused,
+      candidateOf,
+      candidates,
+      _conditionalImports,
+      enumIndexReads,
+    );
+    final withKept = await overrides.withOverridesKept(
+      await _effects.withEffectsKept(client, withIndexesKept, rootPath),
+      [for (final finding in unused) candidates[candidateOf[finding]!]],
+    );
+    final cut = await _variableCuts.withCuts(client, withKept, rootPath);
     final cutCandidateOf = {
       for (final (k, finding) in cut.indexed) finding: candidateOf[unused[k]]!,
     };

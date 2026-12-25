@@ -41,12 +41,6 @@ void main() {
       ..has('libDirs', (r) => r.libDirs).isEmpty;
   });
 
-  test('`escapeGlob` escapes each glob metacharacter with a backslash', () {
-    check(
-      escapeGlob(r'a*b?[c]{d,e}\f.dart'),
-    ).equals(r'a\*b\?\[c\]\{d\,e\}\\f.dart');
-  });
-
   test(
     'gives each Dart file to the innermost package, and lists the packages that have none',
     () {
