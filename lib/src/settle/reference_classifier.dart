@@ -68,12 +68,7 @@ class ReferenceClassifier {
         yield (path: SourceIndex.pathOf(loc.uri), position: loc.range.start);
       }
     }
-    for (final usage in crossLib.recoveredUsages(candidate)) {
-      yield (
-        path: usage.path,
-        position: .new(line: usage.line, character: usage.character),
-      );
-    }
+    yield* crossLib.recoveredUsages(candidate);
   }
 
   /// [refs] less the ones inside [candidate]'s own span.

@@ -5,6 +5,7 @@ import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';

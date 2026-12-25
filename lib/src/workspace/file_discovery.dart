@@ -16,6 +16,7 @@ import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/parsers.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:glob/glob.dart';
@@ -111,7 +112,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
       continue;
     }
     // Read once, and only when a check needs it.
-    late final source = _read(.new(path));
+    late final source = readSource(path) ?? '';
     if (!options.includeGenerated &&
         (_matchesAny(generatedGlobs, relative) ||
             _isGenerated(relative, () => source))) {
@@ -265,15 +266,6 @@ bool isGeneratedBanner(String source) {
   return _banner.accept(text);
 }
 
-/// The text of [file]; empty when it cannot be read.
-String _read(File file) {
-  try {
-    return file.readAsStringSync();
-  } on FileSystemException {
-    return '';
-  }
-}
-
 /// Every file under [dir], never entering a skipped directory. Below a
 /// directory whose name starts with a dot, it also skips git worktrees, which
 /// are copies of the repository. Paths are absolute and normalized.
@@ -322,7 +314,7 @@ Iterable<String> _filesUnder(
 /// that names a directory in `.git/modules/`.
 bool _isWorktree(Directory dir) =>
     _gitDir
-        .valueIn(_read(.new(p.join(dir.path, '.git'))))
+        .valueIn(readSource(p.join(dir.path, '.git')) ?? '')
         ?.let(
           (gitDir) =>
               !gitDir.contains('.git/modules/') &&

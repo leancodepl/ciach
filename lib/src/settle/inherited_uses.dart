@@ -12,7 +12,6 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
-import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
@@ -78,11 +77,14 @@ final class InheritedUses {
     List<List<Location>> refsByCandidate,
     DeadSpans spans,
   ) async {
-    final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, spans);
     final unsure = _pending
         .where(
           (i) =>
-              _classifier.classify(_candidates[i], liveRefs[i], .empty) !=
+              _classifier.classify(
+                _candidates[i],
+                spans.liveAmong(refsByCandidate[i]),
+                .empty,
+              ) !=
               .used,
         )
         .toList();

@@ -1,6 +1,4 @@
-import 'dart:convert';
-import 'dart:io';
-
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:path/path.dart' as p;
 
@@ -8,19 +6,7 @@ import 'package:path/path.dart' as p;
 /// `firebase.json` in [packagePath] records them. Their names are whatever
 /// `--out` said, `lib/firebase_options.dart` by default.
 Iterable<String> flutterFireGeneratedGlobs(String packagePath) sync* {
-  final file = File(p.join(packagePath, 'firebase.json'));
-  if (!file.existsSync()) {
-    return;
-  }
-  final Object? json;
-  try {
-    json = jsonDecode(file.readAsStringSync());
-  } on FormatException {
-    return;
-  } on FileSystemException {
-    return;
-  }
-  if (json case {
+  if (readJson(p.join(packagePath, 'firebase.json')) case {
     'flutter': {'platforms': {'dart': final Map<String, Object?> outputs}},
   }) {
     for (final output in outputs.keys) {

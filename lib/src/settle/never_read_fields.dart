@@ -18,7 +18,6 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/probed_references.dart';
-import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/field_references.dart';
@@ -227,16 +226,17 @@ final class NeverReadFields {
     List<List<Location>> refsByCandidate,
     DeadSpans deadSpans,
     List<int> indices,
-  ) {
-    final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, deadSpans);
-    return {
-      for (final i in indices)
-        if (_settersAmong(liveRefs[i].whereNot(_sources.isDocReference))
-            case final setters?
-            when setters.isNotEmpty && !_sources.isExternalField(candidates[i]))
-          i: setters,
-    };
-  }
+  ) => {
+    for (final i in indices)
+      if (_settersAmong(
+            deadSpans
+                .liveAmong(refsByCandidate[i])
+                .whereNot(_sources.isDocReference),
+          )
+          case final setters?
+          when setters.isNotEmpty && !_sources.isExternalField(candidates[i]))
+        i: setters,
+  };
 
   /// Returns the references of [refs], which are those of one field, that set
   /// it, or `null` when one of the others reads it.

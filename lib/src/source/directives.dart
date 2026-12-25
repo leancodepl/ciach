@@ -1,6 +1,7 @@
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';

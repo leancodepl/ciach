@@ -7,6 +7,7 @@
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/removed_declarators.dart';
+import 'package:ciach/src/settle/report_only.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/side_effects.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -25,18 +26,16 @@ List<UnusedDeclaration> withEffectsKept(
     unused.where((finding) => finding.container == null),
     rootPath,
   );
-  return [
-    for (final finding in unused)
-      if (!finding.removalBlocked &&
-          finding
-              .declarators(rootPath)
-              .any(
-                (declarator) =>
-                    !types.covers(declarator.path, declarator.name) &&
-                    sources.mayHaveEffectOnCreation(declarator),
-              ))
-        finding.copyWith(removalBlocked: true, hint: Verdict.sideEffectHint)
-      else
-        finding,
-  ];
+  return unused.reportOnlyWhere(
+    (finding) =>
+        !finding.removalBlocked &&
+        finding
+            .declarators(rootPath)
+            .any(
+              (declarator) =>
+                  !types.covers(declarator.path, declarator.name) &&
+                  sources.mayHaveEffectOnCreation(declarator),
+            ),
+    hint: Verdict.sideEffectHint,
+  );
 }
