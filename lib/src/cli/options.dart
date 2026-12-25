@@ -3,14 +3,18 @@ import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/ci.dart';
 import 'package:ciach/src/cli/config.dart';
 import 'package:ciach/src/cli/option_values.dart';
+import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/util/paths.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:config/config.dart';
+import 'package:path/path.dart' as p;
 
 /// A resolved [Configuration] in the types the rest of the tool works in: kind
 /// names converted, the inverted flags flipped, the auto-detected ones settled.
 class ResolvedOptions {
   const ResolvedOptions({
     required this.rootPath,
+    required this.packagePath,
     required this.analysisRootPath,
     required this.includeGlobs,
     required this.excludeGlobs,
@@ -42,6 +46,10 @@ class ResolvedOptions {
 
   /// Package root to analyze, as written. [FinderOptions] normalizes it.
   final String rootPath;
+
+  /// The root of the package that [rootPath] is in, or [rootPath] when it is in
+  /// no package. Absolute and normalized.
+  final String packagePath;
 
   /// The directory to analyze within, as written, or `null` for [rootPath]
   /// itself.
@@ -106,13 +114,18 @@ class ResolvedOptions {
 
   /// Returns the options for the finder. The entry points and generated files
   /// from [detected] are added to the ones that the user gave.
+  ///
+  /// The globs that the user gave are relative to the scanned path, and the
+  /// ones in [detected] to the root of its package, so the options take both
+  /// from the package root.
   FinderOptions finderOptions({String? dartExecutable}) => .new(
     rootPath: rootPath,
     analysisRootPath: analysisRootPath,
-    includeGlobs: includeGlobs,
-    excludeGlobs: excludeGlobs,
+    globRootPath: packagePath,
+    includeGlobs: _fromPackage(includeGlobs),
+    excludeGlobs: _fromPackage(excludeGlobs),
     additionalGeneratedGlobs: [
-      ...additionalGeneratedGlobs,
+      ..._fromPackage(additionalGeneratedGlobs),
       ...unusedTranslations
           ? detected.generatedGlobsExceptTranslations
           : detected.generatedGlobs,
@@ -125,11 +138,26 @@ class ResolvedOptions {
     unusedUnionMembers: unusedUnionMembers,
     reportToJson: reportToJson,
     transitive: transitive,
-    entryPoints: [...entryPoints, ...detected.entryPoints],
+    entryPoints: [
+      for (final rule in entryPoints) rule.within(_scannedDirectory),
+      ...detected.entryPoints,
+    ],
     translations: unusedTranslations ? detected.translations : const [],
     concurrency: concurrency,
     dartExecutable: dartExecutable ?? this.dartExecutable,
   );
+
+  /// The scanned path relative to [packagePath], escaped as a glob, or `''`
+  /// when they are the same.
+  String get _scannedDirectory =>
+      switch (relativePosix(rootPath.absoluteNormalized, packagePath)) {
+        '.' => '',
+        final directory => escapeGlob(directory),
+      };
+
+  List<String> _fromPackage(List<String> globs) => [
+    for (final glob in globs) p.posix.join(_scannedDirectory, glob),
+  ];
 }
 
 /// Resolves every [CiachOption] from the command line [arguments] and
@@ -155,6 +183,9 @@ ResolvedOptions resolveOptions(
   required CiRunner? detectedCi,
 }) {
   final rootPath = configuration.value(CiachOption.path);
+  final scannedPath = rootPath.absoluteNormalized;
+  final packagePath =
+      PackageResolver().packageRootOf(scannedPath) ?? scannedPath;
   final projectConfig = configuration.value(CiachOption.projectConfig);
   final ci = switch (configuration.optionalValue(CiachOption.ci)) {
     null => detectedCi,
@@ -171,6 +202,7 @@ ResolvedOptions resolveOptions(
 
   return .new(
     rootPath: rootPath,
+    packagePath: packagePath,
     analysisRootPath: configuration.optionalValue(CiachOption.analysisRoot),
     includeGlobs: configuration.value(CiachOption.include),
     excludeGlobs: configuration.value(CiachOption.exclude),
@@ -186,7 +218,9 @@ ResolvedOptions resolveOptions(
     includeGenerated: configuration.value(CiachOption.generated),
     projectConfig: projectConfig,
     unusedTranslations: configuration.value(CiachOption.unusedTranslations),
-    detected: projectConfig ? .read(rootPath.absoluteNormalized) : .none,
+    detected: projectConfig
+        ? .read(packagePath, scannedPath: scannedPath)
+        : .none,
     overrides: also.contains('overrides'),
     unusedUnionMembers: also.contains('union-members'),
     reportToJson: also.contains('tojson'),

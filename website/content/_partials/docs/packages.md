@@ -24,6 +24,8 @@ exported-packages: [packages/shared_api]
 
 ### Monorepos
 
+When you scan a directory in a package, as in `ciach lib`, ciach counts the uses in the whole package, such as in `bin/` and `test/`, but reports and removes only what is in the directory.
+
 In a monorepo where sibling packages depend on this one by `path:`, their calls are invisible, so a declaration used only from them reads as dead. `--analysis-root` widens where references are counted, and nothing else:
 
 ```console title="monorepo"

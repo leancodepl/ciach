@@ -33,14 +33,20 @@ final class ProjectConfig {
   /// Reads the package at [rootPath] and every package that is nested in it,
   /// such as the members of a pub workspace. Each package is read from its own
   /// files.
-  factory ProjectConfig.read(String rootPath) {
+  ///
+  /// When only the directory [scannedPath] in [rootPath] is scanned, a directory
+  /// outside [scannedPath] that can't be listed is left out.
+  factory ProjectConfig.read(String rootPath, {String? scannedPath}) {
     final entryPoints = <EntryPoint>[];
     final generatedGlobs = <String>{};
     final translations = <Translations>[];
-    if (!Directory(rootPath).existsSync()) {
+    if (!Directory(scannedPath ?? rootPath).existsSync()) {
       return none;
     }
-    final tree = scanPackageTree(rootPath);
+    final tree = scanNestedTrees(
+      rootPath: scannedPath ?? rootPath,
+      outerRoot: rootPath,
+    );
     final dirs = packageDirs(rootPath, tree);
     final dartFiles = dartFilesByPackage(rootPath, dirs, tree);
     final pluginDirs = {
