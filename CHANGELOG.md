@@ -68,7 +68,7 @@
   ([#243](https://github.com/leancodepl/ciach/pull/243))
 - Fix `--remove` deleting a `call` method that code uses through an override, or
   only on the result of another call, as in `a(1)(2)`.
-  ([#245](https://github.com/leancodepl/ciach/pull/245))
+  ([#247](https://github.com/leancodepl/ciach/pull/247))
 
 ## 0.8.0
 
