@@ -213,7 +213,7 @@ sealed class EntryPoint {
   bool _selects(ResolvedDeclaration declaration);
 
   /// Returns this rule, with [files] in place of its globs.
-  EntryPoint _withFiles(List<String> files);
+  EntryPoint withFiles(List<String> files);
 
   /// The text that shows what the rule selects to the user.
   String get label;
@@ -241,7 +241,7 @@ sealed class EntryPoint {
   /// empty [prefix] means the scanned root itself.
   EntryPoint within(String prefix) => prefix.isEmpty
       ? this
-      : _withFiles(
+      : withFiles(
           files.isEmpty
               ? ['$prefix/**']
               : [for (final file in files) '$prefix/$file'],

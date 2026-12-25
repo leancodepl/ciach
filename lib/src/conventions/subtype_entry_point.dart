@@ -40,7 +40,7 @@ final class SubtypeEntryPoint extends EntryPoint {
   );
 
   @override
-  SubtypeEntryPoint _withFiles(List<String> files) =>
+  SubtypeEntryPoint withFiles(List<String> files) =>
       .new(supertype, package: package, reason: members.reason, files: files);
 
   @override

@@ -14,8 +14,10 @@ import 'package:ciach/src/project_config/flutterfire.dart';
 import 'package:ciach/src/project_config/pigeon.dart';
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/project_config/serverpod.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
+import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
 /// The entry points and generated files that are declared in a project's
@@ -33,6 +35,9 @@ final class ProjectConfig {
   /// Reads the package at [rootPath] and every package that is nested in it,
   /// such as the members of a pub workspace. Each package is read from its own
   /// files.
+  ///
+  /// When [rootPath] is a directory in a package, that package is read, and
+  /// what its files declare is limited to [rootPath].
   factory ProjectConfig.read(String rootPath) {
     final entryPoints = <EntryPoint>[];
     final generatedGlobs = <String>{};
@@ -43,17 +48,23 @@ final class ProjectConfig {
     final tree = scanPackageTree(rootPath);
     final dirs = packageDirs(rootPath, tree);
     final dartFiles = dartFilesByPackage(rootPath, dirs, tree);
-    final pluginDirs = {
-      for (final dir in dirs) ...analyzerPluginDirs(p.join(rootPath, dir)),
+    final root = rootPath.absoluteNormalized;
+    final packagePaths = {
+      for (final dir in dirs)
+        dir: dir.isEmpty ? _packageOf(root) : p.normalize(p.join(root, dir)),
     };
+    final pluginDirs = packagePaths.values.expand(analyzerPluginDirs).toSet();
     for (final dir in dirs) {
       final prefix = dir.isEmpty ? '' : escapeGlob(dir);
-      final packagePath = p.normalize(p.join(rootPath, dir));
-      final package = ProjectConfig._package(
+      final packagePath = packagePaths[dir]!;
+      var package = ProjectConfig._package(
         packagePath,
         loadedAsPlugin: pluginDirs.contains(packagePath),
         dartFiles: dartFiles[dir] ?? const [],
       );
+      if (dir.isEmpty) {
+        package = package._limitedTo(root, packagePath, tree.dartFiles);
+      }
       entryPoints.addAll([
         for (final e in package.entryPoints) e.within(prefix),
       ]);
@@ -113,7 +124,54 @@ final class ProjectConfig {
     );
   }
 
+  /// Returns this config of the package in [packagePath], limited to the
+  /// directory [root], which is [packagePath] or is in it. Globs become the paths of the [dartFiles] in
+  /// [root] that they match, because a glob that is relative to [packagePath]
+  /// can't always be written relative to [root].
+  ProjectConfig _limitedTo(
+    String root,
+    String packagePath,
+    Iterable<String> dartFiles,
+  ) {
+    if (root == packagePath) {
+      return this;
+    }
+    final sorted = dartFiles.sorted();
+    List<String> matching(bool Function(String relativePath) matches) => [
+      for (final file in sorted)
+        if (matches(relativePosix(file, packagePath)))
+          escapeGlob(relativePosix(file, root)),
+    ];
+    final generated = [
+      for (final glob in generatedGlobs) Glob(glob, context: p.posix),
+    ];
+    String fromRoot(String path) =>
+        relativePosix(absoluteUnder(path, packagePath), root);
+    return .new(
+      entryPoints: [
+        for (final rule in entryPoints)
+          if (rule.files.isEmpty)
+            rule
+          else if (matching(rule.appliesTo) case final files
+              when files.isNotEmpty)
+            rule.withFiles(files),
+      ],
+      generatedGlobs: matching(
+        (path) => generated.any((glob) => glob.matches(path)),
+      ),
+      translations: [
+        for (final t in translations)
+          (dartFile: fromRoot(t.dartFile), arbFile: fromRoot(t.arbFile)),
+      ],
+    );
+  }
+
   static const none = ProjectConfig();
+
+  /// Returns the root of the package that [root] is in, or [root] when it is
+  /// in no package.
+  static String _packageOf(String root) =>
+      PackageResolver().packageRootOf(root) ?? root;
 
   final List<EntryPoint> entryPoints;
 

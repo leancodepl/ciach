@@ -106,4 +106,4 @@ Besides files named like generated code or carrying a generated-code banner, cia
 - The files `flutter gen-l10n` writes, as `l10n.yaml` configures them. The template file is scanned instead, and its unused messages reported; `--no-unused-translations` treats it as generated too.
 - The `firebase_options*.dart` files `flutterfire configure` writes, as `firebase.json` records them.
 
-Every package under the scanned path is read from its own files, so scanning the root of a pub workspace or monorepo covers all of its members.
+Every package under the scanned path is read from its own files, so scanning the root of a pub workspace or monorepo covers all of its members. When you scan a directory in a package, as in `ciach lib`, ciach reads the files of that package.

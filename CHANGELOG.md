@@ -59,8 +59,10 @@
 - `--remove` now also deletes an unused parameter when a call that passes it is
   inside a string, such as `'${greet('Ann', 1)}'`.
   ([#240](https://github.com/leancodepl/ciach/pull/240))
-- Fix `ciach lib` reporting, and `--remove` deleting, code that only another
-  directory of the package, such as `bin/`, uses.
+- A scan of a directory in a package, such as `ciach lib`, now takes the rest
+  of the package into account. It used to report code that `bin/` uses, or
+  that `pubspec.yaml` names as a plugin class, and `--remove` deleted it. The
+  scan now also stops when the package needs `dart pub get`.
   ([#999](https://github.com/leancodepl/ciach/pull/999))
 
 ## 0.8.0

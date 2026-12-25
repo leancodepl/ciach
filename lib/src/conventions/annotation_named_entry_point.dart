@@ -80,7 +80,7 @@ final class AnnotationNamedEntryPoint extends EntryPoint {
   }
 
   @override
-  AnnotationNamedEntryPoint _withFiles(List<String> files) => .new(
+  AnnotationNamedEntryPoint withFiles(List<String> files) => .new(
     annotation,
     packages: packages,
     matchesClass: matchesClass,

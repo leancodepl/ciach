@@ -182,15 +182,12 @@ String defaultAnalysisRoot(String rootPath) {
   ]);
 }
 
-/// The roots of the packages under [root] that hold some of [files] and that
-/// `pub get` hasn't run for, sorted. Files outside any package are ignored.
-List<String> unresolvedPackages(Iterable<String> files, String root) {
+/// The roots of the packages that hold some of [files] and that `pub get`
+/// hasn't run for, sorted. Files outside any package are ignored.
+List<String> unresolvedPackages(Iterable<String> files) {
   final packages = PackageResolver();
   final roots = {
-    for (final file in files)
-      if (packages.packageRootOf(p.dirname(file)) case final package?
-          when p.equals(root, package) || p.isWithin(root, package))
-        package,
+    for (final file in files) ?packages.packageRootOf(p.dirname(file)),
   };
   return roots.whereNot(packages.isResolved).toList()..sort();
 }
@@ -199,16 +196,21 @@ List<String> unresolvedPackages(Iterable<String> files, String root) {
 class UnresolvedPackagesException implements Exception {
   const UnresolvedPackagesException(this.packages);
 
-  /// The paths of the packages, relative to the root and separated by `/`.
-  /// The root itself is `.`.
+  /// The paths of the packages, relative to the scanned root and separated by
+  /// `/`. The scanned root itself is `.`, and a package that the scanned root
+  /// is a directory of is `..`, `../..` and so on.
   final List<String> packages;
 
   String get message {
     final these = pluralWord(packages.length, 'this package', 'these packages');
     final they = pluralWord(packages.length, 'it uses', 'they use');
     final them = pluralWord(packages.length, 'it', 'them');
-    // Excluding the root would leave nothing to scan.
-    final exclude = packages.contains('.')
+    // Excluding the package that the scanned root is in would leave nothing to
+    // scan.
+    final exclude =
+        packages.any(
+          (path) => const {'.', '..'}.contains(path.split('/').first),
+        )
         ? ''
         : '\nTo skip $them instead, use `--exclude`.';
     return '''

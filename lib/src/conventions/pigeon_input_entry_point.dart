@@ -60,7 +60,7 @@ final class PigeonInputEntryPoint extends EntryPoint {
   );
 
   @override
-  PigeonInputEntryPoint _withFiles(List<String> files) => .new(files: files);
+  PigeonInputEntryPoint withFiles(List<String> files) => .new(files: files);
 
   @override
   String get label => 'declarations that Pigeon reads';

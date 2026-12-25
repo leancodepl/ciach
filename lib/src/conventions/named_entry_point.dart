@@ -46,7 +46,7 @@ final class NamedEntryPoint extends EntryPoint {
   String containerReason(String qualified) => 'declares the entry point $name';
 
   @override
-  NamedEntryPoint _withFiles(List<String> files) =>
+  NamedEntryPoint withFiles(List<String> files) =>
       .new(name: name, reason: reason, files: files);
 
   @override

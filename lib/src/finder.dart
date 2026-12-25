@@ -245,7 +245,7 @@ class Ciach {
     final unresolved = unresolvedPackages([
       ...files,
       if (options.includeGlobs.isEmpty) ...discovered.inDotDirs,
-    ], rootPath);
+    ]);
     if (unresolved.isNotEmpty) {
       throw UnresolvedPackagesException([
         for (final package in unresolved) relativePosix(package, rootPath),
