@@ -112,12 +112,12 @@ sealed class EntryPoint {
   /// Throws a [FormatException] if [annotation] is not a class name or
   /// [package] is not a package name. The constructor throws for a glob that
   /// does not parse.
-  // Code that imports ciach can pass `reason`, although no call here does.
-  // ciach:ignore
   factory EntryPoint.annotationFromConfig(
     String annotation, {
     required String package,
     List<String> files = const [],
+    // Code that imports ciach can pass it, although no call here does.
+    // ciach:ignore
     String reason = _configReason,
   }) {
     if (annotation.startsWith('@')) {

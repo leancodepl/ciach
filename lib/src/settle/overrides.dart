@@ -10,11 +10,9 @@ import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/kept_overrides.dart';
 import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/source/directives.dart';
-import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
-import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
@@ -64,11 +62,6 @@ final class OverrideRemovals {
   final bool _skipOverrides;
 
   late final _hierarchies = HierarchyLookup(_client);
-
-  /// The `// ciach:` markers of each file an override lives in.
-  late final _markers = CachedMap<String, IgnoreMarkers>(
-    (path) => .parse(_sources.content(path)),
-  );
 
   static const _unlistedOverrides =
       'Could not find overrides; reported, not removed.';
@@ -285,10 +278,9 @@ final class OverrideRemovals {
       return null;
     }
     final node = found.node;
-    if (_markers[path].keeping(
-          start: node.range.start.line,
-          nameLine: start.line,
-        ) !=
+    if (_sources
+            .ignoreMarkers(path)
+            .keeping(start: node.range.start.line, nameLine: start.line) !=
         null) {
       return null;
     }

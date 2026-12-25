@@ -101,6 +101,9 @@
 - Fix `--remove` deleting used declarations, and those that `// ciach:ignore`
   keeps, after a string such as `'${path.replaceAll(r'\', '/')}'`.
   ([#253](https://github.com/leancodepl/ciach/pull/253))
+- `// ciach:ignore` and `// ciach:ignore-start` keep a parameter that they mark,
+  instead of warning that they keep no declaration.
+  ([#254](https://github.com/leancodepl/ciach/pull/254))
 
 ## 0.8.0
 
