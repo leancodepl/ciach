@@ -61,6 +61,10 @@
 - Fix `--remove` deleting an interface or mixin that connects a class to a
   supertype that is still used, as `Mid` does in `class Mid implements Base {}`.
   ([#243](https://github.com/leancodepl/ciach/pull/243))
+- Fix `--remove` breaking the build by deleting a member that a mixin
+  application class, such as `class A = B with M implements I;`, needs to
+  implement an interface.
+  ([#244](https://github.com/leancodepl/ciach/pull/244))
 
 ## 0.8.0
 
