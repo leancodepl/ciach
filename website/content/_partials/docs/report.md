@@ -164,6 +164,6 @@ This finding is always report-only, because the code that sets the field has to 
 
 If the analysis server fails on a declaration or a file, the run goes on. That code is kept and listed under "Not analyzed" (`problems` in JSON); `-v` adds the stack traces. When the server fails on a type, the members of the type are kept too.
 
-A file that can't be read, for example because of its permissions, is listed under "Not analyzed" as well. In a scan of a pub workspace member, a directory outside that member that can't be listed also appears there. The uses in such files and directories are not counted: code that nothing else uses is reported as unused, and `--remove` deletes it.
+A file that can't be read, for example because of its permissions, is listed under "Not analyzed" as well. In a scan of a pub workspace member or of a directory in a package, a directory outside the scanned path that can't be listed also appears there. The uses in such files and directories are not counted: code that nothing else uses is reported as unused, and `--remove` deletes it.
 
 If the server doesn't answer a request within a minute, ciach stops with an error and removes nothing. This can happen when a file changes during the run.

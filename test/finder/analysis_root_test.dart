@@ -102,6 +102,54 @@ void main() => usedByApp();
     expect(namesOf(result), {'deadEverywhere'});
   });
 
+  test(
+    'a scan of a directory in a package counts the uses in the whole '
+    'package, but reports and removes only what is in the directory',
+    () async {
+      write('pkgs/core/lib/core.dart', '''
+void usedInBin() {}
+void usedInTest() {}
+void usedInExample() {}
+void dead() {}
+''');
+      const main = '''
+import 'package:core/core.dart';
+
+void main() => usedInBin();
+void deadInBin() {}
+''';
+      write('pkgs/core/bin/main.dart', main);
+      write('pkgs/core/test/core_test.dart', '''
+import 'package:core/core.dart';
+
+void main() => usedInTest();
+''');
+      write('pkgs/core/example/main.dart', '''
+import 'package:core/core.dart';
+
+void main() => usedInExample();
+''');
+      final libPath = p.join(corePath, 'lib');
+
+      final result = await Ciach(.new(rootPath: libPath)).run();
+      removeDeclarations(result.unused, libPath);
+
+      expect(
+        {for (final finding in result.unused) (finding.filePath, finding.name)},
+        {('core.dart', 'dead')},
+      );
+      expect(File(p.join(libPath, 'core.dart')).readAsStringSync(), '''
+void usedInBin() {}
+void usedInTest() {}
+void usedInExample() {}
+''');
+      expect(
+        File(p.join(corePath, 'bin', 'main.dart')).readAsStringSync(),
+        main,
+      );
+    },
+  );
+
   test('widening does not scan the sibling package', () async {
     final result = await run(analysisRoot: repo.path);
 
@@ -343,7 +391,7 @@ void main() => print(A());
         expect(
           lines,
           contains(
-            'Analyzing within $workspace: references outside the scanned package count.',
+            'Analyzing within $workspace: references outside the scanned path count.',
           ),
         );
       },

@@ -48,7 +48,8 @@ class FinderOptions {
   /// The directory the analysis server is pointed at, absolute and normalized,
   /// for references outside [rootPath] — a sibling package depending on it by
   /// `path:`. Must contain [rootPath]; `null` (the default) means the root of
-  /// the pub workspace for a workspace member, and [rootPath] otherwise.
+  /// the package that [rootPath] is in, or, for a pub workspace member, the root
+  /// of the workspace. Outside any package, it means [rootPath].
   ///
   /// Only reference counting widens: candidates, reported paths and the
   /// include/exclude globs stay on [rootPath].

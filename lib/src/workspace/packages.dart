@@ -164,13 +164,17 @@ final class PackageResolver {
 
 /// The directory to count references in when a scan of [rootPath] names no
 /// analysis root: the root of the pub workspace whose members [rootPath] holds
-/// or is part of, or [rootPath] itself. [rootPath] is absolute and normalized.
+/// or is part of, or else the root of the package that [rootPath] is in, or
+/// [rootPath] itself when it is in no package. [rootPath] is absolute and
+/// normalized.
 String defaultAnalysisRoot(String rootPath) {
   final packages = PackageResolver();
+  final package = packages.packageRootOf(rootPath);
   return commonAncestor([
     rootPath,
+    ?package,
     for (final package in {
-      ?packages.packageRootOf(rootPath),
+      ?package,
       for (final file in filesUnder(.new(rootPath)))
         if (p.basename(file) == 'pubspec.yaml') p.dirname(file),
     })

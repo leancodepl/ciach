@@ -113,10 +113,12 @@ workspace: [inner]
       write('pkgs/new/pubspec.yaml', 'name: new\nresolution: workspace\n');
       // A package that the workspace's config lists, but no member.
       write('pkgs/core/pubspec.yaml', 'name: core\n');
+      write('pkgs/core/lib/src/core.dart', '');
+      write('pkgs/app/example/lib/example.dart', '');
     });
 
     test('is the root of the outermost workspace for its members and the '
-        'directories in and above them, and the scanned path otherwise', () {
+        'directories in and above them, and the package root otherwise', () {
       const expected = {
         '.': '.',
         'pkgs/app': '.',
@@ -127,6 +129,8 @@ workspace: [inner]
         'pkgs/app/example': 'pkgs/app/example',
         'pkgs/new': 'pkgs/new',
         'pkgs/core': 'pkgs/core',
+        'pkgs/core/lib/src': 'pkgs/core',
+        'pkgs/app/example/lib': 'pkgs/app/example',
       };
 
       expect({
@@ -136,6 +140,16 @@ workspace: [inner]
             from: root.path,
           ),
       }, expected);
+    });
+
+    test('is the scanned path for a directory that is in no package', () {
+      final outside = Directory.systemTemp.createTempSync('ciach_no_package_');
+      addTearDown(() => outside.deleteSync(recursive: true));
+      File(p.join(outside.path, 'a', 'pubspec.yaml'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: a\n');
+
+      expect(defaultAnalysisRoot(outside.path), outside.path);
     });
 
     test(
