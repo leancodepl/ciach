@@ -242,7 +242,7 @@ final _identifier = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*');
 
 final _partOf = RegExp(r'^of\b');
 
-/// The parenthesized condition of an `if` clause.
 final _deferred = RegExp(r'\bdeferred\s+as\b');
 
+/// The parenthesized condition of an `if` clause.
 final _condition = RegExp(r'\bif\s*\([^)]*\)');
