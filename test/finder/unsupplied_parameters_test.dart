@@ -99,6 +99,131 @@ void main() => called();
     );
   });
 
+  test('reads the calls inside an interpolated string', () async {
+    expect(
+      await unsuppliedIn({
+        'lib/a.dart': r'''
+String only({int len = 1}) => '$len';
+String empty({int len = 1}) => '$len';
+String first(String x, {int len = 1, int max = 1}) => '$x$len$max';
+String last(String x, {int len = 1, int max = 1}) => '$x$len$max';
+String outer(String x, {int len = 1}) => '$x$len';
+String inner({int len = 1, int max = 1}) => '$len$max';
+String positional(String x, [int len = 1, int max = 1]) => '$x$len$max';
+String multiline({int len = 1, int max = 1}) => '$len$max';
+String adjacent({int len = 1, int max = 1}) => '$len$max';
+String brackets(List<int> x, {int len = 1, int max = 1}) => '$x$len$max';
+String closure(void Function() x, {int len = 1}) => '$x$len';
+String getter({int len = 1}) => '$len';
+String get text => getter();
+''',
+        'bin/main.dart': r'''
+import 'package:unsupplied/a.dart';
+
+void main() {
+  print('${only(len: 2)}');
+  print('${empty()} ${text} $text len: 2');
+  print('${first(len: 2, 'x')}');
+  print("${last('x', max: 2)}");
+  print('${outer('${inner(len: 2)}')}');
+  print('a ${positional('x', 2)} b');
+  print("""
+${multiline(
+    len: 2,
+  )}
+max: 2
+""");
+  print('a' 'b ${adjacent(len: 2)}' r'${adjacent(max: 2)}');
+  print('${brackets([], len: 2)}');
+  print('${closure(() {})}');
+}
+''',
+      }),
+      {
+        'empty.len',
+        'first.max',
+        'last.len',
+        'outer.len',
+        'inner.max',
+        'positional.max',
+        'multiline.max',
+        'adjacent.max',
+        'brackets.max',
+        'closure.len',
+        'getter.len',
+      },
+    );
+  });
+
+  test(
+    'reads the names of the arguments next to a comment, an empty literal or a function',
+    () async {
+      expect(
+        await unsuppliedIn({
+          'lib/a.dart': '''
+void line({int a = 1, int never = 1}) => print(a + never);
+void block({int a = 1, int never = 1}) => print(a + never);
+void doc({int a = 1, int never = 1}) => print(a + never);
+void beforeColon({int a = 1, int never = 1}) => print(a + never);
+void onlyComment({int never = 1}) => print(never);
+void list(List<int> x, {int a = 1, int never = 1}) => print([x, a, never]);
+void map(Map<int, int> x, {int a = 1, int never = 1}) => print([x, a, never]);
+void record(() x, {int a = 1, int never = 1}) => print([x, a, never]);
+void function(void Function() x, {int a = 1, int never = 1}) =>
+    print([x, a, never]);
+void namedEmpty({List<int> a = const [1], int never = 1}) => print([a, never]);
+void nested(Object x, {int a = 1}) => print([x, a]);
+int inner({int a = 1}) => a;
+void field(({int a}) x, {int a = 1}) => print([x, a]);
+void positional(List<int> x, [int a = 1]) => print([x, a]);
+void mixed(List<int> x, {int never = 1}) => print([x, never]);
+''',
+          'bin/main.dart': '''
+import 'package:unsupplied/a.dart';
+
+void main() {
+  line(
+    // never: 2, (
+    a: 2, // never: 3
+  );
+  block(/* never: 2, ) */ a: 2 /* , never: 3 */);
+  doc(
+    /// The [never] of `doc(never: 2)`.
+    a: 2,
+  );
+  beforeColon(a /* never: */ : /* , */ 2);
+  onlyComment(/* never: 2 */);
+  list([], a: 2);
+  map({}, a: 2);
+  record((), a: 2);
+  function(() {}, a: 2);
+  namedEmpty(a: []);
+  nested([inner(a: 2) /* a: 2 */]);
+  field((a: 2) /* a: 2 */);
+  positional([]);
+  mixed([]);
+}
+''',
+        }),
+        {
+          'line.never',
+          'block.never',
+          'doc.never',
+          'beforeColon.never',
+          'onlyComment.never',
+          'list.never',
+          'map.never',
+          'record.never',
+          'function.never',
+          'namedEmpty.never',
+          'nested.a',
+          'field.a',
+          'mixed.never',
+        },
+      );
+    },
+  );
+
   test('counts a call through `dynamic` in another file', () async {
     expect(
       await unsuppliedIn({
