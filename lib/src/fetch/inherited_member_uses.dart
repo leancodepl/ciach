@@ -31,10 +31,10 @@ const _lookupFailed =
 /// Returns the uses of the members that a subtype inherits along with each of
 /// [members], which belong to classes and mixins.
 ///
-/// A member is left out when a request fails, and when one of those members
-/// isn't [isChecked], such as `FormatException.message` from the SDK. ciach
-/// doesn't remove that member, so a class may still need the member from
-/// [members] to implement it.
+/// A member is left out when a request fails, when the supertypes of a subtype
+/// are unknown, and when one of those members isn't [isChecked], such as
+/// `FormatException.message` from the SDK. ciach doesn't remove that member, so
+/// a class may still need the member from [members] to implement it.
 Future<Map<Candidate, List<Location>>> findInheritedMemberUses({
   required LspClient client,
   required HierarchyLookup lookup,
@@ -72,7 +72,7 @@ Future<List<Location>?> _usesOf(
       ),
       .of(member.symbol),
     );
-    if (!inherited.every(isChecked)) {
+    if (inherited == null || !inherited.every(isChecked)) {
       return null;
     }
     return [for (final other in inherited) ...await referencesOf[other]];

@@ -646,6 +646,17 @@ class LspClient {
     return result ?? const [];
   }
 
+  /// The direct subtypes of [item], via `typeHierarchy/subtypes`.
+  Future<List<lsp.TypeHierarchyItem>> subtypes(
+    lsp.TypeHierarchyItem item,
+  ) async {
+    final result = await _guard(
+      lsp.RequestMethod.subtypes.value,
+      () => _client.server.typeHierarchy.subtypes(.new(item: item)),
+    );
+    return result ?? const [];
+  }
+
   /// Returns every supertype of [item], the direct and the indirect ones.
   /// They are requested once for each type, until [didOpen] or [didChange]
   /// gives a document new content.
