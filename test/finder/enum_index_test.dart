@@ -18,13 +18,10 @@ void main() {
   /// Scans a package with [files], and returns the names of the enum values
   /// that `--remove` leaves because of an `index`, and of those that it removes.
   Future<({Set<String> blocked, Set<String> removed})> scan(
-    Map<String, String> files, {
-    bool transitive = false,
-  }) async {
+    Map<String, String> files,
+  ) async {
     final package = writeTempPackage('pkg', files);
-    final result = await Ciach(
-      .new(rootPath: package.path, transitive: transitive),
-    ).run();
+    final result = await Ciach(.new(rootPath: package.path)).run();
     final values = result.unused.where((finding) => finding.isEnumValue);
     return (
       blocked: {
@@ -140,6 +137,41 @@ void main() => print([A.used, B.used]);
       });
     }
   });
+
+  test(
+    'what only a blocked value uses stays, and what only a removed value uses goes',
+    () async {
+      final package = writeTempPackage('pkg', const {
+        'lib/enums.dart': '''
+const usedByBlocked = 1;
+const usedByRemoved = 2;
+
+enum A {
+  dead(usedByBlocked),
+  used(0),
+  last(usedByRemoved);
+
+  const A(this.value);
+
+  final int value;
+}
+''',
+        'bin/main.dart': '''
+import 'package:pkg/enums.dart';
+
+void main() => print([A.used.index, A.used.value]);
+''',
+      });
+      final result = await Ciach(
+        .new(rootPath: package.path, transitive: true),
+      ).run();
+      expect(result.unused.map((finding) => finding.qualifiedName), [
+        'usedByRemoved',
+        'A.dead',
+        'A.last',
+      ]);
+    },
+  );
 
   test(
     'an `index` that an interface declares counts for the enums that implement it',
