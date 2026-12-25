@@ -4,16 +4,15 @@
  */
 
 /// Tells the references that set a field, or copy it into the same field, from
-/// the ones that read it, by the server's semantic tokens and the parsed
-/// files cached in [SourceIndex].
+/// the ones that read it, by the server's semantic tokens and the code
+/// cached in [SourceIndex].
 library;
 
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/token.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/member_access.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/util/extensions.dart';
+import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 extension FieldReferences on SourceIndex {
@@ -27,15 +26,9 @@ extension FieldReferences on SourceIndex {
     if (_tokenAt(ref)?.type != 'property') {
       return false;
     }
-    final next = _offsetOf(ref)?.let(_syntaxOf(ref).tokenAt)?.next?.type;
+    final next = tokenAtRef(ref)?.next;
     return next != null &&
-        (_isAssignment(next) ||
-            const {
-              TokenType.COMMA,
-              TokenType.CLOSE_PAREN,
-              TokenType.SEMICOLON,
-              TokenType.COLON,
-            }.contains(next));
+        (next.isAny(_assignments) || next.isAny(const {',', ')', ';', ':'}));
   }
 
   /// Whether [ref], a reference to a field `x`, only sets it: `this.x` and
@@ -61,24 +54,17 @@ extension FieldReferences on SourceIndex {
       for (final setter in setters)
         if (setter.uri == ref.uri) ?_offsetOf(setter),
     };
-    var node = _nodeAt(ref);
-    while (node != null) {
-      if (_isValueOfSetter(node, setterOffsets)) {
-        return true;
-      }
-      node = _passesOnValue(node) ? node.parent : null;
-    }
-    return false;
+    final name = tokenAtRef(ref);
+    final operator = name?.previousSiblings.firstWhereOrNull(
+      (token) =>
+          token.isAny(const {':', '='}) &&
+          setterOffsets.contains(token.previous?.offset),
+    );
+    return operator != null && _isPassedOnBy(_valueAfter(operator), name!);
   }
-
-  CompilationUnit _syntaxOf(Location ref) =>
-      syntax(SourceIndex.pathOf(ref.uri));
 
   int? _offsetOf(Location ref) =>
       offsetOf(SourceIndex.pathOf(ref.uri), ref.range.start);
-
-  AstNode? _nodeAt(Location ref) =>
-      _offsetOf(ref)?.let((offset) => _syntaxOf(ref).nodeAt(offset));
 
   SemanticToken? _tokenAt(Location ref) =>
       semanticTokens(SourceIndex.pathOf(ref.uri))?.startingAt(ref.range.start);
@@ -97,58 +83,89 @@ extension FieldReferences on SourceIndex {
   };
 
   bool _isAssignmentStatement(Location ref) {
-    final name = _nodeAt(ref);
-    // All of `a.x` in `a.x = 1`.
-    final target = switch (name?.parent) {
-      final PrefixedIdentifier access when access.identifier == name => access,
-      final PropertyAccess access when access.propertyName == name => access,
-      _ => name,
-    };
-    final assignment = target?.parent;
-    final operator = switch (assignment) {
-      AssignmentExpression(:final leftHandSide, :final operator)
-          when leftHandSide == target =>
-        operator,
-      PrefixExpression(:final operator) ||
-      PostfixExpression(:final operator) => operator,
-      _ => null,
-    };
-    return operator != null &&
-        _isAssignment(operator.type) &&
-        switch (assignment?.parent) {
-          ExpressionStatement() => true,
-          CascadeExpression(:final target) => target != assignment,
-          _ => false,
-        };
+    final name = tokenAtRef(ref);
+    if (name == null) {
+      return false;
+    }
+    final start = name.accessStart;
+    final before = start.previous;
+    if (name.next?.isAny(_assignments) ?? false) {
+      return (before?.isAny(const {'..', '?..'}) ?? false) ||
+          _startsStatement(start);
+    }
+    return before != null &&
+        before.isAny(const {'++', '--'}) &&
+        name.next?.lexeme == ';' &&
+        _startsStatement(before);
   }
+}
 
-  /// Whether [operator] sets its operand without a condition: `=`, a compound
-  /// assignment other than `??=`, `++` or `--`.
-  static bool _isAssignment(TokenType operator) =>
-      operator.isIncrementOperator ||
-      operator.isAssignmentOperator && operator != .QUESTION_QUESTION_EQ;
+/// The operators that set their operand without a condition: all assignments
+/// except `??=`.
+const _assignments = {
+  ...{'=', '+=', '-=', '*=', '/=', '~/=', '%=', '&=', '|=', '^='},
+  ...{'<<=', '>>=', '>>>=', '++', '--'},
+};
 
-  /// Whether the value of [node]'s parent is the value of [node] or doesn't
-  /// depend on it.
-  static bool _passesOnValue(AstNode node) => switch (node.parent) {
-    PrefixedIdentifier(:final identifier) => identifier == node,
-    PropertyAccess(:final propertyName) => propertyName == node,
-    BinaryExpression(
-      operator: Token(type: .QUESTION_QUESTION),
-      :final rightOperand,
-    ) =>
-      rightOperand == node,
-    ConditionalExpression(:final condition) => condition != node,
-    _ => false,
-  };
+/// Whether an expression statement starts with [token]: it is the first one
+/// after another statement or a condition, and a `;` ends it.
+bool _startsStatement(Token token) =>
+    switch (token.previous) {
+      null => false,
+      Token(lexeme: '{' || '}' || ';' || 'else' || 'do') => true,
+      // `if (a) x = 1;`
+      Token(lexeme: ')', partner: Token(:final previous?)) => previous.isAny(
+        const {'if', 'for', 'while'},
+      ),
+      // `case 1: x = 1;`, unlike `a ? b : x = 1;`
+      Token(lexeme: ':') && final colon =>
+        colon.previousSiblings
+                .firstWhereOrNull(
+                  (token) =>
+                      token.isAny(const {'case', 'default', '?', ';', '}'}),
+                )
+                ?.isAny(const {'case', 'default'}) ??
+            false,
+      _ => false,
+    } &&
+    token.siblings.any((token) => token.lexeme == ';');
 
-  /// Whether [node] is all of the value that one of the names at
-  /// [setterOffsets] is set to: by the argument `x: value`, or by the
-  /// assignment `x = value`.
-  static bool _isValueOfSetter(AstNode node, Set<int> setterOffsets) {
-    final operator = node.beginToken.previous;
-    return node.end == node.parent?.end &&
-        (operator?.type == .COLON || operator?.type == .EQ) &&
-        setterOffsets.contains(operator?.previous?.offset);
+/// The tokens of the value after [operator], without those in brackets.
+List<Token> _valueAfter(Token operator) => [
+  ...?operator.sibling?.siblings.takeWhile(
+    (token) => !token.isAny(const {',', ';', '{'}),
+  ),
+];
+
+/// Whether [value] is the member access that ends with [name], or an expression
+/// that can have its value unchanged: the right operand of `??`, or a branch of
+/// a conditional expression.
+bool _isPassedOnBy(List<Token> value, Token name) {
+  final question = value.indexWhere((token) => token.lexeme == '?');
+  if (question != -1) {
+    final colon = _colonOf(value, question);
+    return colon != -1 &&
+        (_isPassedOnBy(value.sublist(question + 1, colon), name) ||
+            _isPassedOnBy(value.sublist(colon + 1), name));
   }
+  final operand = value.sublist(
+    value.lastIndexWhere((token) => token.lexeme == '??') + 1,
+  );
+  return operand.firstOrNull == name.accessStart && operand.last == name;
+}
+
+/// The index in [value] of the `:` that belongs to the `?` at [question], or -1.
+int _colonOf(List<Token> value, int question) {
+  var depth = 0;
+  for (var i = question; i < value.length; i++) {
+    depth += switch (value[i].lexeme) {
+      '?' => 1,
+      ':' => -1,
+      _ => 0,
+    };
+    if (depth == 0) {
+      return i;
+    }
+  }
+  return -1;
 }

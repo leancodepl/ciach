@@ -1,36 +1,58 @@
-import 'package:analyzer/dart/ast/ast.dart' hide Directive;
-import 'package:analyzer/dart/ast/ast.dart' as ast show Directive;
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 
 /// A `library`, `import`, `export`, `part` or `part of` directive.
-extension type Directive(ast.Directive _node) {
+extension type Directive._(DeclarationTokens _declaration) {
   /// The directives of the file with [content]. Offsets index [content].
-  static Iterable<Directive> allIn(String content) =>
-      parseDart(content).unit.directives.map(Directive.new);
+  static Iterable<Directive> allIn(String content) => amongTokens(.of(content));
+
+  /// The directives at the start of [tokens].
+  static Iterable<Directive> amongTokens(DartTokens tokens) =>
+      DeclarationTokens.from(
+        tokens.all.firstOrNull,
+      ).map(Directive._).takeWhile((directive) => directive._isDirective);
 
   /// The `import` directives of the file with [content].
   static Iterable<Directive> importsIn(String content) =>
       allIn(content).where((directive) => directive.isImport);
 
-  bool get isImport => _node is ImportDirective;
+  Token get _keyword => afterMetadata(_declaration.range.first);
 
-  bool get isExport => _node is ExportDirective;
+  Iterable<Token> get _tokens =>
+      TokenRange(_keyword, _declaration.range.last).tokens;
 
-  bool get isPart => _node is PartDirective;
+  /// Whether this is one, unlike a declaration such as `part() {}`.
+  bool get _isDirective => switch (_keyword.lexeme) {
+    'import' || 'export' => _keyword.next?.kind == .string,
+    'part' => _keyword.next?.kind == .string || isPartOf,
+    'library' =>
+      (_keyword.next?.isWord ?? false) || _keyword.next?.lexeme == ';',
+    _ => false,
+  };
 
-  bool get isPartOf => _node is PartOfDirective;
+  /// Whether a `;` ends it.
+  bool get _isComplete => _declaration.range.last.lexeme == ';';
+
+  bool get isImport => _keyword.lexeme == 'import';
+
+  bool get isExport => _keyword.lexeme == 'export';
+
+  bool get isPart => _keyword.lexeme == 'part' && !isPartOf;
+
+  bool get isPartOf =>
+      _keyword.lexeme == 'part' && _keyword.next?.lexeme == 'of';
 
   /// Whether annotations, which a tool may read, come before [start].
-  bool get isAnnotated => _node.metadata.isNotEmpty;
+  bool get isAnnotated => _keyword != _declaration.range.first;
 
   /// Where the keyword starts.
-  int get start => _node.firstTokenAfterCommentAndMetadata.offset;
+  int get start => _keyword.offset;
 
-  int get end => _node.end;
+  int get end => _declaration.range.last.end;
 
   /// Whether the file that holds it is needed even when it has no
   /// declarations: other files use code through an `export` or a `part`, and a
@@ -39,50 +61,47 @@ extension type Directive(ast.Directive _node) {
 
   /// Whether it is an `import … deferred as …`, whose prefix has uses that name
   /// no declaration, such as `prefix.loadLibrary()`.
-  bool get isDeferred => switch (_node) {
-    ImportDirective(:final deferredKeyword) => deferredKeyword != null,
-    _ => false,
-  };
+  bool get isDeferred => _keywords.any((token) => token.lexeme == 'deferred');
 
   /// Whether it has an `if (…)` clause.
-  bool get isConditional => switch (_node) {
-    NamespaceDirective(:final configurations) => configurations.isNotEmpty,
-    _ => false,
-  };
+  bool get isConditional => _keywords.any((token) => token.lexeme == 'if');
 
   /// The URIs it names, the default one first.
   List<String> get uris => [
-    ?switch (_node) {
-      UriBasedDirective(:final uri) => uri,
-      PartOfDirective(:final uri) => uri,
-      _ => null,
-    }?.stringValue,
-    if (_node case NamespaceDirective(:final configurations))
-      for (final configuration in configurations)
-        ?configuration.uri.stringValue,
+    for (final part in _tokens)
+      // Adjacent strings are one URI, and a condition can compare with a
+      // string in its brackets.
+      if (part.kind == .string && part.previous?.kind != .string)
+        ?_uriFrom(part),
   ];
+
+  static String? _uriFrom(Token first) {
+    final parts = [
+      for (final part in first.siblings.takeWhile((t) => t.kind == .string))
+        part.stringValue,
+    ];
+    return parts.contains(null) ? null : parts.join();
+  }
 
   /// The names that its `show` clauses let through, or `null` when it has
   /// none.
-  Set<String>? get shown => _combinators
-      .whereType<ShowCombinator>()
-      .map((clause) => _namesOf(clause.shownNames))
-      .fold(null, (shown, names) => shown?.intersection(names) ?? names);
+  Set<String>? get shown => _namesAfter(
+    'show',
+  ).fold(null, (shown, names) => shown?.intersection(names) ?? names);
 
   /// The names that its `hide` clauses leave out.
-  Set<String> get hidden => {
-    for (final clause in _combinators.whereType<HideCombinator>())
-      ..._namesOf(clause.hiddenNames),
-  };
+  Set<String> get hidden => {..._namesAfter('hide').flattened};
 
-  Iterable<Combinator> get _combinators => switch (_node) {
-    NamespaceDirective(:final combinators) => combinators,
-    _ => const [],
-  };
+  /// The words after its URIs, without the prefix.
+  Iterable<Token> get _keywords =>
+      _tokens.where((token) => token.isWord && token.previous?.lexeme != 'as');
 
-  static Set<String> _namesOf(Iterable<SimpleIdentifier> identifiers) => {
-    for (final identifier in identifiers) identifier.name,
-  };
+  /// The names in each clause that starts with [keyword].
+  Iterable<Set<String>> _namesAfter(String keyword) => [
+    for (final token in _keywords)
+      if (token.lexeme == keyword && token.previous?.lexeme != ',')
+        {for (final name in splitAtCommas(token.next)) name.first.lexeme},
+  ];
 
   /// The files it names, written in [from], as absolute paths. URIs of other
   /// schemes and unknown packages are left out.
@@ -129,8 +148,10 @@ Iterable<Directive> _directivesOf(String path) =>
 /// `part of` directives without annotations. Any other directive counts as
 /// content, and so that no code is lost, a syntax error does too.
 bool isDirectiveOnly(String content) {
-  final result = parseDart(content);
-  return result.errors.isEmpty &&
-      result.unit.declarations.isEmpty &&
-      result.unit.directives.map(Directive.new).none((d) => d.keepsFile);
+  final tokens = DartTokens.of(content);
+  final directives = Directive.amongTokens(tokens).toList();
+  return tokens.isBalanced &&
+      directives.none((directive) => directive.keepsFile) &&
+      directives.every((directive) => directive._isComplete) &&
+      (directives.lastOrNull?.end ?? 0) >= (tokens.all.lastOrNull?.end ?? 0);
 }

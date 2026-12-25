@@ -4,38 +4,57 @@
  *   harness: Claude Code
  */
 
-import 'package:analyzer/dart/ast/ast.dart' hide Directive;
-import 'package:analyzer/dart/ast/doc_comment.dart' as doc show DocImport;
-import 'package:analyzer/dart/ast/token.dart';
-import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/directives.dart';
 
 /// A `@docImport` in a doc comment.
 final class DocImport {
-  DocImport._(this._comment, doc.DocImport import)
-    : directive = .new(import.import),
-      _line = _comment.tokens.indexWhere(
-        (line) => line.offset <= import.offset && import.offset < line.end,
-      );
+  DocImport._(this._comment, this._line, this.directive);
 
   /// The doc imports of the file with [content]. Offsets index [content].
   static List<DocImport> allIn(String content) {
-    if (!content.contains('@docImport')) {
+    if (!content.contains(_tag)) {
       return const [];
     }
-    final comments = _DocComments();
-    parseDart(content).unit.accept(comments);
+    final tokens = DartTokens.of(content);
     return [
-      for (final comment in comments.found)
-        for (final import in comment.docImports) ._(comment, import),
+      for (final (comments, token) in [
+        for (final token in tokens.all) (token.comments, token),
+        (tokens.trailingComments, null),
+      ])
+        ..._importsIn(content, (
+          lines: comments.where(_isDocComment).toList(),
+          token: token,
+        )),
     ];
   }
 
-  final Comment _comment;
+  static Iterable<DocImport> _importsIn(
+    String content,
+    _DocComment comment,
+  ) sync* {
+    for (final (i, (:offset, :text)) in comment.lines.indexed) {
+      for (final match in _tagAtLineStart.allMatches(text)) {
+        // The text after the tag reads like an `import`: `'a.dart' as a;`.
+        final start = offset + match.end - 'import'.length;
+        final directive = Directive.amongTokens(
+          .of(
+            content.replaceRange(start, offset + match.end, 'import'),
+            start: start,
+            end: offset + text.length,
+          ),
+        ).firstOrNull;
+        if (directive != null) {
+          yield ._(comment, i, directive);
+        }
+      }
+    }
+  }
 
-  /// The index in the tokens of [_comment] of the one with this import. Each
-  /// `///` line is a token, and a `/** */` comment is one as a whole.
+  final _DocComment _comment;
+
+  /// The index in the lines of [_comment] of the one with this import. A
+  /// `/** */` comment is one line as a whole.
   final int _line;
 
   /// The `import` that it stands for.
@@ -43,39 +62,46 @@ final class DocImport {
 
   /// Whether its line is a `///` comment with nothing else in it.
   bool get isWholeLine {
-    final Token(:lexeme, :offset) = _comment.tokens[_line];
-    return lexeme.startsWith('///') &&
-        lexeme.endsWith(';') &&
-        directive.end == offset + lexeme.length;
+    final (:offset, :text) = _comment.lines[_line];
+    return text.startsWith('///') &&
+        text.endsWith(';') &&
+        directive.end == offset + text.length;
   }
 
   /// The code to remove with this doc import: its line, and a blank `///` line
   /// next to it that would start or end the comment, or follow another blank
   /// one. It also has a `library;` that is left without a doc comment.
   ({int start, int end}) get removedCode {
-    final lines = _comment.tokens;
-    bool isTextAt(int i) => i < lines.length && lines[i].lexeme.trim() != '///';
+    final (:lines, :token) = _comment;
+    bool isTextAt(int i) => i < lines.length && lines[i].text.trim() != '///';
     bool isBlankAt(int i) => i >= 0 && i < lines.length && !isTextAt(i);
-
     final first = isBlankAt(_line - 1) && !isTextAt(_line + 1)
         ? _line - 1
         : _line;
     final last = first == 0 && isBlankAt(_line + 1) ? _line + 1 : _line;
     return (
       start: lines[first].offset,
-      end: switch (_comment.parent) {
-        LibraryDirective(name: null, metadata: [], :final end)
+      end: switch (token) {
+        Token(lexeme: 'library', next: Token(lexeme: ';', :final end))
             when first == 0 && last == lines.length - 1 =>
           end,
-        _ => lines[last].end,
+        _ => lines[last].offset + lines[last].text.length,
       },
     );
   }
 }
 
-final class _DocComments extends RecursiveAstVisitor<void> {
-  final found = <Comment>[];
+/// A doc comment and the token after it. Each `///` line is one of its lines.
+typedef _DocComment = ({List<CommentAt> lines, Token? token});
 
-  @override
-  void visitComment(Comment node) => found.add(node);
-}
+bool _isDocComment(CommentAt comment) =>
+    comment.text.startsWith('///') || comment.text.startsWith('/**');
+
+const _tag = '@docImport';
+
+/// The tag at the start of a line of a comment. Another place in a comment is
+/// text about it.
+final _tagAtLineStart = RegExp(
+  '^(?:\\s*(?:///|/\\*\\*|\\*))?\\s*$_tag',
+  multiLine: true,
+);

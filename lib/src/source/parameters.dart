@@ -12,13 +12,13 @@
 /// reads them.
 library;
 
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/token.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
 
@@ -78,105 +78,109 @@ extension Parameters on SourceIndex {
   /// that of a closure or a function type in it. Returns `null` when it has
   /// none, or when the syntax or the tokens of [path] are unknown.
   ParameterList? parameterListOf(String path, Outline function) {
-    final list = switch (_functionAt(path, function)) {
-      FunctionDeclaration(:final functionExpression) =>
-        functionExpression.parameters,
-      MethodDeclaration(:final parameters) => parameters,
-      ConstructorDeclaration(:final parameters) => parameters,
-      PrimaryConstructorDeclaration(:final formalParameters) =>
-        formalParameters,
-      _ => null,
-    };
-    if (list == null || semanticTokens(path) == null) {
+    final open = _parametersOf(path, function);
+    if (open == null || semanticTokens(path) == null) {
       return null;
     }
+    final list = parameterEntriesOf(path, open);
+    final required = list.group?.first ?? list.entries.length;
+    final isPrimary = _isPrimaryConstructor(function, open);
     return (
-      list: parameterEntriesOf(path, list),
+      list: list,
       parameters: [
-        for (final (i, parameter) in list.parameters.indexed)
-          if (parameter.name case final name?)
+        for (final (i, range) in list.entries.indexed)
+          if (_parameterAt(path, range) case (:final tokens, :final name))
             if (semanticTokenOf(path, name) case final token?)
               .new(
                 token,
                 index: i,
-                kind: _kindOf(parameter, name),
-                isNamed: parameter.isNamed,
-                isOptional: parameter.isOptional,
-                startLine: positionOf(
-                  path,
-                  offsetWithDocComment(_firstTokenOf(parameter, name)),
-                ).line,
+                kind: switch (name.previous) {
+                  Token(lexeme: '.', previous: Token(lexeme: 'super')) =>
+                    .superParameter,
+                  Token(lexeme: '.') => .field,
+                  _
+                      when isPrimary &&
+                          tokens.any(
+                            (token) => token.isAny(const {'var', 'final'}),
+                          ) =>
+                    .field,
+                  _ => .plain,
+                },
+                isNamed: name.opener?.lexeme == '{',
+                isOptional:
+                    i >= required &&
+                    tokens.none((token) => token.lexeme == 'required'),
+                startLine: range.start.line,
               ),
       ],
     );
   }
 
+  /// Returns the tokens and the name of the parameter at [range] in [path], or
+  /// `null` when it has no name, as `int Function()` has none.
+  ({List<Token> tokens, Token name})? _parameterAt(String path, Range range) {
+    final (:start, :end) = offsetsOf(path, range)!;
+    final first = afterMetadata(tokens(path).from(start)!);
+    final parameter = first.siblings
+        .takeWhile((token) => token.offset < end && token.lexeme != '=')
+        .toList();
+    var last = parameter.last;
+    // `int f(int)` declares a parameter `f` that is a function.
+    if (last.lexeme == '?') {
+      last = last.previous!;
+    }
+    if (last.lexeme == ')') {
+      last = last.partner!.previous!;
+    }
+    if (last.lexeme == '>') {
+      last = last.partner!.previous!;
+    }
+    return last.isWord && last.lexeme != 'Function'
+        ? (tokens: parameter, name: last)
+        : null;
+  }
+
   /// Whether [function] in [path] runs code that could read its parameters: it
   /// has a body, or it is a constructor, whose initializers can read them. A
   /// redirecting factory and an `external` constructor run none.
-  bool canReadParameters(String path, Outline function) => switch (_functionAt(
-    path,
-    function,
-  )) {
-    FunctionDeclaration(functionExpression: FunctionExpression(:final body)) ||
-    MethodDeclaration(:final body) => body is! EmptyFunctionBody,
-    ConstructorDeclaration(
-      :final externalKeyword,
-      :final redirectedConstructor,
-    ) =>
-      externalKeyword == null && redirectedConstructor == null,
-    PrimaryConstructorDeclaration() => true,
-    _ => false,
-  };
-
-  /// The declaration of [function] in [path].
-  AstNode? _functionAt(String path, Outline function) =>
-      nodeAt(
-        path,
-        // `factory() => …` has no name.
-        function.element.range?.start ?? function.codeRange.start,
-      )?.thisOrAncestorMatching(
-        (node) =>
-            node is FunctionDeclaration ||
-            node is MethodDeclaration ||
-            node is ConstructorDeclaration ||
-            node is PrimaryConstructorDeclaration,
-      );
-
-  /// The kind of [parameter], which [name] names. The classes for the forms of
-  /// a parameter differ between the supported versions of the analyzer, so this
-  /// reads the tokens.
-  static ParameterKind _kindOf(FormalParameter parameter, Token name) =>
-      switch (name.previous) {
-        Token(type: .PERIOD, previous: Token(keyword: .SUPER)) =>
-          .superParameter,
-        Token(type: .PERIOD) => .field,
-        _ when _isDeclaring(parameter, name) => .field,
-        _ => .plain,
-      };
-
-  /// Whether [parameter], which [name] names, declares a field: `var` or
-  /// `final` stands before its type in a primary constructor.
-  static bool _isDeclaring(FormalParameter parameter, Token name) {
-    if (parameter.thisOrAncestorOfType<PrimaryConstructorDeclaration>() ==
-        null) {
+  bool canReadParameters(String path, Outline function) {
+    final open = _parametersOf(path, function);
+    if (open == null) {
       return false;
     }
-    var token =
-        parameter.metadata.endToken?.next ?? _firstTokenOf(parameter, name);
-    while (token.keyword == .REQUIRED || token.keyword == .COVARIANT) {
-      token = token.next!;
+    if (_isPrimaryConstructor(function, open)) {
+      return true;
     }
-    return token.keyword == .VAR || token.keyword == .FINAL;
+    final declaration = declarationOf(path, open);
+    return !declaration.hasInHeader('external') &&
+        !declaration.isRedirectingFactory &&
+        (function.element.kind == .constructor ||
+            declaration.headerEnd?.lexeme != ';');
   }
 
-  /// The first token of [parameter] after its doc comment. [name] is its name.
-  static Token _firstTokenOf(FormalParameter parameter, Token name) {
-    var token = name;
-    while (token.previous!.offset >= parameter.offset) {
-      token = token.previous!;
+  /// Whether [function], whose parameter list starts with [open], is a primary
+  /// constructor.
+  static bool _isPrimaryConstructor(Outline function, Token open) =>
+      function.element.kind == .constructor && isInTypeHeader(open);
+
+  /// The `(` of the parameter list that [function] in [path] declares.
+  Token? _parametersOf(String path, Outline function) {
+    final name = tokenAt(
+      path,
+      // `factory() => …` has no name.
+      function.element.range?.start ?? function.codeRange.start,
+    );
+    if (name == null) {
+      return null;
     }
-    return token;
+    // `operator <(…)` has an operator in place of a name.
+    var token = name.lexeme == 'operator' ? name.next?.sibling : name.sibling;
+    while (token != null &&
+        token.lexeme != '(' &&
+        !token.isAny(const {'=>', '{', ';'})) {
+      token = token.lexeme == '<' ? token.partner?.next : token.sibling;
+    }
+    return token?.lexeme == '(' ? token : null;
   }
 
   /// Whether [scope] in [path] reads [parameter] after declaring it. A
@@ -204,20 +208,49 @@ extension Parameters on SourceIndex {
   /// `super(…)` call, as in `super(key: key)`, which passes the value on as
   /// `super.key` does. Also true when the syntax of [path] is unknown.
   bool isPassedToSuper(String path, SemanticToken read) {
-    final value = nodeAt(path, read.start);
-    final list = switch (value?.parent) {
-      final namedArgument? when labelOf(namedArgument) != null =>
-        namedArgument.parent,
-      final parent => parent,
-    };
-    return value == null ||
-        list is ArgumentList && list.parent is SuperConstructorInvocation;
+    final value = tokenAt(path, read.start);
+    if (value == null) {
+      return true;
+    }
+    final hasLabel = value.previous?.lexeme == ':';
+    final start = hasLabel ? value.previous!.previous! : value;
+    final call = value.opener;
+    return call?.lexeme == '(' &&
+        start.previous!.isAny(const {'(', ','}) &&
+        value.next!.isAny(const {')', ','}) &&
+        switch (call!.previous) {
+          Token(lexeme: 'super') => true,
+          Token(previous: Token(lexeme: '.', previous: Token(:final lexeme))) =>
+            lexeme == 'super' && isConstructorInitializer(path, call),
+          _ => false,
+        };
   }
 
   /// Whether [loc] is the name of a `super.x` parameter, also when the syntax
   /// of its file is unknown.
-  bool isSuperParameter(Location loc) => switch (nodeAtRef(loc)) {
-    null || SuperFormalParameter() => true,
-    _ => false,
-  };
+  bool isSuperParameter(Location loc) {
+    final name = tokenAtRef(loc);
+    if (name == null) {
+      return hasUnknownSyntax(loc);
+    }
+    if (name.previous?.lexeme != '.' ||
+        name.previous?.previous?.lexeme != 'super') {
+      return false;
+    }
+    final opener = name.opener;
+    final list = opener?.lexeme == '(' ? opener : opener?.opener;
+    return list != null &&
+        list.lexeme == '(' &&
+        list.opener?.opener == null &&
+        declarationOf(SourceIndex.pathOf(loc.uri), list).header.contains(list);
+  }
+
+  /// Whether [token] in [path] is in the initializers of a constructor, not in
+  /// brackets there.
+  bool isConstructorInitializer(String path, Token token) =>
+      token.opener?.opener == null &&
+      declarationOf(path, token).headerEnd?.let(
+            (end) => end.lexeme == ':' && end.offset < token.offset,
+          ) ==
+          true;
 }

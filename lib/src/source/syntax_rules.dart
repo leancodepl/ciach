@@ -8,31 +8,30 @@
  *     - mark-ai-provenance
  */
 
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/token.dart';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/constructor_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
+import 'package:ciach/src/source/patterns.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Location, Position, Range;
 
-/// Structural checks over a declaration or a reference, read from the parsed
-/// files and the server's semantic tokens cached in [SourceIndex]. When a check
+/// Structural checks over a declaration or a reference, read from the code
+/// and the server's semantic tokens cached in [SourceIndex]. When a check
 /// cannot confirm a shape, it answers in the direction that keeps code.
 extension StructuralChecks on SourceIndex {
   /// Whether [ctor] is a redirecting factory, `factory X(..) = Target;`. Also
   /// true when its syntax is unknown.
   bool isRedirectingFactory(Candidate ctor) =>
-      nodeAt(ctor.path, ctor.symbol.selectionRange.start)?.let(
-        (node) =>
-            node
-                .thisOrAncestorOfType<ConstructorDeclaration>()
-                ?.redirectedConstructor !=
-            null,
-      ) ??
+      tokenAt(
+        ctor.path,
+        ctor.symbol.selectionRange.start,
+      )?.let((name) => declarationOf(ctor.path, name).isRedirectingFactory) ??
       true;
 
   /// Whether [symbol] in [path] is a static member.
@@ -57,20 +56,15 @@ extension StructuralChecks on SourceIndex {
   /// code or JavaScript can read it. Also true when its syntax is unknown, so
   /// that a field that may be `external` isn't reported.
   bool isExternalField(Candidate field) =>
-      nodeAt(field.path, field.symbol.selectionRange.start)?.let(
-        (node) =>
-            node.thisOrAncestorOfType<FieldDeclaration>()?.externalKeyword !=
-            null,
+      tokenAt(field.path, field.symbol.selectionRange.start)?.let(
+        (name) => declarationOf(field.path, name).hasInHeader('external'),
       ) ??
       true;
 
   /// Whether [ref] is in an annotation, as its name or in its arguments. Also
   /// true when the syntax of its file is unknown.
   bool isInAnnotation(Location ref) =>
-      nodeAtRef(
-        ref,
-      )?.let((node) => node.thisOrAncestorOfType<Annotation>() != null) ??
-      true;
+      tokenAtRef(ref)?.let(_isInAnnotation) ?? hasUnknownSyntax(ref);
 
   /// Whether [candidate] is declared in its type's header: a primary
   /// constructor (`class const Point._(…)`) or a declaring parameter
@@ -92,7 +86,7 @@ extension StructuralChecks on SourceIndex {
   /// the type that declares it rather than in its body. Also true when its
   /// syntax is unknown.
   bool isNameInTypeHeader(String path, Position position) =>
-      nodeAt(path, position)?.thisOrAncestorOfType<ClassMember>() == null;
+      tokenAt(path, position)?.let(isInTypeHeader) ?? true;
 
   /// Whether [classCandidate] declares at least one `final` *instance* field
   /// (not `static`). Such a field relies on a constructor to be initialized, so
@@ -166,65 +160,95 @@ extension StructuralChecks on SourceIndex {
   bool enumIteratesOwnValues(Candidate enumCandidate) {
     final path = enumCandidate.path;
     final range = enumCandidate.outline.codeRange;
-    return semanticTokens(path)
-            ?.between(range.start, range.end)
-            .where((t) => t.type == 'property' && t.text == 'values')
-            .any(
-              (t) =>
-                  nodeAt(path, t.start)?.beginToken.previous?.let(
-                    (previous) => !const {
-                      TokenType.PERIOD,
-                      TokenType.QUESTION_PERIOD,
-                      TokenType.PERIOD_PERIOD,
-                      TokenType.QUESTION_PERIOD_PERIOD,
-                    }.contains(previous.type),
-                  ) ??
-                  true,
-            ) ??
+    bool isMemberOfValue(SemanticToken name) =>
+        tokenAt(
+          path,
+          name.start,
+        )?.previous?.isAny(const {'.', '?.', '..', '?..'}) ??
         false;
+    final values = semanticTokens(path)
+        ?.between(range.start, range.end)
+        .where((t) => t.type == 'property' && t.text == 'values');
+    return !(values?.every(isMemberOfValue) ?? true);
   }
 
   /// Whether reference [loc] is an enum name followed by `.values`. Also true
   /// when the syntax of its file is unknown. [enumIteratesOwnValues] covers the
   /// bare form.
-  bool isDotValuesRef(Location loc) => switch (nodeAtRef(loc)?.beginToken) {
-    null ||
-    Token(next: Token(type: .PERIOD, next: Token(lexeme: 'values'))) => true,
+  bool isDotValuesRef(Location loc) => switch (tokenAtRef(loc)) {
+    null => hasUnknownSyntax(loc),
+    Token(next: Token(lexeme: '.', next: Token(lexeme: 'values'))) => true,
     _ => false,
   };
 
   /// Whether reference [loc] to a class names the superclass of a mixin
   /// application class, as `A` does in `class B = A with M;`. Also true when
   /// the syntax of its file is unknown.
-  bool isMixinApplicationSuperclass(Location loc) => switch (nodeAtRef(loc)) {
-    null || NamedType(parent: ClassTypeAlias()) => true,
-    _ => false,
-  };
+  bool isMixinApplicationSuperclass(Location loc) {
+    final name = tokenAtRef(loc);
+    if (name == null) {
+      return hasUnknownSyntax(loc);
+    }
+    return name.opener == null &&
+        classAliasesIn([
+          declarationOf(SourceIndex.pathOf(loc.uri), name),
+        ]).any((alias) => alias.isClass && alias.superclass == name);
+  }
 
   /// Whether [loc] names the only type argument of the superclass
   /// [superclass], as `Foo` does in `extends State<Foo>` for `State`.
-  bool isOnlyTypeArgumentOfSuperclass(Location loc, String superclass) =>
-      switch (nodeAtRef(loc)) {
-        NamedType(
-          parent: TypeArgumentList(
-            arguments: NodeList(length: 1),
-            parent: NamedType(:final name, parent: ExtendsClause()),
-          ),
-        ) =>
-          name.lexeme == superclass,
-        _ => false,
-      };
+  bool isOnlyTypeArgumentOfSuperclass(Location loc, String superclass) {
+    final name = tokenAtRef(loc);
+    if (name == null || name.opener != null) {
+      return false;
+    }
+    final type = declarationOf(SourceIndex.pathOf(loc.uri), name).clauses
+        .firstWhereOrNull((clause) => clause.keyword.lexeme == 'extends')
+        ?.types
+        .first
+        .first
+        .let(typeNameOf);
+    final open = type?.next;
+    final arguments = open?.lexeme == '<'
+        ? splitAtCommas(open!.inside, end: open.partner).toList()
+        : const <TokenRange>[];
+    return type?.lexeme == superclass &&
+        arguments.length == 1 &&
+        typeNameOf(arguments.single.first) == name;
+  }
 
   /// Whether reference [loc] to a class is a type pattern rather than a use:
   /// the type that heads all of the pattern of a `case` or of an arm of a
   /// `switch` expression, as in `Circle()` and `Circle c`. Anything else, such
   /// as a pattern inside another one, or an unknown syntax, is a use.
-  bool isPatternRef(Location loc) => switch (nodeAtRef(loc)) {
-    NamedType(
-      :final offset,
-      parent: DartPattern(offset: final start, parent: GuardedPattern()),
-    ) =>
-      offset == start,
-    _ => false,
-  };
+  bool isPatternRef(Location loc) {
+    final name = tokenAtRef(loc);
+    if (name == null || !startsPattern(name)) {
+      return false;
+    }
+    final afterType = name.next?.afterTypeArguments;
+    final end = switch (afterType) {
+      Token(lexeme: '(', :final partner?) => partner.next,
+      Token(lexeme: '?', next: Token(isWord: true, :final next)) => next,
+      Token(isWord: true, :final next)
+          when !afterType.isAny(const {'when', 'as'}) =>
+        next,
+      _ => null,
+    };
+    return end?.isAny(const {'=>', ':', 'when', ')'}) ?? false;
+  }
+}
+
+/// Whether [token] is in an annotation: after its `@`, in its type arguments or
+/// in its arguments.
+bool _isInAnnotation(Token token) {
+  for (Token? part = token; part != null; part = part.opener) {
+    final start = part.previousSiblings.firstWhereOrNull(
+      (token) => token.lexeme == '@',
+    );
+    if (start != null && afterMetadata(start).offset > part.offset) {
+      return true;
+    }
+  }
+  return false;
 }

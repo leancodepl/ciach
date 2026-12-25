@@ -13,7 +13,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:ciach/src/model/finder_options.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:glob/glob.dart';
@@ -213,9 +213,10 @@ bool isGeneratedBanner(String source) {
   }
   // On one line, because the text of a banner can continue on the next one.
   final text = [
-    for (final comment in headerCommentsIn(source))
-      if (!comment.startsWith('///'))
-        for (final line in const LineSplitter().convert(comment)) line.trim(),
+    for (final comment in DartTokens.of(source).headerComments)
+      if (!comment.text.startsWith('///'))
+        for (final line in const LineSplitter().convert(comment.text))
+          line.trim(),
   ].join(' ');
   return _banner.hasMatch(text);
 }

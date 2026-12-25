@@ -12,9 +12,8 @@
 /// `--remove` deletes to remove some of them.
 library;
 
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/token.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_cuts.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:collection/collection.dart';
@@ -86,54 +85,58 @@ final class ListEntries {
 }
 
 extension ListSyntax on SourceIndex {
-  /// Returns the parameter list [list] of the file at [path].
-  ListEntries parameterEntriesOf(String path, FormalParameterList list) {
-    final first = list.parameters.indexWhere((p) => !p.isRequiredPositional);
+  /// Returns the parameter list in [path] that starts with the `(` at [open].
+  ListEntries parameterEntriesOf(String path, Token open) {
+    final entries = splitAtCommas(open.inside).toList();
+    // A group is the last entry of the list: `int a, [int b = 0]`.
+    final group = entries.lastOrNull?.first;
+    if (group == null || !group.isAny(const {'[', '{'})) {
+      return _entriesOf(path, open, entries);
+    }
     return _entriesOf(
       path,
-      list.leftParenthesis,
-      list.parameters,
-      list.rightParenthesis,
-      group: switch ((list.leftDelimiter, list.rightDelimiter)) {
-        (final open?, final close?) => (
-          range: .new(
-            start: rangeOf(path, open).start,
-            end: rangeOf(path, close).end,
-          ),
-          first: first,
-        ),
-        _ => null,
-      },
+      open,
+      [...entries.take(entries.length - 1), ...splitAtCommas(group.inside)],
+      group: (
+        range: rangeBetween(path, group.offset, group.partner!.end),
+        first: entries.length - 1,
+      ),
     );
   }
 
-  /// Returns the argument list [list] of the file at [path].
-  ListEntries argumentEntriesOf(String path, ArgumentList list) => _entriesOf(
+  /// Returns the argument list in [path] that starts with the `(` at [open].
+  ListEntries argumentEntriesOf(String path, Token open) => _entriesOf(
     path,
-    list.leftParenthesis,
-    list.arguments,
-    list.rightParenthesis,
+    open,
+    splitAtCommas(open.inside, areExpressions: true).toList(),
   );
 
   ListEntries _entriesOf(
     String path,
     Token open,
-    List<AstNode> entries,
-    Token close, {
+    List<TokenRange> entries, {
     ParameterGroup? group,
-  }) => .new(
-    range: .new(
-      start: rangeOf(path, open).start,
-      end: rangeOf(path, close).end,
-    ),
-    entries: [for (final entry in entries) rangeOf(path, entry)],
-    hasCommentBetween: commentsBetween(open, close).any(
-      (comment) => entries.none(
-        (entry) => entry.offset <= comment.offset && comment.offset < entry.end,
-      ),
-    ),
-    group: group,
-  );
+  }) {
+    final close = open.partner!;
+    return .new(
+      range: rangeBetween(path, open.offset, close.end),
+      entries: [
+        for (final entry in entries)
+          rangeBetween(path, entry.first.offsetWithDocComment, entry.last.end),
+      ],
+      hasCommentBetween: tokens(path)
+          .between(open.end, close.end)
+          .expand((token) => token.comments)
+          .any(
+            (comment) => entries.none(
+              (entry) =>
+                  entry.first.offsetWithDocComment <= comment.offset &&
+                  comment.offset < entry.last.end,
+            ),
+          ),
+      group: group,
+    );
+  }
 }
 
 /// The range between the `(` and the `)` of [list].

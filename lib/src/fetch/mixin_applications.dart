@@ -56,8 +56,9 @@ final class MixinApplications {
   /// The mixin application classes and the type aliases in each file.
   late final _declarations = CachedMap<String, List<_Declaration>>(
     (path) => [
-      for (final (:name, :isClass, :superclass)
-          in _sources.syntax(path).classAliases)
+      for (final (:name, :isClass, :superclass) in classAliasesIn(
+        _sources.declarationsIn(path, null),
+      ))
         (
           name: _locationOf(path, name.offset, name.end),
           isClass: isClass,
@@ -140,7 +141,7 @@ final class MixinApplications {
   /// The names after `super.` in the constructors of the file at [path].
   Iterable<({String name, Location use})> _superMembersIn(String path) =>
       _sources
-          .syntax(path)
+          .tokens(path)
           .superConstructorNames
           .map(
             (name) => (
@@ -182,7 +183,7 @@ final class MixinApplications {
     final path = SourceIndex.pathOf(reference.uri);
     final start = _sources.offsetOf(path, reference.range.start);
     return start == null ||
-        !_sources.syntax(path).isConstructorNameAfter(start);
+        !_sources.tokens(path).isConstructorNameAfter(start);
   }
 
   /// The mixin application class whose superclass, or the type alias whose

@@ -10,7 +10,6 @@
 
 import 'dart:io';
 
-import 'package:analyzer/dart/ast/ast.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:test/test.dart';
@@ -27,18 +26,13 @@ void main() {
   /// Returns the parameter or argument list of [file] that starts with the
   /// `(` after [before].
   ListEntries listAfter(ParsedFile file, String before) {
-    final open = file.positionOf('(', after: before);
-    return switch (file.sources.nodeAt(file.path, open)) {
-      final FormalParameterList list => file.sources.parameterEntriesOf(
-        file.path,
-        list,
-      ),
-      final ArgumentList list => file.sources.argumentEntriesOf(
-        file.path,
-        list,
-      ),
-      final node => throw StateError('$node is no list'),
-    };
+    final open = file.sources.tokenAt(
+      file.path,
+      file.positionOf('(', after: before),
+    )!;
+    return open.partner?.next?.lexeme == '{'
+        ? file.sources.parameterEntriesOf(file.path, open)
+        : file.sources.argumentEntriesOf(file.path, open);
   }
 
   /// Returns [source] without the entries at [removed] of the list that

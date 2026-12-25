@@ -101,7 +101,7 @@ final class RedirectingFactories {
   /// The names in the targets of the redirecting factories in the file at
   /// [path].
   Iterable<_TargetName> _targetNames(String path) sync* {
-    for (final names in _sources.syntax(path).redirectionTargets) {
+    for (final names in _sources.tokens(path).redirectionTargets) {
       final targetNames = {'new', for (final name in names) name.lexeme};
       for (final name in names) {
         yield (

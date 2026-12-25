@@ -65,7 +65,7 @@ class Bag({final int six});
     }, expected);
   });
 
-  test('`isExternalField` is true in a file with a syntax error', () {
-    expect(isExternal(.new('class A { int one = ; }'), 'one'), isTrue);
+  test('`isExternalField` is true in a file with an unclosed bracket', () {
+    expect(isExternal(.new('class A { int one = (; }'), 'one'), isTrue);
   });
 }

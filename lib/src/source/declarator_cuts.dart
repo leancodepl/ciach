@@ -5,8 +5,9 @@
 /// deletes the whole statement.
 library;
 
-import 'package:analyzer/dart/ast/ast.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_cuts.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -31,31 +32,27 @@ extension DeclaratorCuts on SourceIndex {
   ) {
     final removed = {
       for (final declarator in declarators)
-        if (nodeAt(declarator.path, declarator.name)
-            case final VariableDeclaration variable)
-          variable: declarator,
+        ?tokenAt(declarator.path, declarator.name): declarator,
     };
     return {
-      for (final MapEntry(key: list, value: variables)
-          in removed.keys.groupListsBy((variable) => variable.parent!).entries)
-        ..._cutsInStatement(
-          removed[variables.first]!.path,
-          list as VariableDeclarationList,
-          removed,
-        ),
+      for (final MapEntry(key: statement, value: names)
+          in removed.keys
+              .groupListsBy((name) => declarationOf(removed[name]!.path, name))
+              .entries)
+        ..._cutsInStatement(removed[names.first]!.path, statement, removed),
     };
   }
 
-  /// Returns [declaratorCuts] for the variables of [list], such as
+  /// Returns [declaratorCuts] for the variables of [statement], such as
   /// `int a = 1, b = 2`, that are in [removed].
   Map<DeclaratorAt, DeclarationRange> _cutsInStatement(
     String path,
-    VariableDeclarationList list,
-    Map<VariableDeclaration, DeclaratorAt> removed,
+    DeclarationTokens statement,
+    Map<Token, DeclaratorAt> removed,
   ) {
     final declaratorIn = {
-      for (final variable in list.variables)
-        rangeOf(path, variable): removed[variable],
+      for (final (:name, :end) in statement.variables)
+        rangeBetween(path, name.offset, end): removed[name],
     };
     final siblings = declaratorIn.keys.toList();
     return {
@@ -66,7 +63,13 @@ extension DeclaratorCuts on SourceIndex {
         for (final sibling in siblings.sublist(start, end))
           // When every variable goes, the whole statement goes.
           declaratorIn[sibling]!:
-              (cut ?? rangeOf(path, list.parent!)).toDeclarationRange,
+              (cut ??
+                      rangeBetween(
+                        path,
+                        statement.range.first.offsetWithDocComment,
+                        statement.range.last.end,
+                      ))
+                  .toDeclarationRange,
     };
   }
 }

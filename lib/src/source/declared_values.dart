@@ -4,10 +4,9 @@
  *   harness: Claude Code
  */
 
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/token.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position;
@@ -31,22 +30,15 @@ SemanticToken? valueNameAfter(
 
   /// The token of the name after [token] and a `.`.
   SemanticToken? memberOf(Token? token) => switch (token?.next) {
-    Token(type: .PERIOD, :final next) => semanticTokenOf(next),
+    Token(lexeme: '.', :final next) => semanticTokenOf(next),
     _ => null,
   };
 
-  final declaration = sources
-      .offsetOf(path, name)
-      ?.let((offset) => sources.syntax(path).nodeAt(offset));
-  final afterEquals = switch (declaration) {
-    GenericTypeAlias(:final equals) => equals.next,
-    VariableDeclaration(:final equals) => equals?.next,
-    _ => null,
-  };
-  final first = switch (afterEquals) {
-    Token(keyword: .CONST || .NEW, :final next) => next,
-    _ => afterEquals,
-  };
+  final equals = sources.tokenAt(path, name)?.next?.afterTypeArguments;
+  final afterEquals = equals?.lexeme == '=' ? equals?.next : null;
+  final first = (afterEquals?.isAny(const {'const', 'new'}) ?? false)
+      ? afterEquals?.next
+      : afterEquals;
   final hasPrefix = semanticTokenOf(first)?.isImportPrefix ?? false;
   final value = hasPrefix ? first?.next?.next : first;
   // In `Holder.held`, the value is the constant `held`.
@@ -66,26 +58,13 @@ String? callArgumentAfter(
   String path,
   SemanticToken value,
 ) {
-  final offset = sources.offsetOf(path, value.start)!;
-  final call = sources
-      .syntax(path)
-      .nodeAt(offset)
-      ?.thisOrAncestorMatching(
-        (node) =>
-            node is MethodInvocation || node is InstanceCreationExpression,
-      );
-  final arguments = switch (call) {
-    MethodInvocation(:final argumentList) ||
-    InstanceCreationExpression(:final argumentList) => argumentList,
-    _ => null,
-  };
-  return switch (arguments) {
-    ArgumentList(
-      arguments: [final StringLiteral first, ...],
-      offset: final start,
-    )
-        when offset < start =>
-      first.stringValue,
-    _ => null,
-  };
+  var next = sources.tokenAt(path, value.start)?.next?.afterTypeArguments;
+  if (next?.lexeme == '.') {
+    next = next?.next?.next?.afterTypeArguments;
+  }
+  final first = next?.lexeme == '('
+      ? splitAtCommas(next?.inside, areExpressions: true).firstOrNull
+      : null;
+  final strings = first?.tokens.map((token) => token.stringValue).toList();
+  return strings == null || strings.contains(null) ? null : strings.join();
 }

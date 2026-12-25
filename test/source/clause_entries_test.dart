@@ -192,8 +192,10 @@ class F extends B with C {}
     },
   );
 
-  test('returns no entry in a file with a syntax error', () {
-    expect(entriesIn(.new('class A with C { int ; }'), 'with ', ['C']), [null]);
+  test('returns no entry in a file with an unclosed bracket', () {
+    expect(entriesIn(.new('class A with C { int (; }'), 'with ', ['C']), [
+      null,
+    ]);
   });
 
   test('`mixinsAfter` returns the later mixins of a `with` clause', () {

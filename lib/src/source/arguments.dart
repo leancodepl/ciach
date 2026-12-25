@@ -4,9 +4,10 @@
  *   harness: Claude Code
  */
 
-import 'package:analyzer/dart/ast/ast.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_entries.dart';
+import 'package:ciach/src/source/patterns.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
@@ -28,16 +29,17 @@ extension CallArguments on SourceIndex {
   /// Also returns `null` when the syntax of the file is unknown.
   Arguments? argumentsOf(Location ref) {
     final path = SourceIndex.pathOf(ref.uri);
-    final list = _argumentListAfter(ref);
-    if (list == null) {
+    final open = _argumentListAfter(ref);
+    if (open == null) {
       return null;
     }
     final labels = [
-      for (final argument in list.arguments) labelOf(argument)?.lexeme,
+      for (final argument in splitAtCommas(open.inside, areExpressions: true))
+        labelOf(argument)?.lexeme,
     ];
     return (
       path: path,
-      list: argumentEntriesOf(path, list),
+      list: argumentEntriesOf(path, open),
       named: {for (final (i, label) in labels.indexed) ?label: i},
       positional: [
         for (final (i, label) in labels.indexed)
@@ -46,16 +48,17 @@ extension CallArguments on SourceIndex {
     );
   }
 
-  /// Returns the argument list that follows [ref] and its type arguments.
-  ArgumentList? _argumentListAfter(Location ref) {
+  /// Returns the `(` of the argument list that follows [ref] and its type
+  /// arguments.
+  Token? _argumentListAfter(Location ref) {
+    if (tokenAtRef(ref) == null) {
+      return null;
+    }
     final path = SourceIndex.pathOf(ref.uri);
-    final next = offsetOf(path, ref.range.end)?.let(syntax(path).tokenFrom);
-    final open = next?.type == .LT ? next?.endGroup?.next : next;
-    return switch (open?.let(
-      (open) => nodeAt(path, positionOf(path, open.offset)),
-    )) {
-      final ArgumentList list when list.leftParenthesis == open => list,
-      _ => null,
-    };
+    final next = offsetOf(
+      path,
+      ref.range.end,
+    )?.let(tokens(path).from)?.afterTypeArguments;
+    return next?.lexeme == '(' && !isInPattern(next!) ? next : null;
   }
 }

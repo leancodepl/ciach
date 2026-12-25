@@ -7,7 +7,6 @@ import 'package:ciach/src/fetch/hierarchy_lookup.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
@@ -146,10 +145,7 @@ final class AnnotationTypes {
 
   /// Whether a `=` or `:` is between [start] and [end] in [path].
   bool _hasValueBetween(String path, Position start, Position end) => _sources
-      .syntax(path)
-      .tokensBetween(
-        _sources.offsetOf(path, start)!,
-        _sources.offsetOf(path, end)!,
-      )
-      .any((token) => token.type == .EQ || token.type == .COLON);
+      .tokens(path)
+      .between(_sources.offsetOf(path, start)!, _sources.offsetOf(path, end)!)
+      .any((token) => token.isAny(const {'=', ':'}));
 }

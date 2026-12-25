@@ -66,8 +66,8 @@ class C {
     },
   );
 
-  test('has no cut for a declarator in a file with a syntax error', () {
-    final file = ParsedFile('int a = 1, b = ;');
+  test('has no cut for a declarator in a file with an unclosed bracket', () {
+    final file = ParsedFile('int a = 1, b = (;');
     final declarator = (path: file.path, name: file.positionOf('a'));
     expect(file.sources.declaratorCuts([declarator]), isEmpty);
   });

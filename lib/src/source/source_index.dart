@@ -10,15 +10,13 @@
 
 import 'dart:io';
 
-import 'package:analyzer/dart/analysis/results.dart' show ParseStringResult;
-import 'package:analyzer/dart/ast/ast.dart' show AstNode, CompilationUnit;
-import 'package:analyzer/dart/ast/syntactic_entity.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/line_starts.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -43,9 +41,20 @@ class SourceIndex {
   late final _content = CachedMap<String, String>(
     (path) => lines(path).join('\n'),
   );
-  late final _syntax = CachedMap<String, ParseStringResult>(
-    (path) => parseDart(content(path)),
+  late final _tokens = CachedMap<String, DartTokens>(
+    (path) => .of(content(path)),
   );
+  late final _declarations =
+      CachedMap<String, CachedMap<Token?, List<DeclarationTokens>>>(
+        (path) => .new(
+          (body) => [
+            ...DeclarationTokens.from(switch (body) {
+              Token(:final inside) => inside,
+              null => tokens(path).all.firstOrNull,
+            }),
+          ],
+        ),
+      );
   late final _ignoreMarkers = CachedMap<String, IgnoreMarkers>(
     (path) => .parse(content(path)),
   );
@@ -135,7 +144,8 @@ class SourceIndex {
   void cacheLines(String path, List<String> lines) {
     _lines[path] = lines;
     _content.invalidate(path);
-    _syntax.invalidate(path);
+    _tokens.invalidate(path);
+    _declarations.invalidate(path);
     _ignoreMarkers.invalidate(path);
     _lineStarts.invalidate(path);
     _scanned.add(path);
@@ -145,32 +155,42 @@ class SourceIndex {
   /// the document content the analysis server resolved positions against.
   String content(String path) => _content[path];
 
-  /// The parsed content of the file at [path]. Names in it aren't resolved.
-  CompilationUnit syntax(String path) => _syntax[path].unit;
+  /// The tokens of the file at [path].
+  DartTokens tokens(String path) => _tokens[path];
 
-  /// Returns the smallest syntax node in [path] around the character at
-  /// [position], such as the call `f(1)` at its `f`.
+  /// Returns the token that starts at [position] in [path].
   ///
-  /// Returns `null` for a file with a syntax error, because the parser guesses
-  /// what the code around it means. The analyzer also reports one for syntax
-  /// that is newer than its own version.
-  AstNode? nodeAt(String path, Position position) =>
-      _syntax[path].errors.isNotEmpty
-      ? null
-      : offsetOf(path, position)?.let(syntax(path).nodeAt);
+  /// Returns `null` for a file in which a bracket, a string or a comment has no
+  /// end, because the brackets around the token are then unknown.
+  Token? tokenAt(String path, Position position) => tokens(path).isBalanced
+      ? offsetOf(path, position)?.let(tokens(path).at)
+      : null;
 
-  /// [nodeAt] the start of [ref].
-  AstNode? nodeAtRef(Location ref) => nodeAt(pathOf(ref.uri), ref.range.start);
+  /// [tokenAt] the start of [ref].
+  Token? tokenAtRef(Location ref) => tokenAt(pathOf(ref.uri), ref.range.start);
 
-  /// The range of [entity], a syntax node or a token of the file at [path].
-  Range rangeOf(String path, SyntacticEntity entity) => .new(
-    start: positionOf(path, entity.offset),
-    end: positionOf(path, entity.end),
-  );
+  /// Whether the syntax of the file with [ref] is unknown, as [tokenAt] says. When
+  /// it is known, a reference without a token is in a comment.
+  bool hasUnknownSyntax(Location ref) => !tokens(pathOf(ref.uri)).isBalanced;
 
-  /// The semantic token of [entity], an identifier in the file at [path].
-  SemanticToken? semanticTokenOf(String path, SyntacticEntity entity) =>
-      semanticTokens(path)?.startingAt(positionOf(path, entity.offset));
+  /// The declarations in [path] with the bracket [body] around them, or those
+  /// of the file when it is `null`.
+  List<DeclarationTokens> declarationsIn(String path, Token? body) =>
+      _declarations[path][body];
+
+  /// The declaration in [path] that has [token] in it but not in a bracket.
+  DeclarationTokens declarationOf(String path, Token token) => declarationsIn(
+    path,
+    token.opener,
+  ).lastWhere((declaration) => declaration.range.first.offset <= token.offset);
+
+  /// The range in [path] from the offset [start] to the offset [end].
+  Range rangeBetween(String path, int start, int end) =>
+      .new(start: positionOf(path, start), end: positionOf(path, end));
+
+  /// The semantic token of [token], an identifier in the file at [path].
+  SemanticToken? semanticTokenOf(String path, Token token) =>
+      semanticTokens(path)?.startingAt(positionOf(path, token.offset));
 
   /// The `// ciach:` markers of the file at [path].
   IgnoreMarkers ignoreMarkers(String path) => _ignoreMarkers[path];

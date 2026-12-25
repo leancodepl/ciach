@@ -4,24 +4,24 @@
  *   harness: Claude Code
  */
 
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('lineCommentsIn', () {
+  group('`lineComments`', () {
     test('lists the `//` comments outside strings and block comments', () {
       const src = '''
 a(); // one
 /* // not */ 'b // not';
 /// two''';
-      expect(lineCommentsIn(src), [
+      expect(DartTokens.of(src).lineComments, [
         (offset: 5, text: '// one'),
         (offset: src.indexOf('/// two'), text: '/// two'),
       ]);
     });
 
     test('ends a comment before its line break', () {
-      expect(lineCommentsIn('// a\r\n// b\n').map((c) => c.text), [
+      expect(DartTokens.of('// a\r\n// b\n').lineComments.map((c) => c.text), [
         '// a',
         '// b',
       ]);
@@ -44,9 +44,9 @@ a(); // one
       expect(
         {
           for (final string in strings)
-            string: lineCommentsIn(
+            string: DartTokens.of(
               'final s = $string; // c',
-            ).map((comment) => comment.text).toList(),
+            ).lineComments.map((comment) => comment.text).toList(),
         },
         {
           for (final string in strings) string: ['// c'],
@@ -55,15 +55,23 @@ a(); // one
     });
   });
 
-  test('`parseDart` reads code of an older language version', () {
-    expect(parseDart('void f(final int x) {}').errors, isEmpty);
-    expect(parseDart('void f(final int x) {').errors, isNotEmpty);
-  });
-
-  test('`parseDart` reads primary constructors', () {
-    expect(
-      parseDart('class A(final int x) { this : super.named(); }').errors,
-      isEmpty,
-    );
-  });
+  test(
+    '`isBalanced` is false for a bracket, string or comment without an end',
+    () {
+      const expected = {
+        'void f(final int x) {}': true,
+        'class A(final int x) { this : super.named(); }': true,
+        'void f() {': false,
+        'void f() }': false,
+        'f(])': false,
+        "final a = 'b": false,
+        r"final a = '${b';": false,
+        '/* /* */': false,
+      };
+      expect({
+        for (final source in expected.keys)
+          source: DartTokens.of(source).isBalanced,
+      }, expected);
+    },
+  );
 }

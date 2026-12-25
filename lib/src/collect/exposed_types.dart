@@ -13,7 +13,6 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -338,10 +337,10 @@ final class ExposedTypes {
     }
     final parameters = _sources
         .offsetOf(path, element.range!.start)
-        ?.let(_sources.syntax(path).tokenAt)
+        ?.let(_sources.tokens(path).at)
         ?.next;
-    return parameters?.type == .LT
-        ? parameters?.endGroup?.end.let((end) => _sources.positionOf(path, end))
+    return parameters?.lexeme == '<'
+        ? parameters?.partner?.end.let((end) => _sources.positionOf(path, end))
         : null;
   }
 

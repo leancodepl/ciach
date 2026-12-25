@@ -4,9 +4,8 @@
 /// @docImport 'package:ciach/src/settle/dead_spans.dart';
 library;
 
-import 'package:analyzer/dart/ast/ast.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_cuts.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -46,29 +45,56 @@ extension ClauseEntries on SourceIndex {
   /// `implements List<M>`.
   ClauseEntry? clauseEntryAt(Location loc) {
     final path = SourceIndex.pathOf(loc.uri);
-    return switch (nodeAt(path, loc.range.start)) {
-      NamedType(importPrefix: null, parent: final clause?)
-          when clause is WithClause || clause is ImplementsClause =>
+    return switch (_clauseWith(path, loc.range.start)) {
+      (:final clause, :final declaration, index: _)
+          when clause.keyword.isAny(const {'with', 'implements'}) =>
         (
           path: path,
-          clause: rangeOf(path, clause),
+          clause: rangeBetween(
+            path,
+            clause.keyword.offset,
+            clause.types.last.last.end,
+          ),
           name: loc.range.start,
-          keepsOne: clause is WithClause && clause.parent is ClassTypeAlias,
+          keepsOne:
+              clause.keyword.lexeme == 'with' &&
+              declaration.headerEnd?.lexeme == '=',
         ),
       _ => null,
     };
+  }
+
+  /// Returns the clause in [path] with a type that starts at [name], and the
+  /// index of the type in it.
+  ({TypeClause clause, int index, DeclarationTokens declaration})? _clauseWith(
+    String path,
+    Position name,
+  ) {
+    final token = tokenAt(path, name);
+    if (token == null || token.opener != null) {
+      return null;
+    }
+    final declaration = declarationOf(path, token);
+    for (final clause in declaration.clauses) {
+      final index = clause.types.indexWhere((type) => type.first == token);
+      // The `p` of `p.M` is a prefix.
+      if (index != -1 && token.next?.lexeme != '.') {
+        return (clause: clause, index: index, declaration: declaration);
+      }
+    }
+    return null;
   }
 
   /// Returns the position of the name of each mixin after the one named at
   /// [name] in its `with` clause in [path]. There are none when [name] is in
   /// another clause.
   Iterable<Position> mixinsAfter(String path, Position name) =>
-      switch (nodeAt(path, name)) {
-        NamedType(parent: WithClause(:final mixinTypes)) && final mixin =>
-          mixinTypes
-              .skipWhile((type) => type != mixin)
-              .skip(1)
-              .map((type) => rangeOf(path, type.name).start),
+      switch (_clauseWith(path, name)) {
+        (:final clause, :final index, declaration: _)
+            when clause.keyword.lexeme == 'with' =>
+          clause.types
+              .skip(index + 1)
+              .map((type) => positionOf(path, typeNameOf(type.first).offset)),
         _ => const [],
       };
 
@@ -96,10 +122,10 @@ extension ClauseEntries on SourceIndex {
     String rootPath,
   ) {
     final (:path, clause: _, :name, :keepsOne) = removed.first;
-    final clause = nodeAt(path, name)!.parent!;
+    final clause = _clauseWith(path, name)!.clause;
     final all = [
-      for (final type in clause.childEntities.whereType<NamedType>())
-        rangeOf(path, type),
+      for (final type in clause.types)
+        rangeBetween(path, type.first.offset, type.last.end),
     ];
     final whole = _withSpaceBefore(path, clause);
     final filePath = relativePosix(path, rootPath);
@@ -135,15 +161,14 @@ extension ClauseEntries on SourceIndex {
   /// When a `//` comment ends the line before the clause, the range starts on
   /// the clause's own line instead. Otherwise the code after the clause would
   /// end up inside the comment.
-  Range _withSpaceBefore(String path, AstNode clause) {
-    final previous = clause.beginToken.previous!;
-    final comment = commentsBetween(previous, clause.beginToken).lastOrNull;
-    final start = comment?.type == .SINGLE_LINE_COMMENT
-        ? content(path).indexOf('\n', comment!.end) + 1
-        : (comment ?? previous).end;
-    return .new(
-      start: positionOf(path, start),
-      end: positionOf(path, clause.end),
-    );
+  Range _withSpaceBefore(String path, TypeClause clause) {
+    final comment = clause.keyword.comments.lastOrNull;
+    final start = switch (comment) {
+      null => clause.keyword.previous!.end,
+      (:final offset, :final text) when text.startsWith('//') =>
+        content(path).indexOf('\n', offset) + 1,
+      (:final offset, :final text) => offset + text.length,
+    };
+    return rangeBetween(path, start, clause.types.last.last.end);
   }
 }

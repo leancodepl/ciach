@@ -5,7 +5,7 @@
  */
 
 import 'package:ciach/src/source/constructor_syntax.dart';
-import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -22,7 +22,7 @@ void main() {
     expect({
       for (final source in expected.keys)
         source: [
-          for (final name in parseDart(source).unit.superConstructorNames)
+          for (final name in DartTokens.of(source).superConstructorNames)
             name.lexeme,
         ],
     }, expected);
@@ -38,7 +38,7 @@ class A {
 
     expect(
       [
-        for (final names in parseDart(source).unit.redirectionTargets)
+        for (final names in DartTokens.of(source).redirectionTargets)
           [for (final name in names) name.lexeme],
       ],
       [
@@ -59,9 +59,9 @@ class A {
 
     expect({
       for (final source in expected.keys)
-        source: parseDart(
+        source: DartTokens.of(
           source,
-        ).unit.isConstructorNameAfter(source.indexOf('Mix')),
+        ).isConstructorNameAfter(source.indexOf('Mix')),
     }, expected);
   });
 }
