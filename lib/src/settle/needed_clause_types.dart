@@ -8,7 +8,6 @@ import 'package:ciach/src/fetch/cross_library_refs.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
@@ -18,6 +17,7 @@ import 'package:ciach/src/source/clause_entries.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
@@ -34,13 +34,13 @@ final class NeededClauseTypes {
     required SourceIndex sources,
     required ReferenceClassifier classifier,
     required Verdict verdict,
-    required bool Function(Candidate candidate) lacksReferences,
+    required bool Function(Candidate candidate) hasUnknownReferences,
     required String rootPath,
   }) : _client = client,
        _sources = sources,
        _classifier = classifier,
        _verdict = verdict,
-       _lacksReferences = lacksReferences,
+       _hasUnknownReferences = hasUnknownReferences,
        _rootPath = rootPath;
 
   final LspClient _client;
@@ -48,13 +48,23 @@ final class NeededClauseTypes {
   final ReferenceClassifier _classifier;
   final Verdict _verdict;
 
-  /// Whether not all references of a candidate are known, so that it counts as
+  /// Whether a lookup of a candidate's references failed, so that it counts as
   /// used.
-  final bool Function(Candidate candidate) _lacksReferences;
+  final bool Function(Candidate candidate) _hasUnknownReferences;
 
   final String _rootPath;
 
   final _kept = <Candidate>{};
+
+  /// The type that is declared or named at each position, or `null` where the
+  /// server knows no type.
+  late final _typeAt =
+      CachedMap<DeclarationPosition, Future<TypeHierarchyItem?>>(
+        (position) async => (await _client.typeHierarchyItems(
+          .file(position.path),
+          position.name,
+        )).firstOrNull,
+      );
 
   static const _unresolvedSupertypes =
       'Could not resolve the supertypes of a class; the types in its clauses are kept.';
@@ -125,20 +135,14 @@ final class NeededClauseTypes {
   ) {
     bool isRemoved(String path, Position position) =>
         removed.ownersOf(path, position).isNotEmpty;
+    final leftCrossLib = crossLib.whereNot(isRemoved);
     // A type pattern counts here also with `--also union-members`: whether it
     // matches an object depends on the supertypes of its class.
-    final unused = [
+    final unused = {
       for (final (i, candidate) in candidates.indexed)
-        if (!_lacksReferences(candidate) &&
+        if (!_hasUnknownReferences(candidate) &&
             !_verdict.isExemptToJson(candidate) &&
-            crossLib
-                .recoveredUsages(candidate)
-                .every(
-                  (use) => isRemoved(
-                    use.path,
-                    .new(line: use.line, character: use.character),
-                  ),
-                ) &&
+            !leftCrossLib.isRecovered(candidate) &&
             _classifier
                 .externalRefs(candidate, refsByCandidate[i])
                 .every(
@@ -146,19 +150,14 @@ final class NeededClauseTypes {
                       _sources.isDocReference(ref) ||
                       isRemoved(SourceIndex.pathOf(ref.uri), ref.range.start),
                 ))
-          candidate,
-    ];
-    final unusedMembers = unused
-        .whereNot((candidate) => candidate.isLocalFunctionOfMember)
-        .groupFoldBy<DeclKey?, int>(
-          (member) => member.containerKey,
-          (count, _) => (count ?? 0) + 1,
-        );
+          i,
+    };
+    final members = removableMembers(candidates, unused);
     return {
-      for (final type in unused)
+      for (final type in unused.map((i) => candidates[i]))
         if (type.isType &&
             (type.symbol.children?.length ?? 0) ==
-                (unusedMembers[type.key] ?? 0))
+                (members[type.key]?.removable ?? 0))
           type.namePosition,
     };
   }
@@ -187,7 +186,7 @@ final class NeededClauseTypes {
     Set<DeclarationPosition> unusedTypes,
   ) async {
     try {
-      final item = await _itemAt(type.namePosition);
+      final item = await _typeAt[type.namePosition];
       if (item == null) {
         return true;
       }
@@ -222,19 +221,19 @@ final class NeededClauseTypes {
     }
   }
 
-  /// Whether the class named at [owner] would lose one of [supertypes] if its clauses no longer named the type at [entry] and the other
-  /// [removedTypes].
+  /// Whether the class named at [owner] would lose one of [supertypes] if its
+  /// clauses no longer named the type at [entry] and the other [removedTypes].
   Future<bool> _losesOneOf(
     List<TypeHierarchyItem> supertypes,
     DeclarationPosition owner,
     DeclarationPosition entry,
     Set<DeclarationPosition> removedTypes,
   ) async {
-    final item = await _itemAt(owner);
+    final item = await _typeAt[owner];
     if (item == null) {
       // The server gives no hierarchy for a mixin application class. Its
       // superclass gives it `Object`.
-      return supertypes.any((supertype) => supertype.name != 'Object');
+      return !supertypes.every((supertype) => supertype.isObject);
     }
     final needed = {for (final supertype in supertypes) supertype.position};
     final left = <DeclarationPosition>{
@@ -253,36 +252,32 @@ final class NeededClauseTypes {
     }
     final superclass = await _client.superOf(.file(owner.path), owner.name);
     final fromSuperclass = await superclass?.let(
-      (superclass) => _itemAt((
-        path: SourceIndex.pathOf(superclass.uri),
-        name: superclass.range.start,
-      )),
+      (superclass) =>
+          _typeAt[(
+            path: SourceIndex.pathOf(superclass.uri),
+            name: superclass.range.start,
+          )],
     );
     return fromSuperclass == null ||
         !(await _withSupertypes(fromSuperclass)).containsAll(onTypes);
   }
 
   /// Returns the supertypes of the mixins with an `on` clause that follow the
-  /// type at [entry] in its `with` clause. The superclass or an earlier mixin
-  /// has to give the class the types in such a clause, an interface can't.
+  /// type at [entry] in its `with` clause. Only the superclass or an earlier
+  /// mixin can give the class the types in an `on` clause. An interface can't.
   Future<Set<DeclarationPosition>> _onTypesAfter(
     DeclarationPosition entry,
     Set<DeclarationPosition> removedTypes,
   ) async {
     final (:path, :name) = entry;
     final clause = _sources.selectionRangeAt(path, name)?.parent?.range;
-    if (clause == null ||
-        !(_sources
-                .semanticTokens(path)
-                ?.startingAt(clause.start)
-                ?.isKeywordNamed('with') ??
-            false)) {
+    if (clause == null || _sources.clauseKeyword(path, clause) != 'with') {
       return const {};
     }
     return {
       for (final later in _sources.namesInClause(path, clause))
         if (name.isBefore(later))
-          if (await _itemAt((path: path, name: later)) case final mixin?
+          if (await _typeAt[(path: path, name: later)] case final mixin?
               when !removedTypes.contains(mixin.position) &&
                   await _hasOnClause(mixin))
             ...await _withSupertypes(mixin),
@@ -294,16 +289,8 @@ final class NeededClauseTypes {
   Future<bool> _hasOnClause(TypeHierarchyItem type) async {
     final tokens = await _sources.semanticTokensOf(_client, type.position.path);
     return tokens.isEmpty ||
-        tokens
-            .between(type.range.start, type.range.end)
-            .any((token) => token.isKeywordNamed('on'));
+        _sources.hasKeyword('on', path: type.position.path, range: type.range)!;
   }
-
-  Future<TypeHierarchyItem?> _itemAt(DeclarationPosition position) async =>
-      (await _client.typeHierarchyItems(
-        .file(position.path),
-        position.name,
-      )).firstOrNull;
 
   Future<Set<DeclarationPosition>> _withSupertypes(
     TypeHierarchyItem type,
@@ -318,4 +305,7 @@ extension on TypeHierarchyItem {
   /// The position of the type's name.
   DeclarationPosition get position =>
       (path: SourceIndex.pathOf(uri), name: selectionRange.start);
+
+  /// Whether this is `Object` from `dart:core`.
+  bool get isObject => name == 'Object' && uri.endsWith('/core/object.dart');
 }

@@ -179,8 +179,8 @@ final class Settler {
       candidates: candidates,
       concurrency: options.concurrency,
     );
-    // Such a candidate counts as used, because a lookup failed for it.
-    bool lacksReferences(Candidate candidate) =>
+    // A candidate for which a lookup failed counts as used.
+    bool hasUnknownReferences(Candidate candidate) =>
         inheritedUses.keeps(candidate) ||
         probedRefs.fullReferencesFailed(candidate);
     final needed = NeededDeclarations(
@@ -194,7 +194,7 @@ final class Settler {
         sources: _sources,
         classifier: _classifier,
         verdict: _verdict,
-        lacksReferences: lacksReferences,
+        hasUnknownReferences: hasUnknownReferences,
         rootPath: rootPath,
       ),
     );
@@ -228,7 +228,7 @@ final class Settler {
         superclasses,
         needed,
         overrides,
-        lacksReferences,
+        hasUnknownReferences,
         scannedPaths,
         rootPath,
         analysisRoot,
@@ -324,14 +324,14 @@ final class Settler {
     SuperclassChecks superclasses,
     NeededDeclarations needed,
     OverrideRemovals overrides,
-    bool Function(Candidate candidate) lacksReferences,
+    bool Function(Candidate candidate) hasUnknownReferences,
     Set<String> scannedPaths,
     String rootPath,
     String analysisRoot,
   ) async {
     final statuses = [
       for (final (i, candidate) in candidates.indexed)
-        if (lacksReferences(candidate))
+        if (hasUnknownReferences(candidate))
           RefStatus.used
         else
           _classifier.classify(candidate, liveRefs[i], crossLib),

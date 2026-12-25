@@ -42,11 +42,11 @@ final class ClauseOnlyTypes {
 
   /// Returns a finding, with its candidate index, for each such type whose
   /// members are all in [removable], the candidate indexes of the round's
-  /// removable findings. A type with a clause entry that can't be removed gets
-  /// no finding. Selection ranges are fetched only for the clauses of these
-  /// types. [refsByCandidate] still holds the references into [deadSpans],
-  /// which name what a type is only referenced from. A type that
-  /// [isNeeded] gets no finding either.
+  /// removable findings. A type with a clause entry that can't be removed, or
+  /// one that [isNeeded] accepts, gets no finding. Selection ranges are fetched
+  /// only for the clauses of these types. [refsByCandidate] still holds the
+  /// references into [deadSpans], which name what a type is only referenced
+  /// from.
   Future<List<({int candidate, UnusedDeclaration finding})>> findings(
     LspClient client,
     List<Candidate> candidates,
