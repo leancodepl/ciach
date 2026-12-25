@@ -67,6 +67,6 @@ void main() {
       ("'held'", 'string'),
     ]).toList();
 
-    check(callArgumentAfter(sources, path, tokens, tokens[2])).equals('held');
+    check(callArgumentAfter(sources, path, tokens[2])).equals('held');
   });
 }

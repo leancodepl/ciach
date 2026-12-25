@@ -66,6 +66,16 @@ environment:
       });
     });
 
+    test('an export whose URI is split into two strings is followed', () {
+      write('lib/lib_pkg.dart', "export 'src/' 'a.dart' show A;");
+      write('lib/src/a.dart', 'class A {} class B {}');
+
+      final api = PublicApi.scan(root.path, exportedPackages: ['**']);
+
+      check(api.exposes(path('lib/src/a.dart'), 'A')).isTrue;
+      check(api.exposes(path('lib/src/a.dart'), 'B')).isFalse;
+    });
+
     test('exports are followed transitively through show and hide', () {
       write('lib/a.dart', '''
 // export 'src/commented.dart';

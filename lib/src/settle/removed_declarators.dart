@@ -3,8 +3,6 @@
  *   harness: Claude Code
  */
 
-import 'package:ciach/src/fetch/reference_fetch.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/util/paths.dart';
@@ -32,14 +30,4 @@ extension CoupledDeclarator on CoupledRemoval {
     path: absoluteUnder(filePath, rootPath),
     name: .new(line: range.startLine, character: range.startColumn),
   );
-}
-
-extension DeclaratorFetch on ReferenceFetch {
-  /// Fetches and caches the selection ranges at the names of [declarators].
-  Future<void> fetchDeclarators(
-    LspClient client,
-    Iterable<DeclaratorAt> declarators,
-  ) => fetchSelectionRangesAt(client, [
-    for (final (:path, :name) in declarators) (path: path, position: name),
-  ]);
 }

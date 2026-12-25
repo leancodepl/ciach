@@ -16,7 +16,7 @@ String removeFrom(
   return file.existsSync() ? file.readAsStringSync() : '';
 }
 
-/// A finding in [filePath] whose doc comment or annotations start at
+/// A finding in `lib.dart` whose doc comment or annotations start at
 /// [docLine]:[docColumn].
 UnusedDeclaration decl({
   required int startLine,
@@ -28,11 +28,10 @@ UnusedDeclaration decl({
   int? docLine,
   int? docColumn,
   DeclarationRange? cut,
-  String filePath = 'lib.dart',
 }) => .new(
   name: 'x',
   kind: kind,
-  filePath: filePath,
+  filePath: 'lib.dart',
   line: startLine + 1,
   column: startColumn + 1,
   isPrivate: false,

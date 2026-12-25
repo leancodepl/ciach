@@ -13,6 +13,7 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -329,28 +330,19 @@ final class ExposedTypes {
   }
 
   /// Returns where the type parameters of [element] end in [path], or where
-  /// its name ends when it has none; `null` when the source doesn't match the
-  /// text that the outline gives for them.
+  /// its name ends when it has none; `null` when they aren't after its name.
   Position? _typeParametersEnd(String path, OutlineElement element) {
     final nameEnd = element.range!.end;
-    final typeParameters = element.typeParameters;
-    if (typeParameters == null || typeParameters.isEmpty) {
+    if (element.typeParameters?.isEmpty ?? true) {
       return nameEnd;
     }
-    final start = _sources.offsetOf(path, nameEnd);
-    // The outline gives the type parameters as text without line breaks:
-    // `<T extends _S, U>`. Matching its characters with any whitespace in
-    // between finds where the list ends in the source.
-    final list = RegExp(
-      [
-        '',
-        ...typeParameters.replaceAll(RegExp(r'\s'), '').split(''),
-      ].map(RegExp.escape).join(r'\s*'),
-    );
-    return start
-        ?.let((start) => list.matchAsPrefix(_sources.content(path), start))
-        ?.end
-        .let((end) => _sources.positionOf(path, end));
+    final parameters = _sources
+        .offsetOf(path, element.range!.start)
+        ?.let(_sources.tokens(path).at)
+        ?.next;
+    return parameters?.lexeme == '<'
+        ? parameters?.partner?.end.let((end) => _sources.positionOf(path, end))
+        : null;
   }
 
   /// Returns the types that the function, variable or member [node], declared
@@ -418,7 +410,9 @@ final class ExposedTypes {
     _Scope scope, {
     required bool anyLibrary,
   }) => {
-    for (final name in _identifier.allMatches(text).map((match) => match[0]!))
+    for (final Token(lexeme: name) in DartTokens.of(
+      text,
+    ).all.where((token) => token.isWord))
       if (anyLibrary && isPrivateName(name))
         ...scope.named(name)
       else
@@ -478,10 +472,6 @@ final class _Declaration {
   final String path;
   final Outline node;
 }
-
-/// An identifier in a signature, which the outline and a hover give only as
-/// text.
-final _identifier = RegExp(r'(?<![\w$])[A-Za-z_$][\w$]*');
 
 /// A file that the server can't give the outline or the semantic tokens of.
 final class _UnreadFile implements Exception {

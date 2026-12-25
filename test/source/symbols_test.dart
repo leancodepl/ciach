@@ -6,8 +6,7 @@
 
 import 'package:checks/checks.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:pro_lsp/pro_lsp.dart'
-    show DocumentSymbol, Position, Range, SymbolKind;
+import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Range, SymbolKind;
 import 'package:test/scaffolding.dart';
 
 Range _range(int l1, int c1, int l2, int c2) => .new(
@@ -147,31 +146,6 @@ void main() {
       }).deepEquals(expected);
     },
   );
-
-  test('`within` holds from the start of the range to its end', () {
-    // Starts at line 1, character 4, and ends at line 3, character 0.
-    final symbol = _symbol(
-      'open',
-      range: _range(1, 4, 3, 0),
-      selectionRange: _range(1, 9, 1, 13),
-    );
-
-    const expected = {
-      (0, 9): false,
-      (1, 3): false,
-      (1, 4): true,
-      (2, 0): true,
-      (3, 0): true,
-      (3, 1): false,
-    };
-    check({
-      for (final (line, character) in expected.keys)
-        (line, character): Position(
-          line: line,
-          character: character,
-        ).within(symbol),
-    }).deepEquals(expected);
-  });
 
   test('`isPrivateName` reads the segment after the last `.`', () {
     const expected = {

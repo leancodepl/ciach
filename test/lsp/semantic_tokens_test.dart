@@ -186,48 +186,6 @@ void f() {}
       },
     );
 
-    test('`lastIn` is the last token that starts within the range', () {
-      check(
-        tokens
-            .lastIn(
-              const .new(
-                start: .new(line: 0, character: 0),
-                end: .new(line: 0, character: 1),
-              ),
-            )
-            ?.text,
-      ).equals('/// Doc for [');
-      check(
-        tokens
-            .lastIn(
-              const .new(
-                start: .new(line: 1, character: 0),
-                end: .new(line: 1, character: 9),
-              ),
-            )
-            ?.text,
-      ).equals('override');
-    });
-
-    test('`lastIn` is `null` for a range that no token starts in', () {
-      check(
-        tokens.lastIn(
-          const .new(
-            start: .new(line: 0, character: 1),
-            end: .new(line: 0, character: 12),
-          ),
-        ),
-      ).isNull;
-      check(
-        tokens.lastIn(
-          const .new(
-            start: .new(line: 0, character: 0),
-            end: .new(line: 0, character: 0),
-          ),
-        ),
-      ).isNull;
-    });
-
     test("lookups find a line's first token and a token by start", () {
       check(tokens.firstOnLine(0)?.text).equals('/// Doc for [');
       check(tokens.firstOnLine(1)?.text).equals('@');

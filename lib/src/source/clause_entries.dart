@@ -4,14 +4,11 @@
 /// @docImport 'package:ciach/src/settle/dead_spans.dart';
 library;
 
-import 'package:ciach/src/lsp/outline.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_cuts.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
@@ -38,57 +35,76 @@ typedef ClauseEntry = ({
   bool keepsOne,
 });
 
-const _clauseKeywords = {'with', 'implements'};
-
 extension ClauseEntries on SourceIndex {
-  /// Returns the start of each name in [clause] after its keyword: `B`, `C` and
-  /// `int` for `implements B, C<int>`. Comments are left out.
-  ///
-  /// [clauseCuts] needs the selection ranges at these positions to tell where
-  /// each entry of the clause starts and ends.
-  Iterable<Position> namesInClause(String path, Range clause) => [
-    if (semanticTokens(path) case final tokens?)
-      for (final token in tokens.between(clause.start, clause.end).skip(1))
-        if (!token.isComment) token.start,
-  ];
-
-  /// Returns the clause entry at [loc] if [loc] starts an entry of a `with` or
+  /// Returns the clause entry at [loc] if [loc] names an entry of a `with` or
   /// `implements` clause, like `M` in `class A with M {}` or in
   /// `class A with M<int> {}`.
   ///
-  /// [unit] is the outline of the file that holds [loc]. Returns `null` for any
-  /// other reference to [name], such as a type annotation, an `extends` or `on`
-  /// clause, `p.M`, or a type argument like the `M` in `implements List<M>`.
-  ClauseEntry? clauseEntryAt(Location loc, String name, Outline unit) {
+  /// Returns `null` for any other reference, such as a type annotation, an
+  /// `extends` or `on` clause, `p.M`, or a type argument like the `M` in
+  /// `implements List<M>`.
+  ClauseEntry? clauseEntryAt(Location loc) {
     final path = SourceIndex.pathOf(loc.uri);
-    final type = selectionRangeAt(path, loc.range.start);
-    final clause = type?.parent?.range;
-    final keyword = clause?.let((clause) => clauseKeyword(path, clause));
-    if (type == null ||
-        clause == null ||
-        keyword == null ||
-        type.range.start != loc.range.start ||
-        semanticTokens(path)?.startingAt(loc.range.start)?.text != name) {
+    return switch (_clauseWith(path, loc.range.start)) {
+      (:final clause, :final declaration, index: _)
+          when clause.keyword.isAny(const {'with', 'implements'}) =>
+        (
+          path: path,
+          clause: rangeBetween(
+            path,
+            clause.keyword.offset,
+            clause.types.last.last.end,
+          ),
+          name: loc.range.start,
+          keepsOne:
+              clause.keyword.lexeme == 'with' &&
+              declaration.headerEnd?.lexeme == '=',
+        ),
+      _ => null,
+    };
+  }
+
+  /// Returns the clause in [path] with a type that starts at [name], and the
+  /// index of the type in it.
+  ({TypeClause clause, int index, DeclarationTokens declaration})? _clauseWith(
+    String path,
+    Position name,
+  ) {
+    final token = tokenAt(path, name);
+    if (token == null || token.opener != null) {
       return null;
     }
-    return (
-      path: path,
-      clause: clause,
-      name: loc.range.start,
-      keepsOne:
-          keyword == 'with' &&
-          unit.childAt(loc.range.start)?.element.kind == .classTypeAlias,
-    );
+    final declaration = declarationOf(path, token);
+    for (final clause in declaration.clauses) {
+      final index = clause.types.indexWhere((type) => type.first == token);
+      // The `p` of `p.M` is a prefix.
+      if (index != -1 && token.next?.lexeme != '.') {
+        return (clause: clause, index: index, declaration: declaration);
+      }
+    }
+    return null;
   }
+
+  /// Returns the position of the name of each mixin after the one named at
+  /// [name] in its `with` clause in [path]. There are none when [name] is in
+  /// another clause.
+  Iterable<Position> mixinsAfter(String path, Position name) =>
+      switch (_clauseWith(path, name)) {
+        (:final clause, :final index, declaration: _)
+            when clause.keyword.lexeme == 'with' =>
+          clause.types
+              .skip(index + 1)
+              .map((type) => positionOf(path, typeNameOf(type.first).offset)),
+        _ => const [],
+      };
 
   /// Returns the removal `--remove` makes for each of [entries], by entry.
   ///
   /// Each group of adjacent removed entries is cut out with the comma after it,
   /// or, for a group that ends the clause, the comma before it. When every
   /// entry goes, the whole clause goes, keyword included: `class A with M {}`
-  /// becomes `class A {}`. An entry gets no removal when the selection ranges
-  /// of its clause aren't cached, or when it would take every mixin of a mixin
-  /// application class like `class A = B with M;`.
+  /// becomes `class A {}`. An entry gets no removal when it would take every
+  /// mixin of a mixin application class like `class A = B with M;`.
   Map<ClauseEntry, CoupledRemoval> clauseCuts(
     Iterable<ClauseEntry> entries,
     String rootPath,
@@ -105,12 +121,13 @@ extension ClauseEntries on SourceIndex {
     List<ClauseEntry> removed,
     String rootPath,
   ) {
-    final (:path, :clause, name: _, :keepsOne) = removed.first;
-    final all = _entriesIn(path, clause);
+    final (:path, clause: _, :name, :keepsOne) = removed.first;
+    final clause = _clauseWith(path, name)!.clause;
+    final all = [
+      for (final type in clause.types)
+        rangeBetween(path, type.first.offset, type.last.end),
+    ];
     final whole = _withSpaceBefore(path, clause);
-    if (all == null || whole == null) {
-      return const {};
-    }
     final filePath = relativePosix(path, rootPath);
     final byName = {for (final entry in removed) entry.name: entry};
     final cuts = <ClauseEntry, CoupledRemoval>{};
@@ -138,52 +155,20 @@ extension ClauseEntries on SourceIndex {
     return cuts;
   }
 
-  /// Returns the range of each entry of [clause], in source order: `B` and
-  /// `C<int>` for `implements B, C<int>`. Returns `null` when a selection
-  /// range it needs isn't cached.
-  List<Range>? _entriesIn(String path, Range clause) =>
-      childrenAt(path, clause, namesInClause(path, clause));
-
-  /// Returns [clause] with the whitespace before it, so that removing it
-  /// leaves `class A {`, not `class A  {`.
+  /// Returns the range of [clause] with the whitespace before it, so that
+  /// removing it leaves `class A {`, not `class A  {`.
   ///
   /// When a `//` comment ends the line before the clause, the range starts on
   /// the clause's own line instead. Otherwise the code after the clause would
   /// end up inside the comment.
-  Range? _withSpaceBefore(String path, Range clause) {
-    final start = offsetOf(path, clause.start);
-    if (start == null) {
-      return null;
-    }
-    final text = content(path);
-    final before = previousNonWhitespace(text, start);
-    final from = switch (before) {
-      null => 0,
-      final before when _endsLineComment(path, before) =>
-        text.indexOf('\n', before) + 1,
-      final before => before + 1,
+  Range _withSpaceBefore(String path, TypeClause clause) {
+    final comment = clause.keyword.comments.lastOrNull;
+    final start = switch (comment) {
+      null => clause.keyword.previous!.end,
+      (:final offset, :final text) when text.startsWith('//') =>
+        content(path).indexOf('\n', offset) + 1,
+      (:final offset, :final text) => offset + text.length,
     };
-    return .new(start: positionOf(path, from), end: clause.end);
+    return rangeBetween(path, start, clause.types.last.last.end);
   }
-
-  /// Whether the character at [offset] of [path] is in a `//` comment.
-  bool _endsLineComment(String path, int offset) {
-    final position = positionOf(path, offset);
-    return semanticTokens(path)
-            ?.between(
-              .new(line: position.line, character: 0),
-              .new(line: position.line, character: position.character + 1),
-            )
-            .any((token) => token.isComment && token.text.startsWith('//')) ??
-        false;
-  }
-
-  /// Returns `with` or `implements` if [clause] starts with that keyword.
-  String? clauseKeyword(String path, Range clause) =>
-      switch (semanticTokens(path)?.startingAt(clause.start)) {
-        SemanticToken(isKeyword: true, :final text)
-            when _clauseKeywords.contains(text) =>
-          text,
-        _ => null,
-      };
 }

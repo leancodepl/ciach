@@ -81,17 +81,12 @@ final class Settler {
     sources: _sources,
     classifier: _classifier,
     verdict: _verdict,
-    fetch: _fetch,
   );
 
   late final _transitive = TransitiveSweep(
     classifier: _classifier,
     verdict: _verdict,
   );
-
-  late final _effects = InitializerEffects(fetch: _fetch, sources: _sources);
-
-  late final _variableCuts = VariableCuts(fetch: _fetch, sources: _sources);
 
   late final _wholeTypes = WholeTypes(verdict: _verdict);
 
@@ -191,8 +186,11 @@ final class Settler {
     DeadSpans firstSpans() => options.transitive
         ? _transitive.allUnreached(candidates, refs, rootPath)
         : .empty;
-    refs = await inheritedUses.withUses(refs, firstSpans()) ?? refs;
     var deadSpans = firstSpans();
+    if (await inheritedUses.withUses(refs, deadSpans) case final withUses?) {
+      refs = withUses;
+      deadSpans = firstSpans();
+    }
     if (options.transitive) {
       _log.info(
         'Round 1: checking the ${plural(deadSpans.length, 'declaration', 'declarations')} no live code reaches…',
@@ -206,7 +204,6 @@ final class Settler {
         await _recovery.recover(client, candidates, liveRefs, refs),
       );
       final result = await _round(
-        client,
         candidates,
         refs,
         liveRefs,
@@ -228,14 +225,13 @@ final class Settler {
         Map<UnusedDeclaration, int> candidateOf,
       ) => _transitive.sweep(candidates, refs, crossLib, candidateOf, rootPath);
       if (options.transitive) {
-        final withLateRefs = await withLateReferences(
+        final (refs: withLateRefs, spans: next) = await withLateReferences(
           refs,
           (refs) => sweep(refs, result.candidateOf),
           probedRefs,
           inheritedUses,
         );
         refs = withLateRefs ?? refs;
-        final next = sweep(refs, result.candidateOf);
         // When a lookup adds references to a member or keeps it, this round
         // reported it without them, so the next round has to run even if the
         // spans stay the same.
@@ -304,7 +300,6 @@ final class Settler {
   /// [deadSpans], for [DeadSpans.referrersAmong].
   Future<({RoundVerdicts settled, Map<UnusedDeclaration, int> candidateOf})>
   _round(
-    LspClient client,
     List<Candidate> candidates,
     List<List<Location>> refsByCandidate,
     List<List<Location>> liveRefs,
@@ -441,10 +436,10 @@ final class Settler {
       enumIndexReads,
     );
     final withKept = await overrides.withOverridesKept(
-      await _effects.withEffectsKept(client, withIndexesKept, rootPath),
+      withEffectsKept(_sources, withIndexesKept, rootPath),
       [for (final finding in unused) candidates[candidateOf[finding]!]],
     );
-    final cut = await _variableCuts.withCuts(client, withKept, rootPath);
+    final cut = withVariableCuts(_sources, withKept, rootPath);
     final cutCandidateOf = {
       for (final (k, finding) in cut.indexed) finding: candidateOf[unused[k]]!,
     };
@@ -455,8 +450,7 @@ final class Settler {
         (i) => reportOnlyTypes.containsKey(candidates[i].containerKey),
       );
     _removableBefore.addAll(removableWhileTypeStays(candidates, removable));
-    for (final (:candidate, :finding) in await _clauseOnly.findings(
-      client,
+    for (final (:candidate, :finding) in _clauseOnly.findings(
       candidates,
       statuses,
       refsByCandidate,

@@ -55,6 +55,7 @@ void f() {}
 ''':
           'void f() {}\n',
       "import 'x.dart'; void f() {}\n": 'void f() {}\n',
+      "import 'x' '.dart'; void f() {}\n": 'void f() {}\n',
       "export 'a.dart'; export 'x.dart'; // Why.\n":
           "export 'a.dart'; // Why.\n",
     };

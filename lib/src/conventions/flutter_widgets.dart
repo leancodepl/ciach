@@ -9,11 +9,11 @@
  */
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Location;
 
@@ -21,39 +21,10 @@ import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Location;
 /// pairing (so it isn't mistaken for an external use of the widget), and
 /// coupling a dead widget's private `State` subclass to the widget's removal.
 extension FlutterWidgets on SourceIndex {
-  /// Whether [loc] is [className] as the sole type argument in an
+  /// Whether [loc] names a class as the sole type argument in an
   /// `extends State<…>` clause. That reference is not a use of the widget.
-  bool isStatePairingReference(String className, Location loc) {
-    final path = SourceIndex.pathOf(loc.uri);
-    final position = loc.range.start;
-    final tokens = semanticTokens(path);
-    final argument = selectionRangeAt(path, position);
-    final arguments = argument?.parent;
-    final type = arguments?.parent;
-    final clause = type?.parent;
-    if (tokens == null ||
-        argument == null ||
-        arguments == null ||
-        type == null ||
-        clause == null) {
-      return false;
-    }
-    final name = tokens.startingAt(position);
-    if (name == null || name.text != className) {
-      return false;
-    }
-    // `State<Foo>`, not `State<Foo, Bar>`.
-    if (tokens.between(arguments.range.start, arguments.range.end).length !=
-        1) {
-      return false;
-    }
-    final state = tokens.startingAt(type.range.start);
-    final keyword = tokens.startingAt(clause.range.start);
-    return state != null &&
-        state.type == 'class' &&
-        state.text == 'State' &&
-        (keyword?.isKeywordNamed('extends') ?? false);
-  }
+  bool isStatePairingReference(Location loc) =>
+      isOnlyTypeArgumentOfSuperclass(loc, 'State');
 
   /// The extra spans to remove alongside a dead [widget] class: each
   /// `State<Widget>` subclass, in any file, used only from within the widget
@@ -75,14 +46,15 @@ extension FlutterWidgets on SourceIndex {
     final out = <CoupledRemoval>[];
     var blocked = false;
     for (final loc in widgetRefs) {
-      if (!isStatePairingReference(widget.symbol.name, loc)) {
+      if (!isStatePairingReference(loc)) {
         continue;
       }
       final path = SourceIndex.pathOf(loc.uri);
       // The widget's own `createState` return type is inside the widget and
       // removed with it; only a pairing reference outside the widget points at
       // the separate State subclass.
-      if (path == widget.path && loc.range.start.within(widget.symbol)) {
+      if (path == widget.path &&
+          widget.symbol.range.contains(loc.range.start)) {
         continue;
       }
       final before = out.length;
@@ -90,7 +62,7 @@ extension FlutterWidgets on SourceIndex {
         if (state.symbol.kind != .class$ ||
             state.path != path ||
             identical(state, widget) ||
-            !loc.range.start.within(state.symbol)) {
+            !state.symbol.range.contains(loc.range.start)) {
           continue;
         }
         if (_referencedOnlyWithin(
@@ -125,6 +97,6 @@ extension FlutterWidgets on SourceIndex {
     (loc) =>
         isDocReference(loc) ||
         (SourceIndex.pathOf(loc.uri) == path &&
-            loc.range.start.within(enclosing)),
+            enclosing.range.contains(loc.range.start)),
   );
 }

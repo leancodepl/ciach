@@ -16,7 +16,7 @@
 /// |-------------------|-----------------------------------------------------------------------|
 /// | `model/`          | The options a run takes and the findings and results it returns.      |
 /// | `workspace/`      | The package on disk: Dart files, pubspecs, directives, public API.    |
-/// | `source/`         | Source text and the server's view of it: tokens, shapes, markers.     |
+/// | `source/`         | Source text and its tokens, as written and from the server.           |
 /// | `lsp/`            | The analysis server session and what can go wrong with it.            |
 /// | `conventions/`    | Framework rules that keep declarations alive: Flutter, freezed, l10n. |
 /// | `project_config/` | Entry points and generated files read from the project's own config.  |
@@ -57,6 +57,7 @@ import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/concurrency.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
@@ -384,13 +385,11 @@ class Ciach {
         onDropped: _logDropped,
       );
       declarationsChecked = candidates.length;
-      await _fetch.selectionRanges(client, candidates, refsByCandidate);
 
       final dynamicUses = DynamicUses(
         client: client,
         sources: _sources,
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
+        files: paths,
         concurrency: options.concurrency,
       );
 

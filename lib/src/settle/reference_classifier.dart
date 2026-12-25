@@ -68,12 +68,7 @@ class ReferenceClassifier {
         yield (path: SourceIndex.pathOf(loc.uri), position: loc.range.start);
       }
     }
-    for (final usage in crossLib.recoveredUsages(candidate)) {
-      yield (
-        path: usage.path,
-        position: .new(line: usage.line, character: usage.character),
-      );
-    }
+    yield* crossLib.recoveredUsages(candidate);
   }
 
   /// [refs] less the ones inside [candidate]'s own span.
@@ -129,7 +124,7 @@ class ReferenceClassifier {
   bool isSelfReference(Candidate candidate, Location loc) =>
       (SourceIndex.pathOf(loc.uri) == candidate.path &&
           candidate.outline.range.contains(loc.range.start)) ||
-      _sources.isStatePairingReference(candidate.symbol.name, loc);
+      _sources.isStatePairingReference(loc);
 
   /// Whether [candidate] — already classified as unused under
   /// `--also union-members` — is kept dead by *type patterns*: at least one

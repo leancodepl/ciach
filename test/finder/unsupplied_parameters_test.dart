@@ -217,6 +217,7 @@ void main() {
         'namedEmpty.never',
         'nested.a',
         'field.a',
+        'positional.a',
         'mixed.never',
         'commented.never',
       });

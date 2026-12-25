@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/parsers.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
 
@@ -94,17 +95,8 @@ final class SemanticToken {
   /// The value of this string literal without its quotes, such as
   /// `vm:entry-point` for `'vm:entry-point'`, or `null` when this is not a
   /// string literal or has an escape or an interpolation.
-  String? get stringValue => type == 'string'
-      ? _plainString.firstMatch(text)?.namedGroup('value')
-      : null;
+  String? get stringValue => type == 'string' ? stringLiteralValue(text) : null;
 }
-
-/// A string literal with no escape and no interpolation, in any quotes:
-/// `'a'`, `"a"`, `r'a'` or `'''a'''`. The semantic token of a string
-/// literal holds its source text, quotes included.
-final _plainString = RegExp(
-  r'''^r?(?<quote>'{3}|"{3}|'|")(?<value>[^\\$'"]*)\k<quote>$''',
-);
 
 /// The name that follows the `@` of an annotation, as
 /// [SemanticTokenLookup.annotationNames] returns it.
@@ -208,12 +200,6 @@ extension SemanticTokenLookup on List<SemanticToken> {
   SemanticToken? lastNonCommentBefore(Position position) =>
       take(firstIndexAtOrAfter(position)).lastWhereOrNull((t) => !t.isComment);
 
-  /// The last token starting within [range].
-  SemanticToken? lastIn(Range range) {
-    final i = firstIndexAtOrAfter(range.end) - 1;
-    return i >= 0 && !this[i].start.isBefore(range.start) ? this[i] : null;
-  }
-
   /// The tokens starting at or after [from] and before [to].
   Iterable<SemanticToken> between(Position from, Position to) =>
       skip(firstIndexAtOrAfter(from)).takeWhile((t) => t.start.isBefore(to));
@@ -222,13 +208,10 @@ extension SemanticTokenLookup on List<SemanticToken> {
   /// `@Preview()`, `@Preview.named()` and `@prefix.Preview()`, a typedef such
   /// as `AliasPreview` in `@AliasPreview()`, and the constants `preview` in
   /// `@preview` and `held` in `@Holder.held`.
-  Iterable<AnnotationName> annotationNames() sync* {
-    for (final (i, t) in indexed) {
-      if (_annotationNameAfter(i) case final name? when t.text == '@') {
-        yield name;
-      }
-    }
-  }
+  Iterable<AnnotationName> annotationNames() => [
+    for (final (i, t) in indexed)
+      if (t.text == '@') ?_annotationNameAfter(i),
+  ];
 
   /// Returns the value of the string literal that is the first argument of
   /// the annotation whose `@` or name is at [index]: `vm:entry-point` in

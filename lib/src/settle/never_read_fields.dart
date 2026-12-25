@@ -18,7 +18,6 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/probed_references.dart';
-import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/field_references.dart';
@@ -138,7 +137,7 @@ final class NeverReadFields {
       withReportOnly: true,
     );
     var refs = refsByCandidate;
-    var unread = await _withoutReads(client, candidates, refs, deadSpans, [
+    var unread = _withoutReads(candidates, refs, deadSpans, [
       for (final (i, candidate) in candidates.indexed)
         if (_isCheckable(candidate) &&
             !reportedSpans.covers(
@@ -153,8 +152,7 @@ final class NeverReadFields {
       await _fetch.semanticTokensFor(client, [
         for (final i in unread.keys) refs[i],
       ]);
-      unread = await _withoutReads(
-        client,
+      unread = _withoutReads(
         candidates,
         refs,
         deadSpans,
@@ -223,43 +221,32 @@ final class NeverReadFields {
 
   /// Returns the references that set each of the fields [indices] that code
   /// sets and never reads, as far as the references outside [deadSpans] show.
-  Future<Map<int, Set<Location>>> _withoutReads(
-    LspClient client,
+  Map<int, Set<Location>> _withoutReads(
     List<Candidate> candidates,
     List<List<Location>> refsByCandidate,
     DeadSpans deadSpans,
     List<int> indices,
-  ) async {
-    final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, deadSpans);
-    final possible = {
-      for (final i in indices)
-        if (liveRefs[i].whereNot(_sources.isDocReference).toList()
-            case final refs
-            when refs.isNotEmpty && refs.every(_sources.maySetOrCopyField))
-          i: refs,
-    };
-    await _fetch.fetchSelectionRangesAt(client, [
-      for (final MapEntry(key: i, value: refs) in possible.entries) ...[
-        (
-          path: candidates[i].path,
-          position: candidates[i].symbol.selectionRange.start,
-        ),
-        for (final ref in refs)
-          (path: SourceIndex.pathOf(ref.uri), position: ref.range.start),
-      ],
-    ]);
-    return {
-      for (final MapEntry(key: i, value: refs) in possible.entries)
-        if (refs.where(_sources.setsField).toSet() case final setters
-            when setters.isNotEmpty &&
-                !_sources.isExternalField(candidates[i]) &&
-                refs.every(
-                  (ref) =>
-                      setters.contains(ref) ||
-                      _sources.copiesField(ref, setters),
-                ))
-          i: setters,
-    };
+  ) => {
+    for (final i in indices)
+      if (_settersAmong(
+            deadSpans
+                .liveAmong(refsByCandidate[i])
+                .whereNot(_sources.isDocReference),
+          )
+          case final setters?
+          when setters.isNotEmpty && !_sources.isExternalField(candidates[i]))
+        i: setters,
+  };
+
+  /// Returns the references of [refs], which are those of one field, that set
+  /// it, or `null` when one of the others reads it.
+  Set<Location>? _settersAmong(Iterable<Location> refs) {
+    final setters = refs.where(_sources.setsField).toSet();
+    return refs.every(
+          (ref) => setters.contains(ref) || _sources.copiesField(ref, setters),
+        )
+        ? setters
+        : null;
   }
 
   /// Whether something that leaves no reference may read [field]. That is also

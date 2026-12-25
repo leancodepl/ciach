@@ -5,6 +5,7 @@
 
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/removed_declarators.dart';
+import 'package:ciach/src/settle/report_only.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/util/reachability.dart';
@@ -53,13 +54,10 @@ List<UnusedDeclaration> withFamiliesKept(
     overridingKept.followedBy(members.where((m) => m.removalBlocked)),
     (member) => related[member]!,
   );
-  return [
-    for (final finding in unused)
-      if (!finding.removalBlocked && kept.contains(finding))
-        finding.copyWith(removalBlocked: true, hint: Verdict.keptOverrideHint)
-      else
-        finding,
-  ];
+  return unused.reportOnlyWhere(
+    (finding) => !finding.removalBlocked && kept.contains(finding),
+    hint: Verdict.keptOverrideHint,
+  );
 }
 
 /// The declarations that the removal of [member] deletes: its own and its

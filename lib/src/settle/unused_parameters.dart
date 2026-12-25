@@ -13,12 +13,12 @@ import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/settle/parameter_removal.dart';
 import 'package:ciach/src/settle/unsupplied_parameters.dart';
+import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/parameter_markers.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -45,7 +45,6 @@ final class UnusedParameters {
        _concurrency = concurrency,
        _removal = .new(
          sources: sources,
-         fetch: fetch,
          conditionalImports: conditionalImports,
          concurrency: concurrency,
        );
@@ -92,16 +91,12 @@ final class UnusedParameters {
               reported.covers(owner.path, owner.symbol.selectionRange.start),
         )
         .toList();
-    await _fetchSyntax(client, live);
     final reportable = [
       for (final owner in live)
         if (_reportableParameters(owner) case final parameters?
             when parameters.unread.isNotEmpty || parameters.optional.isNotEmpty)
           (owner: owner, parameters: parameters),
     ];
-    await _fetch.prefetchReferencesWithSyntax(client, [
-      for (final function in reportable) function.owner,
-    ]);
     final functionCalls = FunctionCalls(
       client: client,
       sources: _sources,
@@ -115,147 +110,95 @@ final class UnusedParameters {
     final unread = [
       for (final (i, (:owner, :parameters)) in reportable.indexed)
         if (calls[i] case final calls? when parameters.unread.isNotEmpty)
-          (owner: owner, parameters: parameters.unread, calls: calls),
+          (
+            owner: owner,
+            list: parameters.list,
+            parameters: parameters.unread,
+            calls: calls,
+          ),
     ];
     final optional = [
       for (final (i, (:owner, :parameters)) in reportable.indexed)
         if (calls[i] case final calls? when parameters.optional.isNotEmpty)
-          (owner: owner, parameters: parameters.optional, calls: calls),
+          (
+            owner: owner,
+            list: parameters.list,
+            parameters: parameters.optional,
+            calls: calls,
+          ),
     ];
-    await _removal.fetchSyntax(client, functionCalls, unread);
+    await _removal.findSuperParameters(functionCalls, unread);
     final unsupplied = await UnsuppliedParameters(
-      client: client,
       sources: _sources,
-      fetch: _fetch,
       functionCalls: functionCalls,
       dynamicUses: dynamicUses,
       concurrency: _concurrency,
     ).among(optional);
     return [
       for (final function in unread)
-        for (final MapEntry(key: parameter, value: cut) in _withCuts(
-          function,
-          rootPath,
-          scannedPaths,
-        ).entries)
-          _finding(function.owner, parameter, cut, hint, rootPath),
+        if (_removal.cutsOf(function, rootPath, scannedPaths) case final cuts)
+          for (final parameter in function.parameters)
+            _finding(function, parameter, cuts[parameter.name], hint, rootPath),
       for (final function in unsupplied)
         for (final parameter in function.parameters)
           // The declaring parameter `final int x` can be reported as a field.
           if (!reported.covers(function.owner.path, parameter.name.start))
-            _finding(
-              function.owner,
-              parameter.name,
-              null,
-              unsuppliedHint,
-              rootPath,
-            ),
+            _finding(function, parameter, null, unsuppliedHint, rootPath),
     ];
-  }
-
-  /// Fetches the syntax nodes that [_reportableParameters] needs for [owners].
-  Future<void> _fetchSyntax(LspClient client, List<Candidate> owners) async {
-    await _fetch.fetchSelectionRangesAt(client, [
-      for (final owner in owners)
-        for (final position in [
-          owner.symbol.selectionRange.start,
-          ?_sources.redirectProbePosition(owner),
-          for (final parameter in _sources.parameterDeclarations(
-            owner.path,
-            owner.outline,
-          ))
-            parameter.start,
-        ])
-          (path: owner.path, position: position),
-    ]);
-    await _fetch.fetchSelectionRangesAt(client, [
-      for (final owner in owners)
-        if (_sources.optionalParameterListOf(owner.path, owner.outline)
-            case final list?)
-          ..._sources.tokenStartsIn(owner.path, list),
-    ]);
-  }
-
-  /// [function]'s parameters, each with the text that `--remove` deletes, or
-  /// `null` for a parameter that it leaves in place.
-  Map<SemanticToken, ParameterCut?> _withCuts(
-    UnreadParameters function,
-    String rootPath,
-    Set<String> scannedPaths,
-  ) {
-    final cuts = _removal.cutsOf(function, rootPath, scannedPaths);
-    return {
-      for (final parameter in function.parameters) parameter: cuts[parameter],
-    };
   }
 
   /// The parameters of [owner] that its body never reads, and the optional
   /// ones that it uses, or `null` when it has no body that could use them.
   /// `this.x` counts as used, because it sets a field. A parameter that a
   /// `// ciach:` marker keeps is left out.
-  ({List<SemanticToken> unread, List<OptionalParameter> optional})?
+  ({ListEntries list, List<Parameter> unread, List<Parameter> optional})?
   _reportableParameters(Candidate owner) {
     final path = owner.path;
-    final outline = owner.outline;
-    final optionalList = _sources.optionalParameterListOf(path, outline);
-    final own = _sources.ownParameters(path, outline);
-    final list =
-        optionalList ??
-        own.firstOrNull?.let(
-          (first) => _sources.parameterListOf(path, outline, first),
-        );
-    if (list == null) {
+    final declared = _sources.parameterListOf(path, owner.outline);
+    if (declared == null || !_sources.canReadParameters(path, owner.outline)) {
       return null;
     }
-    final isConstructor = owner.symbol.kind == .constructor;
-    // A constructor's initializers can read its parameters, so a constructor
-    // with no body still counts, unless it is `external`.
-    if (isConstructor
-        ? _sources.isRedirectingFactory(owner) ||
-              _sources.isExternal(path, outline, list)
-        : !_sources.hasBody(path, outline, list)) {
-      return null;
-    }
+    final (:list, :parameters) = declared;
     final scope = _sources.parameterScopeOf(owner);
-    final unread = own
-        .whereNot((parameter) => _sources.isRead(path, scope, parameter))
-        .toSet();
-    final marked = _sources.parameterMarkers(path, outline);
+    final marked = _sources.parameterMarkers(path, owner.outline);
+    bool isUnread(Parameter parameter) =>
+        parameter.kind == .plain &&
+        !_sources.isRead(path, scope, parameter.name);
+    final unmarked = parameters
+        .whereNot((parameter) => marked.containsKey(parameter.name))
+        .toList();
     return (
-      unread: unread
-          .whereNot((p) => _isWildcard(p.text) || marked.containsKey(p))
+      list: list,
+      unread: unmarked
+          .where((p) => isUnread(p) && !_isWildcard(p.name.text))
           .toList(),
       optional: [
         // The callers of a conditional import resolve to one of its variants,
         // so the others don't have all of their calls as references.
-        if (optionalList != null && !_conditionalImports.contains(path))
-          for (final parameter in _sources.optionalParameters(
-            path,
-            outline,
-            optionalList,
-          ))
-            if (!unread.contains(parameter.name) &&
-                !marked.containsKey(parameter.name))
+        if (!_conditionalImports.contains(path))
+          for (final parameter in unmarked)
+            if (parameter.isOptional &&
+                parameter.kind != .superParameter &&
+                !isUnread(parameter))
               parameter,
       ],
     );
   }
 
-  /// Returns the finding for [parameter] of [owner]. Without a [cut], it is
+  /// Returns the finding for [parameter] of [function]. Without a [cut], it is
   /// report-only and shows [hint].
   UnusedDeclaration _finding(
-    Candidate owner,
-    SemanticToken parameter,
+    CalledFunction function,
+    Parameter parameter,
     ParameterCut? cut,
     String hint,
     String rootPath,
   ) {
+    final (:owner, :list, parameters: _, calls: _) = function;
     final ownerName = owner.symbol.declarationName(owner.container);
-    final start = parameter.start;
-    final range =
-        _sources.selectionRangeAt(owner.path, start)?.range ?? parameter.range;
+    final start = parameter.name.start;
     return .new(
-      name: parameter.text,
+      name: parameter.name.text,
       kind: parameterKind,
       filePath: relativePosix(owner.path, rootPath),
       line: start.line + 1,
@@ -264,7 +207,7 @@ final class UnusedParameters {
           isPrivateName(ownerName) ||
           (owner.container?.let(isPrivateName) ?? false),
       container: owner.parameterContainer,
-      range: range.toDeclarationRange,
+      range: list.entries[parameter.index].toDeclarationRange,
       cut: cut?.cut,
       coupledRemovals: cut?.arguments ?? const [],
       removalBlocked: cut == null,

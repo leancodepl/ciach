@@ -9,9 +9,8 @@ import 'package:test/scaffolding.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  List<String?> urisIn(String content) => [
-    for (final directive in Directive.allIn(content))
-      for (final uri in directive.uris) uri.namedGroup('uri'),
+  List<String> urisIn(String content) => [
+    for (final directive in Directive.allIn(content)) ...directive.uris,
   ];
 
   group('isDirectiveOnly', () {
@@ -73,7 +72,7 @@ import 'a.dart';
 export 'c.dart';
 part 'd.dart';
 import "e.dart" as e;
-''').map((import) => import.uris.single.namedGroup('uri')),
+''').map((import) => import.uris.single),
       ).deepEquals(['a.dart', 'e.dart']);
     },
   );
@@ -94,6 +93,9 @@ import "e.dart" as e;
       "export 'a.dart'; // export 'b.dart';": ['a.dart'],
       "#!/usr/bin/env dart\nimport 'a.dart';": ['a.dart'],
       "import /* b */ 'a.dart' /* ; */ show A;": ['a.dart'],
+      "import 'package:a/' 'b.dart';": ['package:a/b.dart'],
+      "export 'src/' // why\n    r'a.dart' show A;": ['src/a.dart'],
+      "import 'a.dart' if (x == 'y') 'b' '.dart';": ['a.dart', 'b.dart'],
     };
 
     check({
