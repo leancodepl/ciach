@@ -178,6 +178,14 @@ extension RangeConversion on Range {
   );
 }
 
+extension DeclarationRangeConversion on DeclarationRange {
+  /// This range as a [Range] of the analysis server.
+  Range get toRange => .new(
+    start: .new(line: startLine, character: startColumn),
+    end: .new(line: endLine, character: endColumn),
+  );
+}
+
 /// The last of [items] starting at or before [position], or `null` when none
 /// does. [items] must be in source order, as the analysis server reports
 /// declarations, which makes this a binary search.
@@ -235,7 +243,7 @@ DocumentSymbol? symbolNamedAt(
   ),
 };
 
-/// Position geometry against a symbol's source range.
+/// The order of positions in a file.
 extension PositionGeometry on Position {
   /// Whether this position is at or before [end].
   bool atOrBefore(Position end) =>
@@ -244,21 +252,15 @@ extension PositionGeometry on Position {
   /// Whether this position is before [other].
   bool isBefore(Position other) =>
       line < other.line || (line == other.line && character < other.character);
-
-  /// Whether this position falls within [symbol]'s full source range.
-  bool within(DocumentSymbol symbol) {
-    final start = symbol.range.start;
-    final afterStart =
-        line > start.line ||
-        (line == start.line && character >= start.character);
-    return afterStart && atOrBefore(symbol.range.end);
-  }
 }
 
 /// Whether [name] (possibly qualified, e.g. `Foo._bar`) is library-private —
 /// its simple segment starts with `_`.
-bool isPrivateName(String name) =>
-    (name.contains('.') ? name.split('.').last : name).startsWith('_');
+bool isPrivateName(String name) => simpleName(name).startsWith('_');
+
+/// The last segment of [name], such as `bar` for the constructor `Foo.bar`,
+/// which is the identifier that a use of it spells.
+String simpleName(String name) => name.split('.').last;
 
 /// The name of the constructor that the analysis server names [name] in the
 /// class [container]: `named` for `Foo.named`, and `new` for `Foo`, the

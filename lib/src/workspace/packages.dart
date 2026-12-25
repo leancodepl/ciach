@@ -47,20 +47,6 @@ Set<String> dartFilesUnder({
 File packageConfigFile(String dir) =>
     .new(p.join(dir, '.dart_tool', 'package_config.json'));
 
-/// The text of the file at [path]; `null` when it cannot be read, after
-/// passing the exception to [onUnreadable].
-String? readSource(
-  String path, {
-  void Function(FileSystemException)? onUnreadable,
-}) {
-  try {
-    return File(path).readAsStringSync();
-  } on FileSystemException catch (e) {
-    onUnreadable?.call(e);
-    return null;
-  }
-}
-
 final uriLiteral = RegExp(r'''r?(?<quote>['"])(?<uri>[^'"\n]*)\k<quote>''');
 
 /// What [PackageResolver.resolve] returns for a `package:` URI no package

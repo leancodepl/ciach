@@ -56,6 +56,7 @@ import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/concurrency.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
@@ -392,8 +393,7 @@ class Ciach {
       final dynamicUses = DynamicUses(
         client: client,
         sources: _sources,
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
+        files: paths,
         concurrency: options.concurrency,
       );
 

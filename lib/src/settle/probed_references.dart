@@ -9,7 +9,6 @@ import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/late_references.dart';
-import 'package:ciach/src/settle/transitive.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
@@ -63,13 +62,10 @@ final class ProbedReferences {
   Future<List<List<Location>>?> withFullReferences(
     List<List<Location>> refsByCandidate,
     DeadSpans spans,
-  ) {
-    final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, spans);
-    return withFullReferencesOf(refsByCandidate, [
-      for (final (i, refs) in liveRefs.indexed)
-        if (refs.isEmpty) i,
-    ]);
-  }
+  ) => withFullReferencesOf(refsByCandidate, [
+    for (final (i, refs) in refsByCandidate.indexed)
+      if (_probed.contains(_candidates[i]) && spans.liveAmong(refs).isEmpty) i,
+  ]);
 
   /// Whether the server failed to find the full references of the probed
   /// [candidate], which leaves it with the uses that the probe found.

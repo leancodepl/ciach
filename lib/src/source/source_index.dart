@@ -20,6 +20,7 @@ import 'package:ciach/src/source/line_starts.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show Location, Position, Range, SelectionRange;
 
@@ -31,7 +32,7 @@ const _noSemanticTokens =
 /// on first use.
 class SourceIndex {
   final _lines = CachedMap<String, List<String>>(
-    (path) => readFile(path)?.split('\n') ?? const [],
+    (path) => readSource(path)?.split('\n') ?? const [],
   );
   final _semanticTokens = <String, List<SemanticToken>>{};
 
@@ -61,15 +62,6 @@ class SourceIndex {
 
   /// The files opened for this run — every path passed to [cacheLines].
   Iterable<String> get scannedPaths => _scanned;
-
-  /// Reads [path] from disk, returning `null` if it can't be read.
-  static String? readFile(String path) {
-    try {
-      return File(path).readAsStringSync();
-    } on FileSystemException {
-      return null;
-    }
-  }
 
   /// The lines of the file at [path], read (and cached) on demand.
   List<String> lines(String path) => _lines[path];

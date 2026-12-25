@@ -5,8 +5,7 @@
  */
 
 import 'package:ciach/src/source/symbols.dart';
-import 'package:pro_lsp/pro_lsp.dart'
-    show DocumentSymbol, Position, Range, SymbolKind;
+import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Range, SymbolKind;
 import 'package:test/test.dart';
 
 Range _range(int l1, int c1, int l2, int c2) => .new(
@@ -143,13 +142,8 @@ void main() {
     },
   );
 
-  test('`within` holds from the start of the range to its end', () {
-    // Starts at line 1, character 4, and ends at line 3, character 0.
-    final symbol = _symbol(
-      'open',
-      range: _range(1, 4, 3, 0),
-      selectionRange: _range(1, 9, 1, 13),
-    );
+  test('a range contains the positions from its start to its end', () {
+    final range = _range(1, 4, 3, 0);
 
     const expected = {
       (0, 9): false,
@@ -161,10 +155,9 @@ void main() {
     };
     expect({
       for (final (line, character) in expected.keys)
-        (line, character): Position(
-          line: line,
-          character: character,
-        ).within(symbol),
+        (line, character): range.contains(
+          .new(line: line, character: character),
+        ),
     }, expected);
   });
 

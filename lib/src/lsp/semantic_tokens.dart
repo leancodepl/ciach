@@ -206,13 +206,10 @@ extension SemanticTokenLookup on List<SemanticToken> {
   /// `@Preview()`, `@Preview.named()` and `@prefix.Preview()`, a typedef such
   /// as `AliasPreview` in `@AliasPreview()`, and the constants `preview` in
   /// `@preview` and `held` in `@Holder.held`.
-  Iterable<AnnotationName> annotationNames() sync* {
-    for (final (i, t) in indexed) {
-      if (_annotationNameAfter(i) case final name? when t.text == '@') {
-        yield name;
-      }
-    }
-  }
+  Iterable<AnnotationName> annotationNames() => [
+    for (final (i, t) in indexed)
+      if (t.text == '@') ?_annotationNameAfter(i),
+  ];
 
   /// Returns the value of the string literal that is the first argument of
   /// the annotation whose `@` or name is at [index]: `vm:entry-point` in
