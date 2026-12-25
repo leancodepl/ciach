@@ -5,6 +5,7 @@
  */
 
 import 'package:ciach/src/conventions/resolved_declaration.dart';
+import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:pro_lsp/pro_lsp.dart';
 
 /// A symbol as the server reports it; the shape is irrelevant to the rules.
@@ -30,3 +31,28 @@ ResolvedDeclaration declarationAt(
   inEnum: inEnum,
   annotationClasses: annotationClasses,
 );
+
+/// The member called [name] of a class, with [keywords] before its name.
+ResolvedDeclaration member(
+  String name,
+  SymbolKind kind, {
+  List<String> keywords = const [],
+}) => .new(
+  relativePath: 'lib/a.dart',
+  symbol: symbol(name, kind: kind),
+  container: 'Container',
+  tokensBeforeName: keywordTokens(keywords),
+);
+
+/// The tokens of [keywords]. Their positions are irrelevant to the rules.
+List<SemanticToken> keywordTokens(Iterable<String> keywords) => [
+  for (final keyword in keywords)
+    .new(
+      line: 0,
+      character: 0,
+      length: keyword.length,
+      type: 'keyword',
+      modifiers: const {},
+      text: keyword,
+    ),
+];

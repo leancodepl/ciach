@@ -95,6 +95,7 @@ final class ResolvedDeclaration {
     this.annotationPackages = const {},
     this.annotationClasses = const [],
     this.supertypes = const {},
+    this.isStruct = false,
   });
 
   /// The file of the declaration, POSIX and relative to the package root.
@@ -146,4 +147,8 @@ final class ResolvedDeclaration {
   /// All the supertypes of the declaration when it is a class, and none
   /// otherwise.
   final Set<ResolvedClass> supertypes;
+
+  /// Whether the declaration is a class that extends `Struct` or `Union` from
+  /// `dart:ffi`, or that may extend one of them.
+  final bool isStruct;
 }

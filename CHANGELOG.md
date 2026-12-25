@@ -60,6 +60,9 @@
   ([#240](https://github.com/leancodepl/ciach/pull/240))
 - Fix `--remove` leaving behind `@docImport`s that name a file that it deleted.
   ([#241](https://github.com/leancodepl/ciach/pull/241))
+- Fix `--remove` deleting unused fields of FFI structs, which changed the memory
+  layout that native code expects.
+  ([#242](https://github.com/leancodepl/ciach/pull/242))
 
 ## 0.8.0
 

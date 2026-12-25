@@ -10,6 +10,7 @@ import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
 part 'annotation_named_entry_point.dart';
 part 'named_entry_point.dart';
 part 'pigeon_input_entry_point.dart';
+part 'struct_fields_entry_point.dart';
 part 'subtype_entry_point.dart';
 
 /// A declaration a framework or tool calls by convention, with no source
@@ -207,6 +208,7 @@ sealed class EntryPoint {
         'run by `defineReflectiveTests`',
       ),
     ),
+    StructFieldsEntryPoint(),
   ];
 
   /// Whether this rule selects [declaration].
@@ -276,19 +278,28 @@ enum MemberSelection {
   /// exports to JavaScript.
   publicMembers,
 
+  /// The `external` fields, getters and setters, which define the memory layout
+  /// of an FFI struct.
+  structFields,
+
   /// The methods that `defineReflectiveTests` runs, such as `test_parses` and
   /// `setUp`.
   reflectiveTestMethods;
 
   /// Whether [member] is one of the selected members.
-  bool includes(DocumentSymbol member) => switch (this) {
-    allMembers => true,
-    _ when isPrivateName(member.name) => false,
-    publicMethods => member.kind == .method,
-    publicMembers => member.kind != .constructor,
-    reflectiveTestMethods =>
-      member.kind == .method && isReflectiveTestMethod(member.name),
-  };
+  bool includes(ResolvedDeclaration member) {
+    final DocumentSymbol(:name, :kind) = member.symbol;
+    return switch (this) {
+      allMembers => true,
+      structFields =>
+        (kind == .field || kind == .property) &&
+            member.keywords.contains('external'),
+      _ when isPrivateName(name) => false,
+      publicMethods => kind == .method,
+      publicMembers => kind != .constructor,
+      reflectiveTestMethods => kind == .method && isReflectiveTestMethod(name),
+    };
+  }
 }
 
 /// A kind of request that a rule needs the analysis server to answer before
@@ -300,6 +311,9 @@ enum ServerLookup {
 
   /// The supertypes of a class.
   supertypes,
+
+  /// Whether a class extends `Struct` or `Union` from `dart:ffi`.
+  structs,
 }
 
 /// [EntryPoint.builtIn] followed by a project's own rules; the first match
