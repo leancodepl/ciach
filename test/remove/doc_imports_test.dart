@@ -35,61 +35,132 @@ void main() {
     );
   }
 
-  const code = '\nvoid kept() {}\n';
+  const code = '''
+
+void kept() {}
+''';
 
   group('the doc import of a deleted file is removed', () {
-    for (final (name, before, after) in [
+    for (final (name, before, after) in const [
       (
         'with a `library;` that has no other comment',
-        "// License.\n\n/// @docImport 'dead.dart';\nlibrary;\n",
-        '// License.\n\n',
+        '''
+// License.
+
+/// @docImport 'dead.dart';
+library;
+''',
+        '''
+// License.
+
+''',
       ),
       (
         'but not a `library` with a name',
-        "/// @docImport 'dead.dart';\nlibrary user;\n",
+        '''
+/// @docImport 'dead.dart';
+library user;
+''',
         'library user;\n',
       ),
       (
         'but not a `library` with an annotation',
-        "/// @docImport 'dead.dart';\n@deprecated\nlibrary;\n",
-        '@deprecated\nlibrary;\n',
+        '''
+/// @docImport 'dead.dart';
+@deprecated
+library;
+''',
+        '''
+@deprecated
+library;
+''',
+      ),
+      (
+        'but not a `library;` before its comment',
+        '''
+library;
+
+/// @docImport 'dead.dart';
+import 'dart:io';
+''',
+        '''
+library;
+
+import 'dart:io';
+''',
       ),
       (
         'after other text, with the blank line before it',
-        "/// Text.\n///\n/// @docImport 'dead.dart';\nlibrary;\n",
-        '/// Text.\nlibrary;\n',
+        '''
+/// Text.
+///
+/// @docImport 'dead.dart';
+library;
+''',
+        '''
+/// Text.
+library;
+''',
       ),
       (
         'before other text, with the blank line after it',
-        "/// @docImport 'dead.dart';\n///\n/// Text.\nlibrary;\n",
-        '/// Text.\nlibrary;\n',
+        '''
+/// @docImport 'dead.dart';
+///
+/// Text.
+library;
+''',
+        '''
+/// Text.
+library;
+''',
       ),
       (
         'between two paragraphs, with one of the blank lines',
-        "/// A.\n///\n/// @docImport 'dead.dart';\n///\n/// B.\nlibrary;\n",
-        '/// A.\n///\n/// B.\nlibrary;\n',
-      ),
-      (
-        'with Windows line ends',
-        "/// Text.\r\n///\r\n/// @docImport 'dead.dart';\r\nlibrary;\r\n",
-        '/// Text.\r\nlibrary;\r\n',
+        '''
+/// A.
+///
+/// @docImport 'dead.dart';
+///
+/// B.
+library;
+''',
+        '''
+/// A.
+///
+/// B.
+library;
+''',
       ),
       (
         'each time that the file is named, but no other file',
-        "/// @docImport 'dart:async';\n"
-            "/// @docImport 'dead.dart' as d;\n"
-            "/// @docImport 'package:pkg/dead.dart' show A hide B;\n"
-            'library;\n',
-        "/// @docImport 'dart:async';\nlibrary;\n",
+        '''
+/// @docImport 'dart:async';
+/// @docImport 'dead.dart' as d;
+/// @docImport 'package:pkg/dead.dart' show A hide B;
+library;
+''',
+        '''
+/// @docImport 'dart:async';
+library;
+''',
       ),
       (
         'together with the import of the file',
-        "/// @docImport 'dead.dart';\nlibrary;\n\nimport 'dead.dart';\n",
+        '''
+/// @docImport 'dead.dart';
+library;
+
+import 'dead.dart';
+''',
         '\n',
       ),
       (
         'in a part',
-        "/// @docImport 'dead.dart';\npart of 'library.dart';\n",
+        '''
+/// @docImport 'dead.dart';
+part of 'library.dart';
+''',
         "part of 'library.dart';\n",
       ),
     ]) {
@@ -100,20 +171,48 @@ void main() {
         expect(result.deletedFiles.single.unlinkedFrom, ['lib/user.dart']);
       });
     }
+
+    test('with Windows line ends', () {
+      const before = '''
+/// Text.
+///
+/// @docImport 'dead.dart';
+library;
+''';
+      const after = '''
+/// Text.
+library;
+''';
+      final (:user, result: _) = deleteDead(before.replaceAll('\n', '\r\n'));
+      expect(user, after.replaceAll('\n', '\r\n'));
+    });
   });
 
   group('an empty file stays when the line of its doc import', () {
     for (final (name, comment) in const [
-      ('is in a block comment', "/**\n * @docImport 'dead.dart';\n */"),
-      ('has other text', "/// @docImport 'dead.dart'; Text."),
-      ('does not end it', "/// @docImport 'dead.dart'\n///   show A;"),
+      (
+        'is in a block comment',
+        '''
+/**
+ * @docImport 'dead.dart';
+ */
+''',
+      ),
+      ('has other text', "/// @docImport 'dead.dart'; Text.\n"),
+      (
+        'does not end it',
+        '''
+/// @docImport 'dead.dart'
+///   show A;
+''',
+      ),
       (
         'has a condition',
-        "/// @docImport 'a.dart' if (dart.library.io) 'dead.dart';",
+        "/// @docImport 'a.dart' if (dart.library.io) 'dead.dart';\n",
       ),
     ]) {
       test(name, () {
-        final source = '$comment\nlibrary;\n$code';
+        final source = '${comment}library;\n$code';
         final (:user, :result) = deleteDead(source);
         expect(user, source);
         expect(result.deletedFiles, isEmpty);
@@ -122,7 +221,11 @@ void main() {
   });
 
   test('a string that looks like a doc import is not one', () {
-    const source = "const s = '''\n/// @docImport 'dead.dart';\n''';\n";
+    const source = '''
+const s = """
+/// @docImport 'dead.dart';
+""";
+''';
     final (:user, :result) = deleteDead(source);
     expect(user, source);
     expect(result.deletedFiles.single.unlinkedFrom, isEmpty);
@@ -131,7 +234,10 @@ void main() {
   test('an empty file can have a doc import of itself', () {
     final (user: _, :result) = deleteDead(
       code,
-      dead: "/// @docImport 'dead.dart';\nlibrary;\n",
+      dead: '''
+/// @docImport 'dead.dart';
+library;
+''',
     );
     expect(result.deletedFiles.single.filePath, 'lib/dead.dart');
   });
