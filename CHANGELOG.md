@@ -65,7 +65,7 @@
   ([#242](https://github.com/leancodepl/ciach/pull/242))
 - Fix `--remove` changing the `index` of the enum values after a removed one,
   when code reads it.
-  ([#243](https://github.com/leancodepl/ciach/pull/243))
+  ([#244](https://github.com/leancodepl/ciach/pull/244))
 
 ## 0.8.0
 

@@ -162,9 +162,7 @@ import 'package:pkg/enums.dart';
 void main() => print([A.used.index, A.used.value]);
 ''',
       });
-      final result = await Ciach(
-        .new(rootPath: package.path, transitive: true),
-      ).run();
+      final result = await Ciach(.new(rootPath: package.path)).run();
       expect(result.unused.map((finding) => finding.qualifiedName), [
         'usedByRemoved',
         'A.dead',

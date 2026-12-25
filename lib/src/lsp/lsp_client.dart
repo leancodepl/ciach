@@ -555,29 +555,27 @@ class LspClient {
         ),
       ),
     );
-    final definition = result.asDefinition;
-    return definition?.asLocationList ?? [?definition?.asLocation];
+    return _locationsOf(result.asDefinition);
   }
 
-  /// The declaration of the static type of the expression at [position] in
-  /// [uri], via `textDocument/typeDefinition`. Empty when the server doesn't
+  /// The declaration of the static type of the expression at [at] in [uri],
+  /// via `textDocument/typeDefinition`. Empty when the server doesn't
   /// find one, as after a call such as `f()`.
-  Future<List<lsp.Location>> typeDefinition(
-    Uri uri,
-    lsp.Position position,
-  ) async {
+  Future<List<lsp.Location>> typeDefinition(Uri uri, lsp.Position at) async {
     final result = await _guard(
       lsp.RequestMethod.typeDefinition.value,
       () => _client.server.textDocument.typeDefinition(
         .new(
           textDocument: .new(uri: uri.toString()),
-          position: position,
+          position: at,
         ),
       ),
     );
-    final definition = result.asDefinition;
-    return definition?.asLocationList ?? [?definition?.asLocation];
+    return _locationsOf(result.asDefinition);
   }
+
+  static List<lsp.Location> _locationsOf(lsp.Definition? definition) =>
+      definition?.asLocationList ?? [?definition?.asLocation];
 
   /// The hover text at [position] in [uri]: the element's signature as the
   /// analyzer resolved it, then its docs. `null` when there is none.
@@ -697,8 +695,7 @@ class LspClient {
         ),
       ),
     );
-    final definition = result.asDefinition;
-    return definition?.asLocationList ?? [?definition?.asLocation];
+    return _locationsOf(result.asDefinition);
   }
 
   /// The syntax nodes enclosing each of [positions] in [uri], innermost first.

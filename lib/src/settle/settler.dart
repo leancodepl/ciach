@@ -8,7 +8,6 @@ import 'package:ciach/src/fetch/enum_index_reads.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/model/finder_options.dart';
-import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/clause_only_types.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
@@ -24,6 +23,7 @@ import 'package:ciach/src/settle/recovery.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/removable.dart';
 import 'package:ciach/src/settle/remove_safety.dart';
+import 'package:ciach/src/settle/settled.dart';
 import 'package:ciach/src/settle/superclasses.dart';
 import 'package:ciach/src/settle/test_only.dart';
 import 'package:ciach/src/settle/transitive.dart';
@@ -33,31 +33,10 @@ import 'package:ciach/src/settle/whole_types.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
-import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 final _log = Logger('ciach.finder');
-
-/// What a run reports, sorted by location.
-typedef Settled = ({
-  List<UnusedDeclaration> unused,
-  List<UnusedDeclaration> docOnly,
-  List<UnusedDeclaration> testOnly,
-  List<NeverReadField> neverRead,
-  List<RecoveredReference> recovered,
-  List<EmptiedContainer> emptied,
-});
-
-/// What one round settles.
-typedef _Verdicts = ({
-  List<UnusedDeclaration> unused,
-  List<UnusedDeclaration> docOnly,
-  List<RecoveredReference> recovered,
-
-  /// The used candidates, by index, that are not suppressed.
-  List<int> used,
-});
 
 /// From references to findings: settles each candidate's verdict — classifies
 /// it, applies the conventions and remove-safety, couples overrides — and
@@ -151,6 +130,7 @@ final class Settler {
     required String rootPath,
     required String analysisRoot,
     required DynamicUses dynamicUses,
+    required EnumIndexReads enumIndexReads,
     required SuperclassChecks superclasses,
     Set<Candidate> probed = const {},
   }) async {
@@ -187,16 +167,6 @@ final class Settler {
       candidates: candidates,
       concurrency: options.concurrency,
     );
-    final enumIndexReads = EnumIndexReads(
-      client: client,
-      sources: _sources,
-      analyzedFiles: dartFilesUnder(
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
-      ),
-      dynamicUses: dynamicUses,
-      concurrency: options.concurrency,
-    );
     var refs = refsByCandidate;
 
     var crossLib = CrossLibraryReferences.empty;
@@ -210,7 +180,7 @@ final class Settler {
         'Round 1: checking the ${plural(deadSpans.length, 'declaration', 'declarations')} no live code reaches…',
       );
     }
-    _Verdicts settled;
+    RoundVerdicts settled;
     Map<UnusedDeclaration, int> candidateOf;
     for (var round = 1; ; round++) {
       final liveRefs = TransitiveSweep.liveRefs(refs, deadSpans);
@@ -332,7 +302,8 @@ final class Settler {
   /// One round, classifying from [liveRefs], with each unused finding's
   /// candidate index. [refsByCandidate] still holds the references into
   /// [deadSpans], for [DeadSpans.referrersAmong].
-  Future<({_Verdicts settled, Map<UnusedDeclaration, int> candidateOf})> _round(
+  Future<({RoundVerdicts settled, Map<UnusedDeclaration, int> candidateOf})>
+  _round(
     LspClient client,
     List<Candidate> candidates,
     List<List<Location>> refsByCandidate,
@@ -429,18 +400,6 @@ final class Settler {
       concurrency: options.concurrency,
     );
 
-    final unusedEnums = {
-      for (final (i, candidate) in candidates.indexed)
-        if (statuses[i] == .unused && candidate.symbol.kind == .enum$)
-          if (!candidate.isEnumValue) candidate.key,
-    };
-    final blockedByIndex = await valuesWithReadIndexAfter(
-      reported
-          .map((i) => candidates[i])
-          .whereNot((value) => unusedEnums.contains(value.containerKey)),
-      enumIndexReads,
-    );
-
     final unused = <UnusedDeclaration>[];
     final candidateOf = <UnusedDeclaration, int>{};
     final docOnly = <UnusedDeclaration>[];
@@ -455,7 +414,6 @@ final class Settler {
             overridden: overridden[i],
             safety: safety,
             neededHint: neededConstructors.hintFor(candidate),
-            blockedByIndex: blockedByIndex.contains(candidate),
             deadSpans: deadSpans,
             rootPath: rootPath,
           );
@@ -477,7 +435,13 @@ final class Settler {
     // Make the fields and variables `--remove` can't cut out report-only now,
     // so that the next `--transitive` round keeps alive what they reference,
     // and a class that keeps one isn't listed as left empty.
-    final cut = await _variableCuts.withCuts(client, unused, rootPath);
+    final checked = await withReadIndexesKept(
+      unused,
+      candidateOf,
+      candidates,
+      enumIndexReads,
+    );
+    final cut = await _variableCuts.withCuts(client, checked, rootPath);
     final cutCandidateOf = {
       for (final (k, finding) in cut.indexed) finding: candidateOf[unused[k]]!,
     };
@@ -534,7 +498,6 @@ final class Settler {
     required OverriddenMember? overridden,
     required RemoveSafety safety,
     required String? neededHint,
-    required bool blockedByIndex,
     required DeadSpans deadSpans,
     required String rootPath,
   }) {
@@ -564,13 +527,11 @@ final class Settler {
             groupGuards: !_removableBefore.contains(i),
           ) ||
           neededHint != null ||
-          blockedByIndex ||
           blockedByOverride ||
           blockedByState,
       hint:
           neededHint ??
           _verdict.hintFor(candidate) ??
-          (blockedByIndex ? Verdict.enumIndexHint : null) ??
           (blockedByOverride ? Verdict.overriddenHint : null) ??
           (blockedByState ? Verdict.pairedStateHint : null),
       onlyReferencedFrom: deadSpans.referrersAmong(

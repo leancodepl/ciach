@@ -49,6 +49,7 @@ import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
+import 'package:ciach/src/settle/settled.dart';
 import 'package:ciach/src/settle/settler.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
 import 'package:ciach/src/settle/verdict.dart';
@@ -407,6 +408,13 @@ class Ciach {
         rootPath: rootPath,
         analysisRoot: analysisRoot,
         dynamicUses: dynamicUses,
+        enumIndexReads: .new(
+          client: client,
+          sources: _sources,
+          analyzedFiles: paths,
+          dynamicUses: dynamicUses,
+          concurrency: options.concurrency,
+        ),
         superclasses: .new(client, mixinApplications),
         probed: fetched.probed,
       );
