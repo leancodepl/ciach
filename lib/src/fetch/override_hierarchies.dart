@@ -12,10 +12,9 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/hierarchy_lookup.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/paths.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 /// One override hierarchy: members that override each other.
 final class OverrideHierarchy {
@@ -30,19 +29,18 @@ final class OverrideHierarchy {
   /// The name of every member, such as `+` or `call`.
   String get name => candidates.first.symbol.name;
 
-  /// Returns the references to every member that the reference search finds.
-  Future<List<Location>> referencesFrom(LspClient client) async => [
+  /// Returns the references to every member, found by [referencesTo].
+  Future<List<Location>> references(
+    Future<List<Location>> Function(Uri uri, Position name) referencesTo,
+  ) async => [
     for (final member in members)
-      ...await client.references(.parse(member.uri), member.range.start),
+      ...await referencesTo(.parse(member.uri), member.range.start),
   ];
 
   /// Whether [location], such as a definition that the server returns, points
   /// at the name of a member.
-  bool hasNameAt(Location location) => members.any(
-    (member) =>
-        SourceIndex.pathOf(member.uri) == SourceIndex.pathOf(location.uri) &&
-        member.range.contains(location.range.start),
-  );
+  bool hasNameAt(Location location) =>
+      members.any((member) => member.covers(location));
 }
 
 /// Returns the override hierarchies of [candidates] that lie inside

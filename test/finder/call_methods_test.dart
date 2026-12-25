@@ -19,9 +19,16 @@ import '../support/temp_package.dart';
 void main() {
   final fixturePath = p.join(Directory.current.path, 'example');
 
-  Future<Set<String>> findUnused(List<String> include) async {
+  Future<Set<String>> findUnused(
+    List<String> include, {
+    bool skipOverrides = true,
+  }) async {
     final result = await Ciach(
-      .new(rootPath: fixturePath, includeGlobs: include),
+      .new(
+        rootPath: fixturePath,
+        includeGlobs: include,
+        skipOverrides: skipOverrides,
+      ),
     ).run();
     return result.unused.map((d) => d.qualifiedName).toSet();
   }
@@ -43,6 +50,19 @@ void main() {
           'lib/scenarios/call_methods_uses.dart',
         ]),
         expected,
+      );
+    },
+  );
+
+  test(
+    'counts a use of a `call` method for its overrides when they are checked',
+    () async {
+      expect(
+        await findUnused(const [
+          'lib/scenarios/call_methods.dart',
+          'lib/scenarios/call_methods_uses.dart',
+        ], skipOverrides: false),
+        {...expected, 'NeverCalledOverride.call'},
       );
     },
   );

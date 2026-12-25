@@ -22,7 +22,6 @@
 /// The files on disk never change.
 library;
 
-import 'dart:io';
 import 'dart:math';
 
 import 'package:ciach/src/collect/candidates.dart';
@@ -50,7 +49,8 @@ const _lookupFailed =
     'Could not look up the implicit uses of `call` methods; kept them all.';
 
 /// Returns the uses of each of [calls] that the reference search misses, or
-/// `null` when a request fails.
+/// `null` when a request fails. [referencesTo] returns the ones that the search
+/// finds for the name at a position.
 ///
 /// A use counts for every method in the same override hierarchy. A method is
 /// left out when its hierarchy reaches outside [analysisRoot], because the uses
@@ -60,6 +60,7 @@ Future<Map<Candidate, List<Location>>?> findImplicitCalls({
   required LspClient client,
   required SourceIndex sources,
   required List<Candidate> calls,
+  required Future<List<Location>> Function(Uri uri, Position name) referencesTo,
   required String analysisRoot,
   required int concurrency,
 }) async {
@@ -82,7 +83,7 @@ Future<Map<Candidate, List<Location>>?> findImplicitCalls({
     final references = await mapPooled(
       hierarchies,
       concurrency,
-      (hierarchy) => hierarchy.referencesFrom(client),
+      (hierarchy) => hierarchy.references(referencesTo),
     );
     final renamedContentOf = _renamedContent(sources, {
       for (final hierarchy in hierarchies) ...hierarchy.members,
@@ -177,17 +178,14 @@ final class _ImplicitUses {
   /// Returns the new errors that remain once [uses] are rewritten.
   Future<Set<Location>> _errorsBeyond(Set<Location> uses) async {
     final files = _send(uses);
-    final ranges = await _changes.newErrorRanges(
-      inOriginal: (path, range) =>
-          files[path]?.inOriginal(range, _sources) ?? range,
+    final errors = await _changes.newErrors(
+      inOriginal: (location) => _inOriginal(location, files),
     );
-    return {
-      for (final MapEntry(key: path, value: inFile) in ranges.entries)
-        for (final range in inFile)
-          // An empty range is at a name that a rewritten use inserts.
-          if (range.start != range.end)
-            Location(uri: File(path).uri.toString(), range: range),
-    }.difference(uses);
+    return errors
+        // An empty range is at a name that a rewritten use inserts.
+        .whereNot((error) => error.range.start == error.range.end)
+        .toSet()
+        .difference(uses);
   }
 
   /// Returns the hierarchies of the methods that each of [errors] selects when
@@ -280,10 +278,10 @@ final class _RewrittenFile {
               // An invoked expression needs no parentheses, and in the cascade
               // `a..b(1)` they would be a syntax error.
               if (content.startsWith(_argumentsStart, end))
-                (offset: end, otherEnd: start, text: '.', use: use)
+                (offset: end, otherEnd: start, text: '.$_renamed', use: use)
               else ...[
                 (offset: start, otherEnd: end, text: '(', use: null),
-                (offset: end, otherEnd: start, text: ').', use: use),
+                (offset: end, otherEnd: start, text: ').$_renamed', use: use),
               ],
         ].sorted(
           (a, b) => switch ((
@@ -304,13 +302,11 @@ final class _RewrittenFile {
     for (final (:offset, text: insertion, :use, otherEnd: _) in insertions) {
       text.write(content.substring(copied, offset));
       copied = offset;
-      final start = text.length;
+      inserted.add((offset: text.length, length: insertion.length));
       text.write(insertion);
       if (use != null) {
-        nameOffsets.add((use: use, offset: text.length));
-        text.write(_renamed);
+        nameOffsets.add((use: use, offset: text.length - _renamed.length));
       }
-      inserted.add((offset: start, length: text.length - start));
     }
     text.write(content.substring(copied));
     final rewritten = text.toString();
@@ -327,7 +323,9 @@ final class _RewrittenFile {
     );
   }
 
-  /// The start of the arguments or type arguments of an invocation.
+  /// The start of the arguments or type arguments of an invocation. A regex is
+  /// enough here: a wrong guess leaves the use without a method, and then every
+  /// `call` method is kept.
   static final _argumentsStart = RegExp('[(<]');
 
   final String path;

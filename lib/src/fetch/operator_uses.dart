@@ -12,8 +12,6 @@
 /// and that override it, and every compile error that this causes is a use.
 library;
 
-import 'dart:io';
-
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/override_hierarchies.dart';
 import 'package:ciach/src/fetch/unsaved_changes.dart';
@@ -83,8 +81,10 @@ Future<Map<Candidate, List<Location>>> _usesFromReferences(
   final usesByHierarchy = await mapPooled(
     hierarchies,
     concurrency,
-    (hierarchy) async =>
-        (hierarchy: hierarchy, uses: await hierarchy.referencesFrom(client)),
+    (hierarchy) async => (
+      hierarchy: hierarchy,
+      uses: await hierarchy.references(client.references),
+    ),
   );
   return {
     for (final (:hierarchy, :uses) in usesByHierarchy)
@@ -111,12 +111,7 @@ Future<Map<Candidate, List<Location>>> _usesFromErrors(
         in renamedContentOf.entries.indexed) {
       _log.fine('[${i + 1}/${renamedContentOf.length}] `${hierarchy.name}`');
       changes.send(renamed);
-      final uses = [
-        for (final MapEntry(key: path, value: ranges)
-            in (await changes.newErrorRanges()).entries)
-          for (final range in ranges)
-            Location(uri: File(path).uri.toString(), range: range),
-      ];
+      final uses = (await changes.newErrors()).toList();
       for (final operator in hierarchy.candidates) {
         usesOf[operator] = uses;
       }

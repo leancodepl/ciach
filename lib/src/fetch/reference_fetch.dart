@@ -68,8 +68,8 @@ final class ReferenceFetch {
   }.toList();
 
   /// The server's references to each name, so that later stages don't request
-  /// them again. The operator and `call` lookups, which send unsaved changes to
-  /// the server, request theirs from [LspClient] instead.
+  /// them again. The operator lookup, which sends unsaved changes to the server,
+  /// requests its own from [LspClient] instead.
   final _requested = <(Uri, Position), Future<List<Location>>>{};
 
   Future<List<Location>> _serverReferences(
@@ -153,6 +153,7 @@ final class ReferenceFetch {
         client: client,
         sources: _sources,
         calls: candidates.where((c) => c.symbol.isCallMethod).toList(),
+        referencesTo: (uri, name) => _serverReferences(client, uri, name),
         analysisRoot: analysisRoot,
         concurrency: options.concurrency,
       ),

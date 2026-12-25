@@ -13,10 +13,10 @@ import 'dart:io';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Range;
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// An error that the server published.
-typedef _Error = ({Range range, String message});
+typedef _Error = ({Location location, String message});
 
 /// Runs [lookup], restores every file that it changed, and returns what
 /// [lookup] returns.
@@ -52,8 +52,8 @@ final class UnsavedChanges {
   final LspClient _client;
   final SourceIndex _sources;
 
-  /// The errors in the files on disk, by path.
-  final Map<String, Set<_Error>> _errorsBefore;
+  /// The errors in the files on disk.
+  final Set<_Error> _errorsBefore;
 
   /// The content on the server of each file that differs from the disk, by
   /// path. Only these files are restored, because sending a file starts a new
@@ -83,73 +83,65 @@ final class UnsavedChanges {
     }
   }
 
-  /// Returns the ranges of the errors that the changes added, by path, once
-  /// the server has analyzed them. Errors at declaration names are left out.
+  /// Returns the locations of the errors that the changes added, once the
+  /// server has analyzed them. Errors at declaration names are left out.
   ///
-  /// [inOriginal] returns a range of a changed file in the content on disk. It
-  /// is needed when the changes move text.
-  Future<Map<String, Set<Range>>> newErrorRanges({
-    Range Function(String path, Range range) inOriginal = _unmoved,
+  /// [inOriginal] returns a location in a changed file in the content on disk.
+  /// It is needed when the changes move text.
+  Future<Set<Location>> newErrors({
+    Location Function(Location location) inOriginal = _unmoved,
   }) async {
     await _client.waitForChangesAnalyzed();
-    final newErrorsByPath = {
-      for (final MapEntry(key: path, value: errors) in _publishedErrors(
-        _client,
-      ).entries)
-        if ([
-              for (final (:range, :message) in errors)
-                if (!(_errorsBefore[path]?.contains((
-                      range: inOriginal(path, range),
-                      message: message,
-                    )) ??
-                    false))
-                  range,
-            ]
-            case final added when added.isNotEmpty)
-          path: added,
-    };
+    final added = [
+      for (final (:location, :message) in _publishedErrors(_client))
+        if (!_errorsBefore.contains((
+          location: inOriginal(location),
+          message: message,
+        )))
+          location,
+    ].groupListsBy((location) => SourceIndex.pathOf(location.uri));
     // An error can be in a file that isn't scanned, such as one that
     // `--exclude` skips. The file must be open to get an outline.
-    for (final path in newErrorsByPath.keys) {
+    for (final path in added.keys) {
       _client.ensureOpen(File(path).uri, _sources.content(path));
     }
     final notAtNames = await Future.wait([
-      for (final MapEntry(key: path, value: ranges) in newErrorsByPath.entries)
-        _notAtDeclarationNames(path, ranges),
+      for (final MapEntry(key: path, value: inFile) in added.entries)
+        _notAtDeclarationNames(path, inFile),
     ]);
-    return {
-      for (final (i, path) in newErrorsByPath.keys.indexed)
-        // Two errors can have the same range.
-        path: {for (final range in notAtNames[i]) inOriginal(path, range)},
-    };
+    // Two errors can have the same location.
+    return notAtNames.flattened.map(inOriginal).toSet();
   }
 
-  static Range _unmoved(String _, Range range) => range;
+  static Location _unmoved(Location location) => location;
 
-  /// Returns the [ranges] in [path] that aren't at a declaration's name. An
+  /// Returns the [errors] in [path] that aren't at a declaration's name. An
   /// error there comes from the declaration itself, such as a class that no
   /// longer implements its interface, so it isn't a use.
-  Future<Iterable<Range>> _notAtDeclarationNames(
+  Future<Iterable<Location>> _notAtDeclarationNames(
     String path,
-    List<Range> ranges,
+    List<Location> errors,
   ) async {
     final names = {
       for (final outline in (await _client.outline(File(path).uri)).descendants)
         ?outline.element.range,
     };
-    return ranges.whereNot(names.contains);
+    return errors.whereNot((error) => names.contains(error.range));
   }
 }
 
-/// Returns the errors that the server has published, by path. Warnings and
-/// hints are left out, because a use of a renamed declaration is always an
-/// error.
-Map<String, Set<_Error>> _publishedErrors(LspClient client) => {
+/// Returns the errors that the server has published. Warnings and hints are
+/// left out, because a use of a renamed declaration is always an error.
+Set<_Error> _publishedErrors(LspClient client) => {
   for (final MapEntry(key: uri, value: diagnostics)
       in client.diagnostics.entries)
-    SourceIndex.pathOf(uri): {
-      for (final diagnostic in diagnostics)
-        if (diagnostic.severity == .error)
-          (range: diagnostic.range, message: '${diagnostic.message}'),
-    },
+    for (final diagnostic in diagnostics)
+      if (diagnostic.severity == .error)
+        (
+          location: .new(
+            uri: File(SourceIndex.pathOf(uri)).uri.toString(),
+            range: diagnostic.range,
+          ),
+          message: '${diagnostic.message}',
+        ),
 };
