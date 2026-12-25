@@ -68,10 +68,10 @@
   ([#244](https://github.com/leancodepl/ciach/pull/244))
 - Fix `--remove` deleting an unused field whose initializer may have a side
   effect, such as `final sub = stream.listen(print);`.
-  ([#245](https://github.com/leancodepl/ciach/pull/245))
+  ([#246](https://github.com/leancodepl/ciach/pull/246))
 - `--remove` now also deletes an unused parameter whose argument is an enum
   value, a type, a function or a collection of constants.
-  ([#245](https://github.com/leancodepl/ciach/pull/245))
+  ([#246](https://github.com/leancodepl/ciach/pull/246))
 
 ## 0.8.0
 
