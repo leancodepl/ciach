@@ -8,8 +8,8 @@
 ///
 /// The uses come from the reference search, unless the server needs
 /// [VersionedWorkaround.operatorRenaming]. Then each operator is renamed in
-/// unsaved copies of the files, together with the operators that it overrides
-/// and that override it, and every compile error that this causes is a use.
+/// unsaved copies of the files, together with the operators that can take over
+/// its uses, and every compile error that this causes is a use.
 library;
 
 import 'dart:io';
@@ -39,13 +39,16 @@ const _renamedKeyword = r'o$$$$$$$';
 
 /// Returns the uses of each of [operators], or `null` when a request fails.
 ///
-/// A use counts for every operator in the same hierarchy. An operator is left
-/// out when its hierarchy reaches outside [analysisRoot], as `Object.==` does,
-/// because the uses there can't be found.
+/// A use counts for every operator in the same hierarchy. When the uses come
+/// from compile errors and an extension in [paths] declares an operator with
+/// the same name, the use counts for every operator with that name. An operator
+/// is left out when its hierarchy reaches outside [analysisRoot], as
+/// `Object.==` does, because the uses there can't be found.
 Future<Map<Candidate, List<Location>>?> findOperatorUses({
   required LspClient client,
   required SourceIndex sources,
   required List<Candidate> operators,
+  required Iterable<String> paths,
   required String analysisRoot,
   required int concurrency,
 }) async {
@@ -63,7 +66,17 @@ Future<Map<Candidate, List<Location>>?> findOperatorUses({
       concurrency: concurrency,
     );
     return client.needsWorkaround(.operatorRenaming)
-        ? await _usesFromErrors(client, sources, hierarchies)
+        ? await _usesFromErrors(
+            client,
+            sources,
+            await mergedByExtensionOperators(
+              client,
+              sources,
+              hierarchies,
+              paths: paths,
+              concurrency: concurrency,
+            ),
+          )
         : await _usesFromReferences(client, hierarchies, concurrency);
   } on LspRequestException catch (e) {
     recordProblem(_lookupFailed, e, path: operators.first.path);
@@ -112,7 +125,9 @@ Future<Map<Candidate, List<Location>>> _usesFromErrors(
     final usesOf = <Candidate, List<Location>>{};
     for (final (i, MapEntry(key: hierarchy, value: renamed))
         in renamedContentOf.entries.indexed) {
-      _log.fine('[${i + 1}/${renamedContentOf.length}] `${hierarchy.name}`');
+      _log.fine(
+        '[${i + 1}/${renamedContentOf.length}] `${hierarchy.name.name}`',
+      );
       changes.send(renamed);
       final uses = [
         for (final MapEntry(key: path, value: ranges)

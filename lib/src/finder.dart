@@ -377,6 +377,7 @@ class Ciach {
         client,
         fetched.candidates,
         fetched.refsByCandidate,
+        paths: paths,
         analysisRoot: analysisRoot,
       );
       final (:candidates, :refsByCandidate) = _conditionalImports.share(

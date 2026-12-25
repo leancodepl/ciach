@@ -14,7 +14,7 @@ import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import '../support/temp_package.dart';
+import '../support/find_unused.dart';
 
 void main() {
   final fixturePath = p.join(Directory.current.path, 'example');
@@ -142,32 +142,6 @@ void main() {
       );
     },
   );
-
-  /// Returns the names that a scan reports in a package made of [library]
-  /// in `lib/ops.dart`, [main] in `bin/main.dart` and [files] by path.
-  Future<Set<String>> findUnusedIn({
-    required String library,
-    required String main,
-    Map<String, String> files = const {},
-    bool skipOverrides = true,
-    bool includePublic = true,
-    List<String> exportedPackages = const [],
-  }) async {
-    final root = writeTempPackage('ops', {
-      'lib/ops.dart': library,
-      'bin/main.dart': main,
-      ...files,
-    });
-    final result = await Ciach(
-      .new(
-        rootPath: root.path,
-        skipOverrides: skipOverrides,
-        includePublic: includePublic,
-        exportedPackages: exportedPackages,
-      ),
-    ).run();
-    return result.unused.map((d) => d.qualifiedName).toSet();
-  }
 
   test(
     'checks an operator whose name follows the `operator` keyword on the next line or after a comment',
