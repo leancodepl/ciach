@@ -9,6 +9,7 @@
 /// server tells what a name refers to.
 library;
 
+import 'package:analyzer/dart/analysis/features.dart';
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
@@ -17,12 +18,29 @@ import 'package:collection/collection.dart';
 
 /// Returns [content] parsed as Dart. Code with syntax errors is parsed as far
 /// as possible.
-ParseStringResult parseDart(String content) => parseString(
+ParseStringResult parseDart(String content) {
+  final latest = _parse(
+    content,
+    // Before 13.1.0, the analyzer doesn't parse primary constructors, which
+    // Dart 3.13 has, without the flag.
+    .latestLanguageVersion(flags: const ['primary-constructors']),
+  );
+  if (latest.errors.isEmpty) {
+    return latest;
+  }
+  // The language version of a package can be older, and allow what is now an
+  // error: `final` on a parameter, except in a primary constructor.
+  final older = _parse(
+    content,
+    .fromEnableFlags2(sdkLanguageVersion: .new(3, 12, 0), flags: const []),
+  );
+  return older.errors.isEmpty ? older : latest;
+}
+
+ParseStringResult _parse(String content, FeatureSet features) => parseString(
   content: content,
   throwIfDiagnostics: false,
-  // Before 13.1.0, the analyzer doesn't parse primary constructors, which
-  // Dart 3.13 has, without the flag.
-  featureSet: .latestLanguageVersion(flags: const ['primary-constructors']),
+  featureSet: features,
 );
 
 /// A comment and the offset at which it starts.

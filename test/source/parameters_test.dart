@@ -91,6 +91,17 @@ void main() {
       },
     );
 
+    test('lists a `final` parameter outside a primary constructor', () async {
+      const source = '''
+void f(final int a, {final int b = 0}) {}
+class C {
+  C.named(final int a);
+}
+''';
+      expect(await ownOf(source, 'f'), ['a', 'b']);
+      expect(await ownOf(source, 'C.named'), ['a']);
+    });
+
     test('lists the parameters of a generic function and method', () async {
       expect(await ownOf('T f<T>(T a, [int b = 0]) => a;\n', 'f'), ['a', 'b']);
       expect(

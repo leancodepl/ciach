@@ -155,9 +155,13 @@ extension Parameters on SourceIndex {
         _ => .plain,
       };
 
-  /// Whether `var` or `final` stands before the type and the [name] of
-  /// [parameter].
+  /// Whether [parameter], which [name] names, declares a field: `var` or
+  /// `final` stands before its type in a primary constructor.
   static bool _isDeclaring(FormalParameter parameter, Token name) {
+    if (parameter.thisOrAncestorOfType<PrimaryConstructorDeclaration>() ==
+        null) {
+      return false;
+    }
     var token =
         parameter.metadata.endToken?.next ?? _firstTokenOf(parameter, name);
     while (token.keyword == .REQUIRED || token.keyword == .COVARIANT) {

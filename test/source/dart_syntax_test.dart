@@ -55,6 +55,11 @@ a(); // one
     });
   });
 
+  test('`parseDart` reads code of an older language version', () {
+    expect(parseDart('void f(final int x) {}').errors, isEmpty);
+    expect(parseDart('void f(final int x) {').errors, isNotEmpty);
+  });
+
   test('`parseDart` reads primary constructors', () {
     expect(
       parseDart('class A(final int x) { this : super.named(); }').errors,
