@@ -118,6 +118,9 @@
   ([#256](https://github.com/leancodepl/ciach/pull/256))
 - `--exported-packages` now also works in such a scan.
   ([#256](https://github.com/leancodepl/ciach/pull/256))
+- Fix `--remove` deleting used code when a file such as `package_config.json`
+  changed during the scan, as `dart pub get` does. ciach now scans again.
+  ([#257](https://github.com/leancodepl/ciach/pull/257))
 
 ## 0.8.0
 

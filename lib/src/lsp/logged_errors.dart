@@ -6,7 +6,9 @@
 
 import 'dart:async';
 
+import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/util/cached_map.dart';
+import 'package:pro_lsp/pro_lsp.dart' show LspErrorCodes, LspException;
 
 /// The exceptions that made requests fail, which the server only logs.
 ///
@@ -53,4 +55,19 @@ final class LoggedErrors {
         message,
         counts.update(message, (count) => count + 1, ifAbsent: () => 0),
       )];
+
+  /// Returns the failure of a request of [method] that ended with [error],
+  /// with the exception that the server logged for it, if any.
+  Future<LspRequestException> failureOf(String method, Object error) async {
+    if (error is! LspException) {
+      return .new(method, '$error');
+    }
+    if (error.code != LspErrorCodes.unknownErrorCode) {
+      return .new(method, '${error.message} (error ${error.code})');
+    }
+    if (await take(error.message) case final logged?) {
+      return .fromLog(method, logged);
+    }
+    return .new(method, error.message);
+  }
 }

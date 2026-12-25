@@ -36,19 +36,26 @@ send({
 
 /// Returns the path of a `dart` executable, written to [dir], that runs a
 /// fake analysis server, which runs the Dart statements [onReferences] for each
-/// references request. They can use:
+/// references request. Like the Dart server, it reports an error in the
+/// `marker.dart` of the folder that it starts in, and drops and repeats that
+/// report when it gets another folder. The statements can use:
 ///
 /// - `id`, the id of the request;
 /// - `requests`, the number of references requests so far;
 /// - `idle`, a flag for the statements to set, `false` at first;
 /// - `send(message)`, which sends a message to the client;
 /// - `status(analyzing)`, which tells the client whether the server is
-///   analyzing.
+///   analyzing;
+/// - `marker(hasError)`, which tells the client whether `marker.dart` has an
+///   error.
 ///
-/// With [version], the server reports that version in `initialize`.
+/// With [version], the server reports that version in `initialize`. Without
+/// [idleAtStart], it doesn't report that it is idle after it got another
+/// folder.
 String fakeServer(
   Directory dir, {
   required String onReferences,
+  bool idleAtStart = true,
   String? version,
 }) {
   final server = File(p.join(dir.path, 'server.dart'))
@@ -66,6 +73,25 @@ void send(Map<String, Object?> message) {
 void status(bool analyzing) => send({
   'method': r'\$/analyzerStatus',
   'params': {'isAnalyzing': analyzing},
+});
+
+late String markerUri;
+
+void marker(bool hasError) => send({
+  'method': 'textDocument/publishDiagnostics',
+  'params': {
+    'uri': markerUri,
+    'diagnostics': [
+      if (hasError)
+        {
+          'range': {
+            'start': {'line': 0, 'character': 0},
+            'end': {'line': 0, 'character': 1},
+          },
+          'message': 'error',
+        },
+    ],
+  },
 });
 
 var requests = 0;
@@ -92,6 +118,7 @@ void main(List<String> args) {
       final id = message['id'];
       switch (message['method']) {
         case 'initialize':
+          markerUri = '\${(message['params']! as Map)['rootUri']}marker.dart';
           send({
             'id': id,
             'result': {
@@ -100,6 +127,15 @@ void main(List<String> args) {
                 'serverInfo': {'name': 'fake', 'version': args.first},
             },
           });
+        case 'initialized':
+          marker(true);
+          status(false);
+        case 'workspace/didChangeWorkspaceFolders':
+          marker(false);
+          marker(true);
+          if ($idleAtStart) status(false);
+        case 'textDocument/hover':
+          send({'id': id, 'result': null});
         case 'textDocument/references':
           requests++;
 $onReferences

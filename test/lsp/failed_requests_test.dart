@@ -24,10 +24,18 @@ void main() {
   tearDown(() => tmp.deleteSync(recursive: true));
 
   /// Starts a client of a server that runs [onReferences] for each references
-  /// request.
-  Future<LspClient> clientOf(String onReferences) async {
+  /// request. Without [idleAtStart], the server doesn't report that it is idle
+  /// after it got [tmp].
+  Future<LspClient> clientOf(
+    String onReferences, {
+    bool idleAtStart = true,
+  }) async {
     final client = await LspClient.start(
-      dartExecutable: fakeServer(tmp, onReferences: onReferences),
+      dartExecutable: fakeServer(
+        tmp,
+        onReferences: onReferences,
+        idleAtStart: idleAtStart,
+      ),
     );
     addTearDown(client.dispose);
     await client.initialize(tmp.uri);
@@ -184,4 +192,59 @@ if (requests == 1) {
       expect(references, hasLength(1));
     },
   );
+
+  test('a request that the server answers with `null` fails', () async {
+    final client = await clientOf("send({'id': id, 'result': null});");
+    await expectLater(
+      referencesFrom(client),
+      throwsA(isA<LspRequestException>()),
+    );
+  });
+
+  group('a server that restarts its analysis', () {
+    const answerNothing = "send({'id': id, 'result': <Object?>[]});";
+
+    test('makes the check of its answers fail', () async {
+      final client = await clientOf('marker(false); $answerNothing');
+      await client.waitForAnalysisComplete();
+      await client.checkAnalysisNotRestarted();
+      await referencesFrom(client);
+
+      await expectLater(
+        client.checkAnalysisNotRestarted(),
+        throwsA(isA<AnalysisRestartedException>()),
+      );
+    });
+
+    test('makes a request that it never answers fail', () async {
+      final client = await clientOf('marker(false);');
+      await client.waitForAnalysisComplete();
+
+      await expectLater(
+        referencesFrom(client),
+        throwsA(isA<AnalysisRestartedException>()),
+      );
+    });
+
+    test(
+      'before it was idle makes ciach wait until it is idle again',
+      () async {
+        final client = await clientOf('''
+marker(false);
+status(false);
+Timer(const Duration(milliseconds: 300), () {
+  marker(true);
+  status(false);
+});
+$answerNothing
+''', idleAtStart: false);
+        await referencesFrom(client);
+        final waited = Stopwatch()..start();
+        await client.waitForAnalysisComplete();
+
+        expect(waited.elapsedMilliseconds, greaterThan(200));
+        await client.checkAnalysisNotRestarted();
+      },
+    );
+  });
 }

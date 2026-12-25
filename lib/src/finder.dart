@@ -42,8 +42,10 @@ import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
 import 'package:ciach/src/fetch/redirecting_factories.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
+import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
+import 'package:ciach/src/lsp/scan_again.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
@@ -167,25 +169,16 @@ class Ciach {
   /// Throws an [ArgumentError] if [FinderOptions.analysisRootPath] does not
   /// contain [FinderOptions.rootPath]; widening to a directory beside the
   /// scanned one would drop references rather than add them.
+  ///
+  /// Throws an [AnalysisRestartedException] if the analysis server restarts its
+  /// analysis during the scan and during both scans that replace it.
   Future<FinderResult> run() {
-    final problems = ProblemCollector(options.rootPath);
-    return problems.collect(() => _run(problems));
-  }
-
-  /// Notes, for `-v`, the packages outside the [analysisRoot] that depend on
-  /// the package at [rootPath] by `path:`: their uses are not counted, so what
-  /// only they use is reported as unused. Not a warning, as scanning a
-  /// package on its own can be the point; an explicit --analysis-root, even the
-  /// package itself, says it is.
-  void _notePathDependents(String rootPath) {
-    final dependents = pathDependentsOutside(rootPath, analysisRoot);
-    if (dependents.isEmpty) {
-      return;
-    }
-    final common = commonAncestor([analysisRoot, ...dependents]);
-    _log.config(
-      'Not counting uses in ${dependents.map(p.relative).join(', ')}, which depend on this package by `path:`: `--analysis-root ${p.relative(common)}` counts them, `--analysis-root ${p.relative(analysisRoot)}` silences this.',
-    );
+    final stopwatch = Stopwatch()..start();
+    return scanAgainAfterRestart(() {
+      final problems = ProblemCollector(options.rootPath);
+      // A [Ciach] caches answers of the server, so each scan needs a new one.
+      return problems.collect(() => Ciach(options)._run(problems, stopwatch));
+    });
   }
 
   /// The API of the packages that [FinderOptions.exportedPackages] match,
@@ -208,8 +201,10 @@ class Ciach {
     return api.isEmpty ? null : api;
   }
 
-  Future<FinderResult> _run(ProblemCollector problems) async {
-    final stopwatch = Stopwatch()..start();
+  Future<FinderResult> _run(
+    ProblemCollector problems,
+    Stopwatch stopwatch,
+  ) async {
     final rootPath = options.rootPath;
     if (options.analysisRootPath case final path?
         when !analysisRootContains(path, rootPath)) {
@@ -256,7 +251,7 @@ class Ciach {
     if (options.includePublic &&
         options.analysisRootPath == null &&
         _log.isLoggable(.CONFIG)) {
-      _notePathDependents(rootPath);
+      notePathDependents(rootPath: rootPath, analysisRoot: analysisRoot);
     }
 
     _log.info('Starting Dart analysis server…');
@@ -425,6 +420,7 @@ class Ciach {
         dynamicUses: dynamicUses,
         scannedPaths: scannedPaths,
       );
+      await client.checkAnalysisNotRestarted();
       settled = (
         unused: [
           ...declarations.unused,
@@ -440,7 +436,6 @@ class Ciach {
       await client.dispose();
     }
 
-    stopwatch.stop();
     return .new(
       unused: settled.unused,
       docOnly: settled.docOnly,

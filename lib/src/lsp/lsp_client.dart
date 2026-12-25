@@ -15,11 +15,13 @@ import 'dart:io';
 import 'package:ciach/src/lsp/custom_method.dart';
 import 'package:ciach/src/lsp/dart_executable.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
+import 'package:ciach/src/lsp/idle_waiters.dart';
 import 'package:ciach/src/lsp/logged_errors.dart';
+import 'package:ciach/src/lsp/marker_folder.dart';
 import 'package:ciach/src/lsp/outline.dart';
+import 'package:ciach/src/lsp/published_outlines.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/lsp/server_version.dart';
-import 'package:ciach/src/lsp/start_folder.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/version.dart';
@@ -61,24 +63,19 @@ class LspClient {
 
   final _exited = Completer<void>();
 
-  /// Set when the server dies outside [dispose].
-  AnalysisServerExitedException? _exitError;
+  /// Why the server can answer no more requests: it died outside [dispose], or
+  /// restarted the analysis.
+  Exception? _fatalError;
 
-  /// Completers waiting for the server to become idle.
-  final _idleWaiters = <Completer<void>>[];
+  final _idleWaiters = IdleWaiters();
 
-  /// True from when [initialize] gives the server a folder until the marker in
-  /// [_startFolder] shows that the server analyzes that folder. An idle report
-  /// in between can be about another folder, so it doesn't end the wait.
-  bool _awaitingAnalysis = false;
-
-  /// Whether the last `$/analyzerStatus` said that the server is analyzing.
+  /// Whether the last `$/analyzerStatus` said so.
   bool _analyzing = false;
 
-  /// Set when [initialize] gets analysis options. [dispose] deletes it.
-  StartFolder? _startFolder;
+  /// Set by [initialize]. [dispose] deletes it.
+  MarkerFolder? _markerFolder;
 
-  final _outlines = <String, Outline>{};
+  final _outlines = PublishedOutlines();
 
   /// The answers of [documentSymbol], by URI, until the document is opened
   /// or changed again.
@@ -88,8 +85,6 @@ class LspClient {
   /// type's name, until a document is opened or changed.
   final _allSupertypes =
       <(String, lsp.Position), Future<Set<lsp.TypeHierarchyItem>>>{};
-
-  final _outlineWaiters = <String, Completer<Outline>>{};
 
   final _diagnostics = <String, List<lsp.Diagnostic>>{};
 
@@ -178,21 +173,20 @@ class LspClient {
   /// [unsavedEdits] maps a path to the content the server uses instead of the
   /// file on disk, for this session only; [ensureOpen] keeps that content. The
   /// server reads analysis options and package configs when it sets up a
-  /// folder. So with [unsavedEdits], the server starts in a [StartFolder], gets
-  /// the new content, and only then gets [rootUri].
+  /// folder. So the server starts in a [MarkerFolder], gets the new content,
+  /// and only then gets [rootUri].
   Future<void> initialize(
     Uri rootUri, {
     Map<String, String> unsavedEdits = const {},
   }) async {
-    final startFolder = unsavedEdits.isEmpty ? null : _startFolder = .create();
-    _awaitingAnalysis = startFolder != null;
-    final startUri = (startFolder?.uri ?? rootUri).toString();
+    final markerFolder = _markerFolder = .create();
+    final startUri = markerFolder.uri.toString();
     final result = await _guard(
       lsp.RequestMethod.initialize.value,
       () => _client.start(
         clientInfo: const .new(name: 'ciach', version: ciachVersion),
         rootUri: startUri,
-        workspaceFolders: [.new(uri: startUri, name: 'root')],
+        workspaceFolders: [.new(uri: startUri, name: 'marker')],
         initializationOptions: const {'outline': true},
         // Hierarchical document symbols yield nested `DocumentSymbol[]` rather
         // than flat `SymbolInformation`; semantic tokens make the server send its
@@ -213,9 +207,6 @@ class LspClient {
     );
     _semanticTokensLegend = .fromCapabilities(result.capabilities.toJson());
     _serverVersion = result.serverInfo?.version?.let(parsedVersion);
-    if (startFolder == null) {
-      return;
-    }
     for (final MapEntry(key: path, value: text) in unsavedEdits.entries) {
       final uri = File(path).uri.toString();
       _editedUris.add(uri);
@@ -231,14 +222,14 @@ class LspClient {
       );
     }
     await waitForAnalysisComplete();
-    _awaitingAnalysis = true;
     _client.server.workspace.didChangeWorkspaceFolders(
-      startFolder.replaceWith(rootUri),
+      markerFolder.add(rootUri),
     );
   }
 
   /// Runs [request]. Throws [AnalysisServerExitedException] if the server
-  /// died, [UnansweredRequestException] if it never answered, else
+  /// died, [AnalysisRestartedException] if it restarted the analysis,
+  /// [UnansweredRequestException] if it never answered, else
   /// [LspRequestException], filled in from the exception the server logs
   /// separately from its bare error response.
   ///
@@ -252,10 +243,8 @@ class LspClient {
   }) async {
     try {
       return await _answer(method, request());
-    } on UnansweredRequestException {
-      rethrow;
     } on Object catch (e, st) {
-      if (_shuttingDown) {
+      if (_shuttingDown || e is UnansweredRequestException) {
         rethrow;
       }
       if (e case lsp.LspException(
@@ -266,25 +255,13 @@ class LspClient {
         }
         return await _guard(method, request, retries: retries - 1);
       }
-      if (e is! lsp.LspException) {
+      if (e is! lsp.LspException && _fatalError == null) {
         await _exited.future.timeout(const .new(seconds: 1)).ignoringErrors();
       }
-      if (_exitError case final error?) {
+      if (_fatalError case final error?) {
         throw error;
       }
-      final failure = switch (e) {
-        lsp.LspException(code: lsp.LspErrorCodes.unknownErrorCode) =>
-          (await _loggedErrors.take(e.message))?.let(
-                (logged) => LspRequestException.fromLog(method, logged),
-              ) ??
-              LspRequestException(method, e.message),
-        lsp.LspException() => LspRequestException(
-          method,
-          '${e.message} (error ${e.code})',
-        ),
-        _ => LspRequestException(method, '$e'),
-      };
-      Error.throwWithStackTrace(failure, st);
+      Error.throwWithStackTrace(await _loggedErrors.failureOf(method, e), st);
     }
   }
 
@@ -301,6 +278,9 @@ class LspClient {
       try {
         return await answer.timeout(requestTimeout ~/ steps);
       } on TimeoutException {
+        if (_fatalError case final AnalysisRestartedException error) {
+          throw error;
+        }
         if (!_analyzing && ++idleSteps == steps) {
           throw UnansweredRequestException(method, requestTimeout);
         }
@@ -310,20 +290,17 @@ class LspClient {
 
   void _onAnalyzerStatus(Object? params) {
     _analyzing = params is Map && params['isAnalyzing'] == true;
-    if (!_analyzing && !_awaitingAnalysis) {
-      final waiters = List.of(_idleWaiters);
-      _idleWaiters.clear();
-      for (final waiter in waiters) {
-        if (!waiter.isCompleted) {
-          waiter.complete();
-        }
-      }
+    if (_markerFolder case final folder? when !_analyzing && folder.isCurrent) {
+      folder.noteIdle();
+      _idleWaiters.complete();
     }
   }
 
   void _onPublishDiagnostics(lsp.PublishDiagnosticsParams params) {
-    if (_startFolder case final folder? when folder.isMarker(params.uri)) {
-      _awaitingAnalysis &= !folder.showsCurrentFolder(params.diagnostics);
+    if (_markerFolder case final folder? when folder.isMarker(params.uri)) {
+      if (folder.restartedWith(params.diagnostics)) {
+        _fail(const AnalysisRestartedException());
+      }
     } else {
       _diagnostics[params.uri] = params.diagnostics;
     }
@@ -342,21 +319,15 @@ class LspClient {
         exitCode: code,
         stderr: stderr.trim(),
       );
-      _exitError = error;
-      _failIdleWaiters(error);
+      _fail(error);
     }
     _exited.complete();
   }
 
-  void _failIdleWaiters(Object error) {
-    final waiters = [..._idleWaiters, ..._outlineWaiters.values];
-    _idleWaiters.clear();
-    _outlineWaiters.clear();
-    for (final waiter in waiters) {
-      if (!waiter.isCompleted) {
-        waiter.completeError(error);
-      }
-    }
+  void _fail(Exception error) {
+    _fatalError ??= error;
+    _idleWaiters.fail(error);
+    _outlines.fail(error);
   }
 
   void _onPublishOutline(Object? params) {
@@ -364,9 +335,7 @@ class LspClient {
       'uri': final String uri,
       'outline': final Map<String, Object?> json,
     }) {
-      final outline = Outline.fromJson(json);
-      _outlines[uri] = outline;
-      _outlineWaiters.remove(uri)?.complete(outline);
+      _outlines.add(uri, .fromJson(json));
     }
   }
 
@@ -382,14 +351,12 @@ class LspClient {
     if (_outlines[key] case final outline?) {
       return outline;
     }
-    if (_exitError case final error?) {
+    if (_fatalError case final error?) {
       throw error;
     }
-    final completer = _outlineWaiters.putIfAbsent(key, Completer<Outline>.new);
     try {
-      return await completer.future.timeout(timeout);
+      return await _outlines.next(key, timeout);
     } on TimeoutException {
-      _outlineWaiters.remove(key);
       throw LspRequestException(
         _publishOutlineMethod,
         'no outline arrived within ${timeout.inSeconds}s',
@@ -403,16 +370,30 @@ class LspClient {
   /// [timeout] guards against ever hanging if the server never reports idle.
   Future<void> waitForAnalysisComplete({
     Duration timeout = const .new(minutes: 10),
-  }) {
-    final completer = Completer<void>();
-    _idleWaiters.add(completer);
-    final timer = Timer(timeout, () {
-      if (!completer.isCompleted) {
-        _idleWaiters.remove(completer);
-        completer.complete();
-      }
-    });
-    return completer.future.whenComplete(timer.cancel);
+  }) async {
+    if (_fatalError case final error?) {
+      throw error;
+    }
+    await _idleWaiters.wait(timeout);
+  }
+
+  /// Throws an [AnalysisRestartedException] if the server restarted the
+  /// analysis after it became idle, because its answers since then may leave
+  /// uses out.
+  ///
+  /// The server answers this request about the marker only while it has the
+  /// folders, and it reports a restart before it has them again.
+  Future<void> checkAnalysisNotRestarted() async {
+    try {
+      await hover(_markerFolder!.marker, const .new(line: 0, character: 0));
+    } on LspRequestException {
+      throw const AnalysisRestartedException();
+    }
+    // Lets the client handle a report that arrived just before the answer.
+    await Future<void>.delayed(.zero);
+    if (_fatalError case final error?) {
+      throw error;
+    }
   }
 
   /// The diagnostics that the server last published, keyed by document URI.
@@ -530,7 +511,8 @@ class LspClient {
   }
 
   /// Returns all references to the symbol at [position] within [uri], without
-  /// its declaration, so an empty result means "never referenced".
+  /// its declaration, so an empty result means "never referenced". Throws an
+  /// [LspRequestException] when the server finds no symbol there.
   Future<List<lsp.Location>> references(Uri uri, lsp.Position position) async {
     final result = await _guard(
       lsp.RequestMethod.references.value,
@@ -542,7 +524,7 @@ class LspClient {
         ),
       ),
     );
-    return result ?? const [];
+    return result ?? _throwNothingFound(.references);
   }
 
   /// Resolves the declaration(s) the symbol at [position] in [uri] points to,
@@ -663,7 +645,7 @@ class LspClient {
       lsp.RequestMethod.supertypes.value,
       () => _client.server.typeHierarchy.supertypes(.new(item: item)),
     );
-    return result ?? const [];
+    return result ?? _throwNothingFound(.supertypes);
   }
 
   /// The direct subtypes of [item], via `typeHierarchy/subtypes`.
@@ -674,8 +656,16 @@ class LspClient {
       lsp.RequestMethod.subtypes.value,
       () => _client.server.typeHierarchy.subtypes(.new(item: item)),
     );
-    return result ?? const [];
+    return result ?? _throwNothingFound(.subtypes);
   }
+
+  /// Fails a request that the server answers with `null` because it doesn't
+  /// find the declaration that the request is about.
+  static Never _throwNothingFound(lsp.RequestMethod method) =>
+      throw LspRequestException(
+        method.value,
+        'The server found no declaration at the position.',
+      );
 
   /// Returns every supertype of [item], the direct and the indirect ones.
   /// They are requested once for each type, until [didOpen] or [didChange]
@@ -750,6 +740,6 @@ class LspClient {
     } on TimeoutException {
       _process.kill(.sigkill);
     }
-    _startFolder?.delete();
+    _markerFolder?.delete();
   }
 }

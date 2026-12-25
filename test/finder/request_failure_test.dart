@@ -384,10 +384,52 @@ void main() => Counter();
     },
   );
 
+  test(
+    'a declaration that the server answers `null` for is kept and reported as a problem',
+    () async {
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(tmp, altered: .answerNull),
+        ),
+      ).run();
+
+      expect(result.unused.map((d) => d.name), ['reallyUnused']);
+      expect(result.problems.single.name, 'brokenLookup');
+    },
+  );
+
+  test(
+    'code is not reported as unused when the server restarts its analysis during the scan',
+    () async {
+      // ciach doesn't look for the uses of a class in another way when the
+      // server finds none.
+      write('a.dart', '''
+class Used {}
+void reallyUnused() {}
+void main() => print(Used());
+''');
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(tmp, altered: .restart),
+        ),
+      ).run();
+
+      expect(File(p.join(tmp.path, 'restarted')).existsSync(), isTrue);
+      expect(result.unused.map((d) => d.name), ['reallyUnused']);
+      expect(result.problems, isEmpty);
+    },
+  );
+
   test('a server that dies stops the run with its exit', () async {
     await expectLater(
       Ciach(
-        .new(rootPath: packagePath, dartExecutable: proxyDart(tmp, die: true)),
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(tmp, altered: .die),
+        ),
       ).run(),
       throwsA(
         isA<AnalysisServerExitedException>()
@@ -463,7 +505,7 @@ void main() => Counter();
     });
 
     test('says the server died, without a stack trace', () async {
-      final result = await runCli(proxyDart(tmp, die: true));
+      final result = await runCli(proxyDart(tmp, altered: .die));
       expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
       expect(
         result.stderr,

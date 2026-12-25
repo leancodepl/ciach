@@ -12,7 +12,7 @@ import 'package:path/path.dart' as p;
 /// fake analysis server. The server writes each message it gets to [log].
 /// Like the Dart server, it analyzes the folder that it starts in, and reports
 /// an error in the `marker.dart` there. After it gets another folder, it still
-/// reports on the first one, then drops the error, and analyzes the new folder.
+/// reports on the first one, then drops the error, and analyzes both folders.
 /// It answers `documentSymbol` for `fail.dart` with an error. For each
 /// document that it gets, it publishes an outline with one class, named the
 /// whole text of the document: at once for an opened document, and after
@@ -124,6 +124,7 @@ stdin.listen((chunk) {
         after(300, () {
           if (dropsMarker) {
             diagnostics(marker, hasError: false);
+            diagnostics(marker, hasError: true);
           }
           status(true);
         });

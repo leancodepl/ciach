@@ -9,13 +9,30 @@ import 'dart:io';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 
+/// What the server of [proxyDart] does at a request that it alters.
+enum AlteredRequest {
+  /// Fails the request like the Dart server does.
+  fail,
+
+  /// Exits.
+  die,
+
+  /// Answers `null`.
+  answerNull,
+
+  /// Answers that there are no references, and reports that the marker file has
+  /// no errors, like the Dart server does when it restarts the analysis. Only
+  /// the first server that the executable starts does so.
+  restart,
+}
+
 /// Writes a `dart` executable to [directory] and returns its path. It runs the
-/// real language server, except that requests of [method] at the zero-based
-/// [failingLines] fail like the Dart server's do. With [failingFile], they fail
-/// for that file instead. With [die], the server exits at such a request.
+/// real language server, except that it does [altered] at the requests of
+/// [method] at the zero-based [failingLines]. With [failingFile], it does so at
+/// the requests for that file instead.
 String proxyDart(
   Directory directory, {
-  bool die = false,
+  AlteredRequest altered = .fail,
   Set<int> failingLines = const {0},
   String? failingFile,
   String method = 'textDocument/references',
@@ -26,7 +43,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-const die = $die;
+const altered = '${altered.name}';
+
+final restarted = File(${_quoted(p.join(directory.path, 'restarted'))});
 
 /// Splits a Content-Length-framed stream into message bodies.
 Stream<String> frames(Stream<List<int>> input) async* {
@@ -59,15 +78,46 @@ Future<void> main(List<String> args) async {
   server.stderr.listen(stderr.add);
   unawaited(frames(server.stdout).forEach((body) => send(stdout, body)));
   unawaited(server.exitCode.then(exit));
+  final isFirst = !restarted.existsSync();
+  Object? marker;
   await for (final body in frames(stdin)) {
     final message = jsonDecode(body) as Map<String, Object?>;
     final params = message['params'];
+    if (message['method'] == 'initialize') {
+      marker = '\${(params as Map)['rootUri']}marker.dart';
+    }
     if (message['method'] == '$method' &&
         params is Map &&
         ${failingFile?.let((file) => "((params['textDocument'] as Map)['uri'] as String).endsWith('/$file')") ?? "const $failingLines.contains((params['position'] as Map)['line'])"}) {
-      if (die) {
+      if (altered == 'die') {
         stderr.writeln('Injected crash');
         exit(3);
+      }
+      if (altered == 'answerNull') {
+        send(stdout, jsonEncode({
+          'jsonrpc': '2.0',
+          'id': message['id'],
+          'result': null,
+        }));
+        continue;
+      }
+      if (altered == 'restart') {
+        if (!isFirst) {
+          send(server.stdin, body);
+          continue;
+        }
+        restarted.createSync();
+        send(stdout, jsonEncode({
+          'jsonrpc': '2.0',
+          'id': message['id'],
+          'result': <Object?>[],
+        }));
+        send(stdout, jsonEncode({
+          'jsonrpc': '2.0',
+          'method': 'textDocument/publishDiagnostics',
+          'params': {'uri': marker, 'diagnostics': <Object?>[]},
+        }));
+        continue;
       }
       const error = 'An error occurred while handling '
           '$method request';

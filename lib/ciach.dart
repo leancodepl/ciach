@@ -33,6 +33,7 @@ export 'src/lsp/dart_executable.dart'
     show DartSdkNotFoundException, findDartExecutable;
 export 'src/lsp/exceptions.dart'
     show
+        AnalysisRestartedException,
         AnalysisServerExitedException,
         LspRequestException,
         UnansweredRequestException;
