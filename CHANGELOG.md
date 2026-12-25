@@ -104,7 +104,7 @@
   ([#252](https://github.com/leancodepl/ciach/pull/252))
 - Fix `--remove` deleting used declarations, and those that `// ciach:ignore`
   keeps, after a string such as `'${path.replaceAll(r'\', '/')}'`.
-  ([#000](https://github.com/leancodepl/ciach/pull/000))
+  ([#253](https://github.com/leancodepl/ciach/pull/253))
 
 ## 0.8.0
 
