@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:ciach/src/source/symbols.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
@@ -114,7 +116,8 @@ typedef AnnotationName = ({
 });
 
 /// Decodes the relative-encoded [data] of a `semanticTokens/full` response.
-/// Tokens outside the legend or the file are dropped.
+/// Tokens outside the legend or the file are dropped. The token of a line in a
+/// multi-line string or comment includes the line break, which is cut off.
 List<SemanticToken> decodeSemanticTokens(
   List<int> data,
   SemanticTokensLegend legend,
@@ -131,7 +134,6 @@ List<SemanticToken> decodeSemanticTokens(
     } else {
       character += data[i + 1];
     }
-    final length = data[i + 2];
     final typeIndex = data[i + 3];
     final modifierBits = data[i + 4];
     if (typeIndex < 0 ||
@@ -139,9 +141,10 @@ List<SemanticToken> decodeSemanticTokens(
         line < 0 ||
         line >= lines.length ||
         character < 0 ||
-        character + length > lines[line].length) {
+        character >= lines[line].length) {
       continue;
     }
+    final length = min(data[i + 2], lines[line].length - character);
     tokens.add(
       .new(
         line: line,

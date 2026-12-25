@@ -66,6 +66,13 @@
 - Fix `--remove` changing the `index` of the enum values after a removed one,
   when code reads it.
   ([#244](https://github.com/leancodepl/ciach/pull/244))
+- Fix `--remove` deleting an unused field whose initializer may have a side
+  effect, such as `final sub = stream.listen(print);`. It keeps such a field
+  now.
+  ([#245](https://github.com/leancodepl/ciach/pull/245))
+- `--remove` now also deletes an unused parameter whose argument is an enum
+  value, a type, a function or a collection of constants.
+  ([#245](https://github.com/leancodepl/ciach/pull/245))
 
 ## 0.8.0
 

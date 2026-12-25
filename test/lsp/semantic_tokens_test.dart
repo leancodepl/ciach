@@ -118,6 +118,19 @@ void f() {}
       expect(decoded.map((t) => t.text), ['/// Doc for [']);
     });
 
+    test('cuts the line break off the token of a multi-line string', () {
+      final decoded = decodeSemanticTokens(
+        [
+          0, 0, 5, type('string'), 0, // `'''a` and the line break
+          1, 0, 1, type('string'), 0, // an empty line
+          1, 0, 3, type('string'), 0,
+        ],
+        legend,
+        ["'''a", '', "'''"],
+      );
+      expect(decoded.map((t) => t.text), ["'''a", "'''"]);
+    });
+
     test('drops a token on the line after the last line of the file', () {
       final decoded = decodeSemanticTokens(
         [...data.take(5), lines.length, 0, 0, type('keyword'), 0],

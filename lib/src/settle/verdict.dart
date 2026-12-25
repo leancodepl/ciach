@@ -62,6 +62,16 @@ final class Verdict {
   static const noCutHint =
       "the analysis server didn't say where its statement ends, so `--remove` leaves it; remove it manually";
 
+  /// The hint for a field with an initializer that `--remove` can't delete
+  /// safely, or for a member with an override that is such a field.
+  static const sideEffectHint =
+      '`--remove` would delete an initializer that may have a side effect, such as a call';
+
+  /// The hint for a member that stays because of [sideEffectHint] on another
+  /// member that overrides the same declaration, or that it overrides.
+  static const keptOverrideHint =
+      'it overrides a member that `--remove` keeps, or such a member overrides it';
+
   /// The hint for a type with unused members that only doc comments mention.
   static const docOnlyTypeHint =
       'only doc comments mention it; remove those mentions and `--remove` deletes it';
