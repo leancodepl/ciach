@@ -107,11 +107,11 @@
 - Fix a scan of a directory in a package, such as `ciach lib`, reporting, and
   `--remove` deleting, code that the rest of the package uses. Such a scan now
   also needs `dart pub get`.
-  ([#999](https://github.com/leancodepl/ciach/pull/999))
+  ([#255](https://github.com/leancodepl/ciach/pull/255))
 - With `--analysis-root`, or in a pub workspace, ciach now counts the uses in
   every directory such as `.github` under the analysis root. It used to report
   code that only a script in such a directory uses.
-  ([#999](https://github.com/leancodepl/ciach/pull/999))
+  ([#255](https://github.com/leancodepl/ciach/pull/255))
 - A scan of a directory in a package, such as `ciach lib`, now reads the
   `ciach.yaml` of the package. With `remove: true` and `force: true` in that
   file, it deletes code without a prompt.
