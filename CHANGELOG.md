@@ -115,9 +115,9 @@
 - A scan of a directory in a package, such as `ciach lib`, now reads the
   `ciach.yaml` of the package. With `remove: true` and `force: true` in that
   file, it deletes code without a prompt.
-  ([#998](https://github.com/leancodepl/ciach/pull/998))
+  ([#256](https://github.com/leancodepl/ciach/pull/256))
 - `--exported-packages` now also works in such a scan.
-  ([#998](https://github.com/leancodepl/ciach/pull/998))
+  ([#256](https://github.com/leancodepl/ciach/pull/256))
 
 ## 0.8.0
 
