@@ -38,13 +38,13 @@ final class DocImport {
     final text = match.namedGroup('import')!.trimRight();
     // The added `;` ends one that its line doesn't end. It is on its own line,
     // so that a comment at the end of `text` doesn't hide it.
-    final source = 'import $text\n;';
-    return Directive.allIn(source).firstOrNull?.let(
+    final source = 'import $text';
+    return Directive.allIn('$source\n;').firstOrNull?.let(
       (directive) => ._(
         directive: directive,
         isWholeLine:
             match.namedGroup('marker') == '///' &&
-            directive.end == source.length - 2,
+            directive.end == source.length,
         start: match.start,
         end: match.end,
       ),
