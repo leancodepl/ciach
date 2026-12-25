@@ -20,47 +20,31 @@ final _nonNewline = RegExp(r'[^\n]');
 /// [content] with `//` and `/* */` comments blanked to spaces; strings and
 /// offsets preserved.
 String stripComments(String content) {
-  final n = content.length;
-  final out = StringBuffer();
-  var i = 0;
-  while (i < n) {
-    final start = i;
-    if (stringLiteralEnd(content, i) case final end?) {
-      out.write(content.substring(start, end));
-      i = end;
-      continue;
-    }
-    switch (content[i]) {
-      case '/' when i + 1 < n && content[i + 1] == '/':
-        i = content.indexOfOrNull('\n', i) ?? n;
-        out.write(content.substring(start, i).replaceAll(_nonNewline, ' '));
-      case '/' when i + 1 < n && content[i + 1] == '*':
-        i = _skipBlockComment(content, i);
-        out.write(content.substring(start, i).replaceAll(_nonNewline, ' '));
-      default:
-        out.write(content[i]);
-        i++;
-    }
+  final code = StringBuffer();
+  var copied = 0;
+  for (final (:offset, :text) in commentsIn(content)) {
+    code
+      ..write(content.substring(copied, offset))
+      ..write(text.replaceAll(_nonNewline, ' '));
+    copied = offset + text.length;
   }
-  return out.toString();
+  code.write(content.substring(copied));
+  return code.toString();
 }
 
 /// The `//` comments of [content], doc comments included, by offset: none in a
 /// string or a block comment.
-Iterable<({int offset, String text})> lineComments(String content) sync* {
-  final n = content.length;
-  var i = 0;
-  while (i < n) {
-    if (stringLiteralEnd(content, i) case final end?) {
-      i = end;
-    } else if (content.startsWith('//', i)) {
-      final end = content.indexOfOrNull('\n', i) ?? n;
+Iterable<({int offset, String text})> lineComments(String content) =>
+    commentsIn(content).where((comment) => comment.text.startsWith('//'));
+
+/// The comments of [content] by offset, except those in a string.
+Iterable<({int offset, String text})> commentsIn(String content) sync* {
+  for (var i = 0; i < content.length;) {
+    if (_commentEnd(content, i) case final end?) {
       yield (offset: i, text: content.substring(i, end));
       i = end;
-    } else if (content.startsWith('/*', i)) {
-      i = _skipBlockComment(content, i);
     } else {
-      i++;
+      i = stringLiteralEnd(content, i) ?? i + 1;
     }
   }
 }
@@ -70,10 +54,8 @@ Iterable<({int offset, String text})> lineComments(String content) sync* {
 int skipCommentsAndWhitespace(String content, int from) {
   var i = from;
   while (i < content.length) {
-    if (content.startsWith('//', i)) {
-      i = content.indexOfOrNull('\n', i) ?? content.length;
-    } else if (content.startsWith('/*', i)) {
-      i = _skipBlockComment(content, i);
+    if (_commentEnd(content, i) case final end?) {
+      i = end;
     } else if (content[i].trim().isEmpty) {
       i++;
     } else {
@@ -83,34 +65,29 @@ int skipCommentsAndWhitespace(String content, int from) {
   return i;
 }
 
-bool _isIdentStart(String ch) =>
-    (ch.compareTo('a') >= 0 && ch.compareTo('z') <= 0) ||
-    (ch.compareTo('A') >= 0 && ch.compareTo('Z') <= 0) ||
-    ch == '_' ||
-    ch == r'$';
+/// The index just past the comment that starts at [i], or `null` when none
+/// does. A line comment ends before its line break.
+int? _commentEnd(String content, int i) => switch (content[i]) {
+  '/' when content.startsWith('//', i) =>
+    content.indexOfOrNull('\n', i) ?? content.length,
+  '/' when content.startsWith('/*', i) => _blockCommentEnd(content, i),
+  _ => null,
+};
 
-bool _isIdentPart(String ch) =>
-    _isIdentStart(ch) || (ch.compareTo('0') >= 0 && ch.compareTo('9') <= 0);
-
-/// Skips a (possibly nested) `/* … */` block comment starting at [from],
-/// returning the index just past it.
-int _skipBlockComment(String content, int from) {
-  final n = content.length;
-  var i = from + 2;
-  var depth = 1;
-  while (i < n && depth > 0) {
-    if (content[i] == '/' && i + 1 < n && content[i + 1] == '*') {
-      depth++;
-      i += 2;
-    } else if (content[i] == '*' && i + 1 < n && content[i + 1] == '/') {
-      depth--;
-      i += 2;
-    } else {
-      i++;
+/// The index just past the block comment that starts at [from], and past the
+/// ones nested in it.
+int _blockCommentEnd(String content, int from) {
+  var depth = 0;
+  for (final mark in _blockCommentMark.allMatches(content, from)) {
+    depth += mark[0] == '/*' ? 1 : -1;
+    if (depth == 0) {
+      return mark.end;
     }
   }
-  return i;
+  return content.length;
 }
+
+final _blockCommentMark = RegExp(r'/\*|\*/');
 
 bool _isQuote(String c) => c == "'" || c == '"';
 
@@ -127,9 +104,8 @@ int? stringLiteralEnd(String content, int i) => switch (content[i]) {
 };
 
 /// Skips a string literal whose opening quote is at [from], returning the
-/// index just past the closing quote. Handles triple quotes, escapes, and —
-/// unless [raw] — `${…}`/`$id` interpolation (whose braces and nested
-/// strings are matched so a `}` or quote inside them doesn't end the string).
+/// index just past the closing quote. Handles triple quotes and, unless [raw],
+/// escapes and `${…}`, in which a quote doesn't end the string.
 int _skipString(String content, int from, {required bool raw}) {
   final quote = content[from];
   final triple = _isTripleQuote(content, from, quote);
@@ -139,8 +115,8 @@ int _skipString(String content, int from, {required bool raw}) {
     switch (c) {
       case r'\' when !raw:
         i += 2;
-      case r'$' when !raw:
-        i = _skipInterpolation(content, i);
+      case r'$' when !raw && content.startsWith('{', i + 1):
+        i = bracketsEnd(content, i + 1) ?? content.length;
       case _ when c == quote && !triple:
         return i + 1;
       case _ when _isTripleQuote(content, i, quote):
@@ -158,35 +134,33 @@ int _skipString(String content, int from, {required bool raw}) {
 bool _isTripleQuote(String content, int at, String quote) =>
     content.startsWith(quote * 3, at);
 
-/// Skips a `$`-interpolation starting at [from] (the `$`), returning the
-/// index just past it. Handles both `$identifier` and brace-matched `${…}`.
-int _skipInterpolation(String content, int from) {
-  final n = content.length;
-  if (from + 1 < n && content[from + 1] == '{') {
-    var i = from + 2;
-    var depth = 1;
-    while (i < n && depth > 0) {
-      final c = content[i];
-      if (c == '{') {
-        depth++;
-        i++;
-      } else if (c == '}') {
-        depth--;
-        i++;
-      } else if (c == "'" || c == '"') {
-        i = _skipString(content, i, raw: false);
-      } else {
-        i++;
-      }
+/// The index just past the bracket that closes the one at [from], or `null`
+/// when there is none.
+int? bracketsEnd(String content, int from) {
+  final open = content[from];
+  for (
+    var i = skipCommentsAndWhitespace(content, from + 1);
+    i < content.length;
+  ) {
+    final char = content[i];
+    if (char == _closing[open]) {
+      return i + 1;
     }
-    return i;
+    // In `(a < b)`, `<` opens nothing.
+    final isOpening =
+        _closing.containsKey(char) && (char != '<' || open == '<');
+    final end = isOpening
+        ? bracketsEnd(content, i)
+        : stringLiteralEnd(content, i) ?? i + 1;
+    if (end == null) {
+      return null;
+    }
+    i = skipCommentsAndWhitespace(content, end);
   }
-  var i = from + 1;
-  while (i < n && _isIdentPart(content[i])) {
-    i++;
-  }
-  return i;
+  return null;
 }
+
+const _closing = {'(': ')', '[': ']', '{': '}', '<': '>'};
 
 /// Whether [comment] applies to the next line only: an analyzer
 /// `// ignore:`, a custom_lint `// expect_lint:` or a spell checker's

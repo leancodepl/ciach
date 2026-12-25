@@ -39,8 +39,7 @@ bool _importsPigeon(String path) {
   return content != null &&
       content.contains(_pigeonLibrary) &&
       Directive.importsIn(content).any(
-        (import) =>
-            import.uris.any((uri) => uri.namedGroup('uri') == _pigeonLibrary),
+        (import) => import.uris.any((named) => named.uri == _pigeonLibrary),
       );
 }
 

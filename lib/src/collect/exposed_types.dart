@@ -13,6 +13,7 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -329,28 +330,23 @@ final class ExposedTypes {
   }
 
   /// Returns where the type parameters of [element] end in [path], or where
-  /// its name ends when it has none; `null` when the source doesn't match the
-  /// text that the outline gives for them.
+  /// its name ends when it has none; `null` when they aren't after its name.
   Position? _typeParametersEnd(String path, OutlineElement element) {
     final nameEnd = element.range!.end;
-    final typeParameters = element.typeParameters;
-    if (typeParameters == null || typeParameters.isEmpty) {
+    if (element.typeParameters?.isEmpty ?? true) {
       return nameEnd;
     }
-    final start = _sources.offsetOf(path, nameEnd);
-    // The outline gives the type parameters as text without line breaks:
-    // `<T extends _S, U>`. Matching its characters with any whitespace in
-    // between finds where the list ends in the source.
-    final list = RegExp(
-      [
-        '',
-        ...typeParameters.replaceAll(RegExp(r'\s'), '').split(''),
-      ].map(RegExp.escape).join(r'\s*'),
-    );
-    return start
-        ?.let((start) => list.matchAsPrefix(_sources.content(path), start))
-        ?.end
-        .let((end) => _sources.positionOf(path, end));
+    final content = _sources.content(path);
+    final start = _sources
+        .offsetOf(path, nameEnd)
+        ?.let((end) => skipCommentsAndWhitespace(content, end));
+    if (start == null || !content.startsWith('<', start)) {
+      return null;
+    }
+    return bracketsEnd(
+      content,
+      start,
+    )?.let((end) => _sources.positionOf(path, end));
   }
 
   /// Returns the types that the function, variable or member [node], declared

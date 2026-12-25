@@ -215,15 +215,14 @@ final class _Package {
 
   _Link _link(Directive directive, String from, String target) {
     var link = _Link.none;
-    for (final uri in directive.uris) {
-      final resolved = _packages.resolve(uri.namedGroup('uri')!, from);
+    for (final (:uri, end: _) in directive.uris) {
+      final resolved = _packages.resolve(uri, from);
       if (resolved == null) {
         continue;
       }
       if (resolved == target) {
         link = .droppable;
-      } else if (resolved == unknownPackage &&
-          _libPathMatches(uri.namedGroup('uri')!, target)) {
+      } else if (resolved == unknownPackage && _libPathMatches(uri, target)) {
         return .blocking;
       }
     }

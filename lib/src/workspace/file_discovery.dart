@@ -13,6 +13,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:ciach/src/model/finder_options.dart';
+import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:glob/glob.dart';
@@ -190,25 +191,15 @@ bool isGeneratedBanner(String source) {
   if (source.substring(0, min(source.length, 300)).contains(_buildBanner)) {
     return true;
   }
-  final comments = StringBuffer();
-  var inBlock = false;
-  for (final raw in const LineSplitter().convert(source)) {
-    final line = raw.trim();
-    if (inBlock) {
-      comments.write(' $line');
-      inBlock = !line.contains('*/');
-    } else if (line.startsWith('///')) {
-      continue;
-    } else if (line.startsWith('//')) {
-      comments.write(' $line');
-    } else if (line.startsWith('/*')) {
-      comments.write(' $line');
-      inBlock = !line.substring(2).contains('*/');
-    } else if (line.isNotEmpty) {
-      break;
-    }
-  }
-  return _banner.hasMatch(comments.toString());
+  final header = source.substring(0, skipCommentsAndWhitespace(source, 0));
+  // On one line, because the text of a banner can continue on the next one.
+  final text = [
+    for (final comment in commentsIn(header))
+      if (!comment.text.startsWith('///'))
+        for (final line in const LineSplitter().convert(comment.text))
+          line.trim(),
+  ].join(' ');
+  return _banner.hasMatch(text);
 }
 
 /// The text of [file]; empty when it cannot be read.

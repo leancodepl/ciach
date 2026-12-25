@@ -65,25 +65,30 @@ final class Directive {
   /// Whether it has an `if (…)` clause.
   bool get isConditional => _condition.hasMatch(body);
 
-  /// The URIs it names, the default one first. Strings compared in its
-  /// conditions are not URIs.
-  List<RegExpMatch> get uris {
+  /// The URIs it names, the default one first, and where each one ends in
+  /// [body]. Strings compared in its conditions are not URIs.
+  List<({String uri, int end})> get uris {
     final conditions = _condition.allMatches(body).toList();
-    return uriLiteral
-        .allMatches(body)
-        .where(
-          (uri) =>
-              conditions.none((c) => c.start <= uri.start && uri.end <= c.end),
-        )
-        .toList();
+    return [
+      for (final literals in _adjacentLiterals.allMatches(body))
+        if (conditions.none(
+          (c) => c.start <= literals.start && literals.end <= c.end,
+        ))
+          (
+            uri: _literal
+                .allMatches(literals[0]!)
+                .map((literal) => literal.namedGroup('value'))
+                .join(),
+            end: literals.end,
+          ),
+    ];
   }
 
   /// The files it names, written in [from], as absolute paths. URIs of other
   /// schemes and unknown packages are left out.
   List<String> pathsFrom(String from, PackageResolver packages) => [
-    for (final uri in uris)
-      if (packages.resolve(uri.namedGroup('uri')!, from)
-          case final path? && != unknownPackage)
+    for (final (:uri, end: _) in uris)
+      if (packages.resolve(uri, from) case final path? && != unknownPackage)
         path,
   ];
 }
@@ -191,34 +196,6 @@ int _wordEnd(String content, int from) {
   return start + _wordAt(content, start).length;
 }
 
-/// The index just past the bracket that closes the one at [from], or `null`
-/// when there is none.
-int? bracketsEnd(String content, int from) {
-  final open = content[from];
-  for (
-    var i = skipCommentsAndWhitespace(content, from + 1);
-    i < content.length;
-  ) {
-    final char = content[i];
-    if (char == _closing[open]) {
-      return i + 1;
-    }
-    // In `(a < b)`, `<` opens nothing.
-    final isOpening =
-        _closing.containsKey(char) && (char != '<' || open == '<');
-    final end = isOpening
-        ? bracketsEnd(content, i)
-        : stringLiteralEnd(content, i) ?? i + 1;
-    if (end == null) {
-      return null;
-    }
-    i = skipCommentsAndWhitespace(content, end);
-  }
-  return null;
-}
-
-const _closing = {'(': ')', '[': ']', '{': '}', '<': '>'};
-
 /// The index just past the first `;` at or after [from] outside comments and
 /// strings, or `null` when there is none.
 int? _statementEnd(String content, int from) {
@@ -246,3 +223,9 @@ final _deferred = RegExp(r'\bdeferred\s+as\b');
 
 /// The parenthesized condition of an `if` clause.
 final _condition = RegExp(r'\bif\s*\([^)]*\)');
+
+/// A string literal without a line break.
+final _literal = RegExp(r'''r?(?<quote>['"])(?<value>[^'"\n]*)\k<quote>''');
+
+/// The string literals that make up one URI, as in `'package:a/' 'b.dart'`.
+final _adjacentLiterals = RegExp('(?:${_literal.pattern}\\s*)+');

@@ -184,6 +184,20 @@ a(); // one
       },
     );
 
+    test(r'skips a raw string and a comment in `${…}`', () {
+      const contents = [
+        r''''${r"\"}' x''',
+        r"'${r'$'}' x",
+        r"'${a /* ' } */}' x",
+        "'\${a // ' }\n}' x",
+      ];
+
+      expect(
+        {for (final content in contents) content: stringLiteralEnd(content, 0)},
+        {for (final content in contents) content: content.lastIndexOf(' x')},
+      );
+    });
+
     test(r'ends an unterminated `${…}` at the end of the content', () {
       expect(stringLiteralEnd(r"'${a", 0), 4);
     });
