@@ -15,6 +15,7 @@ import 'package:ciach/src/settle/emptied_containers.dart';
 import 'package:ciach/src/settle/enum_index_shifts.dart';
 import 'package:ciach/src/settle/inherited_uses.dart';
 import 'package:ciach/src/settle/initializer_effects.dart';
+import 'package:ciach/src/settle/kept_overrides.dart';
 import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/needed_constructors.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
@@ -444,11 +445,10 @@ final class Settler {
       candidates,
       enumIndexReads,
     );
-    final cut = await _variableCuts.withCuts(
-      client,
+    final withKept = withOverridesKept(
       await _effects.withEffectsKept(client, checked, rootPath),
-      rootPath,
     );
+    final cut = await _variableCuts.withCuts(client, withKept, rootPath);
     final cutCandidateOf = {
       for (final (k, finding) in cut.indexed) finding: candidateOf[unused[k]]!,
     };

@@ -21,8 +21,8 @@ import 'package:pro_lsp/pro_lsp.dart'
 
 final _log = Logger('ciach.finder');
 
-/// The overrides of a dead member: spans to delete with it, or `blocked` when
-/// one of them has to stay.
+/// The overrides of a dead member that `--remove` could delete with it, and
+/// whether the member is `blocked` because another override has to stay.
 typedef OverriddenMember = ({List<CoupledRemoval> removals, bool blocked});
 
 /// Couples a dead member's overrides to its removal.
@@ -99,7 +99,7 @@ final class OverrideRemovals {
     for (final index in members) {
       var result = _byMember[index]!;
       if (result.removals.any((removal) => _isIn(kept, removal))) {
-        result = blocked;
+        result = (removals: result.removals, blocked: true);
       }
       if (result.removals.isEmpty && !result.blocked) {
         continue;
@@ -177,16 +177,11 @@ final class OverrideRemovals {
     if (overrides.isEmpty) {
       return _none;
     }
-    final removals = <CoupledRemoval>[];
-    for (final override in overrides) {
-      // An override that has to stay blocks the member.
-      final removal = await _removalFor(override);
-      if (removal == null) {
-        return blocked;
-      }
-      removals.add(removal);
-    }
-    return (removals: removals, blocked: false);
+    final removals = [
+      for (final override in overrides) ?await _removalFor(override),
+    ];
+    // An override that has to stay blocks the member.
+    return (removals: removals, blocked: removals.length < overrides.length);
   }
 
   /// The span to delete for the override at [location], or `null` when it has

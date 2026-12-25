@@ -72,6 +72,9 @@
 - `--remove` now also deletes an unused parameter whose argument is an enum
   value, a type, a function or a collection of constants.
   ([#246](https://github.com/leancodepl/ciach/pull/246))
+- Fix `--also overrides --remove` breaking the build by deleting the overrides
+  of a member that it keeps.
+  ([#247](https://github.com/leancodepl/ciach/pull/247))
 
 ## 0.8.0
 

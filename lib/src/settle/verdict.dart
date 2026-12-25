@@ -67,8 +67,7 @@ final class Verdict {
   static const sideEffectHint =
       '`--remove` would delete an initializer that may have a side effect, such as a call';
 
-  /// The hint for a member that stays because of [sideEffectHint] on another
-  /// member that overrides the same declaration, or that it overrides.
+  /// The hint for a member that shares an override with a member that stays.
   static const keptOverrideHint =
       'it overrides a member that `--remove` keeps, or such a member overrides it';
 
