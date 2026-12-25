@@ -78,7 +78,7 @@ RemovalResult removeDeclarations(
     }
   }
   try {
-    final (:deleted, :kept) = deleteEmptiedFiles(
+    final (:deleted, :kept, :deferred) = deleteEmptiedFiles(
       {
         ...rewritten,
         for (final path in emptyFiles) absoluteUnder(path, rootPath),
@@ -90,6 +90,7 @@ RemovalResult removeDeclarations(
       filesChanged: rewritten.length,
       deletedFiles: deleted,
       keptFiles: kept,
+      deferredFiles: deferred,
       leftComments: _leftComments(keptComments, rootPath),
     );
   } on FileSystemException catch (e) {
