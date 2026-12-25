@@ -9,6 +9,7 @@ import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/kept_overrides.dart';
 import 'package:ciach/src/source/declarator_cuts.dart';
+import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -18,6 +19,7 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show Location, Position, SelectionRange, SymbolKind;
@@ -55,6 +57,8 @@ final class OverrideRemovals {
   final Set<String> _scannedPaths;
 
   final String _rootPath;
+
+  final _packages = PackageResolver();
 
   /// Whether overrides are never findings of their own.
   final bool _skipOverrides;
@@ -169,8 +173,12 @@ final class OverrideRemovals {
   }
 
   /// Returns the names of the members that [member] overrides, or `null` when
-  /// the server can't tell.
+  /// the server can't tell. A static member overrides nothing, and a private
+  /// one overrides only members of its own library.
   Future<List<DeclaratorAt>?> _overriddenBy(Candidate member) async {
+    if (_sources.isStatic(member.path, member.symbol)) {
+      return const [];
+    }
     final name = member.symbol.selectionRange;
     try {
       return [
@@ -178,7 +186,10 @@ final class OverrideRemovals {
           .new(uri: member.uri.toString(), range: name),
           .of(member.symbol),
         ))
-          (path: SourceIndex.pathOf(location.uri), name: location.range.start),
+          if (SourceIndex.pathOf(location.uri) case final path
+              when !isPrivateName(member.symbol.name) ||
+                  _mayShareLibrary(path, member.path))
+            (path: path, name: location.range.start),
       ];
     } on LspRequestException catch (e) {
       recordProblem(
@@ -189,6 +200,15 @@ final class OverrideRemovals {
       );
       return null;
     }
+  }
+
+  /// Whether the files at [a] and [b] belong to one library, or the library of
+  /// one of them is unknown.
+  bool _mayShareLibrary(String a, String b) {
+    final libraries = {
+      for (final path in [a, b]) libraryOf(path, _packages),
+    };
+    return libraries.length == 1 || libraries.contains(null);
   }
 
   /// Looks up and caches the overrides of the [unchecked] members.

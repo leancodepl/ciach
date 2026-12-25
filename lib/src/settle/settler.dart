@@ -144,6 +144,7 @@ final class Settler {
       rootPath: rootPath,
       skipOverrides: options.skipOverrides,
     );
+
     final late = LateReferences(
       candidates: candidates,
       classifier: _classifier,

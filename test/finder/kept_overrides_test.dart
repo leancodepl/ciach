@@ -17,10 +17,14 @@ void main() {
   /// Runs `--also overrides --remove` on a package with [source], checks that
   /// the code still compiles, and returns the hint of each finding that stays,
   /// and `null` for each one that goes.
-  Future<Map<String, String?>> remove(String source) async {
+  Future<Map<String, String?>> remove(
+    String source, {
+    Map<String, String> others = const {},
+  }) async {
     final root = writeTempPackage('kept_overrides', {
       // Primary constructors need Dart 3.13.
       'lib/a.dart': '// @dart=3.13\n$source',
+      ...others,
     }).path;
     final unused = (await Ciach(
       .new(rootPath: root, skipOverrides: false),
@@ -174,4 +178,62 @@ void main() => print([Base(1), Other()]);
       {'Base.x': isNotNull, 'Other.x': Verdict.keptOverrideHint},
     );
   });
+
+  test(
+    'removes a static member, or a private one of another library, with the name of a member that stays',
+    () async {
+      expect(
+        await remove(
+          '''
+// ignore_for_file: unused_element
+import 'b.dart';
+
+part 'c.dart';
+
+class Base {
+  static Base create() => Base();
+  // ciach:ignore
+  void _inPart() {}
+}
+
+class Child extends Base {
+  static Child create() => Child();
+}
+
+class OfOther extends Other {
+  void _start() {}
+}
+
+void main() => print([Base.create(), Child(), OfOther(), InPart()]);
+''',
+          others: {
+            'lib/b.dart': '''
+class Other {
+  Other() {
+    _start();
+  }
+
+  void _start() {}
+}
+''',
+            'lib/c.dart': '''
+// @dart=3.13
+// ignore_for_file: unused_element
+part of 'a.dart';
+
+class InPart extends Base {
+  @override
+  void _inPart() {}
+}
+''',
+          },
+        ),
+        {
+          'Child.create': null,
+          'OfOther._start': null,
+          'InPart._inPart': Verdict.keptOverrideHint,
+        },
+      );
+    },
+  );
 }
