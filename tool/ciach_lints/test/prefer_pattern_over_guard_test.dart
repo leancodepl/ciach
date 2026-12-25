@@ -27,14 +27,8 @@ String f(Object o) => switch (o) {
   _ => 'other',
 };
 ''',
-      'when v is int',
-      replacement: 'final int v',
-      fixed: r'''
-String f(Object o) => switch (o) {
-  final int v => 'int $v',
-  _ => 'other',
-};
-''',
+      'final v when v is int',
+      'final int v',
     );
   }
 
@@ -45,13 +39,8 @@ void f(Object o) {
   if (o case var v when v is String) print(v);
 }
 ''',
-      'when v is String',
-      replacement: 'String v',
-      fixed: '''
-void f(Object o) {
-  if (o case String v) print(v);
-}
-''',
+      'var v when v is String',
+      'String v',
     );
   }
 
@@ -62,13 +51,8 @@ void f(Object o) {
   if (o case final num v when v is int) print(v);
 }
 ''',
-      'when v is int',
-      replacement: 'final int v',
-      fixed: '''
-void f(Object o) {
-  if (o case final int v) print(v);
-}
-''',
+      'final num v when v is int',
+      'final int v',
     );
   }
 
@@ -79,13 +63,8 @@ void f(Map<String, int> m) {
   if (m['k'] case final v when v != null) print(v);
 }
 ''',
-      'when v != null',
-      replacement: 'final v?',
-      fixed: '''
-void f(Map<String, int> m) {
-  if (m['k'] case final v?) print(v);
-}
-''',
+      'final v when v != null',
+      'final v?',
     );
   }
 
@@ -96,13 +75,8 @@ void f(Map<String, int> m) {
   if (m['k'] case final v when null != v) print(v);
 }
 ''',
-      'when null != v',
-      replacement: 'final v?',
-      fixed: '''
-void f(Map<String, int> m) {
-  if (m['k'] case final v?) print(v);
-}
-''',
+      'final v when null != v',
+      'final v?',
     );
   }
 
@@ -113,13 +87,8 @@ void f(Token t) {
   if (t case Token(:final text) when text != null) print(text);
 }
 ''',
-      'when text != null',
-      replacement: 'Token(:final text?)',
-      fixed: '''
-void f(Token t) {
-  if (t case Token(:final text?)) print(text);
-}
-''',
+      'Token(:final text) when text != null',
+      'Token(:final text?)',
     );
   }
 
@@ -130,13 +99,8 @@ void f(int n) {
   if (n case final count when count > 0) print(count);
 }
 ''',
-      'when count > 0',
-      replacement: 'final count && > 0',
-      fixed: '''
-void f(int n) {
-  if (n case final count && > 0) print(count);
-}
-''',
+      'final count when count > 0',
+      'final count && > 0',
     );
   }
 
@@ -147,13 +111,8 @@ void f(int n) {
   if (n case final count when count >= 2) print('many');
 }
 ''',
-      'when count >= 2',
-      replacement: '>= 2',
-      fixed: '''
-void f(int n) {
-  if (n case >= 2) print('many');
-}
-''',
+      'final count when count >= 2',
+      '>= 2',
     );
   }
 
@@ -164,13 +123,8 @@ void f(Object o) {
   if (o case final int v when v > 0) print('positive');
 }
 ''',
-      'when v > 0',
-      replacement: 'int() && > 0',
-      fixed: '''
-void f(Object o) {
-  if (o case int() && > 0) print('positive');
-}
-''',
+      'final int v when v > 0',
+      'int() && > 0',
     );
   }
 
@@ -181,13 +135,8 @@ void f(int n) {
   if (n case final int v when v > 0) print('positive');
 }
 ''',
-      'when v > 0',
-      replacement: '> 0',
-      fixed: '''
-void f(int n) {
-  if (n case > 0) print('positive');
-}
-''',
+      'final int v when v > 0',
+      '> 0',
     );
   }
 
@@ -198,13 +147,8 @@ void f((int, int) pair) {
   if (pair case (final a, final b) when a > 0) print(b);
 }
 ''',
-      'when a > 0',
-      replacement: '(> 0, final b)',
-      fixed: '''
-void f((int, int) pair) {
-  if (pair case (> 0, final b)) print(b);
-}
-''',
+      '(final a, final b) when a > 0',
+      '(> 0, final b)',
     );
   }
 
@@ -215,13 +159,8 @@ void f(int n) {
   if (n case final count when 0 < count) print('some');
 }
 ''',
-      'when 0 < count',
-      replacement: '> 0',
-      fixed: '''
-void f(int n) {
-  if (n case > 0) print('some');
-}
-''',
+      'final count when 0 < count',
+      '> 0',
     );
   }
 
@@ -232,13 +171,8 @@ void f(int n) {
   if (n case final count when count != -1) print(count);
 }
 ''',
-      'when count != -1',
-      replacement: 'final count && != -1',
-      fixed: '''
-void f(int n) {
-  if (n case final count && != -1) print(count);
-}
-''',
+      'final count when count != -1',
+      'final count && != -1',
     );
   }
 
@@ -251,15 +185,8 @@ void f(Token t) {
   if (t case Token(:final text) when text == 'x') print(limit);
 }
 ''',
-      "when text == 'x'",
-      replacement: "Token(text: 'x')",
-      fixed: '''
-const limit = 3;
-
-void f(Token t) {
-  if (t case Token(text: 'x')) print(limit);
-}
-''',
+      "Token(:final text) when text == 'x'",
+      "Token(text: 'x')",
     );
   }
 
@@ -271,14 +198,8 @@ bool f(Token t) => switch (t) {
   _ => false,
 };
 ''',
-      'when kind == .a',
-      replacement: 'Token(kind: .a)',
-      fixed: '''
-bool f(Token t) => switch (t) {
-  Token(kind: .a) => true,
-  _ => false,
-};
-''',
+      'Token(:final kind) when kind == .a',
+      'Token(kind: .a)',
     );
   }
 
@@ -292,16 +213,8 @@ bool f(int n) => switch (n) {
   _ => false,
 };
 ''',
-      'when v == limit',
-      replacement: 'limit',
-      fixed: '''
-const limit = 3;
-
-bool f(int n) => switch (n) {
-  limit => true,
-  _ => false,
-};
-''',
+      'final v when v == limit',
+      'limit',
     );
   }
 
@@ -313,14 +226,8 @@ int f(Token t) => switch (t) {
   _ => 0,
 };
 ''',
-      'when flag',
-      replacement: 'Token(flag: true)',
-      fixed: '''
-int f(Token t) => switch (t) {
-  Token(flag: true) => 1,
-  _ => 0,
-};
-''',
+      'Token(:final flag) when flag',
+      'Token(flag: true)',
     );
   }
 
@@ -332,14 +239,8 @@ int f(Token t) => switch (t) {
   _ => 0,
 };
 ''',
-      'when !flag',
-      replacement: 'Token(flag: false)',
-      fixed: '''
-int f(Token t) => switch (t) {
-  Token(flag: false) => 1,
-  _ => 0,
-};
-''',
+      'Token(:final flag) when !flag',
+      'Token(flag: false)',
     );
   }
 
@@ -350,13 +251,8 @@ void f(Object o) {
   if (o case final v as int when v > 0) print(v);
 }
 ''',
-      'when v > 0',
-      replacement: 'final v as int && > 0',
-      fixed: '''
-void f(Object o) {
-  if (o case final v as int && > 0) print(v);
-}
-''',
+      'final v as int when v > 0',
+      'final v as int && > 0',
     );
   }
 
@@ -370,16 +266,8 @@ String? f(String? s) => switch (s) {
   _ => null,
 };
 ''',
-      'when path != unknown',
-      replacement: 'final path? && != unknown',
-      fixed: '''
-const unknown = '';
-
-String? f(String? s) => switch (s) {
-  final path? && != unknown => path,
-  _ => null,
-};
-''',
+      'final path? when path != unknown',
+      'final path? && != unknown',
     );
   }
 
@@ -390,13 +278,8 @@ void f(int? n) {
   if (n case final v? when v > 0) print('positive');
 }
 ''',
-      'when v > 0',
-      replacement: '(> 0)?',
-      fixed: '''
-void f(int? n) {
-  if (n case (> 0)?) print('positive');
-}
-''',
+      'final v? when v > 0',
+      '(> 0)?',
     );
   }
 
@@ -407,13 +290,8 @@ void f(Token t) {
   if (t case Token(:final text?) when text != 'x') print(text);
 }
 ''',
-      "when text != 'x'",
-      replacement: "Token(text: final text? && != 'x')",
-      fixed: '''
-void f(Token t) {
-  if (t case Token(text: final text? && != 'x')) print(text);
-}
-''',
+      "Token(:final text?) when text != 'x'",
+      "Token(text: final text? && != 'x')",
     );
   }
 
@@ -424,13 +302,8 @@ void f(Token t) {
   if (t case Token(:final text?) when text != 'x') print('not x');
 }
 ''',
-      "when text != 'x'",
-      replacement: "Token(text: (!= 'x')?)",
-      fixed: '''
-void f(Token t) {
-  if (t case Token(text: (!= 'x')?)) print('not x');
-}
-''',
+      "Token(:final text?) when text != 'x'",
+      "Token(text: (!= 'x')?)",
     );
   }
 

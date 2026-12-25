@@ -9,11 +9,11 @@
 
 import 'package:analyzer/src/diagnostic/diagnostic.dart' as diag;
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/avoid_redundant_null_check_patterns.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -22,45 +22,36 @@ void main() {
 }
 
 @reflectiveTest
-class AvoidRedundantNullCheckPatternsTest() extends AnalysisRuleTest {
+class AvoidRedundantNullCheckPatternsTest() extends FixTest {
   @override
   void setUp() {
     rule = AvoidRedundantNullCheckPatterns();
     super.setUp();
   }
 
+  @override
+  FixProducer get fix => RemoveNullCheckPattern.new;
+
   /// Checks that the null-check pattern [flagged] in [code] is flagged with
   /// [kind] in the message and [replacement] in the correction, and that
-  /// the fix turns [code] into [fixed], which compiles and leaves nothing
-  /// for the lint to flag.
-  Future<void> assertRemoves(
+  /// the fix replaces it.
+  Future<void> assertReplacesPattern(
     String code,
     String flagged, {
     required String kind,
     required String replacement,
-    required String fixed,
   }) async {
-    await assertDiagnostics(code, [
-      lint(
-        code.indexOf(flagged),
-        flagged.length,
-        messageContainsAll: [kind],
-        correctionContains: "'$replacement'",
-      ),
-    ]);
-    check(
-      await applyFixes(
-        code,
-        AvoidRedundantNullCheckPatterns.code,
-        RemoveNullCheckPattern.new,
-      ),
-    ).equals(fixed);
-    final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    check((await resolveFile(file.path)).diagnostics).isEmpty;
+    await assertFlags(
+      code,
+      flagged,
+      messageContainsAll: [kind],
+      correctionContains: "'$replacement'",
+    );
+    await assertFix(code, code.replaceFirst(flagged, replacement));
   }
 
   Future<void> test_recordPattern() async {
-    await assertRemoves(
+    await assertReplacesPattern(
       '''
 void f((int, String)? pair) {
   if (pair case (final count, final name)?) print(name * count);
@@ -69,16 +60,11 @@ void f((int, String)? pair) {
       '(final count, final name)?',
       kind: 'a record pattern',
       replacement: '(final count, final name)',
-      fixed: '''
-void f((int, String)? pair) {
-  if (pair case (final count, final name)) print(name * count);
-}
-''',
     );
   }
 
   Future<void> test_recordPatternWithNamedFields() async {
-    await assertRemoves(
+    await assertReplacesPattern(
       '''
 int f(({int start, int end})? range) => switch (range) {
   (:final start, :final end)? => end - start,
@@ -88,17 +74,11 @@ int f(({int start, int end})? range) => switch (range) {
       '(:final start, :final end)?',
       kind: 'a record pattern',
       replacement: '(:final start, :final end)',
-      fixed: '''
-int f(({int start, int end})? range) => switch (range) {
-  (:final start, :final end) => end - start,
-  null => 0,
-};
-''',
     );
   }
 
   Future<void> test_listPattern() async {
-    await assertRemoves(
+    await assertReplacesPattern(
       '''
 void f(List<int>? numbers) {
   if (numbers case [final first, ...]?) print(first + numbers.length);
@@ -107,16 +87,11 @@ void f(List<int>? numbers) {
       '[final first, ...]?',
       kind: 'a list pattern',
       replacement: '[final first, ...]',
-      fixed: '''
-void f(List<int>? numbers) {
-  if (numbers case [final first, ...]) print(first + numbers.length);
-}
-''',
     );
   }
 
   Future<void> test_mapPattern() async {
-    await assertRemoves(
+    await assertReplacesPattern(
       '''
 void f(Map<String, int>? counts) {
   if (counts case {'a': final a}?) print(a + 1);
@@ -125,16 +100,11 @@ void f(Map<String, int>? counts) {
       "{'a': final a}?",
       kind: 'a map pattern',
       replacement: "{'a': final a}",
-      fixed: '''
-void f(Map<String, int>? counts) {
-  if (counts case {'a': final a}) print(a + 1);
-}
-''',
     );
   }
 
   Future<void> test_objectPatternOfGenericClass() async {
-    await assertRemoves(
+    await assertReplacesPattern(
       '''
 class Box<T> {
   Box(this.value);
@@ -148,21 +118,11 @@ void f(Box<int>? box) {
       'Box(:final value)?',
       kind: 'an object pattern of a non-nullable type',
       replacement: 'Box(:final value)',
-      fixed: '''
-class Box<T> {
-  Box(this.value);
-  final T value;
-}
-
-void f(Box<int>? box) {
-  if (box case Box(:final value)) print(value + 1);
-}
-''',
     );
   }
 
   Future<void> test_patternInParentheses() async {
-    await assertRemoves(
+    await assertReplacesPattern(
       '''
 void f(Object? o) {
   if (o case (int())?) print(o + 1);
@@ -171,16 +131,11 @@ void f(Object? o) {
       '(int())?',
       kind: 'an object pattern of a non-nullable type',
       replacement: 'int()',
-      fixed: '''
-void f(Object? o) {
-  if (o case int()) print(o + 1);
-}
-''',
     );
   }
 
   Future<void> test_patternOnDynamicValue() async {
-    await assertRemoves(
+    await assertReplacesPattern(
       '''
 void f(dynamic d) {
   if (d case [final first]?) print(first);
@@ -189,11 +144,6 @@ void f(dynamic d) {
       '[final first]?',
       kind: 'a list pattern',
       replacement: '[final first]',
-      fixed: '''
-void f(dynamic d) {
-  if (d case [final first]) print(first);
-}
-''',
     );
   }
 

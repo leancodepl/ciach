@@ -6,27 +6,28 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_multiline_string.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(PreferMultilineStringTest);
-    defineReflectiveTests(ConvertToMultilineStringTest);
   });
 }
 
 @reflectiveTest
-class PreferMultilineStringTest() extends AnalysisRuleTest {
+class PreferMultilineStringTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferMultilineString();
     super.setUp();
   }
+
+  @override
+  FixProducer get fix => ConvertToMultilineString.new;
 
   Future<void> test_noNewlines() async {
     await assertNoDiagnostics('''
@@ -59,44 +60,45 @@ String f(Object result, int stdout, int stderr) => '$stdout\n$stderr';
   }
 
   Future<void> test_twoInteriorNewlines() async {
-    await assertDiagnostics(
-      r'''
+    const code = r'''
 const s = 'a\nb\nc';
-''',
-      [
-        lint(10, 9, messageContainsAll: ['2 interior']),
-      ],
-    );
+''';
+    await assertFlags(code, r"'a\nb\nc'", messageContainsAll: ['2 interior']);
+    await assertFix(code, """
+const s = '''
+a
+b
+c''';
+""");
   }
 
   Future<void> test_twoInteriorNewlinesThenFinal() async {
-    await assertDiagnostics(
-      r'''
+    const code = r'''
 const s = 'a\nb\nc\n';
-''',
-      [
-        lint(10, 11, messageContainsAll: ['2 interior']),
-      ],
-    );
+''';
+    await assertFlags(code, r"'a\nb\nc\n'", messageContainsAll: ['2 interior']);
+    await assertFix(code, """
+const s = '''
+a
+b
+c
+''';
+""");
   }
 
   Future<void> test_doubleQuoted() async {
-    await assertDiagnostics(
-      r'''
+    await assertFlags(r'''
 const s = "a\nb\nc";
-''',
-      [lint(10, 9)],
-    );
+''', r'"a\nb\nc"');
   }
 
   Future<void> test_interpolated() async {
-    await assertDiagnostics(
+    await assertFlags(
       r'''
 String f(int x) => 'a\n$x\n${x + 1}';
 ''',
-      [
-        lint(19, 17, messageContainsAll: ['2 interior']),
-      ],
+      r"'a\n$x\n${x + 1}'",
+      messageContainsAll: ['2 interior'],
     );
   }
 
@@ -124,31 +126,8 @@ const s = '''
 a\nb\nc''';
 """);
   }
-}
 
-@reflectiveTest
-class ConvertToMultilineStringTest() extends AnalysisRuleTest {
-  @override
-  void setUp() {
-    rule = PreferMultilineString();
-    super.setUp();
-  }
-
-  Future<void> test_plain() async {
-    await assertFix(
-      r'''
-const s = 'a\nb\nc';
-''',
-      """
-const s = '''
-a
-b
-c''';
-""",
-    );
-  }
-
-  Future<void> test_interpolated() async {
+  Future<void> test_textAfterTheLastInterpolation() async {
     await assertFix(
       r'''
 String f(int x) => 'a\n$x\n${x + 1}\nb';
@@ -187,21 +166,6 @@ const s = '''
 tab\t
 \$x\\n
 end''';
-""",
-    );
-  }
-
-  Future<void> test_endsWithNewline() async {
-    await assertFix(
-      r'''
-const s = 'a\nb\nc\n';
-''',
-      """
-const s = '''
-a
-b
-c
-''';
 """,
     );
   }
@@ -249,30 +213,14 @@ c'""";
   }
 
   Future<void> test_trailingWhitespace() async {
-    await assertNoFix(r'''
+    await assertFix(r'''
 const s = 'a \nb\nc';
-''');
+''', null);
   }
 
   Future<void> test_bothTripleQuotesInside() async {
-    await assertNoFix(r'''
+    await assertFix(r'''
 const s = 'a\n\'\'\'\n"""';
-''');
+''', null);
   }
-
-  /// Asserts that the fix turns [code] into [expected].
-  Future<void> assertFix(String code, String expected) async {
-    check(await _applyFix(code)).equals(expected);
-  }
-
-  /// Asserts that the fix is not offered for [code].
-  Future<void> assertNoFix(String code) async {
-    check(await _applyFix(code)).isNull;
-  }
-
-  Future<String?> _applyFix(String code) => applyFixes(
-    code,
-    PreferMultilineString.code,
-    ConvertToMultilineString.new,
-  );
 }

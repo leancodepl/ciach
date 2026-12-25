@@ -3,69 +3,59 @@
 
 import 'package:analyzer/src/diagnostic/diagnostic.dart' as diag;
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_let.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
+import 'support/let.dart';
 
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(PreferLetTest);
+    defineReflectiveTests(PreferLetWithoutExtensionTest);
   });
 }
 
-const _import = "import 'package:ciach/src/util/extensions.dart';\n\n";
-
 @reflectiveTest
-class PreferLetTest() extends AnalysisRuleTest {
+class PreferLetTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferLet();
     super.setUp();
-    newPackage('ciach').addFile('lib/src/util/extensions.dart', '''
-extension Let<T extends Object> on T {
-  R let<R>(R Function(T it) transform) => transform(this);
-}
-''');
-    writeTestPackageConfig2();
+    addLetPackage();
   }
 
-  /// Checks that [code] gets one `prefer_let` diagnostic per snippet in
-  /// [flagged], in order of appearance, each spanning the snippet or, for one
-  /// starting with `switch`, the whole switch up to its closing brace, and
-  /// each suggesting the matching entry of [sketches] when given; and that
-  /// applying every offered [ReplaceWithLet] yields [fixed], which compiles
-  /// and leaves nothing for the lint to flag.
+  @override
+  FixProducer get fix => ReplaceWithLet.new;
+
+  /// Checks that each snippet of [flagged] is flagged in [code], up to the
+  /// closing brace of the switch for one that starts with `switch`, with the
+  /// matching entry of [sketches], when given, as the suggestion. The fix must
+  /// turn [code] into [fixed].
   Future<void> assertRewrites(
     String code,
     List<String> flagged, {
-    List<String> sketches = const [],
+    List<String>? sketches,
     required String fixed,
   }) async {
-    final spans = <(int, int)>[];
-    var from = 0;
+    final spans = <({int start, int end})>[];
     for (final snippet in flagged) {
-      final start = code.indexOf(snippet, from);
+      final start = code.indexOf(snippet, spans.lastOrNull?.end ?? 0);
       final end = snippet.startsWith('switch')
           ? code.indexOf('\n}', start) + 2
           : start + snippet.length;
-      spans.add((start, end));
-      from = end;
+      spans.add((start: start, end: end));
     }
-    final quoted = [for (final sketch in sketches) "'$sketch'"];
     await assertDiagnostics(code, [
-      for (final (i, (start, end)) in spans.indexed)
+      for (final (i, (:start, :end)) in spans.indexed)
         lint(
           start,
           end - start,
-          correctionContains: i < quoted.length ? quoted[i] : null,
+          correctionContains: sketches == null ? null : "'${sketches[i]}'",
         ),
     ]);
-    check(await applyFixes(code, PreferLet.code, ReplaceWithLet.new))
-        .equals(fixed);
-    final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    check((await resolveFile(file.path)).diagnostics).isEmpty;
+    await assertFix(code, fixed);
   }
 
   Future<void> test_switchToChain() async {
@@ -114,7 +104,7 @@ int? f(String? s) => switch (s) {
       sketches: ['s?.let(int.parse)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let(int.parse);
+${letImport}int? f(String? s) => s?.let(int.parse);
 ''',
     );
   }
@@ -131,7 +121,7 @@ int? f(String? s) => switch (s) {
       sketches: ['s?.let((v) => …)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let((v) => v.length + 1);
+${letImport}int? f(String? s) => s?.let((v) => v.length + 1);
 ''',
     );
   }
@@ -147,7 +137,7 @@ int? f(String? s) => switch (s) {
       ['switch (s)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let((v) => int.parse(v, radix: 16));
+${letImport}int? f(String? s) => s?.let((v) => int.parse(v, radix: 16));
 ''',
     );
   }
@@ -163,7 +153,7 @@ int? f(String? s) => switch (s) {
       ['switch (s)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let((v) => v.length + 2);
+${letImport}int? f(String? s) => s?.let((v) => v.length + 2);
 ''',
     );
   }
@@ -183,7 +173,7 @@ int? g(String? s) => switch (s) {
       ['switch (s)', 'switch (s)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let((String v) => v.length + 1);
+${letImport}int? f(String? s) => s?.let((String v) => v.length + 1);
 int? g(String? s) => s?.let((String v) => v.length + 1);
 ''',
     );
@@ -200,7 +190,7 @@ int? f(String? a, String? b) => switch (a ?? b) {
       ['switch (a ?? b)'],
       fixed:
           '''
-${_import}int? f(String? a, String? b) => (a ?? b)?.let((v) => v.length + 1);
+${letImport}int? f(String? a, String? b) => (a ?? b)?.let((v) => v.length + 1);
 ''',
     );
   }
@@ -208,7 +198,7 @@ ${_import}int? f(String? a, String? b) => (a ?? b)?.let((v) => v.length + 1);
   Future<void> test_existingImport() async {
     await assertRewrites(
       '''
-${_import}int g(String s) => s.let((v) => v.length + 1);
+${letImport}int g(String s) => s.let((v) => v.length + 1);
 
 int? f(String? s) => switch (s) {
   final v? => v.length + 1,
@@ -218,7 +208,7 @@ int? f(String? s) => switch (s) {
       ['switch (s)'],
       fixed:
           '''
-${_import}int g(String s) => s.let((v) => v.length + 1);
+${letImport}int g(String s) => s.let((v) => v.length + 1);
 
 int? f(String? s) => s?.let((v) => v.length + 1);
 ''',
@@ -247,7 +237,7 @@ int i(String? s) => null != s ? s.length : s.hashCode;
       ],
       fixed:
           '''
-${_import}int? f(String? s) => s?.length;
+${letImport}int? f(String? s) => s?.length;
 int? g(String? s) => s?.let(int.parse);
 int h(String? s) => s?.let((s) => s.length + 1) ?? 0;
 int i(String? s) => s?.length ?? s.hashCode;
@@ -299,7 +289,7 @@ int i(C c, int s) => c.s == null ? 0 : c.s!.length + s;
       ],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? s;
   int? f() => s?.length;
   int g() => s?.let(int.parse) ?? 0;
@@ -326,7 +316,7 @@ int g(C c) => c._s != null ? c._s!.length + 1 : -1;
       sketches: ['_s?.let((s) => …) ?? …', 'c._s?.let((s) => …) ?? …'],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? _s;
   int f() => _s?.let((s) => s.length + 1) ?? 0;
 }
@@ -347,7 +337,7 @@ int f(C c) => c.__ != null ? c.__!.length + 1 : -1;
       sketches: ['c.__?.let((it) => …) ?? …'],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? __;
 }
 int f(C c) => c.__?.let((it) => it.length + 1) ?? -1;
@@ -367,7 +357,7 @@ int f(C c, int s) => c._s == null ? 0 : c._s!.length + s;
       sketches: ['c._s?.let((it) => …) ?? …'],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? _s;
 }
 int f(C c, int s) => c._s?.let((it) => it.length + s) ?? 0;
@@ -393,7 +383,7 @@ class C {
       sketches: ['s?.hashCode ?? …', 's', 's?.let((s) => …) ?? …'],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? s;
   int f() => s?.hashCode ?? 0;
   String? g() => s;
@@ -441,7 +431,7 @@ int g(String? s) => switch (s) {
       sketches: ['s?.length ?? …', 's?.let((v) => …) ?? …'],
       fixed:
           '''
-${_import}int f(String? s) => s?.length ?? 0;
+${letImport}int f(String? s) => s?.length ?? 0;
 int g(String? s) => s?.let((v) => v.length + 1) ?? 0;
 ''',
     );
@@ -488,5 +478,26 @@ int? f(String? s) {
   return length;
 }
 ''');
+  }
+}
+
+/// A package that can't import ciach's `lib/src/util/extensions.dart`.
+@reflectiveTest
+class PreferLetWithoutExtensionTest() extends AnalysisRuleTest {
+  @override
+  void setUp() {
+    rule = PreferLet();
+    super.setUp();
+  }
+
+  Future<void> test_onlyTheNullAwareChainIsReported() async {
+    await assertFlags(
+      '''
+int? f(String? s) => s == null ? null : s.length;
+int? g(String? s) => s != null ? int.parse(s) : null;
+''',
+      's == null ? null : s.length',
+      correctionContains: "'s?.length'",
+    );
   }
 }

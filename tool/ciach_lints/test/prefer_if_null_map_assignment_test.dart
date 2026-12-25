@@ -7,8 +7,6 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_if_null_map_assignment.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
@@ -21,39 +19,15 @@ void main() {
 }
 
 @reflectiveTest
-class PreferIfNullMapAssignmentTest() extends AnalysisRuleTest {
+class PreferIfNullMapAssignmentTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferIfNullMapAssignment();
     super.setUp();
   }
 
-  /// Checks that [flagged] in [code] is flagged with [replacement] as the
-  /// suggestion, and that the fix replaces it. The fixed code must compile
-  /// with no diagnostics.
-  Future<void> assertReplaces(
-    String code,
-    String flagged,
-    String replacement,
-  ) async {
-    await assertDiagnostics(code, [
-      lint(
-        code.indexOf(flagged),
-        flagged.length,
-        messageContainsAll: ["'$replacement'"],
-      ),
-    ]);
-    final fixed = code.replaceFirst(flagged, replacement);
-    check(
-      await applyFixes(
-        code,
-        PreferIfNullMapAssignment.code,
-        ReplaceWithIfNullAssignment.new,
-      ),
-    ).equals(fixed);
-    final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    check((await resolveFile(file.path)).diagnostics).isEmpty;
-  }
+  @override
+  FixProducer get fix => ReplaceWithIfNullAssignment.new;
 
   Future<void> test_assignmentInBracesBecomesIfNullAssignment() async {
     await assertReplaces(

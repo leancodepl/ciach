@@ -28,13 +28,8 @@ void f(Object o, bool enabled) {
   if (o case final v when v is int && enabled) print(v);
 }
 ''',
-      'when v is int && enabled',
-      replacement: 'final int v when enabled',
-      fixed: '''
-void f(Object o, bool enabled) {
-  if (o case final int v when enabled) print(v);
-}
-''',
+      'final v when v is int && enabled',
+      'final int v when enabled',
     );
   }
 
@@ -45,13 +40,8 @@ void f(Object o) {
   if (o case final v when v is int && v > 0) print(v);
 }
 ''',
-      'when v is int && v > 0',
-      replacement: 'final int v && > 0',
-      fixed: '''
-void f(Object o) {
-  if (o case final int v && > 0) print(v);
-}
-''',
+      'final v when v is int && v > 0',
+      'final int v && > 0',
     );
   }
 
@@ -63,13 +53,8 @@ void f(int n) {
   if (n case final v when v > 0 && v < 10) print('digit');
 }
 ''',
-      'when v > 0 && v < 10',
-      replacement: '> 0 && < 10',
-      fixed: '''
-void f(int n) {
-  if (n case > 0 && < 10) print('digit');
-}
-''',
+      'final v when v > 0 && v < 10',
+      '> 0 && < 10',
     );
   }
 
@@ -80,13 +65,8 @@ void f(Object o) {
   if (o case final v when v is int && v > 0) print('positive');
 }
 ''',
-      'when v is int && v > 0',
-      replacement: 'int() && > 0',
-      fixed: '''
-void f(Object o) {
-  if (o case int() && > 0) print('positive');
-}
-''',
+      'final v when v is int && v > 0',
+      'int() && > 0',
     );
   }
 
@@ -97,13 +77,8 @@ void f(Object o) {
   if (o case final v when v == 'x' && v is String) print('x');
 }
 ''',
-      "when v == 'x' && v is String",
-      replacement: "'x'",
-      fixed: '''
-void f(Object o) {
-  if (o case 'x') print('x');
-}
-''',
+      "final v when v == 'x' && v is String",
+      "'x'",
     );
   }
 
@@ -115,13 +90,8 @@ void f(Object o) {
   if (o case final v when v == 3 && v is int) print('three');
 }
 ''',
-      'when v == 3 && v is int',
-      replacement: 'int() && 3',
-      fixed: '''
-void f(Object o) {
-  if (o case int() && 3) print('three');
-}
-''',
+      'final v when v == 3 && v is int',
+      'int() && 3',
     );
   }
 
@@ -132,13 +102,8 @@ void f(Object o) {
   if (o case final v when v is num && v is int) print(v);
 }
 ''',
-      'when v is num && v is int',
-      replacement: 'final int v',
-      fixed: '''
-void f(Object o) {
-  if (o case final int v) print(v);
-}
-''',
+      'final v when v is num && v is int',
+      'final int v',
     );
   }
 
@@ -149,13 +114,8 @@ void f(Object o) {
   if (o case final v when v is Comparable<Object> && v is Pattern) print(v);
 }
 ''',
-      'when v is Comparable<Object> && v is Pattern',
-      replacement: 'final Comparable<Object> v when v is Pattern',
-      fixed: '''
-void f(Object o) {
-  if (o case final Comparable<Object> v when v is Pattern) print(v);
-}
-''',
+      'final v when v is Comparable<Object> && v is Pattern',
+      'final Comparable<Object> v when v is Pattern',
     );
   }
 
@@ -166,13 +126,8 @@ void f(Map<String, Object?> m) {
   if (m['k'] case final v when v != null && v is int) print(v);
 }
 ''',
-      'when v != null && v is int',
-      replacement: 'final int v',
-      fixed: '''
-void f(Map<String, Object?> m) {
-  if (m['k'] case final int v) print(v);
-}
-''',
+      'final v when v != null && v is int',
+      'final int v',
     );
   }
 
@@ -185,15 +140,8 @@ void f((int?, Object) pair) {
   }
 }
 ''',
-      'when a != null && b is String',
-      replacement: '(final a?, final String b)',
-      fixed: r'''
-void f((int?, Object) pair) {
-  if (pair case (final a?, final String b)) {
-    print('$a$b');
-  }
-}
-''',
+      '(final a, final b) when a != null && b is String',
+      '(final a?, final String b)',
     );
   }
 }

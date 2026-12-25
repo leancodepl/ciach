@@ -8,12 +8,13 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
+
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -51,107 +52,54 @@ class TypeArgumentsTest() extends AnalysisRuleTest {
     super.setUp();
   }
 
-  /// Returns whether [infersTypeArguments] holds for the first node whose
-  /// source is [node] in [_declarations] followed by [code], after checking
-  /// that the code compiles.
-  Future<bool> infers(String code, String node) async {
+  /// Returns the node whose source is the last [node] in [_declarations]
+  /// followed by [code].
+  Future<AstNode> find(String code, String node) async {
     final source = '$_declarations$code';
-    final file = newFile(testFile.path, source);
-    final unit = await resolveFile(file.path);
-    check(unit.diagnostics).isEmpty;
-    final finder = _NodeFinder(source.indexOf(node), node.length);
-    unit.unit.accept(finder);
-    check(finder.found).isNotNull();
-    return infersTypeArguments(finder.found);
+    final unit = await resolveWithoutDiagnostics(source);
+    return unit.unit.nodeCovering(
+      offset: source.lastIndexOf(node),
+      length: node.length,
+    )!;
   }
 
-  /// Returns the [parameterTypeOf] the first `1` in [code], as source.
-  Future<String?> parameterType(String code) async {
-    final source = '$_declarations$code';
-    final file = newFile(testFile.path, source);
-    final unit = await resolveFile(file.path);
-    check(unit.diagnostics).isEmpty;
-    final finder = _NodeFinder(source.lastIndexOf('1'), 1);
-    unit.unit.accept(finder);
-    return parameterTypeOf(finder.found! as Expression)?.getDisplayString();
-  }
-
-  Future<void> test_parameterTypeOfPositionalAndNamedArguments() async {
+  Future<void> test_parameterTypeOfArgumentsAndOtherNodes() async {
     const expected = {
       'final x = Plain(1);': 'int?',
       'void show({Object? value}) {} void f() => show(value: 1);': 'Object?',
       'final x = pick<num>(1);': 'num',
-    };
-    check({for (final code in expected.keys) code: await parameterType(code)})
-        .deepEquals(expected);
-  }
-
-  Future<void> test_inferredCallAndOtherNodesHaveNoParameterType() async {
-    const expected = {
+      // The argument of a call that infers its type arguments, and a node that
+      // isn't an argument, have no parameter type.
       'final x = pick(1);': null,
       'void show<T>({T? value}) {} void f() => show(value: 1);': null,
       'final x = 1;': null,
     };
-    check({for (final code in expected.keys) code: await parameterType(code)})
-        .deepEquals(expected);
-  }
-
-  Future<void> test_genericCallWithoutTypeArgumentsInfersThem() async {
-    check(await infers('final int x = pick(1);', 'pick(1)')).isTrue;
-  }
-
-  Future<void> test_genericCallWithTypeArgumentsDoesNotInferThem() async {
-    check(await infers('final x = pick<int>(1);', 'pick<int>(1)')).isFalse;
-  }
-
-  Future<void> test_callOfNonGenericFunctionInfersNone() async {
-    check(await infers("final x = length('a');", "length('a')")).isFalse;
-  }
-
-  Future<void> test_genericConstructorWithoutTypeArgumentsInfersThem() async {
-    check(await infers('final x = Box(1);', 'Box(1)')).isTrue;
+    check({
+      for (final code in expected.keys)
+        code: parameterTypeOf(await find(code, '1') as Expression)
+            ?.getDisplayString(),
+    }).deepEquals(expected);
   }
 
   Future<void>
-  test_genericConstructorWithTypeArgumentsDoesNotInferThem() async {
-    check(await infers('final x = Box<int>(1);', 'Box<int>(1)')).isFalse;
-  }
-
-  Future<void> test_constructorOfNonGenericClassInfersNone() async {
-    check(await infers('final x = Plain();', 'Plain()')).isFalse;
-  }
-
-  Future<void> test_dotShorthandConstructorOfGenericClassInfersThem() async {
-    check(await infers('final Box<int> x = .new(1);', '.new(1)')).isTrue;
-  }
-
-  Future<void> test_dotShorthandConstructorOfNonGenericClassInfersNone() async {
-    check(await infers('final Plain x = .new();', '.new()')).isFalse;
-  }
-
-  Future<void> test_superConstructorCallInfersNone() async {
-    check(await infers('', 'super(1)')).isFalse;
-  }
-
-  Future<void> test_redirectingConstructorCallInfersNone() async {
-    check(await infers('', 'this()')).isFalse;
-  }
-
-  Future<void> test_annotationIsTakenToInferThem() async {
-    check(await infers('@A(1)\nvoid f() {}', '@A(1)')).isTrue;
-  }
-}
-
-/// Finds the outermost node that starts at [offset] and has [length].
-class _NodeFinder(final int offset, final int length)
-    extends GeneralizingAstVisitor<void> {
-  AstNode? found;
-
-  @override
-  void visitNode(AstNode node) {
-    if (node.offset == offset && node.length == length) {
-      found ??= node;
-    }
-    super.visitNode(node);
+  test_genericCallsWithoutTypeArgumentsAndAnnotationsInferThem() async {
+    const expected = {
+      (code: 'final int x = pick(1);', node: 'pick(1)'): true,
+      (code: 'final x = pick<int>(1);', node: 'pick<int>(1)'): false,
+      (code: "final x = length('a');", node: "length('a')"): false,
+      (code: 'final x = Box(1);', node: 'Box(1)'): true,
+      (code: 'final x = Box<int>(1);', node: 'Box<int>(1)'): false,
+      (code: 'final x = Plain();', node: 'Plain()'): false,
+      (code: 'final Box<int> x = .new(1);', node: '.new(1)'): true,
+      (code: 'final Plain x = .new();', node: '.new()'): false,
+      (code: '', node: 'super(1)'): false,
+      (code: '', node: 'this()'): false,
+      // An annotation is taken to infer them.
+      (code: '@A(1)\nvoid f() {}', node: '@A(1)'): true,
+    };
+    check({
+      for (final input in expected.keys)
+        input: infersTypeArguments(await find(input.code, input.node)),
+    }).deepEquals(expected);
   }
 }

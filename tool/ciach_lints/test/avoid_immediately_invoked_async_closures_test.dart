@@ -11,6 +11,8 @@ import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/avoid_immediately_invoked_async_closures.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/flags.dart';
+
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(AvoidImmediatelyInvokedAsyncClosuresTest);
@@ -23,12 +25,6 @@ class AvoidImmediatelyInvokedAsyncClosuresTest() extends AnalysisRuleTest {
   void setUp() {
     rule = AvoidImmediatelyInvokedAsyncClosures();
     super.setUp();
-  }
-
-  /// Checks that the first occurrence of [call] in [code] is flagged, and
-  /// nothing else.
-  Future<void> assertFlags(String code, String call) async {
-    await assertDiagnostics(code, [lint(code.indexOf(call), call.length)]);
   }
 
   Future<void> test_calledAsyncClosureIsFlagged() async {

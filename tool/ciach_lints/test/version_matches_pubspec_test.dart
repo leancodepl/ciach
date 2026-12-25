@@ -11,6 +11,8 @@ import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/version_matches_pubspec.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/flags.dart';
+
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(VersionMatchesPubspecTest);
@@ -36,13 +38,12 @@ const ciachVersion = '1.2.3';
   }
 
   Future<void> test_mismatched() async {
-    await assertDiagnostics(
+    await assertFlags(
       '''
 const ciachVersion = '1.2.4';
 ''',
-      [
-        lint(21, 7, messageContainsAll: ["'1.2.4'", "'1.2.3'"]),
-      ],
+      "'1.2.4'",
+      messageContainsAll: ["'1.2.4'", "'1.2.3'"],
     );
   }
 

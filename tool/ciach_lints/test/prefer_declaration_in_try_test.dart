@@ -20,7 +20,7 @@ void main() {
 @reflectiveTest
 class PreferDeclarationInTryTest() extends DeclarationInTryTest {
   Future<void> test_typedDeclarationMovesWithoutItsType() async {
-    await assertFlags(
+    await assertMoves(
       '''
 int? f(String text) {
   final int value;
@@ -33,8 +33,7 @@ int? f(String text) {
   return 0;
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: '''
 int? f(String text) {
   try {
@@ -50,7 +49,7 @@ int? f(String text) {
   }
 
   Future<void> test_nullableDeclarationInitializedToNullMoves() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(String? Function() read) {
   String? text = null;
@@ -62,8 +61,7 @@ void f(String? Function() read) {
   }
 }
 ''',
-      names: ['text'],
-      replacements: ['final text = …'],
+      {'text': 'final text = …'},
       fixed: '''
 void f(String? Function() read) {
   try {
@@ -78,7 +76,7 @@ void f(String? Function() read) {
   }
 
   Future<void> test_lateDeclarationMovesWithoutLate() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
   late final int value;
@@ -90,8 +88,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: '''
 void f(int Function() read) {
   try {
@@ -106,7 +103,7 @@ void f(int Function() read) {
   }
 
   Future<void> test_eachOfSeveralDeclarationsBeforeTheTryMoves() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
   final int first;
@@ -120,8 +117,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['first', 'second'],
-      replacements: ['final first = …', 'final second = …'],
+      {'first': 'final first = …', 'second': 'final second = …'},
       fixed: '''
 void f(int Function() read) {
   try {
@@ -137,7 +133,7 @@ void f(int Function() read) {
   }
 
   Future<void> test_declarationInSwitchCaseMoves() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int kind, int Function() read) {
   switch (kind) {
@@ -152,8 +148,7 @@ void f(int kind, int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: '''
 void f(int kind, int Function() read) {
   switch (kind) {
@@ -171,7 +166,7 @@ void f(int kind, int Function() read) {
   }
 
   Future<void> test_untypedDeclarationOfDynamicValueMovesWithoutType() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(dynamic Function() read) {
   final value;
@@ -183,8 +178,7 @@ void f(dynamic Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: '''
 void f(dynamic Function() read) {
   try {
@@ -199,7 +193,7 @@ void f(dynamic Function() read) {
   }
 
   Future<void> test_untypedDeclarationOfDynamicMapValueMoves() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(Map<String, dynamic> json) {
   var value;
@@ -211,8 +205,7 @@ void f(Map<String, dynamic> json) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: '''
 void f(Map<String, dynamic> json) {
   try {
@@ -227,7 +220,7 @@ void f(Map<String, dynamic> json) {
   }
 
   Future<void> test_untypedDeclarationOfTypedValueIsFlaggedWithoutFix() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
   var value;
@@ -239,17 +232,16 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: null,
     );
   }
 
   Future<void> test_declarationWithCommentIsFlaggedWithoutFix() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
-  // The value that was read.
+  // Set in the `try` block.
   final int value;
   try {
     value = read();
@@ -259,14 +251,13 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: null,
     );
   }
 
   Future<void> test_variableWrittenAgainMovesAsVar() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
   int value;
@@ -279,8 +270,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['var value = …'],
+      {'value': 'var value = …'},
       fixed: '''
 void f(int Function() read) {
   try {
@@ -296,7 +286,7 @@ void f(int Function() read) {
   }
 
   Future<void> test_variableIncrementedMovesAsVar() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
   int value;
@@ -309,8 +299,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['var value = …'],
+      {'value': 'var value = …'},
       fixed: '''
 void f(int Function() read) {
   try {
@@ -326,7 +315,7 @@ void f(int Function() read) {
   }
 
   Future<void> test_variableAssignedByPatternMovesAsVar() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f((int, int) Function() read) {
   int value;
@@ -339,8 +328,7 @@ void f((int, int) Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['var value = …'],
+      {'value': 'var value = …'},
       fixed: '''
 void f((int, int) Function() read) {
   try {
@@ -356,7 +344,7 @@ void f((int, int) Function() read) {
   }
 
   Future<void> test_variableWrittenAgainKeepsTypeThatVarWouldNotInfer() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(List<int> Function() read) {
   int? value;
@@ -370,8 +358,7 @@ void f(List<int> Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['int? value = …'],
+      {'value': 'int? value = …'},
       fixed: '''
 void f(List<int> Function() read) {
   try {
@@ -388,7 +375,7 @@ void f(List<int> Function() read) {
   }
 
   Future<void> test_declarationMovesPastStatementBeforeTheTry() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
   int value;
@@ -401,8 +388,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: '''
 void f(int Function() read) {
   print('reading');
@@ -418,7 +404,7 @@ void f(int Function() read) {
   }
 
   Future<void> test_declarationWithConstantMovesWithoutIt() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
   var value = 0;
@@ -430,8 +416,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: '''
 void f(int Function() read) {
   try {
@@ -447,7 +432,7 @@ void f(int Function() read) {
 
   Future<void>
   test_valueThatTakesItsTypeFromTheConstantIsFlaggedWithoutFix() async {
-    await assertFlags(
+    await assertMoves(
       '''
 T parse<T>(String text) => throw 0;
 
@@ -461,8 +446,7 @@ void f() {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final value = …'],
+      {'value': 'final value = …'},
       fixed: null,
     );
   }

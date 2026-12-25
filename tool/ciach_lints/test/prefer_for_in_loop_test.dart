@@ -7,12 +7,12 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_for_in_loop.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -33,32 +33,31 @@ extension Indexed<T> on Iterable<T> {
 ''';
 
 @reflectiveTest
-class PreferForInLoopTest() extends AnalysisRuleTest {
+class PreferForInLoopTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferForInLoop();
     super.setUp();
   }
 
-  /// Checks that the header of the first `for` loop in [code], from `for` to
-  /// its `)`, is flagged with [header] as the suggestion, and that the fix
-  /// turns [code] into [fixed], which compiles with no diagnostics. Both get
-  /// [_indexed] at the end.
+  @override
+  FixProducer get fix => LoopOverElements.new;
+
+  /// Checks that the header of the first `for` loop in [code], which has no
+  /// other parentheses, is flagged with [header] as the suggestion, and that
+  /// the fix turns [code] into [fixed]. Both get [_indexed] at the end.
   Future<void> assertRewrites(
     String code, {
     required String header,
     required String fixed,
   }) async {
-    final flagged = '$code$_indexed';
-    final start = flagged.indexOf('for (');
-    final end = _headerEnd(flagged, start);
-    await assertDiagnostics(flagged, [
-      lint(start, end - start, messageContainsAll: ["'for ($header)'"]),
-    ]);
-    check(await applyFixes(flagged, PreferForInLoop.code, LoopOverElements.new))
-        .equals('$fixed$_indexed');
-    final file = newFile('$testPackageLibPath/fixed.dart', '$fixed$_indexed');
-    check((await resolveFile(file.path)).diagnostics).isEmpty;
+    final start = code.indexOf('for (');
+    await assertFlags(
+      '$code$_indexed',
+      code.substring(start, code.indexOf(')', start) + 1),
+      messageContainsAll: ["'for ($header)'"],
+    );
+    await assertFix('$code$_indexed', '$fixed$_indexed');
   }
 
   Future<void> test_loopThatOnlyReadsElementsBecomesForIn() async {
@@ -352,11 +351,7 @@ void f(List<int> xs) {
   }
 }
 ''';
-    final [change] = await fixChanges(
-      '$code$_indexed',
-      PreferForInLoop.code,
-      LoopOverElements.new,
-    );
+    final [change] = await fixChanges('$code$_indexed');
     final [group] = change.linkedEditGroups;
     const fixed = r'''
 void f(List<int> xs) {
@@ -365,42 +360,24 @@ void f(List<int> xs) {
   }
 }
 ''';
-    check([for (final position in group.positions) position.offset])
-        .deepEquals([
-          fixed.indexOf('element in'),
-          fixed.indexOf(r'$element') + 1,
-          fixed.indexOf('element +'),
-        ]);
-    check(group.length).equals('element'.length);
+    check(group)
+      ..has('offsets', (g) => g.positions.map((p) => p.offset)).deepEquals([
+        fixed.indexOf('element in'),
+        fixed.indexOf(r'$element') + 1,
+        fixed.indexOf('element +'),
+      ])
+      ..has('length', (g) => g.length).equals('element'.length);
   }
 
   Future<void> test_reusedNameIsNoLinkedEditGroup() async {
-    final [change] = await fixChanges(
-      '''
+    final [change] = await fixChanges('''
 void f(List<int> xs) {
   for (var i = 0; i < xs.length; i++) {
     final value = xs[i];
     print(value);
   }
 }
-$_indexed''',
-      PreferForInLoop.code,
-      LoopOverElements.new,
-    );
+$_indexed''');
     check(change.linkedEditGroups).isEmpty;
   }
-}
-
-/// The end of the header of the `for` loop at [start] in [code], after the
-/// `)` that closes its `(`.
-int _headerEnd(String code, int start) {
-  var depth = 0;
-  for (final (offset, char) in code.split('').indexed.skip(start)) {
-    if (char == '(') {
-      depth++;
-    } else if (char == ')' && --depth == 0) {
-      return offset + 1;
-    }
-  }
-  throw ArgumentError('No header at $start.');
 }

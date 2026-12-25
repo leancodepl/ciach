@@ -11,6 +11,8 @@ import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/prefer_named_record_fields_in_return_types.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/flags.dart';
+
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(PreferNamedRecordFieldsInReturnTypesTest);
@@ -23,12 +25,6 @@ class PreferNamedRecordFieldsInReturnTypesTest() extends AnalysisRuleTest {
   void setUp() {
     rule = PreferNamedRecordFieldsInReturnTypes();
     super.setUp();
-  }
-
-  /// Checks that the first occurrence of [record] in [code] is flagged, and
-  /// nothing else.
-  Future<void> assertFlags(String code, String record) async {
-    await assertDiagnostics(code, [lint(code.indexOf(record), record.length)]);
   }
 
   Future<void> test_functionReturningPositionalRecordIsFlagged() async {
@@ -141,12 +137,12 @@ Future<(int, int)> f() async => (1, 2);
   }
 
   Future<void> test_listAndSetAreFlagged() async {
-    await assertDiagnostics(
+    await assertFlagsAll(
       '''
 List<(int, int)> f() => [(1, 2)];
 Set<(int, int)> g() => {(1, 2)};
 ''',
-      [lint(5, 10), lint(38, 10)],
+      ['(int, int)', '(int, int)'],
     );
   }
 
@@ -166,8 +162,7 @@ Iterable<({int start, int end})> g() sync* {
   }
 
   Future<void> test_overrideIsKeptAndOverriddenMethodIsFlagged() async {
-    await assertDiagnostics(
-      '''
+    await assertFlags('''
 abstract class A {
   (int, int) f();
 }
@@ -186,46 +181,39 @@ mixin M on A {
   @override
   (int, int) f() => (1, 2);
 }
-''',
-      [lint(21, 10)],
-    );
+''', '(int, int)');
   }
 
   Future<void> test_recordInAnyGenericTypeIsFlagged() async {
-    const code = '''
+    await assertFlagsAll(
+      '''
 class Box<T> {}
 
 Map<String, (int, int)> f() => {};
 Iterator<(int, int)> g() => throw 0;
 Box<(int, int)> h() => Box();
-''';
-    final records = RegExp(r'\(int, int\)').allMatches(code);
-    await assertDiagnostics(code, [
-      for (final record in records)
-        lint(record.start, record.end - record.start),
-    ]);
+''',
+      ['(int, int)', '(int, int)', '(int, int)'],
+    );
   }
 
   Future<void> test_eachRecordInATypeIsFlagged() async {
-    const code = '''
+    await assertFlagsAll(
+      '''
 Map<(int, int), (String, String)> f() => {};
-''';
-    await assertDiagnostics(code, [
-      lint(code.indexOf('(int, int)'), 10),
-      lint(code.indexOf('(String, String)'), 16),
-    ]);
+''',
+      ['(int, int)', '(String, String)'],
+    );
   }
 
   Future<void> test_recordInARecordIsFlagged() async {
-    const code = '''
+    await assertFlagsAll(
+      '''
 ({(int, int) pair}) f() => (pair: (1, 2));
 ((int, int), String) g() => ((1, 2), '');
-''';
-    await assertDiagnostics(code, [
-      lint(code.indexOf('(int, int) pair'), 10),
-      lint(code.indexOf('((int, int), String)'), 20),
-      lint(code.indexOf('(int, int), String'), 10),
-    ]);
+''',
+      ['(int, int)', '((int, int), String)', '(int, int)'],
+    );
   }
 
   Future<void> test_returnTypeOfAFunctionTypeIsFlagged() async {

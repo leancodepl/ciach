@@ -7,12 +7,11 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_variable_pattern_first.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -21,38 +20,25 @@ void main() {
 }
 
 @reflectiveTest
-class PreferVariablePatternFirstTest() extends AnalysisRuleTest {
+class PreferVariablePatternFirstTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferVariablePatternFirst();
     super.setUp();
   }
 
+  @override
+  FixProducer get fix => MoveVariablePatternFirst.new;
+
   /// Checks that the pattern [flagged] in [code] is flagged with
-  /// [replacement] in the correction, and that the fix turns [code] into
-  /// [fixed], which compiles and leaves nothing for the lint to flag.
+  /// [replacement] in the correction, and that the fix replaces it.
   Future<void> assertMoves(
     String code,
-    String flagged, {
-    required String replacement,
-    required String fixed,
-  }) async {
-    await assertDiagnostics(code, [
-      lint(
-        code.indexOf(flagged),
-        flagged.length,
-        correctionContains: "'$replacement'",
-      ),
-    ]);
-    check(
-      await applyFixes(
-        code,
-        PreferVariablePatternFirst.code,
-        MoveVariablePatternFirst.new,
-      ),
-    ).equals(fixed);
-    final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    check((await resolveFile(file.path)).diagnostics).isEmpty;
+    String flagged,
+    String replacement,
+  ) async {
+    await assertFlags(code, flagged, correctionContains: "'$replacement'");
+    await assertFix(code, code.replaceFirst(flagged, replacement));
   }
 
   Future<void> test_relationalPatternBeforeVariable() async {
@@ -63,12 +49,7 @@ void f(int n) {
 }
 ''',
       '> 0 && final count',
-      replacement: 'final count && > 0',
-      fixed: '''
-void f(int n) {
-  if (n case final count && > 0) print(count);
-}
-''',
+      'final count && > 0',
     );
   }
 
@@ -83,15 +64,7 @@ String f(String package) => switch (package) {
 };
 ''',
       '!= unknownPackage && final String name',
-      replacement: 'final String name && != unknownPackage',
-      fixed: '''
-const unknownPackage = 'unknown';
-
-String f(String package) => switch (package) {
-  final String name && != unknownPackage => name,
-  _ => 'none',
-};
-''',
+      'final String name && != unknownPackage',
     );
   }
 
@@ -103,12 +76,7 @@ void f(Object o) {
 }
 ''',
       "'a' && var letter",
-      replacement: "var letter && 'a'",
-      fixed: '''
-void f(Object o) {
-  if (o case var letter && 'a') print(letter);
-}
-''',
+      "var letter && 'a'",
     );
   }
 
@@ -120,12 +88,7 @@ void f(int n) {
 }
 ''',
       '> 0 && < 10 && final digit',
-      replacement: 'final digit && > 0 && < 10',
-      fixed: '''
-void f(int n) {
-  if (n case final digit && > 0 && < 10) print(digit);
-}
-''',
+      'final digit && > 0 && < 10',
     );
   }
 
@@ -137,12 +100,7 @@ void f(int n) {
 }
 ''',
       '> 0 && final digit',
-      replacement: 'final digit && > 0',
-      fixed: '''
-void f(int n) {
-  if (n case final digit && > 0 && < 10) print(digit);
-}
-''',
+      'final digit && > 0',
     );
   }
 
@@ -156,14 +114,7 @@ void f(String? package) {
 }
 ''',
       '(!= unknownPackage && final path)?',
-      replacement: 'final path? && != unknownPackage',
-      fixed: '''
-const unknownPackage = 'unknown';
-
-void f(String? package) {
-  if (package case final path? && != unknownPackage) print(path.length);
-}
-''',
+      'final path? && != unknownPackage',
     );
   }
 
@@ -175,12 +126,7 @@ void f(List<int>? numbers) {
 }
 ''',
       '> 0 && final first',
-      replacement: 'final first && > 0',
-      fixed: '''
-void f(List<int>? numbers) {
-  if (numbers case [final first && > 0]?) print(first);
-}
-''',
+      'final first && > 0',
     );
   }
 
@@ -192,12 +138,7 @@ void f(Object o) {
 }
 ''',
       '(> 0 && final count)?',
-      replacement: 'final count? && > 0',
-      fixed: '''
-void f(Object o) {
-  if (o case (final count? && > 0) as int?) print(count);
-}
-''',
+      'final count? && > 0',
     );
   }
 

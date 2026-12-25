@@ -11,6 +11,8 @@ import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/avoid_partly_named_function_type_parameters.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/flags.dart';
+
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(AvoidPartlyNamedFunctionTypeParametersTest);
@@ -24,11 +26,6 @@ class AvoidPartlyNamedFunctionTypeParametersTest() extends AnalysisRuleTest {
     rule = AvoidPartlyNamedFunctionTypeParameters();
     super.setUp();
   }
-
-  /// Checks that [code] gets one diagnostic on the parameter list
-  /// [flagged].
-  Future<void> assertFlags(String code, String flagged) =>
-      assertDiagnostics(code, [lint(code.indexOf(flagged), flagged.length)]);
 
   Future<void> test_unnamedParameterBeforeNamedOne() async {
     await assertFlags(

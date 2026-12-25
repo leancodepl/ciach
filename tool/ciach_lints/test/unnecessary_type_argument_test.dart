@@ -10,12 +10,13 @@
 import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/unnecessary_type_argument.dart';
+import 'package:collection/collection.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -51,68 +52,56 @@ extension Lists on int {
 ''';
 
 @reflectiveTest
-class UnnecessaryTypeArgumentTest() extends AnalysisRuleTest {
+class UnnecessaryTypeArgumentTest() extends FixTest {
   @override
   void setUp() {
     rule = UnnecessaryTypeArgument();
     super.setUp();
   }
 
-  /// Checks that each key of [rewrites] gets a diagnostic on the type
-  /// arguments that its value lacks, and that the fix turns it into the
-  /// value, which compiles with no diagnostics and gives every expression the
-  /// type that it had.
-  Future<void> assertRewrites(Map<String, String> rewrites) async {
-    final source = '$_prelude${rewrites.keys.join('\n')}\n';
-    final fixed = '$_prelude${rewrites.values.join('\n')}\n';
+  @override
+  FixProducer get fix => RemoveTypeArgument.new;
+
+  /// Checks that the type arguments between `«` and `»` in [declarations] are
+  /// flagged, and that the fix removes them and gives every expression the
+  /// type that it had. The declarations follow [_prelude].
+  Future<void> assertRemoves(List<String> declarations) async {
+    // The parts at odd indexes are the ones between `«` and `»`.
+    final parts = '$_prelude${declarations.join('\n')}\n'.split(RegExp('[«»]'));
+    final source = parts.join();
     await assertDiagnostics(source, [
-      for (final (:start, :end) in _removedTypeArguments(source, fixed))
-        lint(start, end - start),
+      for (final (i, part) in parts.indexed)
+        if (i.isOdd) lint(parts.take(i).join().length, part.length),
     ]);
-    final types = _typesIn(await _resolve(source));
-    check(
-      await applyFixes(
-        source,
-        UnnecessaryTypeArgument.code,
-        RemoveTypeArgument.new,
-      ),
-    ).equals(fixed);
-    final result = await _resolve(fixed);
-    check(result.diagnostics).isEmpty;
-    check(_typesIn(result)).deepEquals(types);
+    final types = _typesIn(result);
+    final fixed = parts.whereIndexed((i, _) => i.isEven).join();
+    await assertFix(source, fixed);
+    check(_typesIn(await resolveWithoutDiagnostics(fixed))).deepEquals(types);
   }
 
-  Future<ResolvedUnitResult> _resolve(String code) =>
-      resolveFile(newFile('$testPackageLibPath/resolved.dart', code).path);
-
   Future<void> test_calls() async {
-    await assertRewrites({
-      'num a() => value<num>();': 'num a() => value();',
-      'num? b() => value<num?>();': 'num? b() => value();',
-      'num? c() => nullable<num>();': 'num? c() => nullable();',
-      'List<num> d() => list<num>();': 'List<num> d() => list();',
-      'List<num>? e() => list<num>();': 'List<num>? e() => list();',
-      'FutureOr<num> f() => futureOr<num>();':
-          'FutureOr<num> f() => futureOr();',
-      'Map<int, List<num>> g() => map<int, num>();':
-          'Map<int, List<num>> g() => map();',
-      'List<num>? h(int? n) => n?.times<num>(1);':
-          'List<num>? h(int? n) => n?.times(1);',
-      'num i(T Function<T>(T) call) => call<num>(1);':
-          'num i(T Function<T>(T) call) => call(1);',
-    });
+    await assertRemoves([
+      'num a() => value«<num>»();',
+      'num? b() => value«<num?>»();',
+      'num? c() => nullable«<num>»();',
+      'List<num> d() => list«<num>»();',
+      'List<num>? e() => list«<num>»();',
+      'FutureOr<num> f() => futureOr«<num>»();',
+      'Map<int, List<num>> g() => map«<int, num>»();',
+      'List<num>? h(int? n) => n?.times«<num>»(1);',
+      'num i(T Function<T>(T) call) => call«<num>»(1);',
+    ]);
   }
 
   Future<void> test_constructorCalls() async {
-    await assertRewrites({
-      'Box<num> a() => Box<num>(1);': 'Box<num> a() => Box(1);',
-      'Box<num>? b() => Box<num>(1);': 'Box<num>? b() => Box(1);',
-      'Box<num?> c() => Box<num?>(1);': 'Box<num?> c() => Box(1);',
-      'Box<num> d() => Box<num>.twice(1);': 'Box<num> d() => Box.twice(1);',
-      'const Box<num> e = Box<num>(1);': 'const Box<num> e = Box(1);',
-      'Box<Box<num>> f() => Box<Box<num>>(Box<num>(1));':
-          'Box<Box<num>> f() => Box(Box(1));',
-    });
+    await assertRemoves([
+      'Box<num> a() => Box«<num>»(1);',
+      'Box<num>? b() => Box«<num>»(1);',
+      'Box<num?> c() => Box«<num?>»(1);',
+      'Box<num> d() => Box«<num>».twice(1);',
+      'const Box<num> e = Box«<num>»(1);',
+      'Box<Box<num>> f() => Box«<Box<num>>»(Box«<num>»(1));',
+    ]);
   }
 
   Future<void> test_otherUsesOfAClassNameAreNotFlagged() async {
@@ -124,23 +113,21 @@ Object c() => Box<num>(1);
   }
 
   Future<void> test_collectionLiterals() async {
-    await assertRewrites({
-      'List<num> a() => <num>[1];': 'List<num> a() => [1];',
-      'List<num>? b() => <num>[1];': 'List<num>? b() => [1];',
-      'Set<num> c() => <num>{};': 'Set<num> c() => {};',
-      'Set<num> d(Set<int> x) => <num>{...x};':
-          'Set<num> d(Set<int> x) => {...x};',
-      'Map<int, num> e() => <int, num>{1: 1};': 'Map<int, num> e() => {1: 1};',
-      'const List<num> f = <num>[1];': 'const List<num> f = [1];',
-      'List<dynamic> g() => <dynamic>[1];': 'List<dynamic> g() => [1];',
-    });
+    await assertRemoves([
+      'List<num> a() => «<num>»[1];',
+      'List<num>? b() => «<num>»[1];',
+      'Set<num> c() => «<num>»{};',
+      'Set<num> d(Set<int> x) => «<num>»{...x};',
+      'Map<int, num> e() => «<int, num>»{1: 1};',
+      'const List<num> f = «<num>»[1];',
+      'List<dynamic> g() => «<dynamic>»[1];',
+    ]);
   }
 
   Future<void> test_argumentOfACallThatLosesItsTypeArgument() async {
-    await assertRewrites({
-      'List<List<num>> a() => listOf<List<num>>(<num>[1]);':
-          'List<List<num>> a() => listOf([1]);',
-    });
+    await assertRemoves([
+      'List<List<num>> a() => listOf«<List<num>>»(«<num>»[1]);',
+    ]);
   }
 
   Future<void> test_messageNamesAllTypeArguments() async {
@@ -198,37 +185,11 @@ List<int> b(List<num> list) => list.cast<int>();
   }
 
   Future<void> test_castOfAnotherLibraryIsFlagged() async {
-    await assertRewrites({
-      'List<T> cast<T>() => [];': 'List<T> cast<T>() => [];',
-      'List<num> a() => cast<num>();': 'List<num> a() => cast();',
-    });
+    await assertRemoves([
+      'List<T> cast<T>() => [];',
+      'List<num> a() => cast«<num>»();',
+    ]);
   }
-}
-
-/// The ranges of the type argument lists in [source] that [fixed], which is
-/// [source] without some of them, lacks.
-List<({int start, int end})> _removedTypeArguments(
-  String source,
-  String fixed,
-) {
-  final removed = <({int start, int end})>[];
-  var start = 0;
-  for (var i = 0; i < fixed.length; i++, start++) {
-    if (source[start] != fixed[i]) {
-      var end = start;
-      var depth = 0;
-      do {
-        depth += switch (source[end++]) {
-          '<' => 1,
-          '>' => -1,
-          _ => 0,
-        };
-      } while (depth > 0);
-      removed.add((start: start, end: end));
-      start = end;
-    }
-  }
-  return removed;
 }
 
 /// The types of the expressions in [result], and the type arguments of the

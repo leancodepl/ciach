@@ -12,6 +12,8 @@ import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_named_regex_groups.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/flags.dart';
+
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(PreferNamedRegexGroupsTest);
@@ -55,12 +57,6 @@ class PreferNamedRegexGroupsTest() extends AnalysisRuleTest {
     core.writeAsStringSync(content.replaceFirst(_mockMatch, _match));
   }
 
-  /// Checks that the first occurrence of [read] in [code] is flagged, and
-  /// nothing else.
-  Future<void> assertFlags(String code, String read) async {
-    await assertDiagnostics(code, [lint(code.indexOf(read), read.length)]);
-  }
-
   Future<void> test_indexIsFlagged() async {
     await assertFlags('''
 String? f(RegExpMatch match) => match[1];
@@ -80,14 +76,14 @@ List<String?> f(RegExpMatch match) => match.groups([0, 2]);
   }
 
   Future<void> test_nullAwareReadsAreFlagged() async {
-    await assertDiagnostics(
+    await assertFlagsAll(
       '''
 void f(RegExpMatch? match) {
   print(match?[1]);
   print(match?.group(1));
 }
 ''',
-      [lint(37, 9), lint(57, 15)],
+      ['match?[1]', 'match?.group(1)'],
     );
   }
 

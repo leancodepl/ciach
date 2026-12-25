@@ -7,12 +7,11 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_single_string_literal.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -21,32 +20,21 @@ void main() {
 }
 
 @reflectiveTest
-class PreferSingleStringLiteralTest() extends AnalysisRuleTest {
+class PreferSingleStringLiteralTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferSingleStringLiteral();
     super.setUp();
   }
 
-  /// Checks that the adjacent strings starting at [flagged] in [code] are
-  /// flagged with [joined] as the suggestion, and that the fix turns [code]
-  /// into [fixed].
-  Future<void> assertJoins(
-    String code,
-    String flagged, {
-    required String joined,
-    required String fixed,
-  }) async {
-    await assertDiagnostics(code, [
-      lint(code.indexOf(flagged), flagged.length, correctionContains: joined),
-    ]);
-    check(
-      await applyFixes(
-        code,
-        PreferSingleStringLiteral.code,
-        JoinAdjacentStrings.new,
-      ),
-    ).equals(fixed);
+  @override
+  FixProducer get fix => JoinAdjacentStrings.new;
+
+  /// Checks that the adjacent strings [flagged] in [code] are flagged with
+  /// [joined] in the correction, and that the fix replaces them with it.
+  Future<void> assertJoins(String code, String flagged, String joined) async {
+    await assertFlags(code, flagged, correctionContains: joined);
+    await assertFix(code, code.replaceFirst(flagged, joined));
   }
 
   Future<void> test_twoLines() async {
@@ -57,11 +45,7 @@ const s =
     'second half';
 ''',
       "'first half, '\n    'second half'",
-      joined: "'first half, second half'",
-      fixed: '''
-const s =
-    'first half, second half';
-''',
+      "'first half, second half'",
     );
   }
 
@@ -71,10 +55,7 @@ const s =
 const s = 'a' 'b';
 ''',
       "'a' 'b'",
-      joined: "'ab'",
-      fixed: '''
-const s = 'ab';
-''',
+      "'ab'",
     );
   }
 
@@ -84,10 +65,7 @@ const s = 'ab';
 const s = 'a' 'b' 'c';
 ''',
       "'a' 'b' 'c'",
-      joined: "'abc'",
-      fixed: '''
-const s = 'abc';
-''',
+      "'abc'",
     );
   }
 
@@ -101,11 +79,7 @@ const s = '$head'
     '$tail';
 ''',
       "'$head'\n    '$tail'",
-      joined: "'$head$tail'",
-      fixed:
-          '''
-const s = '$head$tail';
-''',
+      "'$head$tail'",
     );
   }
 
@@ -149,10 +123,7 @@ a''' 'b';
 const s = 'a\n' 'b\t\u{1F600}';
 ''',
       r"'a\n' 'b\t\u{1F600}'",
-      joined: r"'a\nb\t\u{1F600}'",
-      fixed: r'''
-const s = 'a\nb\t\u{1F600}';
-''',
+      r"'a\nb\t\u{1F600}'",
     );
   }
 
@@ -162,10 +133,7 @@ const s = 'a\nb\t\u{1F600}';
 const s = r'\d+' r'$';
 ''',
       r"r'\d+' r'$'",
-      joined: r"r'\d+$'",
-      fixed: r'''
-const s = r'\d+$';
-''',
+      r"r'\d+$'",
     );
   }
 
@@ -175,10 +143,7 @@ const s = r'\d+$';
 const s = r'\d+$' 'x';
 ''',
       r"r'\d+$' 'x'",
-      joined: r"'\\d+\$x'",
-      fixed: r'''
-const s = '\\d+\$x';
-''',
+      r"'\\d+\$x'",
     );
   }
 
@@ -188,24 +153,17 @@ const s = '\\d+\$x';
 const s = "it's " 'fine';
 ''',
       '''"it's " 'fine\'''',
-      joined: '''"it's fine"''',
-      fixed: '''
-const s = "it's fine";
-''',
+      '''"it's fine"''',
     );
   }
 
   Future<void> test_bothQuotes() async {
-    const code = '''
-const s = "it's " '"fine"';
-''';
     await assertJoins(
-      code,
-      code.substring(code.indexOf('"'), code.indexOf(';')),
-      joined: r"""'it\'s "fine"'""",
-      fixed: r'''
-const s = 'it\'s "fine"';
+      '''
+const s = "it's " '"fine"';
 ''',
+      """"it's " '"fine"'""",
+      r"""'it\'s "fine"'""",
     );
   }
 
@@ -215,10 +173,7 @@ const s = 'it\'s "fine"';
 const s = "a" "b";
 ''',
       '"a" "b"',
-      joined: "'ab'",
-      fixed: '''
-const s = 'ab';
-''',
+      "'ab'",
     );
   }
 
@@ -228,10 +183,7 @@ const s = 'ab';
 String f(int a) => '$a' 'bc';
 ''',
       r"'$a' 'bc'",
-      joined: r"'${a}bc'",
-      fixed: r'''
-String f(int a) => '${a}bc';
-''',
+      r"'${a}bc'",
     );
   }
 
@@ -241,10 +193,7 @@ String f(int a) => '${a}bc';
 String f(int a) => '$a' '.b';
 ''',
       r"'$a' '.b'",
-      joined: r"'$a.b'",
-      fixed: r'''
-String f(int a) => '$a.b';
-''',
+      r"'$a.b'",
     );
   }
 
@@ -254,10 +203,7 @@ String f(int a) => '$a.b';
 String f(int a) => '${a + 1}' 'b';
 ''',
       r"'${a + 1}' 'b'",
-      joined: r"'${a + 1}b'",
-      fixed: r'''
-String f(int a) => '${a + 1}b';
-''',
+      r"'${a + 1}b'",
     );
   }
 
@@ -267,10 +213,7 @@ String f(int a) => '${a + 1}b';
 const s = '\$x' 'y';
 ''',
       r"'\$x' 'y'",
-      joined: r"'\$xy'",
-      fixed: r'''
-const s = '\$xy';
-''',
+      r"'\$xy'",
     );
   }
 

@@ -11,6 +11,8 @@ import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/avoid_swallowing_catch_all.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/flags.dart';
+
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(AvoidSwallowingCatchAllTest);
@@ -23,14 +25,6 @@ class AvoidSwallowingCatchAllTest() extends AnalysisRuleTest {
   void setUp() {
     rule = AvoidSwallowingCatchAll();
     super.setUp();
-  }
-
-  /// Checks that the only diagnostic in [code] covers [flagged], which occurs
-  /// once in it.
-  Future<void> assertFlags(String code, String flagged) async {
-    await assertDiagnostics(code, [
-      lint(code.indexOf(flagged), flagged.length),
-    ]);
   }
 
   Future<void> test_onObjectThatReturnsIsFlagged() async {

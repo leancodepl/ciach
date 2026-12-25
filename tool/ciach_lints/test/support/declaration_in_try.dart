@@ -4,48 +4,39 @@
  *   harness: Claude Code
  */
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_declaration_in_try.dart';
 
 import 'fixes.dart';
 
 /// Runs `prefer_declaration_in_try` and its fix on snippets.
-abstract class DeclarationInTryTest() extends AnalysisRuleTest {
+abstract class DeclarationInTryTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferDeclarationInTry();
     super.setUp();
   }
 
-  /// Checks that the declarations of [names] in [code] are flagged, in that
-  /// order, with the [replacements] as the suggestions, and that the fix
-  /// turns [code] into [fixed], which compiles with no diagnostics. With
-  /// [fixed] `null`, checks that the fix edits nothing.
-  Future<void> assertFlags(
-    String code, {
-    required List<String> names,
-    required List<String> replacements,
+  @override
+  FixProducer get fix => MoveDeclarationIntoTry.new;
+
+  /// Checks that the variables that are the keys of [replacements] are
+  /// flagged where [code] first names them, with the values as the
+  /// suggestions, and that the fix turns [code] into [fixed], as [assertFix]
+  /// does.
+  Future<void> assertMoves(
+    String code,
+    Map<String, String> replacements, {
     required String? fixed,
   }) async {
     await assertDiagnostics(code, [
-      for (final (index, name) in names.indexed)
+      for (final MapEntry(key: name, value: replacement)
+          in replacements.entries)
         lint(
-          code.indexOf(RegExp('\\b$name(?: = \\w+)?[,;]')),
+          code.indexOf(' $name') + 1,
           name.length,
-          messageContainsAll: ["'${replacements[index]}'"],
+          messageContainsAll: ["'$replacement'"],
         ),
     ]);
-    check(
-      await applyFixes(
-        code,
-        PreferDeclarationInTry.code,
-        MoveDeclarationIntoTry.new,
-      ),
-    ).equals(fixed);
-    if (fixed != null) {
-      final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-      check((await resolveFile(file.path)).diagnostics).isEmpty;
-    }
+    await assertFix(code, fixed);
   }
 }

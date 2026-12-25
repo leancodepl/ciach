@@ -7,8 +7,6 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/merge_identical_switch_arms.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
@@ -21,38 +19,18 @@ void main() {
 }
 
 @reflectiveTest
-class MergeIdenticalSwitchArmsTest() extends AnalysisRuleTest {
+class MergeIdenticalSwitchArmsTest() extends FixTest {
   @override
   void setUp() {
     rule = MergeIdenticalSwitchArms();
     super.setUp();
   }
 
-  /// Checks that the arm [flagged] in [code] is flagged with [advice] in the
-  /// correction, and that the fix turns [code] into [fixed], which compiles
-  /// and leaves nothing for the lint to flag.
-  Future<void> assertMerges(
-    String code,
-    String flagged, {
-    required String advice,
-    required String fixed,
-  }) async {
-    await assertDiagnostics(code, [
-      lint(code.indexOf(flagged), flagged.length, correctionContains: advice),
-    ]);
-    check(
-      await applyFixes(
-        code,
-        MergeIdenticalSwitchArms.code,
-        MergeSwitchArms.new,
-      ),
-    ).equals(fixed);
-    final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    check((await resolveFile(file.path)).diagnostics).isEmpty;
-  }
+  @override
+  FixProducer get fix => MergeSwitchArms.new;
 
   Future<void> test_twoArms() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 enum Kind { a, b, c }
 
@@ -63,7 +41,7 @@ int f(Kind k) => switch (k) {
 };
 ''',
       'Kind.b => 1',
-      advice: "'Kind.a || Kind.b'",
+      correctionContains: "'Kind.a || Kind.b'",
       fixed: '''
 enum Kind { a, b, c }
 
@@ -76,7 +54,7 @@ int f(Kind k) => switch (k) {
   }
 
   Future<void> test_threeArms() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 enum Kind { a, b, c, d }
 
@@ -88,7 +66,7 @@ int f(Kind k) => switch (k) {
 };
 ''',
       '.b => 1',
-      advice: "'.a || .b || .c'",
+      correctionContains: "'.a || .b || .c'",
       fixed: '''
 enum Kind { a, b, c, d }
 
@@ -101,7 +79,7 @@ int f(Kind k) => switch (k) {
   }
 
   Future<void> test_bodiesThatDifferOnlyInComments() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 int f(int n) => switch (n) {
   0 => 1 + 1, // Zero.
@@ -110,7 +88,7 @@ int f(int n) => switch (n) {
 };
 ''',
       '1 => 1 /* One. */ + 1',
-      advice: "'0 || 1'",
+      correctionContains: "'0 || 1'",
       fixed: '''
 int f(int n) => switch (n) {
   0 || 1 => 1 /* One. */ + 1,
@@ -121,7 +99,7 @@ int f(int n) => switch (n) {
   }
 
   Future<void> test_runThatEndsWithWildcard() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 int f(int n) => switch (n) {
   0 => 1,
@@ -131,7 +109,7 @@ int f(int n) => switch (n) {
 };
 ''',
       '2 => 2',
-      advice: 'removing the arms before the last one',
+      correctionContains: 'removing the arms before the last one',
       fixed: '''
 int f(int n) => switch (n) {
   0 => 1,
@@ -142,7 +120,7 @@ int f(int n) => switch (n) {
   }
 
   Future<void> test_sameVariables() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 int f((int, int) r) => switch (r) {
   (final a, 0) => a,
@@ -151,7 +129,7 @@ int f((int, int) r) => switch (r) {
 };
 ''',
       '(0, final a) => a',
-      advice: "'(final a, 0) || (0, final a)'",
+      correctionContains: "'(final a, 0) || (0, final a)'",
       fixed: '''
 int f((int, int) r) => switch (r) {
   (final a, 0) || (0, final a) => a,
@@ -162,7 +140,7 @@ int f((int, int) r) => switch (r) {
   }
 
   Future<void> test_bodiesThatReadTheSwitchedVariableWithTheSameType() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 int f(Object o) => switch (o) {
   int(isOdd: true) => o.abs(),
@@ -171,7 +149,7 @@ int f(Object o) => switch (o) {
 };
 ''',
       'int(isNegative: true) => o.abs()',
-      advice: "'int(isOdd: true) || int(isNegative: true)'",
+      correctionContains: "'int(isOdd: true) || int(isNegative: true)'",
       fixed: '''
 int f(Object o) => switch (o) {
   int(isOdd: true) || int(isNegative: true) => o.abs(),
@@ -182,7 +160,7 @@ int f(Object o) => switch (o) {
   }
 
   Future<void> test_statementCases() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 void f(int n) {
   switch (n) {
@@ -196,7 +174,7 @@ void f(int n) {
 }
 ''',
       "case 1:\n      print('small');",
-      advice: "'0 || 1'",
+      correctionContains: "'0 || 1'",
       fixed: '''
 void f(int n) {
   switch (n) {
@@ -211,7 +189,7 @@ void f(int n) {
   }
 
   Future<void> test_statementCaseBeforeDefault() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 void f(int n) {
   switch (n) {
@@ -225,7 +203,7 @@ void f(int n) {
 }
 ''',
       "default:\n      print('other');",
-      advice: 'removing the arms before the last one',
+      correctionContains: 'removing the arms before the last one',
       fixed: '''
 void f(int n) {
   switch (n) {
@@ -260,7 +238,7 @@ int f(Object o) => switch (o) {
   }
 
   Future<void> test_variableInAString() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       r'''
 String f(Object o) => switch (o) {
   int() => '<$o>',
@@ -269,7 +247,7 @@ String f(Object o) => switch (o) {
 };
 ''',
       r"double() => '<$o>'",
-      advice: "'int() || double()'",
+      correctionContains: "'int() || double()'",
       fixed: r'''
 String f(Object o) => switch (o) {
   int() || double() => '<$o>',
@@ -280,7 +258,7 @@ String f(Object o) => switch (o) {
   }
 
   Future<void> test_memberCallOnEveryObject() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 String f(Object? o) => switch (o) {
   int() => o.toString(),
@@ -289,7 +267,7 @@ String f(Object? o) => switch (o) {
 };
 ''',
       'double() => o.toString()',
-      advice: "'int() || double()'",
+      correctionContains: "'int() || double()'",
       fixed: '''
 String f(Object? o) => switch (o) {
   int() || double() => o.toString(),
@@ -300,7 +278,7 @@ String f(Object? o) => switch (o) {
   }
 
   Future<void> test_membersOfEveryObject() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 void f(Object o) {
   switch (o) {
@@ -312,7 +290,7 @@ void f(Object o) {
 }
 ''',
       'case double():\n      print((o.hashCode, o.runtimeType));',
-      advice: "'int() || double()'",
+      correctionContains: "'int() || double()'",
       fixed: '''
 void f(Object o) {
   switch (o) {
@@ -325,7 +303,7 @@ void f(Object o) {
   }
 
   Future<void> test_argumentOfTheDeclaredType() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 void show(num value) {}
 
@@ -335,7 +313,7 @@ void f(num o) => switch (o) {
 };
 ''',
       'double() => show(o)',
-      advice: "'int() || double()'",
+      correctionContains: "'int() || double()'",
       fixed: '''
 void show(num value) {}
 
@@ -347,7 +325,7 @@ void f(num o) => switch (o) {
   }
 
   Future<void> test_namedArgumentOfASupertype() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 String show({Object? value}) => '';
 
@@ -357,7 +335,7 @@ String f(num o) => switch (o) {
 };
 ''',
       'double() => show(value: o)',
-      advice: "'int() || double()'",
+      correctionContains: "'int() || double()'",
       fixed: '''
 String show({Object? value}) => '';
 
@@ -369,7 +347,7 @@ String f(num o) => switch (o) {
   }
 
   Future<void> test_argumentOfACallWithTypeArguments() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 String show<T>(T value) => '';
 
@@ -380,7 +358,7 @@ String f(Object o) => switch (o) {
 };
 ''',
       'double() => show<Object>(o)',
-      advice: "'int() || double()'",
+      correctionContains: "'int() || double()'",
       fixed: '''
 String show<T>(T value) => '';
 
@@ -393,7 +371,7 @@ String f(Object o) => switch (o) {
   }
 
   Future<void> test_argumentBeforeWildcard() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 void f(Object o) => switch (o) {
   int() => print(o),
@@ -401,7 +379,7 @@ void f(Object o) => switch (o) {
 };
 ''',
       '_ => print(o)',
-      advice: 'removing the arms before the last one',
+      correctionContains: 'removing the arms before the last one',
       fixed: '''
 void f(Object o) => switch (o) {
   _ => print(o),
@@ -412,7 +390,7 @@ void f(Object o) => switch (o) {
 
   Future<void>
   test_constantPatternsWhoseBodiesAssignTheSwitchedVariable() async {
-    await assertMerges(
+    await assertFlagsAndFixes(
       '''
 void f(int n) {
   switch (n) {
@@ -425,7 +403,7 @@ void f(int n) {
 }
 ''',
       'case 2:\n      n = 9;',
-      advice: "'0 || 1 || 2'",
+      correctionContains: "'0 || 1 || 2'",
       fixed: '''
 void f(int n) {
   switch (n) {

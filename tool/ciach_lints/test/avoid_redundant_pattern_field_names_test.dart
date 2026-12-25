@@ -7,8 +7,6 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/avoid_redundant_pattern_field_names.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
@@ -35,42 +33,30 @@ class Token {
 ''';
 
 @reflectiveTest
-class AvoidRedundantPatternFieldNamesTest() extends AnalysisRuleTest {
+class AvoidRedundantPatternFieldNamesTest() extends FixTest {
   @override
   void setUp() {
     rule = AvoidRedundantPatternFieldNames();
     super.setUp();
   }
 
-  /// Checks that [snippet], after [_types], gets one diagnostic on each
-  /// field name in [flagged], whose correction suggests the matching
-  /// [replacements], and that the fix turns it into [fixed], which compiles
-  /// and leaves nothing for the lint to flag.
+  @override
+  FixProducer get fix => RemovePatternFieldName.new;
+
+  /// Checks that the name [flagged] of a field in [snippet], after [_types],
+  /// is flagged with [replacement] in the correction, and that the fix turns
+  /// [snippet] into [fixed].
   Future<void> assertRemoves(
     String snippet,
-    List<String> flagged, {
-    required List<String> replacements,
+    String flagged, {
+    required String replacement,
     required String fixed,
-  }) async {
-    final code = '$_types\n$snippet';
-    await assertDiagnostics(code, [
-      for (final (i, name) in flagged.indexed)
-        lint(
-          code.indexOf(name),
-          name.length,
-          correctionContains: "'${replacements[i]}'",
-        ),
-    ]);
-    check(
-      await applyFixes(
-        code,
-        AvoidRedundantPatternFieldNames.code,
-        RemovePatternFieldName.new,
-      ),
-    ).equals('$_types\n$fixed');
-    final file = newFile('$testPackageLibPath/fixed.dart', '$_types\n$fixed');
-    check((await resolveFile(file.path)).diagnostics).isEmpty;
-  }
+  }) => assertFlagsAndFixes(
+    '$_types\n$snippet',
+    flagged,
+    correctionContains: "'$replacement'",
+    fixed: '$_types\n$fixed',
+  );
 
   Future<void> assertKeeps(String snippet) =>
       assertNoDiagnostics('$_types\n$snippet');
@@ -84,8 +70,8 @@ void f(({int a, int b}) r) {
   print(a + b);
 }
 ''',
-      ['a:'],
-      replacements: [':a'],
+      'a:',
+      replacement: ':a',
       fixed: '''
 void f(({int a, int b}) r) {
   int a, b;
@@ -103,8 +89,8 @@ void f(Token t) {
   if (t case Token(text: final text?)) print(text.length);
 }
 ''',
-      ['text:'],
-      replacements: [':final text?'],
+      'text:',
+      replacement: ':final text?',
       fixed: '''
 void f(Token t) {
   if (t case Token(:final text?)) print(text.length);
@@ -121,8 +107,8 @@ void f(Token t) {
   print(text.length);
 }
 ''',
-      ['text:'],
-      replacements: [':text!'],
+      'text:',
+      replacement: ':text!',
       fixed: '''
 void f(Token t) {
   final Token(:text!) = t;
@@ -140,8 +126,8 @@ void f((Object, {Object y}) r) {
   print(y + 1);
 }
 ''',
-      ['y:'],
-      replacements: [':y as int'],
+      'y:',
+      replacement: ':y as int',
       fixed: '''
 void f((Object, {Object y}) r) {
   final (_, :y as int) = r;
@@ -158,8 +144,8 @@ void f(Token t) {
   if (t case Token(text: /* nullable */ final text?)) print(text.length);
 }
 ''',
-      ['text:'],
-      replacements: [':final text?'],
+      'text:',
+      replacement: ':final text?',
       fixed: '''
 void f(Token t) {
   if (t case Token(: /* nullable */ final text?)) print(text.length);
@@ -175,8 +161,8 @@ void f(({String? name}) r) {
   if (r case (name: (final name?))) print(name.length);
 }
 ''',
-      ['name:'],
-      replacements: [':(final name?)'],
+      'name:',
+      replacement: ':(final name?)',
       fixed: '''
 void f(({String? name}) r) {
   if (r case (:(final name?))) print(name.length);

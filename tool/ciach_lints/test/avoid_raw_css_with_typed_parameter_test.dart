@@ -11,6 +11,7 @@ import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/avoid_raw_css_with_typed_parameter.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/flags.dart';
 import 'support/jaspr.dart';
 
 void main() {
@@ -28,78 +29,75 @@ class AvoidRawCssWithTypedParameterTest() extends AnalysisRuleTest {
     addJasprPackage();
   }
 
-  /// Checks that [key] in [snippet], after the `package:jaspr` import, is
-  /// flagged with [parameter] as the typed parameter.
-  Future<void> assertFlags(String snippet, String key, String parameter) async {
-    final code = '$jasprImport$snippet';
-    await assertDiagnostics(code, [
-      lint(code.indexOf(key), key.length, messageContainsAll: ["'$parameter'"]),
-    ]);
-  }
+  /// Checks that the key of [property] in [snippet], after the
+  /// `package:jaspr` import, is flagged with [parameter] as the typed
+  /// parameter.
+  Future<void> assertFlagsProperty(
+    String snippet,
+    String property, {
+    String? parameter,
+  }) => assertFlags(
+    '$jasprImport$snippet',
+    "'$property'",
+    messageContainsAll: ["'${parameter ?? property}'"],
+  );
 
   Future<void> assertKeeps(String snippet) =>
       assertNoDiagnostics('$jasprImport$snippet');
 
   Future<void> test_unitPropertyWithAnyValue_isFlagged() async {
-    await assertFlags(
+    await assertFlagsProperty(
       "const s = Styles(raw: {'width': 'calc(100% - 2rem)'});\n",
-      "'width'",
       'width',
     );
   }
 
   Future<void> test_longhandOfATypedShorthand_isFlagged() async {
-    await assertFlags(
+    await assertFlagsProperty(
       "const s = Styles(raw: {'padding-top': '1rem'});\n",
-      "'padding-top'",
-      'padding',
+      'padding-top',
+      parameter: 'padding',
     );
   }
 
   Future<void> test_keywordOfAnEnum_isFlagged() async {
-    await assertFlags(
+    await assertFlagsProperty(
       "const s = Styles(raw: {'display': 'flex'});\n",
-      "'display'",
       'display',
     );
   }
 
   Future<void> test_keywordOfAStaticConstant_isFlagged() async {
-    await assertFlags(
+    await assertFlagsProperty(
       "const s = Styles(raw: {'transition': 'inherit'});\n",
-      "'transition'",
       'transition',
     );
   }
 
   Future<void> test_number_isFlagged() async {
-    await assertFlags(
+    await assertFlagsProperty(
       "const s = Styles(raw: {'opacity': '0.5'});\n",
-      "'opacity'",
       'opacity',
     );
   }
 
   Future<void> test_numberOrKeyword_isFlagged() async {
-    await assertFlags(
+    await assertFlagsProperty(
       "const s = Styles(raw: {'flex': '1'});\n",
-      "'flex'",
       'flex',
     );
   }
 
   Future<void> test_dotShorthandConstructor_isFlagged() async {
-    await assertFlags(
+    await assertFlagsProperty(
       "const Styles s = .new(raw: {'display': 'none'});\n",
-      "'display'",
       'display',
     );
   }
 
   Future<void> test_stylesMethod_isFlagged() async {
-    await assertFlags(
+    await assertFlagsProperty(
       "final s = const Styles().styles(raw: {'display': 'flex'});\n",
-      "'display'",
       'display',
     );
   }

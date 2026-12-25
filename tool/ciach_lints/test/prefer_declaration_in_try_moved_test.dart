@@ -22,7 +22,7 @@ void main() {
 @reflectiveTest
 class PreferDeclarationInTryMovedTest() extends DeclarationInTryTest {
   Future<void> test_assignmentInsideIfMovesDeclaration() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(bool ready, int Function() read) {
   int? value;
@@ -36,8 +36,7 @@ void f(bool ready, int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['int? value;'],
+      {'value': 'int? value;'},
       fixed: '''
 void f(bool ready, int Function() read) {
   try {
@@ -55,7 +54,7 @@ void f(bool ready, int Function() read) {
   }
 
   Future<void> test_readInTheFirstAssignmentMovesDeclaration() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int? Function(int?) read) {
   int? value;
@@ -67,8 +66,7 @@ void f(int? Function(int?) read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['int? value;'],
+      {'value': 'int? value;'},
       fixed: '''
 void f(int? Function(int?) read) {
   try {
@@ -84,7 +82,7 @@ void f(int? Function(int?) read) {
   }
 
   Future<void> test_declarationOfTwoVariablesMoves() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
   int first, second;
@@ -99,8 +97,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['first', 'second'],
-      replacements: ['int first, second;', 'int first, second;'],
+      {'first': 'int first, second;', 'second': 'int first, second;'},
       fixed: '''
 void f(int Function() read) {
   print('reading');
@@ -119,7 +116,7 @@ void f(int Function() read) {
   }
 
   Future<void> test_constantReadInTheTryMovesWithTheDeclaration() async {
-    await assertFlags(
+    await assertMoves(
       '''
 const start = 0;
 
@@ -133,8 +130,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['count'],
-      replacements: ['var count = start;'],
+      {'count': 'var count = start;'},
       fixed: '''
 const start = 0;
 

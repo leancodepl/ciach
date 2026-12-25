@@ -4,11 +4,10 @@
  *   harness: Claude Code
  */
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
-import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_pattern_over_guard.dart';
 
 import 'fixes.dart';
+import 'flags.dart';
 
 /// Declarations that the snippets of the tests match on.
 const _types = '''
@@ -23,40 +22,31 @@ class Token {
 ''';
 
 /// Runs `prefer_pattern_over_guard` and its fix on snippets after [_types].
-abstract class PatternOverGuardTest() extends AnalysisRuleTest {
+abstract class PatternOverGuardTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferPatternOverGuard();
     super.setUp();
   }
 
-  /// Checks that [snippet], after [_types], gets one diagnostic on the
-  /// `when` clause [flagged], whose correction suggests [replacement], and
-  /// that the fix turns it into [fixed], which compiles and leaves nothing
-  /// for the lint to flag.
+  @override
+  FixProducer get fix => MoveGuardIntoPattern.new;
+
+  /// Checks that the `when` clause at the end of [guardedPattern] in
+  /// [snippet] is flagged with [replacement] in the correction, and that the
+  /// fix replaces [guardedPattern] with [replacement].
   Future<void> assertMoves(
     String snippet,
-    String flagged, {
-    required String replacement,
-    required String fixed,
-  }) async {
+    String guardedPattern,
+    String replacement,
+  ) async {
     final code = '$_types\n$snippet';
-    await assertDiagnostics(code, [
-      lint(
-        code.indexOf(flagged),
-        flagged.length,
-        correctionContains: "'$replacement'",
-      ),
-    ]);
-    check(
-      await applyFixes(
-        code,
-        PreferPatternOverGuard.code,
-        MoveGuardIntoPattern.new,
-      ),
-    ).equals('$_types\n$fixed');
-    final file = newFile('$testPackageLibPath/fixed.dart', '$_types\n$fixed');
-    check((await resolveFile(file.path)).diagnostics).isEmpty;
+    await assertFlags(
+      code,
+      guardedPattern.substring(guardedPattern.indexOf('when ')),
+      correctionContains: "'$replacement'",
+    );
+    await assertFix(code, code.replaceFirst(guardedPattern, replacement));
   }
 
   Future<void> assertKeeps(String snippet) =>
