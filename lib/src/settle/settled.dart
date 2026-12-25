@@ -1,3 +1,9 @@
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-6
+ *   harness: Claude Code
+ */
+
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
