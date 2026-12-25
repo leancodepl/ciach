@@ -24,10 +24,11 @@ extension SideEffects on SourceIndex {
   /// - a collection or a record of these, except parameters and function
   ///   literals, such as `<int>[1, 2]`
   ///
-  /// A set or a map calls `hashCode` on its elements, so a parameter in one
-  /// can run code. Reading a variable or a getter can run code too, and the
-  /// server doesn't tell a constant from them. Needs the selection ranges at
-  /// [effectProbesIn] of [expression].
+  /// A set calls `hashCode` on its elements and a map on its keys, so a
+  /// parameter or an object such as `const A()` there can run code. Reading a
+  /// variable or a getter can run code too, and the server doesn't tell a
+  /// constant from them. Needs the selection ranges at [effectProbesIn] of
+  /// [expression].
   bool hasNoSideEffect(String path, Range expression) {
     final tokens = semanticTokens(path)
         ?.between(expression.start, expression.end)
@@ -176,9 +177,12 @@ extension SideEffects on SourceIndex {
   /// - `e` for an enum value or a function
   /// - `T` for a type and `F` for the keyword `Function`
   /// - `p` for an import prefix
+  /// - `l` for the name of a record field, which has the same kind of token as
+  ///   a parameter
+  /// - `c` for a constant expression that starts with `const`
   /// - `v` for another value
   ///
-  /// For example, `<int>[-1, const A()]` gives `<T>[-n,v]`.
+  /// For example, `<int>[-1, const A()]` gives `<T>[-n,c]`.
   String? _shapeOf(String path, Range expression, List<SemanticToken> tokens) {
     final shape = StringBuffer();
     var from = expression.start;
@@ -188,6 +192,7 @@ extension SideEffects on SourceIndex {
         continue;
       }
       final letter = switch (token) {
+        SemanticToken(type: 'parameter') => 'l',
         SemanticToken(type: 'number') => 'n',
         SemanticToken(type: 'string') => 's',
         SemanticToken(type: 'enumMember' || 'function') => 'e',
@@ -199,8 +204,9 @@ extension SideEffects on SourceIndex {
         SemanticToken(isKeyword: true, text: 'void') => 'T',
         SemanticToken(isKeyword: true, text: 'Function') => 'F',
         SemanticToken(isImportPrefix: true) => 'p',
+        SemanticToken(isKeyword: true, text: 'const') => 'c',
         SemanticToken(type: 'boolean') ||
-        SemanticToken(isKeyword: true, text: 'null' || 'const') => 'v',
+        SemanticToken(isKeyword: true, text: 'null') => 'v',
         _ => null,
       };
       final before = _codeAt(path, .new(start: from, end: token.start));
@@ -238,8 +244,9 @@ extension SideEffects on SourceIndex {
   }
 
   /// What to replace in a shape that [_shapeOf] returns, not in Dart source, to
-  /// reduce it to `v` for a value or `T` for a type. Each pattern matches only
-  /// the innermost types or collections, so `T<T<T>>` first becomes `T<T>`.
+  /// reduce it to `v` for a value, `T` for a type, or `c` for a value whose
+  /// `hashCode` can run code. Each pattern matches only the innermost types or
+  /// collections, so `T<T<T>>` first becomes `T<T>`.
   static final _reductions = {
     RegExp(r'p\.'): '',
     // An extension can declare an operator, so only the `-` of a negative
@@ -253,9 +260,14 @@ extension SideEffects on SourceIndex {
     RegExp(r'T?F\((T(,T)*,?)?\)'): 'T',
     // The type arguments of a collection.
     RegExp(r'<T(,T)*,?>(?=[\[{])'): '',
-    // A record, such as `(1, 2)`, but not the arguments in `T(v,v)`.
-    RegExp(r'(?<=^|[\[{(,:])\([vT],([vT](,[vT])*,?)?\)'): 'v',
-    RegExp(r'\[([vT](,[vT])*,?)?\]|\{([vT](:[vT])?(,[vT](:[vT])?)*,?)?\}'): 'v',
+    // A record or a value in parentheses, such as `(1, a: 2)`, but not the
+    // arguments in `T(v,v)`. The `hashCode` of a record calls those of its
+    // fields.
+    RegExp(r'(?<=^|[\[{(,:])\((l:)?[vT](,(l:)?[vT])*,?\)'): 'v',
+    RegExp(r'(?<=^|[\[{(,:])\((l:)?[cvT](,(l:)?[cvT])*,?\)'): 'c',
+    RegExp(r'\[([cvT](,[cvT])*,?)?\]'): 'v',
+    // A set or a map.
+    RegExp(r'\{([vT](:[cvT])?(,[vT](:[cvT])?)*,?)?\}'): 'v',
   };
 
   /// Whether [shape] is that of a value, a type or a collection of them.
@@ -267,7 +279,7 @@ extension SideEffects on SourceIndex {
         (rest, entry) => rest.replaceAll(entry.key, entry.value),
       );
       if (after == before) {
-        return const {'v', 'T'}.contains(after);
+        return const {'c', 'v', 'T'}.contains(after);
       }
       before = after;
     }

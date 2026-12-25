@@ -435,18 +435,19 @@ final class Settler {
           break;
       }
     }
-    // Make the fields and variables `--remove` can't cut out report-only now,
-    // so that the next `--transitive` round keeps alive what they reference,
-    // and a class that keeps one isn't listed as left empty.
-    final checked = await withReadIndexesKept(
+    // Make the findings `--remove` can't delete report-only now, so that the
+    // next `--transitive` round keeps alive what they reference, and a class
+    // that keeps one isn't listed as left empty.
+    final withIndexesKept = await withReadIndexesKept(
       unused,
       candidateOf,
       candidates,
+      _conditionalImports,
       enumIndexReads,
     );
     final cut = await _variableCuts.withCuts(
       client,
-      await _effects.withEffectsKept(client, checked, rootPath),
+      await _effects.withEffectsKept(client, withIndexesKept, rootPath),
       rootPath,
     );
     final cutCandidateOf = {

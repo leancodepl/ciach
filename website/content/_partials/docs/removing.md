@@ -73,4 +73,4 @@ Findings that ciach can't remove without breaking the build or changing what the
 - a collection or record of these, such as `<int>[]`;
 - the initializer of a `late` or static field, which runs only when code reads the field.
 
-A field set to a constant by its name, such as `kDefault`, stays, because ciach can't tell the constant from a getter.
+A field set to a set with an element such as `const A()`, or to a map with such a key, stays, because the set or map calls the `hashCode` of `A`. A field set to a constant by its name, such as `kDefault`, stays, because ciach can't tell the constant from a getter.

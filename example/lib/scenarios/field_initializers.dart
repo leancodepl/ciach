@@ -61,6 +61,11 @@ b''';
   final staticMethod = int.parse;
   final constructor = Constant.new;
   final record = (1, [Mode.light], print);
+  final namedRecord = (1, name: 'a', constant: const Constant());
+  final onlyNamedRecord = (name: 'a');
+  final constantSet = const {Constant()};
+  final constantAsMapValue = {1: const Constant()};
+  final safeKeys = {1, 'a', Mode.light, Mode, print, (1, 'a')};
   late final lateCall = count();
   static final staticCall = count();
 }
@@ -83,6 +88,12 @@ class KeptInitializers {
   final calledStaticMethod = int.parse('1');
   final callInRecord = (1, count());
   final instanceMethod = count().toString;
+  final constantInSet = {const Constant()};
+  final constantAsMapKey = {const Constant(): 1};
+  final constantRecordInSet = {(const Constant(), 1)};
+  final constantSetInList = [
+    {const Constant()},
+  ];
 }
 
 /// The initializers of a class with a `const` constructor are constant.

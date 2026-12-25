@@ -69,6 +69,11 @@ void main() {
               'staticMethod',
               'constructor',
               'record',
+              'namedRecord',
+              'onlyNamedRecord',
+              'constantSet',
+              'constantAsMapValue',
+              'safeKeys',
               'lateCall',
               'staticCall',
             ])
@@ -104,6 +109,10 @@ void main() {
               'calledStaticMethod',
               'callInRecord',
               'instanceMethod',
+              'constantInSet',
+              'constantAsMapKey',
+              'constantRecordInSet',
+              'constantSetInList',
             ])
               'KeptInitializers.$field',
             'SharedStatement.called',
