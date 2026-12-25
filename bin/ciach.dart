@@ -266,6 +266,7 @@ _loadOptions(
       // Progress goes to stderr, so default it on only for a terminal.
       progressDefault: _console.errIsTerminal,
       detectedCi: _detectedCi,
+      configDirectory: config.globDirectory,
     );
     return (config: config, configuration: configuration, resolved: resolved);
   } on UsageException catch (e) {

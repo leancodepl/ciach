@@ -325,6 +325,16 @@ void unusedRouteHelper() {}
       }
     });
 
+    test('leaves out the API of its package when it is exported', () async {
+      write('lib/api.dart', "export 'src/shown.dart';\n");
+      write('lib/src/shown.dart', 'void shown() {}\n');
+      write('lib/src/hidden.dart', 'void hidden() {}\n');
+
+      expect(await scan('lib/src', arguments: ['--exported-packages=**']), {
+        'hidden.dart:hidden': null,
+      });
+    });
+
     test("takes the user's globs from the scanned directory", () async {
       write('lib/a/[b]/kept.dart', 'void keptByRule() {}\nvoid dead() {}\n');
       write('lib/a/[b]/excluded/file.dart', 'void excluded() {}\n');

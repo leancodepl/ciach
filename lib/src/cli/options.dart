@@ -6,6 +6,7 @@ import 'package:ciach/src/cli/option_values.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:config/config.dart';
+import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
 /// A resolved [Configuration] in the types the rest of the tool works in: kind
@@ -53,6 +54,9 @@ class ResolvedOptions {
   /// The directory to analyze within, as written, or `null` for [rootPath]
   /// itself.
   final String? analysisRootPath;
+
+  /// These globs, the [exportedPackages] and the [entryPoints] are relative to
+  /// [packagePath].
   final List<String> includeGlobs;
   final List<String> excludeGlobs;
   final List<String> additionalGeneratedGlobs;
@@ -113,18 +117,14 @@ class ResolvedOptions {
 
   /// Returns the options for the finder. The entry points and generated files
   /// from [detected] are added to the ones that the user gave.
-  ///
-  /// The globs that the user gave are relative to the scanned path, and the
-  /// ones in [detected] to the root of its package, so the options take both
-  /// from the package root.
   FinderOptions finderOptions({String? dartExecutable}) => .new(
     rootPath: rootPath,
     analysisRootPath: analysisRootPath,
     globRootPath: packagePath,
-    includeGlobs: _fromPackage(includeGlobs),
-    excludeGlobs: _fromPackage(excludeGlobs),
+    includeGlobs: includeGlobs,
+    excludeGlobs: excludeGlobs,
     additionalGeneratedGlobs: [
-      ..._fromPackage(additionalGeneratedGlobs),
+      ...additionalGeneratedGlobs,
       ...unusedTranslations
           ? detected.generatedGlobsExceptTranslations
           : detected.generatedGlobs,
@@ -137,26 +137,11 @@ class ResolvedOptions {
     unusedUnionMembers: unusedUnionMembers,
     reportToJson: reportToJson,
     transitive: transitive,
-    entryPoints: [
-      for (final rule in entryPoints) rule.within(_scannedDirectory),
-      ...detected.entryPoints,
-    ],
+    entryPoints: [...entryPoints, ...detected.entryPoints],
     translations: unusedTranslations ? detected.translations : const [],
     concurrency: concurrency,
     dartExecutable: dartExecutable ?? this.dartExecutable,
   );
-
-  /// The scanned path relative to [packagePath], escaped as a glob, or `''`
-  /// when they are the same.
-  String get _scannedDirectory =>
-      switch (relativePosix(rootPath.absoluteNormalized, packagePath)) {
-        '.' => '',
-        final directory => escapeGlob(directory),
-      };
-
-  List<String> _fromPackage(List<String> globs) => [
-    for (final glob in globs) p.posix.join(_scannedDirectory, glob),
-  ];
 }
 
 /// Resolves every [CiachOption] from the command line [arguments] and
@@ -175,16 +160,31 @@ CiachConfiguration resolveConfiguration(
 
 /// The settings of [configuration]. [detectedCi] is the service the environment
 /// says the run is on; `--ci` and `--no-ci` overrule it. [progressDefault]
-/// applies when progress is unset, outside CI.
+/// applies when progress is unset, outside CI. [configDirectory] is
+/// [ConfigFile.globDirectory].
+///
+/// The globs on the command line are relative to the scanned path, and those in
+/// the config file to [configDirectory], or to the scanned path when it is
+/// `null`. The returned options hold them relative to the package root.
 ResolvedOptions resolveOptions(
   CiachConfiguration configuration, {
   required bool progressDefault,
   required CiRunner? detectedCi,
+  String? configDirectory,
 }) {
   final rootPath = configuration.value(CiachOption.path);
   final scannedPath = rootPath.absoluteNormalized;
   final packagePath =
       PackageResolver().packageRootOf(scannedPath) ?? scannedPath;
+  String directoryOf(CiachOption<Object?> option) =>
+      _globPrefix(switch (configuration.valueSourceType(option)) {
+        .config => configDirectory ?? scannedPath,
+        _ => scannedPath,
+      }, packagePath);
+  List<String> globs(CiachOption<List<String>> option) => [
+    for (final glob in configuration.value(option))
+      p.posix.join(directoryOf(option), glob),
+  ];
   final projectConfig = configuration.value(CiachOption.projectConfig);
   final ci = switch (configuration.optionalValue(CiachOption.ci)) {
     null => detectedCi,
@@ -203,17 +203,19 @@ ResolvedOptions resolveOptions(
     rootPath: rootPath,
     packagePath: packagePath,
     analysisRootPath: configuration.optionalValue(CiachOption.analysisRoot),
-    includeGlobs: configuration.value(CiachOption.include),
-    excludeGlobs: configuration.value(CiachOption.exclude),
-    additionalGeneratedGlobs: configuration.value(CiachOption.generatedGlob),
+    includeGlobs: globs(.include),
+    excludeGlobs: globs(.exclude),
+    additionalGeneratedGlobs: globs(.generatedGlob),
     // Already validated by the option; this only converts the names.
     kinds: parseKinds(configuration.value(CiachOption.kinds)),
     includePublic: configuration.value(CiachOption.public),
     // An empty value, the command line's way to give none, is no glob.
-    exportedPackages: configuration
-        .value(CiachOption.exportedPackages)
-        .where((glob) => glob.isNotEmpty)
-        .toList(),
+    exportedPackages: _packageGlobs(
+      configuration
+          .value(CiachOption.exportedPackages)
+          .where((glob) => glob.isNotEmpty),
+      directoryOf(.exportedPackages),
+    ),
     includeGenerated: configuration.value(CiachOption.generated),
     projectConfig: projectConfig,
     unusedTranslations: configuration.value(CiachOption.unusedTranslations),
@@ -224,7 +226,10 @@ ResolvedOptions resolveOptions(
     unusedUnionMembers: also.contains('union-members'),
     reportToJson: also.contains('tojson'),
     transitive: configuration.value(CiachOption.transitive),
-    entryPoints: configuration.value(CiachOption.entryPoints),
+    entryPoints: [
+      for (final rule in configuration.value(CiachOption.entryPoints))
+        rule.within(directoryOf(.entryPoints)),
+    ],
     rangeComments: configuration.value(CiachOption.rangeComments),
     setExitIfChanged:
         configuration.optionalValue(CiachOption.setExitIfChanged) ??
@@ -248,3 +253,25 @@ ResolvedOptions resolveOptions(
     dartExecutable: configuration.optionalValue(CiachOption.dart),
   );
 }
+
+/// Returns [directory] relative to [packagePath], escaped as a glob, or `''`
+/// when they are the same.
+String _globPrefix(String directory, String packagePath) =>
+    switch (relativePosix(directory, packagePath)) {
+      '.' => '',
+      final relative => escapeGlob(relative),
+    };
+
+/// Returns [globs], which match the directories of packages and are relative to
+/// the directory [prefix], relative to the package root. For a [prefix] that is
+/// not empty, a glob that matches the directory itself, such as `**` or `.`,
+/// also selects the package that contains it.
+List<String> _packageGlobs(Iterable<String> globs, String prefix) => [
+  for (final glob in globs)
+    if (prefix.isEmpty)
+      glob
+    else ...[
+      p.posix.normalize(p.posix.join(prefix, glob)),
+      if (Glob(glob, context: p.posix).matches('.')) '.',
+    ],
+];

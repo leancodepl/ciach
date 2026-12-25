@@ -112,6 +112,12 @@
   every directory such as `.github` under the analysis root. It used to report
   code that only a script in such a directory uses.
   ([#255](https://github.com/leancodepl/ciach/pull/255))
+- A scan of a directory in a package, such as `ciach lib`, now reads the
+  `ciach.yaml` of the package. With `remove: true` and `force: true` in that
+  file, it deletes code without a prompt.
+  ([#256](https://github.com/leancodepl/ciach/pull/256))
+- `--exported-packages` now also works in such a scan.
+  ([#256](https://github.com/leancodepl/ciach/pull/256))
 
 ## 0.8.0
 

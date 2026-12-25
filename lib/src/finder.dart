@@ -192,11 +192,12 @@ class Ciach {
   /// each package's verdict logged; `null` when none does.
   PublicApi? _exportedApi() {
     final api = PublicApi.scan(
-      options.rootPath,
+      options.globRootPath,
+      scannedPath: options.rootPath,
       exportedPackages: options.exportedPackages,
     );
     for (final MapEntry(key: dir, value: exported) in api.packages.entries) {
-      final name = relativePosix(dir, options.rootPath);
+      final name = relativePosix(dir, options.globRootPath);
       final package = name == '.' ? 'The scanned package' : name;
       _log.config(
         exported
