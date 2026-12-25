@@ -65,4 +65,12 @@ Findings that ciach can't remove without breaking the build or changing what the
 | A gen-l10n message | gen-l10n would generate it again from the ARB file |
 | A type that only doc comments mention | the links would dangle |
 
-These initializers have no side effect, so `--remove` deletes them with the field: a literal, such as `-1` or `'a'`, an enum value, a type, a constant expression, such as `const Duration(seconds: 1)`, a function that isn't called, such as `print` or `(x) => x`, and a collection or record of these, such as `<int>[]`. ciach can't tell a constant from a getter by its name, so a field set to `kDefault` stays. The initializer of a `late` or static field runs only when code reads the field, so it goes too, and so does any initializer in an enum or in a class with a `const` constructor, which is always constant.
+`--remove` deletes a field together with these initializers, because they have no side effect:
+
+- a literal, such as `-1` or `'a'`, an enum value or a type;
+- a constant expression, such as `const Duration(seconds: 1)`, and any initializer in an enum or in a class with a `const` constructor;
+- a function that isn't called, such as `print` or `(x) => x`;
+- a collection or record of these, such as `<int>[]`;
+- the initializer of a `late` or static field, which runs only when code reads the field.
+
+A field set to a constant by its name, such as `kDefault`, stays, because ciach can't tell the constant from a getter.

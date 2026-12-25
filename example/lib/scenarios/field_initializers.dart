@@ -1,16 +1,22 @@
 /// Unread fields, whose initializers `--remove` deletes with them.
 library;
 
+// Each initializer is written the way that ciach has to recognize.
+// ignore_for_file: prefer_collection_literals, prefer_const_constructors
+// ignore_for_file: prefer_function_declarations_over_variables
+// ignore_for_file: prefer_inlined_adds, type_annotate_public_apis
+
 import 'dart:async';
 
-import 'field_initializers_prefixed.dart' as prefixed;
+import 'package:sample_pkg/scenarios/field_initializers_prefixed.dart'
+    as prefixed;
 
 enum Mode { light }
 
 class Constant {
   const Constant();
 
-  Constant next() => this;
+  Constant next() => const Constant();
 }
 
 int counter = 0;
