@@ -69,7 +69,7 @@
 - Fix `--remove` breaking the build by deleting a member that a mixin
   application class, such as `class A = B with M implements I;`, needs to
   implement an interface.
-  ([#244](https://github.com/leancodepl/ciach/pull/244))
+  ([#245](https://github.com/leancodepl/ciach/pull/245))
 
 ## 0.8.0
 
