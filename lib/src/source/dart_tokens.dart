@@ -366,20 +366,34 @@ final class _DartGrammar extends GrammarDefinition<List<_Node>> {
             _Nodes([open, ...nodes]),
       );
 
-  /// An annotation. In `@a (int, int) x`, the `(` starts a record type.
-  Parser<_Node> annotation() =>
-      seq4(
-        _token(.symbol, char('@')),
-        ref0(name),
-        seq2(_token(.symbol, char('.')), ref0(name)).star(),
-        [ref0(types), ref2(group, '(', ')')].toChoiceParser().repeat(0, 2),
-      ).map4(
-        (at, name, names, arguments) => _Annotation(at, [
-          name,
-          for (final (dot, name) in names) ...[dot, name],
-          ...arguments,
-        ]),
-      );
+  /// An annotation, such as `@p.A<int>.named(1)`. In `@a (int, int) x`, the `(`
+  /// starts a record type.
+  Parser<_Node> annotation() {
+    Parser<List<_Node>> part(Parser<_Node> node) => seq2(
+      _list(ref0(comment)),
+      node,
+    ).map2((comments, node) => [...comments, node]);
+    final memberName = seq2(
+      part(_token(.symbol, char('.'))),
+      part(ref0(name)),
+    ).map2((dot, name) => [...dot, ...name]);
+    return seq6(
+      _token(.symbol, char('@')),
+      part(ref0(name)),
+      memberName.star(),
+      part(ref0(types)).optional(),
+      memberName.optional(),
+      ref2(group, '(', ')').optional(),
+    ).map6(
+      (at, name, members, types, constructor, arguments) => _Annotation(at, [
+        ...name,
+        ...members.flattened,
+        ...?types,
+        ...?constructor,
+        ?arguments,
+      ]),
+    );
+  }
 
   Parser<Token> symbol() => _token(
     .symbol,

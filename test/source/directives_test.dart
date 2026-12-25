@@ -90,6 +90,8 @@ import "e.dart" as e;
       "export 'a.dart'\n    show A; export 'b.dart';": ['a.dart', 'b.dart'],
       "@Deprecated('Use b.') export 'a.dart';": ['a.dart'],
       "@experimental export 'a.dart';": ['a.dart'],
+      "@A<int>.named() import 'a.dart';": ['a.dart'],
+      "@ p . A /* c */ <int> . named(1) import 'a.dart';": ['a.dart'],
       "export 'a.dart'; // export 'b.dart';": ['a.dart'],
       "#!/usr/bin/env dart\nimport 'a.dart';": ['a.dart'],
       "import /* b */ 'a.dart' /* ; */ show A;": ['a.dart'],

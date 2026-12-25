@@ -48,6 +48,7 @@ void main() {
       'void operator []=(int i, int v) { }',
       'bool operator <(A other) => true;',
       '@C({1}) Map<int, String> g() async { }',
+      '@C (int, int) h() => (1, 2);',
     ];
     final source = 'class A { ${members.join(' ')} }';
     final body = DartTokens.of(source).at(source.indexOf('{'))!;
