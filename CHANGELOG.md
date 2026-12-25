@@ -84,7 +84,7 @@
   ([#246](https://github.com/leancodepl/ciach/pull/246))
 - Fix `--remove` deleting a used operator when an extension declares the same
   operator for the same value.
-  ([#000](https://github.com/leancodepl/ciach/pull/000))
+  ([#249](https://github.com/leancodepl/ciach/pull/249))
 
 ## 0.8.0
 
