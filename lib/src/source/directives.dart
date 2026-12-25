@@ -30,6 +30,23 @@ final class Directive {
     }
   }
 
+  /// The `import` that a `@docImport` stands for, or `null` when it names no
+  /// file. [text] is what follows `@docImport` on its line, which may lack the
+  /// `;`. Offsets index [text].
+  static Directive? ofDocImport(String text) {
+    if (stringLiteralEnd(text, 0) == null) {
+      return null;
+    }
+    final end = _statementEnd(text, 0);
+    return ._(
+      keyword: 'import',
+      body: stripComments(text.substring(0, end?.let((end) => end - 1))),
+      isAnnotated: false,
+      start: 0,
+      end: end ?? text.length,
+    );
+  }
+
   /// The `import` directives of the file with [content].
   static Iterable<Directive> importsIn(String content) =>
       allIn(content).where((directive) => directive.isImport);

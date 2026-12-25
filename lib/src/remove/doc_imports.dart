@@ -36,14 +36,13 @@ final class DocImport {
 
   static DocImport? _parse(RegExpMatch match) {
     final text = match.namedGroup('import')!.trimRight();
-    // The added `;` ends one that its line doesn't end.
-    final source = 'import $text;';
-    return Directive.allIn(source).firstOrNull?.let(
+    return Directive.ofDocImport(text)?.let(
       (directive) => ._(
         directive: directive,
+        // Only the `;` is not in the body.
         isWholeLine:
             match.namedGroup('marker') == '///' &&
-            directive.end == source.length - 1,
+            directive.body.length == text.length - 1,
         start: match.start,
         end: match.end,
       ),
@@ -66,15 +65,17 @@ final class DocImport {
   /// follow another blank one. A `library;` that is left without a doc comment
   /// is also removed.
   String removeFrom(String content) {
-    var before = content.substring(0, start);
-    var after = content.substring(consumeLineEnd(content, end));
-    if (!_docText.hasMatch(after)) {
-      before = before.replaceFirst(_blankDocLineAtEnd, '');
+    final before = content.substring(0, start).split('\n')..removeLast();
+    final after = content.substring(consumeLineEnd(content, end)).split('\n');
+    if ((_docText(after.first) ?? '').isEmpty &&
+        _isBlankDoc(before.lastOrNull)) {
+      before.removeLast();
     }
-    if (!_docLineAtEnd.hasMatch(before)) {
-      after = after.replaceFirst(_blankDocLine, '');
+    if (_docText(before.lastOrNull) == null && _isBlankDoc(after.first)) {
+      after.removeAt(0);
     }
-    final updated = '$before$after';
+    final head = [...before, ''].join('\n');
+    final updated = '$head${after.join('\n')}';
     if (Directive.allIn(updated).firstOrNull
         case Directive(
           keyword: 'library',
@@ -83,8 +84,8 @@ final class DocImport {
           start: final libraryStart,
           end: final libraryEnd,
         )
-        when libraryStart >= before.length &&
-            !_docComment.hasMatch(updated.substring(0, libraryStart))) {
+        when libraryStart >= head.length &&
+            !_hasDocComment(updated.substring(0, libraryStart))) {
       return updated.replaceRange(
         libraryStart,
         consumeLineEnd(updated, libraryEnd),
@@ -100,14 +101,13 @@ final _docImport = RegExp(
   multiLine: true,
 );
 
-final _docComment = RegExp(r'///|/\*\*');
+bool _hasDocComment(String code) =>
+    code.contains('///') || code.contains('/**');
 
-/// A `///` line with text in it, at the start of a text.
-final _docText = RegExp(r'^[ \t]*///[ \t]*\S');
+bool _isBlankDoc(String? line) => _docText(line) == '';
 
-final _blankDocLine = RegExp(r'^[ \t]*///[ \t]*\r?\n');
-
-/// A `///` line at the end of a text.
-final _docLineAtEnd = RegExp(r'(?<=^|\n)[ \t]*///[^\n]*\n$');
-
-final _blankDocLineAtEnd = RegExp(r'(?<=^|\n)[ \t]*///[ \t]*\r?\n$');
+/// The text of a `///` line, or `null` when [line] is not one.
+String? _docText(String? line) => switch (line?.trim()) {
+  final line? when line.startsWith('///') => line.substring(3).trim(),
+  _ => null,
+};
