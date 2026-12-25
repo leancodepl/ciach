@@ -49,6 +49,7 @@ import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
+import 'package:ciach/src/settle/settled.dart';
 import 'package:ciach/src/settle/settler.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
 import 'package:ciach/src/settle/verdict.dart';
@@ -192,11 +193,12 @@ class Ciach {
   /// each package's verdict logged; `null` when none does.
   PublicApi? _exportedApi() {
     final api = PublicApi.scan(
-      options.rootPath,
+      options.globRootPath,
+      scannedPath: options.rootPath,
       exportedPackages: options.exportedPackages,
     );
     for (final MapEntry(key: dir, value: exported) in api.packages.entries) {
-      final name = relativePosix(dir, options.rootPath);
+      final name = relativePosix(dir, options.globRootPath);
       final package = name == '.' ? 'The scanned package' : name;
       _log.config(
         exported
@@ -246,7 +248,7 @@ class Ciach {
     final unresolved = unresolvedPackages([
       ...files,
       if (options.includeGlobs.isEmpty) ...discovered.inDotDirs,
-    ], rootPath);
+    ]);
     if (unresolved.isNotEmpty) {
       throw UnresolvedPackagesException([
         for (final package in unresolved) relativePosix(package, rootPath),
@@ -269,7 +271,7 @@ class Ciach {
     try {
       if (analysisRoot != rootPath) {
         _log.config(
-          'Analyzing within $analysisRoot: references outside the scanned package count.',
+          'Analyzing within $analysisRoot: references outside the scanned path count.',
         );
       }
       final analysisOptions = analysisOptionsWithoutLints(
@@ -309,13 +311,11 @@ class Ciach {
           if (_openFile(client, path, checkEmpty: true)) path,
       };
       _openOtherLibraryFiles(client, files, opened);
-      // The server finds no uses in a file in a dot directory until a request
-      // makes it analyze that file.
-      await mapPooled(
-        discovered.inDotDirs.where(opened.contains).toList(),
-        options.concurrency,
-        (path) => _sources.semanticTokensOf(client, path),
+      final paths = dartFilesUnder(
+        rootPath: rootPath,
+        analysisRoot: analysisRoot,
       );
+      await _analyzeDotDirs(client, paths, opened);
       empty = _emptyFiles();
 
       // Phase 1: collect candidate declarations, concurrently.
@@ -343,10 +343,6 @@ class Ciach {
       _collector.reportSkipped();
       final scannedPaths = files.where(opened.contains).toSet();
       final allCandidates = perFile.flattened.toList();
-      final paths = dartFilesUnder(
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
-      );
       final mixinApplications = MixinApplications(
         client: client,
         sources: _sources,
@@ -378,6 +374,7 @@ class Ciach {
         client,
         fetched.candidates,
         fetched.refsByCandidate,
+        paths: paths,
         analysisRoot: analysisRoot,
       );
       final (:candidates, :refsByCandidate) = _conditionalImports.share(
@@ -407,6 +404,13 @@ class Ciach {
         rootPath: rootPath,
         analysisRoot: analysisRoot,
         dynamicUses: dynamicUses,
+        enumIndexReads: .new(
+          client: client,
+          sources: _sources,
+          analyzedFiles: paths,
+          dynamicUses: dynamicUses,
+          concurrency: options.concurrency,
+        ),
         superclasses: .new(client, mixinApplications),
         probed: fetched.probed,
       );
@@ -495,6 +499,33 @@ class Ciach {
     }.difference(opened)) {
       _openFile(client, path);
     }
+  }
+
+  /// Makes the server analyze the files among [paths] that are in a dot
+  /// directory of the [analysisRoot]. The server finds no uses in such a file
+  /// until a request makes it analyze the file. The uses in an excluded file
+  /// don't count. Under the scanned path, a file that is not among the [opened]
+  /// ones is excluded.
+  Future<void> _analyzeDotDirs(
+    LspClient client,
+    Set<String> paths,
+    Set<String> opened,
+  ) {
+    final isExcluded = excludedBy(options);
+    return mapPooled(
+      paths
+          .where((path) => isInDotDir(relativePosix(path, analysisRoot)))
+          .where(
+            (path) =>
+                opened.contains(path) ||
+                !p.isWithin(options.rootPath, path) &&
+                    !isExcluded(path) &&
+                    _openFile(client, path),
+          )
+          .toList(),
+      options.concurrency,
+      (path) => _sources.semanticTokensOf(client, path),
+    );
   }
 
   /// Opens [path] in the server, noting it in [_directiveOnly] if [checkEmpty]

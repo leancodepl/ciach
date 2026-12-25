@@ -10,15 +10,16 @@ import 'package:collection/collection.dart';
 typedef Translations = ({String dartFile, String arbFile});
 
 /// Returns the [Translations] whose Dart file declares [candidate], or `null`
-/// when there are none. A finding in such a file is report-only, because the
+/// when there are none. The paths in [translations] are relative to
+/// [packagePath]. A finding in such a file is report-only, because the
 /// message is defined in the ARB file. If the message were removed only from
 /// the Dart file, `gen-l10n` would generate it again.
 Translations? translationsOf(
   Candidate candidate,
   List<Translations> translations,
-  String rootPath,
+  String packagePath,
 ) {
-  final path = relativePosix(candidate.path, rootPath);
+  final path = relativePosix(candidate.path, packagePath);
   return translations.firstWhereOrNull((t) => t.dartFile == path);
 }
 

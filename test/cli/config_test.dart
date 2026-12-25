@@ -78,8 +78,9 @@ dart: /sdk/bin/dart
 
       expect(resolved.rootPath, 'packages/app');
       expect(resolved.analysisRootPath, '.');
+      // The globs are held relative to the package root, which is ciach's here.
       expect(resolved.includePublic, isFalse);
-      expect(resolved.exportedPackages, ['packages/shared']);
+      expect(resolved.exportedPackages, ['packages/app/packages/shared']);
       expect(resolved.includeGenerated, isTrue);
       expect(resolved.projectConfig, isFalse);
       expect(resolved.unusedTranslations, isFalse);
@@ -90,18 +91,21 @@ dart: /sdk/bin/dart
       expect(resolved.setExitIfChanged, isTrue);
       expect(resolved.remove, isTrue);
       expect(resolved.force, isTrue);
-      expect(resolved.excludeGlobs, ['test/**', 'tool/**']);
-      expect(resolved.includeGlobs, ['lib/**']);
+      expect(resolved.excludeGlobs, [
+        'packages/app/test/**',
+        'packages/app/tool/**',
+      ]);
+      expect(resolved.includeGlobs, ['packages/app/lib/**']);
       expect(resolved.entryPoints.map((e) => '$e'), [
-        'registerWith in lib/**_plugin.dart',
-        'bootstrap',
-        'Harness.start in test/a.dart or test/b.dart',
-        'declarations annotated with `@Story` from `package:stories` or a subtype of it in lib/stories/**',
+        'registerWith in packages/app/lib/**_plugin.dart',
+        'bootstrap in packages/app/**',
+        'Harness.start in packages/app/test/a.dart or packages/app/test/b.dart',
+        'declarations annotated with `@Story` from `package:stories` or a subtype of it in packages/app/lib/stories/**',
       ]);
       expect(resolved.rangeComments.map((pair) => (pair.start, pair.end)), [
         ('my-tool:off', 'my-tool:on'),
       ]);
-      expect(resolved.additionalGeneratedGlobs, ['lib/l10n/**']);
+      expect(resolved.additionalGeneratedGlobs, ['packages/app/lib/l10n/**']);
       expect(resolved.kinds, <SymbolKind>{.class$, .function});
       expect(resolved.format, 'github');
       expect(resolved.color, isTrue);
@@ -495,7 +499,7 @@ concurrency: 4
       expect(config.settings, isEmpty);
     });
 
-    test('does not look outside the project directory', () {
+    test('does not look above a directory that is in no package', () {
       write('ciach.yaml', 'public: false');
       final nested = Directory(p.join(tempDir.path, 'nested'))..createSync();
 

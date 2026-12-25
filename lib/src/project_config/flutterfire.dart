@@ -1,5 +1,5 @@
-import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/util/files.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:path/path.dart' as p;
 
 /// Returns globs for the Dart files `flutterfire configure` wrote, as the

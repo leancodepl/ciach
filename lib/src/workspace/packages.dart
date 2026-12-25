@@ -30,18 +30,30 @@ PackageTree scanPackageTree(String root, {bool skipUnlistable = false}) {
   );
 }
 
-/// The Dart files under [rootPath] and [analysisRoot]. Each is scanned on its
-/// own, because [rootPath] may be in a directory that a scan of [analysisRoot]
-/// skips, such as `build`. A directory that can't be listed is left out when
-/// only [analysisRoot] holds it.
+/// Scans [rootPath] and [outerRoot], a directory that contains it, as
+/// [scanPackageTree] does. Each is scanned on its own, because [rootPath] may
+/// be in a directory that a scan of [outerRoot] skips, such as `build`. A
+/// directory that can't be listed is left out when only [outerRoot] holds it.
+PackageTree scanNestedTrees({
+  required String rootPath,
+  required String outerRoot,
+}) {
+  final inner = scanPackageTree(rootPath);
+  if (outerRoot == rootPath) {
+    return inner;
+  }
+  final outer = scanPackageTree(outerRoot, skipUnlistable: true);
+  return (
+    dartFiles: {...inner.dartFiles, ...outer.dartFiles},
+    libDirs: {...inner.libDirs, ...outer.libDirs},
+  );
+}
+
+/// The Dart files that [scanNestedTrees] finds.
 Set<String> dartFilesUnder({
   required String rootPath,
   required String analysisRoot,
-}) => {
-  ...scanPackageTree(rootPath).dartFiles,
-  if (analysisRoot != rootPath)
-    ...scanPackageTree(analysisRoot, skipUnlistable: true).dartFiles,
-};
+}) => scanNestedTrees(rootPath: rootPath, outerRoot: analysisRoot).dartFiles;
 
 /// The package config that `dart pub get` writes for the package in [dir].
 File packageConfigFile(String dir) =>
@@ -150,13 +162,17 @@ final class PackageResolver {
 
 /// The directory to count references in when a scan of [rootPath] names no
 /// analysis root: the root of the pub workspace whose members [rootPath] holds
-/// or is part of, or [rootPath] itself. [rootPath] is absolute and normalized.
+/// or is part of, or else the root of the package that [rootPath] is in, or
+/// [rootPath] itself when it is in no package. [rootPath] is absolute and
+/// normalized.
 String defaultAnalysisRoot(String rootPath) {
   final packages = PackageResolver();
+  final package = packages.packageRootOf(rootPath);
   return commonAncestor([
     rootPath,
+    ?package,
     for (final package in {
-      ?packages.packageRootOf(rootPath),
+      ?package,
       for (final file in filesUnder(.new(rootPath)))
         if (p.basename(file) == 'pubspec.yaml') p.dirname(file),
     })
@@ -164,15 +180,12 @@ String defaultAnalysisRoot(String rootPath) {
   ]);
 }
 
-/// The roots of the packages under [root] that hold some of [files] and that
-/// `pub get` hasn't run for, sorted. Files outside any package are ignored.
-List<String> unresolvedPackages(Iterable<String> files, String root) {
+/// The roots of the packages that hold some of [files] and that `pub get`
+/// hasn't run for, sorted. Files outside any package are ignored.
+List<String> unresolvedPackages(Iterable<String> files) {
   final packages = PackageResolver();
   final roots = {
-    for (final file in files)
-      if (packages.packageRootOf(p.dirname(file)) case final package?
-          when p.equals(root, package) || p.isWithin(root, package))
-        package,
+    for (final file in files) ?packages.packageRootOf(p.dirname(file)),
   };
   return roots.whereNot(packages.isResolved).toList()..sort();
 }
@@ -181,16 +194,21 @@ List<String> unresolvedPackages(Iterable<String> files, String root) {
 class UnresolvedPackagesException implements Exception {
   const UnresolvedPackagesException(this.packages);
 
-  /// The paths of the packages, relative to the root and separated by `/`.
-  /// The root itself is `.`.
+  /// The paths of the packages, relative to the scanned root and separated by
+  /// `/`. The scanned root itself is `.`, and a package that the scanned root
+  /// is a directory of is `..`, `../..` and so on.
   final List<String> packages;
 
   String get message {
     final these = pluralWord(packages.length, 'this package', 'these packages');
     final they = pluralWord(packages.length, 'it uses', 'they use');
     final them = pluralWord(packages.length, 'it', 'them');
-    // Excluding the root would leave nothing to scan.
-    final exclude = packages.contains('.')
+    // Excluding the package that the scanned root is in would leave nothing to
+    // scan.
+    final exclude =
+        packages.any(
+          (path) => const {'.', '..'}.contains(path.split('/').first),
+        )
         ? ''
         : '\nTo skip $them instead, use `--exclude`.';
     return '''
