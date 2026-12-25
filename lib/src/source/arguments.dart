@@ -22,13 +22,19 @@ typedef Arguments = ({
 });
 
 extension CallArguments on SourceIndex {
-  /// The arguments of [call], or `null` when they can't be read. Needs the
+  /// The arguments of [call], or `null` when they can't be read. A comment
+  /// between them prevents that, except with [ignoresComments]. Needs the
   /// selection ranges that `ReferenceFetch.fetchArguments` fetches.
-  Arguments? argumentsOf(Location call) {
+  Arguments? argumentsOf(Location call, {bool ignoresComments = false}) {
     final path = SourceIndex.pathOf(call.uri);
     final list = argumentListOf(call);
     final entries = list?.let(
-      (list) => entriesOf(path, list, isParameterList: false),
+      (list) => entriesOf(
+        path,
+        list,
+        isParameterList: false,
+        ignoresComments: ignoresComments,
+      ),
     );
     if (list == null || entries == null) {
       return null;
@@ -56,8 +62,8 @@ extension CallArguments on SourceIndex {
   }
 
   /// The names of the named arguments of [call], or `null` when they can't be
-  /// read. Unlike [argumentsOf], reads them also when a comment or an argument
-  /// without a token, such as `[]`, is in the list. Needs what [argumentsOf]
+  /// read. Unlike [argumentsOf], reads them also when an argument without a token,
+  /// such as `[]`, or a comment is in the list. Needs what [argumentsOf]
   /// needs.
   Set<String>? argumentNamesOf(Location call) {
     final path = SourceIndex.pathOf(call.uri);
