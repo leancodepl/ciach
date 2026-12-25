@@ -96,7 +96,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   for (final path in dartFiles) {
     // In POSIX form so globs behave predictably.
     final relative = relativePosix(path, rootPath);
-    if (_isInDotDir(relative) && !_matchesAny(dotIncludeGlobs, relative)) {
+    if (isInDotDir(relative) && !_matchesAny(dotIncludeGlobs, relative)) {
       if (!_matchesAny(excludeGlobs, relative)) {
         warmOnly.add(path);
       }
@@ -130,7 +130,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
     warmOnly: warmOnly,
     ignored: ignored,
     inDotDirs: warmOnly
-        .where((path) => _isInDotDir(relativePosix(path, rootPath)))
+        .where((path) => isInDotDir(relativePosix(path, rootPath)))
         .toList(),
   );
 }
@@ -150,7 +150,7 @@ List<Glob> _globs(Iterable<String> patterns, p.Context context) => [
 
 /// Whether the file at [relativePath] is in a directory whose name starts with
 /// a dot.
-bool _isInDotDir(String relativePath) =>
+bool isInDotDir(String relativePath) =>
     p.posix.split(p.posix.dirname(relativePath)).any(_isDotDir);
 
 /// Matches a glob that names a directory with a dot, such as `.github/**` or
@@ -255,10 +255,10 @@ Iterable<String> _filesUnder(
         yield p.normalize(entity.absolute.path);
       case Directory():
         final name = p.basename(entity.path);
-        final isInDotDir = inDotDir || _isDotDir(name);
+        final belowDotDir = inDotDir || _isDotDir(name);
         if (!_skippedDirs.contains(name) &&
-            !(isInDotDir && _isWorktree(entity))) {
-          yield* _filesUnder(entity, onUnlistable, inDotDir: isInDotDir);
+            !(belowDotDir && _isWorktree(entity))) {
+          yield* _filesUnder(entity, onUnlistable, inDotDir: belowDotDir);
         }
     }
   }

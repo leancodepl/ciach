@@ -175,6 +175,40 @@ void deadInScript() {}
     },
   );
 
+  test(
+    'the uses in the dot directories of the package count when a directory in it is scanned',
+    () async {
+      write('pkgs/core/.github/scripts/helpers.dart', '''
+void usedInGenerated() {}
+void usedInIgnored() {}
+void deadHelper() {}
+''');
+      write('pkgs/core/.github/scripts/run.g.dart', '''
+import 'package:core/core.dart';
+import 'helpers.dart';
+
+void main() {
+  usedByApp();
+  usedInGenerated();
+}
+''');
+      write('pkgs/core/.github/scripts/ignored.dart', '''
+// ciach:ignore-file
+import 'helpers.dart';
+
+void main() => usedInIgnored();
+''');
+
+      Future<Set<String>> scan(String directory) async => namesOf(
+        await Ciach(.new(rootPath: p.join(corePath, directory))).run(),
+      );
+
+      expect(await scan('lib'), {'deadEverywhere'});
+      expect(await scan('.github'), {'deadHelper'});
+      expect(await scan('.github/scripts'), {'deadHelper'});
+    },
+  );
+
   group('with a git worktree in a dot directory', () {
     const worktree = '.claude/worktrees/fix';
 
