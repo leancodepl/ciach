@@ -4,6 +4,7 @@ import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/conventions/freezed.dart';
 import 'package:ciach/src/fetch/cross_library_refs.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
+import 'package:ciach/src/fetch/enum_index_reads.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/model/finder_options.dart';
@@ -12,6 +13,7 @@ import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/clause_only_types.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/emptied_containers.dart';
+import 'package:ciach/src/settle/enum_index_shifts.dart';
 import 'package:ciach/src/settle/inherited_uses.dart';
 import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/needed_constructors.dart';
@@ -31,6 +33,7 @@ import 'package:ciach/src/settle/whole_types.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
@@ -184,6 +187,16 @@ final class Settler {
       candidates: candidates,
       concurrency: options.concurrency,
     );
+    final enumIndexReads = EnumIndexReads(
+      client: client,
+      sources: _sources,
+      analyzedFiles: dartFilesUnder(
+        rootPath: rootPath,
+        analysisRoot: analysisRoot,
+      ),
+      dynamicUses: dynamicUses,
+      concurrency: options.concurrency,
+    );
     var refs = refsByCandidate;
 
     var crossLib = CrossLibraryReferences.empty;
@@ -216,6 +229,7 @@ final class Settler {
         overrides,
         inheritedUses,
         probedRefs,
+        enumIndexReads,
         scannedPaths,
         rootPath,
         analysisRoot,
@@ -330,6 +344,7 @@ final class Settler {
     OverrideRemovals overrides,
     InheritedUses inheritedUses,
     ProbedReferences probedRefs,
+    EnumIndexReads enumIndexReads,
     Set<String> scannedPaths,
     String rootPath,
     String analysisRoot,
@@ -414,6 +429,18 @@ final class Settler {
       concurrency: options.concurrency,
     );
 
+    final unusedEnums = {
+      for (final (i, candidate) in candidates.indexed)
+        if (statuses[i] == .unused && candidate.symbol.kind == .enum$)
+          if (!candidate.isEnumValue) candidate.key,
+    };
+    final blockedByIndex = await valuesWithReadIndexAfter(
+      reported
+          .map((i) => candidates[i])
+          .whereNot((value) => unusedEnums.contains(value.containerKey)),
+      enumIndexReads,
+    );
+
     final unused = <UnusedDeclaration>[];
     final candidateOf = <UnusedDeclaration, int>{};
     final docOnly = <UnusedDeclaration>[];
@@ -428,6 +455,7 @@ final class Settler {
             overridden: overridden[i],
             safety: safety,
             neededHint: neededConstructors.hintFor(candidate),
+            blockedByIndex: blockedByIndex.contains(candidate),
             deadSpans: deadSpans,
             rootPath: rootPath,
           );
@@ -506,6 +534,7 @@ final class Settler {
     required OverriddenMember? overridden,
     required RemoveSafety safety,
     required String? neededHint,
+    required bool blockedByIndex,
     required DeadSpans deadSpans,
     required String rootPath,
   }) {
@@ -535,11 +564,13 @@ final class Settler {
             groupGuards: !_removableBefore.contains(i),
           ) ||
           neededHint != null ||
+          blockedByIndex ||
           blockedByOverride ||
           blockedByState,
       hint:
           neededHint ??
           _verdict.hintFor(candidate) ??
+          (blockedByIndex ? Verdict.enumIndexHint : null) ??
           (blockedByOverride ? Verdict.overriddenHint : null) ??
           (blockedByState ? Verdict.pairedStateHint : null),
       onlyReferencedFrom: deadSpans.referrersAmong(

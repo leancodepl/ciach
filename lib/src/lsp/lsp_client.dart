@@ -559,6 +559,26 @@ class LspClient {
     return definition?.asLocationList ?? [?definition?.asLocation];
   }
 
+  /// The declaration of the static type of the expression at [position] in
+  /// [uri], via `textDocument/typeDefinition`. Empty when the server doesn't
+  /// find one, as after a call such as `f()`.
+  Future<List<lsp.Location>> typeDefinition(
+    Uri uri,
+    lsp.Position position,
+  ) async {
+    final result = await _guard(
+      lsp.RequestMethod.typeDefinition.value,
+      () => _client.server.textDocument.typeDefinition(
+        .new(
+          textDocument: .new(uri: uri.toString()),
+          position: position,
+        ),
+      ),
+    );
+    final definition = result.asDefinition;
+    return definition?.asLocationList ?? [?definition?.asLocation];
+  }
+
   /// The hover text at [position] in [uri]: the element's signature as the
   /// analyzer resolved it, then its docs. `null` when there is none.
   Future<String?> hover(Uri uri, lsp.Position position) async {
