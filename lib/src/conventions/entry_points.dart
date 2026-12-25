@@ -116,7 +116,6 @@ sealed class EntryPoint {
     String annotation, {
     required String package,
     List<String> files = const [],
-    String reason = _configReason,
   }) {
     if (annotation.startsWith('@')) {
       throw FormatException(
@@ -138,7 +137,7 @@ sealed class EntryPoint {
       packages: {package},
       matchesClass: true,
       files: files,
-      reason: reason,
+      reason: _configReason,
     );
   }
 
