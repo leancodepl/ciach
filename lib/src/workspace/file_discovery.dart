@@ -13,7 +13,6 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:ciach/src/model/finder_options.dart';
-import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:glob/glob.dart';

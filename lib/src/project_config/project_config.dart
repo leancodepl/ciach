@@ -14,6 +14,7 @@ import 'package:ciach/src/project_config/flutterfire.dart';
 import 'package:ciach/src/project_config/pigeon.dart';
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/project_config/serverpod.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;

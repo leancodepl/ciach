@@ -61,9 +61,6 @@ Iterable<EntryPoint> configRule(
   }
 }
 
-String escapeGlob(String literal) =>
-    literal.replaceAllMapped(RegExp(r'[*?\[\]{},\\]'), (m) => '\\${m[0]}');
-
 /// Returns the directories of the packages in [tree], which was scanned from
 /// [rootPath], as POSIX paths that are relative to [rootPath]. The first one
 /// is `''`, which stands for [rootPath] itself. It is followed by every nested

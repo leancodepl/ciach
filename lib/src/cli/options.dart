@@ -3,7 +3,6 @@ import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/ci.dart';
 import 'package:ciach/src/cli/config.dart';
 import 'package:ciach/src/cli/option_values.dart';
-import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:config/config.dart';
