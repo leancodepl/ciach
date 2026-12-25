@@ -55,6 +55,9 @@
 - Fix `--remove` deleting used code in a package that was scanned before at
   another path, such as another git worktree.
   ([#238](https://github.com/leancodepl/ciach/pull/238))
+- Fix `--remove` breaking the build by deleting a deferred import whose prefix
+  the remaining code uses to call `loadLibrary()`.
+  ([#240](https://github.com/leancodepl/ciach/pull/240))
 - Fix `--remove` deleting unused fields of FFI structs, which changed the memory
   layout that native code expects.
   ([#241](https://github.com/leancodepl/ciach/pull/241))

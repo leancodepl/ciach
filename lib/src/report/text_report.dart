@@ -133,10 +133,13 @@ String removalReport(
       style.caution(
         'Kept ${plural(kept.length, 'empty file', 'empty files')} because code outside the scanned package imports or exports ${pluralWord(kept.length, 'it', 'them')}:',
       ),
-      for (final (:filePath, :namedIn) in kept) ...[
-        '  $filePath',
-        for (final path in namedIn) '    $path',
-      ],
+      ..._keptFiles(kept),
+    ],
+    if (removal.deferredFiles case final kept when kept.isNotEmpty) ...[
+      style.caution(
+        'Kept ${plural(kept.length, 'empty file', 'empty files')} because deferred imports name ${pluralWord(kept.length, 'it', 'them')}. To delete ${pluralWord(kept.length, 'it', 'them')}, remove those imports and all uses of their prefixes, such as `loadLibrary()`:',
+      ),
+      ..._keptFiles(kept),
     ],
     if (emptied.isNotEmpty) ...[
       style.caution(
@@ -153,6 +156,14 @@ String removalReport(
     for (final note in notes) '${style.heading('Note:')} $note',
   ].join('\n');
 }
+
+/// Each of the [kept] files, followed by the files that name it.
+Iterable<String> _keptFiles(List<KeptFile> kept) => [
+  for (final (:filePath, :namedIn) in kept) ...[
+    '  $filePath',
+    for (final path in namedIn) '    $path',
+  ],
+];
 
 /// A section heading.
 void _writeHeading(

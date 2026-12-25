@@ -15,9 +15,10 @@ library;
 /// `/`-paths.
 typedef DeletedFile = ({String filePath, List<String> unlinkedFrom});
 
-/// An empty file that `--remove` kept because the files in `namedIn`, outside
-/// the scanned package, have a directive that names it. `filePath` is relative
-/// to the root, `namedIn` to the analysis root, both with `/`.
+/// An empty file that `--remove` kept because the files in `namedIn` have a
+/// directive that names it. `filePath` is relative to the root. A file in
+/// `namedIn` is relative to the root when it is in the scanned package, and to
+/// the analysis root otherwise. Both have `/` separators.
 typedef KeptFile = ({String filePath, List<String> namedIn});
 
 /// A `//` comment that `--remove` kept although it sat directly above removed
@@ -31,6 +32,7 @@ class RemovalResult {
     required this.filesChanged,
     required this.deletedFiles,
     this.keptFiles = const [],
+    this.deferredFiles = const [],
     this.leftComments = const [],
   });
 
@@ -41,6 +43,9 @@ class RemovalResult {
 
   /// The empty files that a file outside the scanned package names.
   final List<KeptFile> keptFiles;
+
+  /// The empty files that a deferred import in the scanned package names.
+  final List<KeptFile> deferredFiles;
 
   /// The `//` comments kept directly above removed code, which may have been
   /// about it. Sorted by file, then line.

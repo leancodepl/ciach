@@ -372,6 +372,24 @@ Kept 1 empty file because code outside the scanned package imports or exports it
     pkgs/web/lib/web.dart''');
     });
 
+    test('lists the empty files that a deferred import names', () {
+      final text = removalReport(
+        const .new(
+          filesChanged: 1,
+          deletedFiles: [],
+          deferredFiles: [
+            (filePath: 'lib/dead.dart', namedIn: ['bin/main.dart']),
+          ],
+        ),
+        removed: 1,
+      );
+      expect(text, '''
+Removed 1 unused declaration from 1 file. Run `dart format` to tidy up spacing.
+Kept 1 empty file because deferred imports name it. To delete it, remove those imports and all uses of their prefixes, such as `loadLibrary()`:
+  lib/dead.dart
+    bin/main.dart''');
+    });
+
     test('lists the empty declarations it kept', () {
       final text = removalReport(
         const .new(filesChanged: 2, deletedFiles: []),
