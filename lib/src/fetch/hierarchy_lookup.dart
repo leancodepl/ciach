@@ -25,6 +25,15 @@ final class MemberName {
   final String name;
   final bool _isUnaryOperator;
 
+  @override
+  bool operator ==(Object other) =>
+      other is MemberName &&
+      other.name == name &&
+      other._isUnaryOperator == _isUnaryOperator;
+
+  @override
+  int get hashCode => Object.hash(name, _isUnaryOperator);
+
   /// Returns the members with this name that [type] declares among the
   /// [symbols] of its file.
   Iterable<Location> declaredBy(Location type, List<DocumentSymbol> symbols) =>
@@ -32,9 +41,7 @@ final class MemberName {
         type,
         symbols,
         (member) =>
-            member.kind != .constructor &&
-            member.name == name &&
-            member.isUnaryOperator == _isUnaryOperator,
+            member.kind != .constructor && MemberName.of(member) == this,
       );
 }
 
