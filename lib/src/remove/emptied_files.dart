@@ -18,9 +18,8 @@ final _log = Logger('ciach.remover');
 /// directives, dropping the directives naming them under [rootPath]. Keeps one
 /// that `export`s, owns a `part`, sits in a conditional import, or is named by
 /// a directive whose annotations would be lost or by a `@docImport` that is not
-/// the whole of a `///` line. Also keeps one that a deferred
-/// import names, because `prefix.loadLibrary()` needs that import; `deferred`
-/// lists it.
+/// the whole of a `///` line. Also keeps one that a deferred import names,
+/// because `prefix.loadLibrary()` needs that import; `deferred` lists it.
 ///
 /// `--remove` changes only the scanned package, so a file stays when one
 /// outside [rootPath] but under [analysisRootPath] names it; `kept` lists it.
@@ -83,8 +82,9 @@ deleteEmptiedFiles(
   );
 }
 
-/// Deletes the emptied file at [path], dropping the directives naming it and
-/// queueing their files in [pending]. `null` when a directive blocks that.
+/// Deletes the emptied file at [path], dropping the directives and doc imports
+/// that name it, and queueing the files of the directives in [pending]. `null`
+/// when a directive or doc import blocks that.
 DeletedFile? _deleteUnlessBlocked(
   _Package package,
   String path,
@@ -99,8 +99,8 @@ DeletedFile? _deleteUnlessBlocked(
     package.drop(importer, directives);
     pending.add(importer);
   }
-  final docImporters = package.dropDocImportsOf(path);
   package.delete(path);
+  final docImporters = package.dropDocImportsOf(path);
   pending.remove(path);
   final file = (
     filePath: relativePosix(path, root),
@@ -152,8 +152,8 @@ final class _Package {
   /// Whether [isDirectiveOnly] holds for the file at [path].
   bool isEmptied(String path) => content(path)?.let(isDirectiveOnly) ?? false;
 
-  /// The files outside the package with a directive that names [target],
-  /// sorted.
+  /// The files outside the package with a directive or doc import that names
+  /// [target], sorted.
   List<String> outsideFilesNaming(String target) => _outsideFiles
       .where(
         (path) => directives(path)
@@ -173,8 +173,8 @@ final class _Package {
       )
       .sorted();
 
-  /// The directives that name [target], by file, or `null` when one can't be
-  /// dropped.
+  /// The directives that name [target], by file, or `null` when one of them, or a
+  /// doc import of [target], can't be dropped.
   Map<String, List<Directive>>? linksTo(String target) {
     final links = <String, List<Directive>>{};
     for (final path in _files) {
@@ -277,7 +277,7 @@ final class _Package {
       final dropped = _docImports[path].reversed.where(
         (docImport) => _link(docImport.directive, path, target) != .none,
       );
-      if (path != target && dropped.isNotEmpty) {
+      if (dropped.isNotEmpty) {
         _write(
           path,
           dropped.fold(content(path)!, (text, d) => d.removeFrom(text)),

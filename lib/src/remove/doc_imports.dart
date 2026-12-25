@@ -61,33 +61,37 @@ final class DocImport {
 
   final int end;
 
-  /// Removes its line from [content], with a blank `///` line that would be
-  /// left next to it at an edge of the comment or next to another blank one.
-  /// Also removes a `library;` that only had this comment.
+  /// Returns [content] without the line of this doc import. A blank `///` line
+  /// next to it is removed too when it would start or end the comment, or
+  /// follow another blank one. A `library;` that is left without a doc comment
+  /// is also removed.
   String removeFrom(String content) {
     var before = content.substring(0, start);
     var after = content.substring(consumeLineEnd(content, end));
-    if (!_docLine.hasMatch(after) || _blankDocLine.hasMatch(after)) {
+    if (!_docText.hasMatch(after)) {
       before = before.replaceFirst(_blankDocLineAtEnd, '');
     }
     if (!_docLineAtEnd.hasMatch(before)) {
       after = after.replaceFirst(_blankDocLine, '');
     }
     final updated = '$before$after';
-    final library = Directive.allIn(updated).firstOrNull;
-    if (library == null ||
-        library.keyword != 'library' ||
-        library.isAnnotated ||
-        library.body.trim().isNotEmpty ||
-        library.start < before.length ||
-        _docComment.hasMatch(updated.substring(0, library.start))) {
-      return updated;
+    if (Directive.allIn(updated).firstOrNull
+        case Directive(
+          keyword: 'library',
+          body: '',
+          isAnnotated: false,
+          start: final libraryStart,
+          end: final libraryEnd,
+        )
+        when libraryStart >= before.length &&
+            !_docComment.hasMatch(updated.substring(0, libraryStart))) {
+      return updated.replaceRange(
+        libraryStart,
+        consumeLineEnd(updated, libraryEnd),
+        '',
+      );
     }
-    return updated.replaceRange(
-      library.start,
-      consumeLineEnd(updated, library.end),
-      '',
-    );
+    return updated;
   }
 }
 
@@ -98,8 +102,8 @@ final _docImport = RegExp(
 
 final _docComment = RegExp(r'///|/\*\*');
 
-/// A `///` line at the start of a text.
-final _docLine = RegExp(r'^[ \t]*///');
+/// A `///` line with text in it, at the start of a text.
+final _docText = RegExp(r'^[ \t]*///[ \t]*\S');
 
 final _blankDocLine = RegExp(r'^[ \t]*///[ \t]*\r?\n');
 
