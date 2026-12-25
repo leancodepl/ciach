@@ -8,6 +8,7 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/removed_declarators.dart';
+import 'package:ciach/src/settle/report_only.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/side_effects.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -68,12 +69,6 @@ final class InitializerEffects {
         ))
           finding,
     };
-    return [
-      for (final finding in unused)
-        if (kept.contains(finding))
-          finding.copyWith(removalBlocked: true, hint: Verdict.sideEffectHint)
-        else
-          finding,
-    ];
+    return unused.reportOnlyWhere(kept.contains, hint: Verdict.sideEffectHint);
   }
 }
