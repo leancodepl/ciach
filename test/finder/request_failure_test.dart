@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/verdict.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -44,10 +45,12 @@ environment:
 
   // The real language server, except that requests of [method] at line 1, or
   // at the zero-based [failingLines], fail like the Dart server's do (or, with
-  // [die], the server exits).
+  // [die], the server exits). With [failingFile], they fail for that file
+  // instead.
   String proxyDart({
     bool die = false,
     Set<int> failingLines = const {0},
+    String? failingFile,
     String method = 'textDocument/references',
   }) {
     final proxy = File(p.join(tmp.path, 'proxy.dart'))
@@ -94,7 +97,7 @@ Future<void> main(List<String> args) async {
     final params = message['params'];
     if (message['method'] == '$method' &&
         params is Map &&
-        const $failingLines.contains((params['position'] as Map)['line'])) {
+        ${failingFile?.let((file) => "((params['textDocument'] as Map)['uri'] as String).endsWith('/$file')") ?? "const $failingLines.contains((params['position'] as Map)['line'])"}) {
       if (die) {
         stderr.writeln('Injected crash');
         exit(3);
@@ -385,6 +388,26 @@ void main() => Counter();
 
       expect(result.problems.single.name, 'Counter.new');
       expect(result.unused.map((d) => d.qualifiedName), ['Counter.reset']);
+    },
+  );
+
+  test(
+    'keeps the optional parameters of a function that a file without tokens calls',
+    () async {
+      write('a.dart', 'void f({int passed = 1}) => print(passed);\n');
+      write('b.dart', "import 'a.dart';\nvoid main() => f(passed: 2);\n");
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(
+            method: 'textDocument/semanticTokens/full',
+            failingFile: 'b.dart',
+          ),
+        ),
+      ).run();
+
+      expect(result.unused, isEmpty);
     },
   );
 
