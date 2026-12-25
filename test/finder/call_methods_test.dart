@@ -194,6 +194,37 @@ void main() {
   );
 
   test(
+    'keeps the `call` methods that a mixin application class inherits together',
+    () async {
+      final root = writeTempPackage('mixins', {
+        'bin/main.dart': '''
+abstract class Interface {
+  int call(int x);
+}
+
+mixin Mixin {
+  int call(int x) => x;
+}
+
+class Base {}
+
+class Application = Base with Mixin implements Interface;
+
+void main() {
+  print(Application()(1));
+  final Interface interface = Application();
+  print(interface);
+}
+''',
+      });
+
+      final result = await Ciach(.new(rootPath: root.path)).run();
+
+      expect(result.unused.map((d) => d.qualifiedName), isEmpty);
+    },
+  );
+
+  test(
     'keeps every `call` method when an error may be a use of any of them',
     () async {
       final root = writeTempPackage('unknown', {

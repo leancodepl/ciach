@@ -207,6 +207,10 @@ library;
 ''',
       ),
       (
+        'has a comment in place of the `;`',
+        "/// @docImport 'dead.dart' // Text.\n",
+      ),
+      (
         'has a condition',
         "/// @docImport 'a.dart' if (dart.library.io) 'dead.dart';\n",
       ),
