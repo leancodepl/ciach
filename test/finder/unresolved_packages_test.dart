@@ -123,6 +123,38 @@ void main() {
       );
     });
 
+    test('throws for a package in a dot directory', () {
+      write(
+        'packages/ds/.dart_tool/package_config.json',
+        packageConfig({'ds': '.'}),
+      );
+      write('.github/tool/pubspec.yaml', 'name: tool\n');
+      write('.github/tool/bin/tool.dart', 'void main() {}\n');
+
+      expect(
+        Ciach(.new(rootPath: root.path)).run(),
+        throwsA(
+          isA<UnresolvedPackagesException>().having(
+            (e) => e.packages,
+            'packages',
+            ['.github/tool'],
+          ),
+        ),
+      );
+    });
+
+    test('runs when include globs leave the unresolved packages out', () {
+      write('.github/tool/pubspec.yaml', 'name: tool\n');
+      write('.github/tool/bin/tool.dart', 'void main() {}\n');
+
+      expect(
+        Ciach(.new(rootPath: root.path, includeGlobs: ['lib/**'])).run(),
+        completion(
+          isA<FinderResult>().having((r) => r.filesScanned, 'filesScanned', 1),
+        ),
+      );
+    });
+
     test('runs when the unresolved package is excluded', () {
       expect(
         Ciach(

@@ -238,8 +238,12 @@ class Ciach {
     }
 
     // Stop before analysis if a package hasn't had `pub get`: its imports
-    // wouldn't resolve, so code it uses would be reported as unused.
-    final unresolved = unresolvedPackages(files, rootPath);
+    // wouldn't resolve, so code it uses would be reported as unused. A scan
+    // that include globs limit doesn't need the packages that they leave out.
+    final unresolved = unresolvedPackages([
+      ...files,
+      if (options.includeGlobs.isEmpty) ...discovered.inDotDirs,
+    ], rootPath);
     if (unresolved.isNotEmpty) {
       throw UnresolvedPackagesException([
         for (final package in unresolved) relativePosix(package, rootPath),
@@ -286,8 +290,9 @@ class Ciach {
       await client.waitForAnalysisComplete();
 
       // Phase 0: open every file first, so the server analyzes them in one
-      // pass and keeps them resident. Generated files are opened so references
-      // into them resolve, but no candidates are collected from them.
+      // pass and keeps them resident. Generated files and files in dot
+      // directories are opened so that uses in them count, but no candidates
+      // are collected from them.
       _log.info(
         'Opening ${plural(files.length + discovered.warmOnly.length, 'file', 'files')}…',
       );
@@ -298,6 +303,13 @@ class Ciach {
           if (_openFile(client, path, checkEmpty: true)) path,
       };
       _openOtherLibraryFiles(client, files, opened);
+      // The server finds no uses in a file in a dot directory until a request
+      // makes it analyze that file.
+      await mapPooled(
+        discovered.inDotDirs.where(opened.contains).toList(),
+        options.concurrency,
+        (path) => _sources.semanticTokensOf(client, path),
+      );
       empty = _emptyFiles();
 
       // Phase 1: collect candidate declarations, concurrently.

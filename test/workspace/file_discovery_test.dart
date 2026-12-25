@@ -208,6 +208,91 @@ class DefaultFirebaseOptions {}
     expect(result.warmOnly, isEmpty);
   });
 
+  group('in a directory whose name starts with a dot', () {
+    const worktree = '.claude/worktrees/fix';
+
+    setUp(() {
+      write('lib/a.dart', 'class A {}');
+      write('.github/scripts/check.dart', 'void main() {}');
+      write('$worktree/.git', 'gitdir: ../../../.git/worktrees/fix');
+      write('$worktree/lib/a.dart', 'class A {}');
+    });
+
+    test('a file is opened but not scanned, and a worktree is skipped', () {
+      final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
+
+      expect(rel(result.candidates), {'lib/a.dart'});
+      expect(rel(result.warmOnly), {'.github/scripts/check.dart'});
+      expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
+    });
+
+    test('a generated file is opened when an include glob names it', () {
+      write('.github/scripts/check.g.dart', '');
+
+      final result = discoverDartFilesSplit(
+        .new(rootPath: tempDir.path, includeGlobs: ['.github/**']),
+      );
+
+      expect(rel(result.inDotDirs), {'.github/scripts/check.g.dart'});
+    });
+
+    test('a submodule is opened', () {
+      write(
+        '.github/worktrees/sub/.git',
+        'gitdir: ../../../.git/modules/.github/worktrees/sub',
+      );
+      write('.github/worktrees/sub/tool.dart', 'void main() {}');
+
+      final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
+
+      expect(
+        rel(result.inDotDirs),
+        contains('.github/worktrees/sub/tool.dart'),
+      );
+    });
+
+    for (final pattern in [
+      '.github/**',
+      '{lib,.github}/**',
+      '{lib/**,.github/**}',
+    ]) {
+      test('the include glob `$pattern` scans a file', () {
+        final result = discoverDartFilesSplit(
+          .new(rootPath: tempDir.path, includeGlobs: [pattern]),
+        );
+
+        expect(rel(result.candidates), contains('.github/scripts/check.dart'));
+        expect(result.inDotDirs, isEmpty);
+      });
+    }
+
+    for (final pattern in ['**', '**/*{.g,.dart}', '**/scripts/**']) {
+      test('the include glob `$pattern` does not scan a file', () {
+        final result = discoverDartFilesSplit(
+          .new(rootPath: tempDir.path, includeGlobs: [pattern]),
+        );
+
+        expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
+      });
+    }
+
+    test('an excluded file is not opened', () {
+      final result = discoverDartFilesSplit(
+        .new(rootPath: tempDir.path, excludeGlobs: ['.github/**']),
+      );
+
+      expect(result.warmOnly, isEmpty);
+    });
+
+    test('a worktree is scanned when it is the root', () {
+      final result = discoverDartFilesSplit(
+        .new(rootPath: p.join(tempDir.path, worktree)),
+      );
+
+      expect(rel(result.candidates), {'$worktree/lib/a.dart'});
+    });
+  });
+
   group('isGeneratedBanner', () {
     test('recognizes how each generator words it', () {
       for (final banner in [

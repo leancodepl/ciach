@@ -43,6 +43,9 @@
 - Fix `--remove` deleting a class that only a redirecting factory in another
   file, such as `factory Shape() = Circle;`, uses.
   ([#234](https://github.com/leancodepl/ciach/pull/234))
+- Stop reporting code in directories whose name starts with a dot, such as
+  `.github`, and skip the git worktrees in them.
+  ([#235](https://github.com/leancodepl/ciach/pull/235))
 
 ## 0.8.0
 
