@@ -104,6 +104,14 @@
 - `// ciach:ignore` and `// ciach:ignore-start` keep a parameter that they mark,
   instead of warning that they keep no declaration.
   ([#254](https://github.com/leancodepl/ciach/pull/254))
+- Fix a scan of a directory in a package, such as `ciach lib`, reporting, and
+  `--remove` deleting, code that the rest of the package uses. Such a scan now
+  also needs `dart pub get`.
+  ([#255](https://github.com/leancodepl/ciach/pull/255))
+- With `--analysis-root`, or in a pub workspace, ciach now counts the uses in
+  every directory such as `.github` under the analysis root. It used to report
+  code that only a script in such a directory uses.
+  ([#255](https://github.com/leancodepl/ciach/pull/255))
 
 ## 0.8.0
 

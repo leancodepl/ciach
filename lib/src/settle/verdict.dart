@@ -241,7 +241,7 @@ final class Verdict {
   }
 
   Translations? _translations(Candidate candidate) =>
-      translationsOf(candidate, options.translations, options.rootPath);
+      translationsOf(candidate, options.translations, options.globRootPath);
 
   /// See [StructuralChecks.isDeclaredInTypeHeader].
   bool _isHeaderDeclaration(Candidate candidate) =>
