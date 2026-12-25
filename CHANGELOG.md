@@ -92,6 +92,9 @@
 - Fix the scan never finishing when an unnamed extension on a type such as
   `Object` or `Iterable` declares an operator or a `call` method.
   ([#250](https://github.com/leancodepl/ciach/pull/250))
+- Fix `--also overrides --remove` breaking the build by deleting an override of
+  a member that stays.
+  ([#251](https://github.com/leancodepl/ciach/pull/251))
 
 ## 0.8.0
 
