@@ -77,10 +77,6 @@
 - `--remove` now also deletes an unused parameter when a call that passes it is
   inside a string, such as `'${greet('Ann', 1)}'`.
   ([#248](https://github.com/leancodepl/ciach/pull/248))
-- **Breaking:** Remove the `reason` parameter of
-  `EntryPoint.annotationFromConfig`. Code that passes it can call
-  `EntryPoint.annotationNamed` with `matchesClass: true` instead.
-  ([#248](https://github.com/leancodepl/ciach/pull/248))
 - Fix `--remove` changing the `index` of the enum values after a removed one,
   when code reads it.
   ([#244](https://github.com/leancodepl/ciach/pull/244))
