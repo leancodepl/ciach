@@ -92,6 +92,12 @@ Future<Set<Location>?> _membersOf(
     range: candidate.symbol.selectionRange,
   );
   final members = {start};
+  // A member of an extension overrides nothing. For an unnamed extension, the
+  // lookup would return the hierarchy of the extended type, which can hold
+  // every class.
+  if (candidate.isInExtension) {
+    return members;
+  }
   final pending = [start];
   while (pending.isNotEmpty) {
     final member = pending.removeLast();
