@@ -67,6 +67,10 @@
 - Fix `--remove` deleting an interface or mixin that connects a class to a
   supertype that is still used, as `Mid` does in `class Mid implements Base {}`.
   ([#243](https://github.com/leancodepl/ciach/pull/243))
+- Fix `--remove` breaking the build by deleting a member that a mixin
+  application class, such as `class A = B with M implements I;`, needs to
+  implement an interface.
+  ([#245](https://github.com/leancodepl/ciach/pull/245))
 - Fix `--remove` deleting a `call` method that code uses through an override, or
   only on the result of another call, as in `a(1)(2)`.
   ([#247](https://github.com/leancodepl/ciach/pull/247))
@@ -82,6 +86,15 @@
 - `--remove` now also deletes an unused parameter whose argument is an enum
   value, a type, a function or a collection of constants.
   ([#246](https://github.com/leancodepl/ciach/pull/246))
+- Fix `--remove` deleting a used operator when an extension declares the same
+  operator for the same value.
+  ([#249](https://github.com/leancodepl/ciach/pull/249))
+- Fix the scan never finishing when an unnamed extension on a type such as
+  `Object` or `Iterable` declares an operator or a `call` method.
+  ([#250](https://github.com/leancodepl/ciach/pull/250))
+- Fix `--also overrides --remove` breaking the build by deleting an override of
+  a member that stays.
+  ([#251](https://github.com/leancodepl/ciach/pull/251))
 - A scan of a directory in a package, such as `ciach lib`, now takes the rest
   of the package into account. It used to report code that `bin/` uses, or
   that `pubspec.yaml` names as a plugin class, and `--remove` deleted it. The

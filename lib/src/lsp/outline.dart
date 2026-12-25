@@ -98,9 +98,10 @@ final class OutlineElement {
 
   /// Whether this is an unnamed extension. The server names it after its
   /// `on` type, dropping type parameters: `extension<T> on List<T>` becomes
-  /// `extension on List<T>`.
+  /// `extension on List<T>`. In Dart 3.10 the name is `<unnamed extension>`.
   bool get isUnnamedExtension =>
-      kind == .extension && name.startsWith('extension on ');
+      kind == .extension &&
+      (name.startsWith('extension on ') || name == '<unnamed extension>');
 
   /// Whether this declares something. The server also lists `test(...)` and
   /// `group(...)` calls, and calls to functions annotated `@isTest` or
