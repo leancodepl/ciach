@@ -87,7 +87,7 @@
   ([#000](https://github.com/leancodepl/ciach/pull/000))
 - Fix the scan never finishing when an unnamed extension on a type such as
   `Object` or `Iterable` declares an operator or a `call` method.
-  ([#13](https://github.com/leancodepl/ciach/pull/13))
+  ([#250](https://github.com/leancodepl/ciach/pull/250))
 
 ## 0.8.0
 
@@ -499,10 +499,10 @@
   with `--report-tojson`. ([#17](https://github.com/leancodepl/ciach/pull/17))
 - Add `--generated-suffix` (repeatable) to treat extra filename suffixes as
   generated, on top of the built-in set (`*.g.dart`, `*.freezed.dart`, …).
-  ([#13](https://github.com/leancodepl/ciach/pull/13))
+  ([#250](https://github.com/leancodepl/ciach/pull/250))
 - Open generated files during analysis so a declaration referenced only from
   generated code is no longer misreported as unused.
-  ([#13](https://github.com/leancodepl/ciach/pull/13))
+  ([#250](https://github.com/leancodepl/ciach/pull/250))
 - Fix `--remove` corrupting compact single-line enums (`enum E { a, b, c }`)
   when removing one or more values.
   ([#11](https://github.com/leancodepl/ciach/pull/11))
