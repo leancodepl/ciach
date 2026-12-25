@@ -18,6 +18,7 @@ import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/parameters.dart';
+import 'package:ciach/src/source/side_effects.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
@@ -110,7 +111,7 @@ final class ParameterRemoval {
   /// `--remove` deletes. A parameter that a call outside [scannedPaths]
   /// passes stays, and so does one that the doc comment links to, such as
   /// `[level]`, that a subclass passes on as `super.x`, or whose argument at
-  /// some call isn't a literal, a parameter or a constant expression.
+  /// some call may have a side effect.
   Map<SemanticToken, ParameterCut> cutsOf(
     UnreadParameters function,
     String rootPath,
@@ -255,74 +256,13 @@ final class ParameterRemoval {
         (first) => _sources.parameterListOf(owner.path, owner.outline, first),
       );
 
-  /// Whether the value of [argument] in [path] can't have a side effect: it
-  /// is a literal, such as `1`, `-1`, `'a'`, `true` or `null`, a parameter,
-  /// or a constant expression, such as `const Duration(seconds: 1)`.
+  /// Whether the value of [argument] in [path] certainly has no side effect.
   bool _hasNoSideEffect(String path, Range argument) {
-    final label = _sources.labelOf(path, argument);
-    final tokens = _sources
-        .semanticTokens(path)
-        ?.between(argument.start, argument.end)
-        .skip(label == null ? 0 : 1)
-        .toList();
-    final value = tokens?.firstOrNull;
-    final valueStart = value?.start.let(
-      (start) => _sources.offsetOf(path, start),
-    );
-    final from = _sources.offsetOf(
-      path,
-      label?.let((label) => .new(line: label.line, character: label.end)) ??
-          argument.start,
-    );
-    if (value == null || valueStart == null || from == null) {
-      return false;
-    }
-    // Only the `:` of a named argument, and the `-` of a negative number,
-    // such as `-1`, stand before the value's first token.
-    final colon = label == null ? '' : ':';
-    final before = _sources
-        .content(path)
-        .substring(from, valueStart)
-        .split('')
-        .where((char) => char.trim().isNotEmpty)
-        .join();
-    if (before != colon && !(before == '$colon-' && value.type == 'number')) {
-      return false;
-    }
-    return switch (value) {
-      SemanticToken(isKeyword: true, text: 'const') => _isConstantExpression(
-        path,
-        value,
-        argument.end,
-      ),
-      _ =>
-        tokens!.length == 1 &&
-            Position(line: value.line, character: value.end) == argument.end &&
-            _isLiteralOrParameter(value),
-    };
+    final value = _sources
+        .labelOf(path, argument)
+        ?.let((label) => _sources.valueAfter(path, label, ':', argument.end));
+    return _sources.hasNoSideEffect(path, value ?? argument);
   }
-
-  /// Whether the `const` at [keyword] in [path] starts a constant creation or
-  /// literal that ends at [end], as `const Duration(seconds: 1)` does. The
-  /// call in `const Logger().next()` starts at the `const` too, so only the
-  /// smallest node that holds more than the keyword counts.
-  bool _isConstantExpression(String path, SemanticToken keyword, Position end) {
-    final keywordEnd = Position(line: keyword.line, character: keyword.end);
-    var node = _sources.selectionRangeAt(path, keyword.start);
-    while (node != null && node.range.end == keywordEnd) {
-      node = node.parent;
-    }
-    return node != null &&
-        node.range.start == keyword.start &&
-        node.range.end == end;
-  }
-
-  static bool _isLiteralOrParameter(SemanticToken token) => switch (token) {
-    SemanticToken(type: 'number' || 'string' || 'boolean') ||
-    SemanticToken(isKeyword: true, text: 'null') => true,
-    SemanticToken(type: 'parameter', :final modifiers) => modifiers.isEmpty,
-    _ => false,
-  };
 
   CoupledRemoval _argumentRemoval(
     Arguments call,

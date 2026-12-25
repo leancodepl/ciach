@@ -1,4 +1,5 @@
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/fetch/hierarchy_lookup.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
@@ -6,23 +7,25 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
-import 'package:ciach/src/source/ignore_markers.dart';
+import 'package:ciach/src/settle/kept_overrides.dart';
+import 'package:ciach/src/source/declarator_cuts.dart';
+import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
-import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show Location, Position, SelectionRange, SymbolKind;
 
 final _log = Logger('ciach.finder');
 
-/// The overrides of a dead member: spans to delete with it, or `blocked` when
-/// one of them has to stay.
+/// The overrides of a dead member that `--remove` could delete with it, and
+/// whether the member is `blocked` because another override has to stay.
 typedef OverriddenMember = ({List<CoupledRemoval> removals, bool blocked});
 
 /// Couples a dead member's overrides to its removal.
@@ -39,8 +42,10 @@ final class OverrideRemovals {
     this._sources, {
     required Set<String> scannedPaths,
     required String rootPath,
+    required bool skipOverrides,
   }) : _scannedPaths = scannedPaths,
-       _rootPath = rootPath;
+       _rootPath = rootPath,
+       _skipOverrides = skipOverrides;
 
   final LspClient _client;
 
@@ -51,13 +56,18 @@ final class OverrideRemovals {
 
   final String _rootPath;
 
-  /// The `// ciach:` markers of each file an override lives in.
-  late final _markers = CachedMap<String, IgnoreMarkers>(
-    (path) => .parse(_sources.content(path)),
-  );
+  final _packages = PackageResolver();
+
+  /// Whether overrides are never findings of their own.
+  final bool _skipOverrides;
+
+  late final _hierarchies = HierarchyLookup(_client);
 
   static const _unlistedOverrides =
       'Could not find overrides; reported, not removed.';
+
+  static const _unlistedOverridden =
+      'Could not find what a member overrides; reported, not removed.';
 
   static const _uncheckedOverride =
       'Could not check an override; reported, not removed.';
@@ -72,15 +82,14 @@ final class OverrideRemovals {
   };
 
   static const _none = (removals: <CoupledRemoval>[], blocked: false);
-  static const blocked = (removals: <CoupledRemoval>[], blocked: true);
+  static const _blocked = (removals: <CoupledRemoval>[], blocked: true);
 
   /// Override lookups by candidate index, cached across rounds.
   final _byMember = <int, OverriddenMember>{};
 
-  /// The overrides to delete along with each of the dead [members], indexes
-  /// into [candidates], by index. Members with nothing to say are left out.
-  /// A member one of whose overrides is in [kept] is blocked instead: that
-  /// override has to stay, so the member does too.
+  /// The overrides of each of the dead [members], indexes into [candidates],
+  /// by index. Members without overrides are left out. A member one of whose
+  /// overrides is in [kept] is blocked, because that override has to stay.
   Future<Map<int, OverriddenMember>> couple(
     List<Candidate> candidates,
     List<int> members, {
@@ -99,18 +108,17 @@ final class OverrideRemovals {
     for (final index in members) {
       var result = _byMember[index]!;
       if (result.removals.any((removal) => _isIn(kept, removal))) {
-        result = blocked;
+        result = (removals: result.removals, blocked: true);
       }
       if (result.removals.isEmpty && !result.blocked) {
         continue;
       }
       byCandidate[index] = result;
-      coupled += result.removals.length;
-      if (result.removals.isNotEmpty) {
-        couplingMembers++;
-      }
       if (result.blocked) {
         blockedMembers++;
+      } else {
+        couplingMembers++;
+        coupled += result.removals.length;
       }
     }
     if (coupled > 0) {
@@ -126,6 +134,72 @@ final class OverrideRemovals {
       );
     }
     return byCandidate;
+  }
+
+  /// Returns [unused] with each member report-only that stays because of
+  /// another member with the same name in its class hierarchy.
+  ///
+  /// For example, when one class keeps its override of `int get x;`, the getter
+  /// stays, and every other class that implements it has to keep its override
+  /// too. A member also stays when it overrides one that isn't in [unused],
+  /// such as one that a `// ciach:` marker keeps. The candidate of each finding
+  /// is at the same index in [candidates].
+  Future<List<UnusedDeclaration>> withOverridesKept(
+    List<UnusedDeclaration> unused,
+    List<Candidate> candidates,
+  ) async {
+    final checked = <UnusedDeclaration>[];
+    final overridden = <UnusedDeclaration, List<DeclaratorAt>>{};
+    for (final (i, finding) in unused.indexed) {
+      if (_skipOverrides ||
+          finding.container == null ||
+          !_removableKinds.containsValue(finding.kind)) {
+        checked.add(finding);
+      } else if (await _overriddenBy(candidates[i]) case final names?) {
+        checked.add(finding);
+        overridden[finding] = names;
+      } else {
+        checked.add(finding.copyWith(removalBlocked: true));
+      }
+    }
+    return withFamiliesKept(checked, overridden, _rootPath);
+  }
+
+  /// Returns the names of the members that [member] overrides, or `null` when
+  /// the server can't tell. A static member overrides nothing, and a private
+  /// one overrides only members of its own library.
+  Future<List<DeclaratorAt>?> _overriddenBy(Candidate member) async {
+    if (_sources.isStatic(member.path, member.symbol)) {
+      return const [];
+    }
+    final name = member.symbol.selectionRange;
+    try {
+      return [
+        for (final location in await _hierarchies.overriddenBy(
+          .new(uri: member.uri.toString(), range: name),
+          .of(member.symbol),
+        ))
+          if (SourceIndex.pathOf(location.uri) case final path
+              when !isPrivateName(member.symbol.name) ||
+                  _mayShareLibrary(path, member.path))
+            (path: path, name: location.range.start),
+      ];
+    } on LspRequestException catch (e) {
+      recordProblem(
+        _unlistedOverridden,
+        e,
+        path: member.path,
+        position: name.start,
+      );
+      return null;
+    }
+  }
+
+  /// Whether the files at [a] and [b] belong to one library, or the library of
+  /// one of them is unknown.
+  bool _mayShareLibrary(String a, String b) {
+    final libraries = {libraryOf(a, _packages), libraryOf(b, _packages)};
+    return libraries.length == 1 || libraries.contains(null);
   }
 
   /// Looks up and caches the overrides of the [unchecked] members.
@@ -156,7 +230,7 @@ final class OverrideRemovals {
     .new(line: removal.range.startLine, character: removal.range.startColumn),
   );
 
-  /// The overrides of the dead [member], as spans to remove with it.
+  /// Looks up the overrides of the dead [member].
   Future<OverriddenMember> of(Candidate member) async {
     final List<Location> overrides;
     try {
@@ -172,21 +246,16 @@ final class OverrideRemovals {
         position: member.symbol.selectionRange.start,
         name: [?member.container, member.symbol.name].join('.'),
       );
-      return blocked;
+      return _blocked;
     }
     if (overrides.isEmpty) {
       return _none;
     }
-    final removals = <CoupledRemoval>[];
-    for (final override in overrides) {
-      // An override that has to stay blocks the member.
-      final removal = await _removalFor(override);
-      if (removal == null) {
-        return blocked;
-      }
-      removals.add(removal);
-    }
-    return (removals: removals, blocked: false);
+    final removals = [
+      for (final override in overrides) ?await _removalFor(override),
+    ];
+    // An override that has to stay blocks the member.
+    return (removals: removals, blocked: removals.length < overrides.length);
   }
 
   /// The span to delete for the override at [location], or `null` when it has
@@ -209,10 +278,9 @@ final class OverrideRemovals {
       return null;
     }
     final node = found.node;
-    if (_markers[path].keeping(
-          start: node.range.start.line,
-          nameLine: start.line,
-        ) !=
+    if (_sources
+            .ignoreMarkers(path)
+            .keeping(start: node.range.start.line, nameLine: start.line) !=
         null) {
       return null;
     }
@@ -242,18 +310,20 @@ final class OverrideRemovals {
     Outline? type,
     Position name,
   ) async {
-    final List<SelectionRange?> ranges;
-    try {
-      ranges = await _client.selectionRanges(uri, [name]);
-    } on LspRequestException catch (e) {
-      recordProblem(_uncheckedOverride, e, path: path, position: name);
-      return true;
+    if (_sources.selectionRangeAt(path, name) == null) {
+      final List<SelectionRange?> ranges;
+      try {
+        ranges = await _client.selectionRanges(uri, [name]);
+      } on LspRequestException catch (e) {
+        recordProblem(_uncheckedOverride, e, path: path, position: name);
+        return true;
+      }
+      final innermost = ranges.single;
+      if (innermost == null) {
+        return true;
+      }
+      _sources.cacheSelectionRange(path, name, innermost);
     }
-    final innermost = ranges.single;
-    if (innermost == null) {
-      return true;
-    }
-    _sources.cacheSelectionRange(path, name, innermost);
     return _sources.isNameInTypeHeader(path, name, type);
   }
 }

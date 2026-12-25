@@ -79,10 +79,13 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   // Already absolute and normalized: `FinderOptions` is the only way in.
   final rootPath = options.rootPath;
   final context = p.Context(style: .posix);
+  final scannedDirectory = escapeGlob(
+    relativePosix(rootPath, options.globRootPath),
+  );
 
   final includeGlobs = _globs(options.includeGlobs, context);
   final dotIncludeGlobs = _globs(
-    options.includeGlobs.where(_dotDirPattern.hasMatch),
+    options.includeGlobs.where((glob) => _namesDotDir(glob, scannedDirectory)),
     context,
   );
   final excludeGlobs = _globs(options.excludeGlobs, context);
@@ -96,8 +99,9 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   ).where((path) => path.endsWith('.dart'));
   for (final path in dartFiles) {
     // In POSIX form so globs behave predictably.
-    final relative = relativePosix(path, rootPath);
-    if (_isInDotDir(relative) && !_matchesAny(dotIncludeGlobs, relative)) {
+    final relative = relativePosix(path, options.globRootPath);
+    if (isInDotDir(relativePosix(path, rootPath)) &&
+        !_matchesAny(dotIncludeGlobs, relative)) {
       if (!_matchesAny(excludeGlobs, relative)) {
         warmOnly.add(path);
       }
@@ -131,7 +135,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
     warmOnly: warmOnly,
     ignored: ignored,
     inDotDirs: warmOnly
-        .where((path) => _isInDotDir(relativePosix(path, rootPath)))
+        .where((path) => isInDotDir(relativePosix(path, rootPath)))
         .toList(),
   );
 }
@@ -151,13 +155,30 @@ List<Glob> _globs(Iterable<String> patterns, p.Context context) => [
 
 /// Whether the file at [relativePath] is in a directory whose name starts with
 /// a dot.
-bool _isInDotDir(String relativePath) =>
+bool isInDotDir(String relativePath) =>
     p.posix.split(p.posix.dirname(relativePath)).any(_isDotDir);
 
 /// Matches a glob that names a directory with a dot, such as `.github/**` or
 /// `{lib,.github}/**`. `**` alone matches such directories too, but doesn't ask
 /// for them.
 final _dotDirPattern = RegExp(r'(?:^|/)(?:\{(?:[^{}]*,)?)?\.(?!\.?(?:/|$))');
+
+/// Whether [glob] names a directory with a dot below [scannedDirectory], which
+/// is escaped as a glob. A dot in the path of [scannedDirectory] doesn't count,
+/// because `**` in a scan of `.github` is held as `.github/**`.
+bool _namesDotDir(String glob, String scannedDirectory) =>
+    _dotDirPattern.hasMatch(
+      glob.startsWith('$scannedDirectory/')
+          ? glob.substring(scannedDirectory.length + 1)
+          : glob,
+    );
+
+/// Returns whether an exclude glob of [options] matches the file at a path.
+bool Function(String path) excludedBy(FinderOptions options) {
+  final globs = _globs(options.excludeGlobs, .new(style: .posix));
+  return (path) =>
+      _matchesAny(globs, relativePosix(path, options.globRootPath));
+}
 
 bool _isDotDir(String name) => name.startsWith('.') && name != '.';
 
@@ -243,10 +264,10 @@ Iterable<String> _filesUnder(
         yield p.normalize(entity.absolute.path);
       case Directory():
         final name = p.basename(entity.path);
-        final isInDotDir = inDotDir || _isDotDir(name);
+        final belowDotDir = inDotDir || _isDotDir(name);
         if (!_skippedDirs.contains(name) &&
-            !(isInDotDir && _isWorktree(entity))) {
-          yield* _filesUnder(entity, onUnlistable, inDotDir: isInDotDir);
+            !(belowDotDir && _isWorktree(entity))) {
+          yield* _filesUnder(entity, onUnlistable, inDotDir: belowDotDir);
         }
     }
   }

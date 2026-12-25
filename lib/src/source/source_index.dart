@@ -16,7 +16,9 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/dart_syntax.dart';
+import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/line_starts.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
@@ -45,6 +47,12 @@ class SourceIndex {
   );
   late final _syntax = CachedMap<String, CompilationUnit>(
     (path) => parseDart(content(path)).unit,
+  );
+  late final _codeWithoutComments = CachedMap<String, String>(
+    (path) => stripComments(content(path)),
+  );
+  late final _ignoreMarkers = CachedMap<String, IgnoreMarkers>(
+    (path) => .parse(content(path)),
   );
   late final _lineStarts = CachedMap<String, List<int>>(
     (path) => lineStartsOf(content(path)),
@@ -126,6 +134,17 @@ class SourceIndex {
   SelectionRange? selectionRangeAt(String path, Position position) =>
       _selectionRanges[path]?[(position.line, position.character)];
 
+  /// Returns the smallest syntax node around the start of [range] in [path]
+  /// that goes past the end of [range], such as `f(1)` for the name `f` in it.
+  /// Needs the selection range at the start of [range].
+  SelectionRange? nodePast(String path, Range range) {
+    var node = selectionRangeAt(path, range.start);
+    while (node != null && node.range.end.atOrBefore(range.end)) {
+      node = node.parent;
+    }
+    return node;
+  }
+
   /// Returns the children of the syntax node [parent] in [path] that hold
   /// [positions], in the order of [positions], or `null` when the selection range at one
   /// of [positions] isn't cached or doesn't reach [parent].
@@ -182,6 +201,8 @@ class SourceIndex {
     _lines[path] = lines;
     _content.invalidate(path);
     _syntax.invalidate(path);
+    _codeWithoutComments.invalidate(path);
+    _ignoreMarkers.invalidate(path);
     _lineStarts.invalidate(path);
     _scanned.add(path);
   }
@@ -192,6 +213,12 @@ class SourceIndex {
 
   /// The parsed content of the file at [path]. Names in it aren't resolved.
   CompilationUnit syntax(String path) => _syntax[path];
+
+  /// The content of the file at [path], with its comments blanked.
+  String codeWithoutComments(String path) => _codeWithoutComments[path];
+
+  /// The `// ciach:` markers of the file at [path].
+  IgnoreMarkers ignoreMarkers(String path) => _ignoreMarkers[path];
 
   List<int> lineStarts(String path) => _lineStarts[path];
 
@@ -238,6 +265,41 @@ class SourceIndex {
   }) => semanticTokens(path)
       ?.between(range.start, range.end)
       .any((token) => token.isKeywordNamed(keyword));
+
+  /// Returns [path]'s content with the comments in [range] blanked, so that no
+  /// position moves. The server's tokens tell where they are, because
+  /// [codeWithoutComments] can take a part of a string for a comment.
+  String contentWithoutCommentsIn(String path, Range range) {
+    final tokens =
+        semanticTokens(path)?.between(range.start, range.end).toList() ??
+        const [];
+    return contentWith(path, [
+      for (final (i, token) in tokens.indexed)
+        if (token.isComment || _isDocLink(tokens, i))
+          (offset: offsetOf(path, token.start)!, text: ' ' * token.length),
+    ]);
+  }
+
+  /// Whether the token at [index] of [tokens] is the name in a link of a doc
+  /// comment, such as `Foo` in `[Foo]`.
+  static bool _isDocLink(List<SemanticToken> tokens, int index) {
+    if (index == 0 || index == tokens.length - 1) {
+      return false;
+    }
+    final (before, link, after) = (
+      tokens[index - 1],
+      tokens[index],
+      tokens[index + 1],
+    );
+    return before.isDocComment &&
+        before.text.endsWith('[') &&
+        before.line == link.line &&
+        before.end == link.character &&
+        after.isDocComment &&
+        after.text.startsWith(']') &&
+        after.line == link.line &&
+        after.character == link.end;
+  }
 
   /// Returns [path]'s content with each of [replacements] written over the
   /// text at its offset, so that no position moves.

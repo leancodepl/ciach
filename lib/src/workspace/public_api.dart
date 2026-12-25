@@ -21,11 +21,18 @@ final class PublicApi {
   /// The API of the packages under [rootPath] that [exportedPackages] match:
   /// globs, relative to [rootPath], of the packages that packages outside the
   /// analysis import.
+  ///
+  /// When only the directory [scannedPath] in [rootPath] is scanned, a directory
+  /// outside [scannedPath] that can't be listed is left out.
   factory PublicApi.scan(
     String rootPath, {
     required List<String> exportedPackages,
+    String? scannedPath,
   }) {
-    final tree = scanPackageTree(rootPath);
+    final tree = scanNestedTrees(
+      rootPath: scannedPath ?? rootPath,
+      outerRoot: rootPath,
+    );
     final globs = [
       for (final pattern in exportedPackages) Glob(pattern, context: p.posix),
     ];

@@ -137,15 +137,7 @@ Map<String, Map<String, List<Location>>> _mentionsByFile(
       if (!names.contains(token.text) || sources.isDocLine(path, token.line)) {
         continue;
       }
-      (mentions[token.text] ??= []).add(
-        .new(
-          uri: uri,
-          range: .new(
-            start: token.start,
-            end: .new(line: token.line, character: token.end),
-          ),
-        ),
-      );
+      (mentions[token.text] ??= []).add(.new(uri: uri, range: token.range));
     }
   }
   return mentionsByFile;

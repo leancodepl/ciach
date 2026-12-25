@@ -47,6 +47,10 @@ final class Verdict {
   static const emptiedEnumHint =
       'none of its values are used, and an enum needs at least one value';
 
+  /// The hint for an unused enum value before one that stays.
+  static const enumIndexHint =
+      'removing it changes the `index` of the values after it, which the code reads';
+
   static const namedOnlyInClausesHint =
       'only `with` or `implements` clauses use it; `--remove` also removes it from them';
 
@@ -57,6 +61,15 @@ final class Verdict {
   /// work out.
   static const noCutHint =
       "the analysis server didn't say where its statement ends, so `--remove` leaves it; remove it manually";
+
+  /// The hint for a field with an initializer that `--remove` can't delete
+  /// safely, or for a member with an override that is such a field.
+  static const sideEffectHint =
+      '`--remove` would delete an initializer that may have a side effect, such as a call';
+
+  /// The hint for a member that shares an override with a member that stays.
+  static const keptOverrideHint =
+      'it overrides a member that `--remove` keeps, or such a member overrides it';
 
   /// The hint for a type with unused members that only doc comments mention.
   static const docOnlyTypeHint =
@@ -228,7 +241,7 @@ final class Verdict {
   }
 
   Translations? _translations(Candidate candidate) =>
-      translationsOf(candidate, options.translations, options.rootPath);
+      translationsOf(candidate, options.translations, options.globRootPath);
 
   /// See [StructuralChecks.isDeclaredInTypeHeader].
   bool _isHeaderDeclaration(Candidate candidate) =>

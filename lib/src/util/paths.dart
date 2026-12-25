@@ -50,3 +50,7 @@ String commonAncestor(List<String> dirs) => dirs.reduce((common, dir) {
   }
   return ancestor;
 });
+
+/// Returns a glob that matches only the path [literal].
+String escapeGlob(String literal) =>
+    literal.replaceAllMapped(RegExp(r'[*?\[\]{},\\]'), (m) => '\\${m[0]}');

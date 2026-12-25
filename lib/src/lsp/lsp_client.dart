@@ -12,11 +12,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ciach/src/lsp/custom_method.dart';
 import 'package:ciach/src/lsp/dart_executable.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/logged_errors.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/lsp/server_version.dart';
 import 'package:ciach/src/lsp/start_folder.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
@@ -152,11 +154,11 @@ class LspClient {
     // Dart server only emits `$/analyzerStatus` after `initialized`, by which
     // point the connection state permits custom notifications.
     client.connection.registerCustomNotificationHandler(
-      const _CustomMethod(_analyzerStatusMethod),
+      const CustomMethod(_analyzerStatusMethod),
       (params, context) async => wrapper._onAnalyzerStatus(params),
     );
     client.connection.registerCustomNotificationHandler(
-      const _CustomMethod(_publishOutlineMethod),
+      const CustomMethod(_publishOutlineMethod),
       (params, context) async => wrapper._onPublishOutline(params),
     );
     client.textDocument.onPublishDiagnostics(
@@ -210,7 +212,7 @@ class LspClient {
       ),
     );
     _semanticTokensLegend = .fromCapabilities(result.capabilities.toJson());
-    _serverVersion = result.serverInfo?.version?.let(_parsedVersion);
+    _serverVersion = result.serverInfo?.version?.let(parsedVersion);
     if (startFolder == null) {
       return;
     }
@@ -555,9 +557,27 @@ class LspClient {
         ),
       ),
     );
-    final definition = result.asDefinition;
-    return definition?.asLocationList ?? [?definition?.asLocation];
+    return _locationsOf(result.asDefinition);
   }
+
+  /// The declaration of the static type of the expression at [at] in [uri],
+  /// via `textDocument/typeDefinition`. Empty when the server doesn't find one,
+  /// as after a call such as `f()`.
+  Future<List<lsp.Location>> typeDefinition(Uri uri, lsp.Position at) async {
+    final result = await _guard(
+      lsp.RequestMethod.typeDefinition.value,
+      () => _client.server.textDocument.typeDefinition(
+        .new(
+          textDocument: .new(uri: uri.toString()),
+          position: at,
+        ),
+      ),
+    );
+    return _locationsOf(result.asDefinition);
+  }
+
+  static List<lsp.Location> _locationsOf(lsp.Definition? definition) =>
+      definition?.asLocationList ?? [?definition?.asLocation];
 
   /// The hover text at [position] in [uri]: the element's signature as the
   /// analyzer resolved it, then its docs. `null` when there is none.
@@ -688,8 +708,7 @@ class LspClient {
         ),
       ),
     );
-    final definition = result.asDefinition;
-    return definition?.asLocationList ?? [?definition?.asLocation];
+    return _locationsOf(result.asDefinition);
   }
 
   /// The syntax nodes enclosing each of [positions] in [uri], innermost first.
@@ -733,23 +752,4 @@ class LspClient {
     }
     _startFolder?.delete();
   }
-}
-
-/// Returns [version] parsed, or `null` when it isn't a semantic version, such
-/// as `3.14`.
-Version? _parsedVersion(String version) {
-  try {
-    return .parse(version);
-  } on FormatException {
-    return null;
-  }
-}
-
-/// Minimal [lsp.LSPMethod] implementation for a custom (non-spec) method,
-/// identified purely by its wire name.
-class _CustomMethod implements lsp.LSPMethod {
-  const _CustomMethod(this.value);
-
-  @override
-  final String value;
 }

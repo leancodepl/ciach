@@ -18,6 +18,7 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
+import 'package:ciach/src/source/parameter_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
@@ -58,7 +59,10 @@ final class CandidateCollector {
   final ConditionalImports _conditionalImports;
 
   /// What this run leaves unchecked on purpose, and why.
-  late final _entryPoints = EntryPoints(options.entryPoints);
+  late final _entryPoints = EntryPoints(
+    options.entryPoints,
+    directory: relativePosix(options.rootPath, options.globRootPath),
+  );
 
   late final _resolvedClasses = ResolvedClasses(_sources, _entryPoints);
 
@@ -115,7 +119,7 @@ final class CandidateCollector {
       declaredInVariants[path] = ConditionalImports.pairingNames(symbols);
     }
     final exposed = await exposedTypes.of(path, outline);
-    final markers = _Markers(.parse(_sources.content(path)));
+    final markers = _Markers(_sources.ignoreMarkers(path));
     // The whole walk has to run before the filter: it records the entry-point
     // containers the filter drops, and a container comes before its members.
     final candidates = _collect(
@@ -291,11 +295,27 @@ final class CandidateCollector {
       _kept.byMarker(declaration.relativePath, candidate, kept);
       return false;
     }
+    if (candidate.declaresReportableParameters) {
+      _noteMarkedParameters(declaration.relativePath, candidate, markers);
+    }
     return _shouldConsider(
       candidate,
       declaration,
       containerMembers: containerMembers,
     );
+  }
+
+  /// Records the parameters of [function] that some of [markers] keep.
+  void _noteMarkedParameters(
+    String relativePath,
+    Candidate function,
+    _Markers markers,
+  ) {
+    final marked = _sources.parameterMarkers(function.path, function.outline);
+    for (final MapEntry(key: parameter, value: keepers) in marked.entries) {
+      markers.use(keepers);
+      _kept.parameterByMarker(relativePath, function, parameter, keepers.first);
+    }
   }
 
   /// Returns whether the references to [candidate] should be checked.
@@ -315,7 +335,7 @@ final class CandidateCollector {
     }
     // Only the messages of a gen-l10n file are checked: removing one from the
     // ARB file leaves the code around them.
-    if (translationsOf(candidate, options.translations, options.rootPath) !=
+    if (translationsOf(candidate, options.translations, options.globRootPath) !=
             null &&
         !isTranslationMessage(candidate)) {
       return false;
@@ -388,9 +408,12 @@ final class _Markers {
       return null;
     }
     final keepers = _markers.keepers(start: start, nameLine: nameLine);
-    _used.addAll(keepers);
+    use(keepers);
     return keepers.firstOrNull;
   }
+
+  /// Records that [keepers] kept a declaration.
+  void use(List<MarkerAt> keepers) => _used.addAll(keepers);
 
   /// Warns about the malformed markers in the file at [relativePath], and
   /// those that kept nothing.

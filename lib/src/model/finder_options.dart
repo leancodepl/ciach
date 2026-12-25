@@ -18,11 +18,13 @@ import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 class FinderOptions {
   /// Creates options for analyzing the package rooted at [rootPath].
   ///
-  /// [rootPath] and [analysisRootPath] may be relative; both are stored
-  /// absolute and normalized.
+  /// [rootPath], [analysisRootPath] and [globRootPath] may be relative; they
+  /// are stored absolute and normalized. When [globRootPath] is `null`, it is
+  /// [rootPath].
   FinderOptions({
     required String rootPath,
     String? analysisRootPath,
+    String? globRootPath,
     this.includeGlobs = const [],
     this.excludeGlobs = const [],
     this.kinds = defaultKinds,
@@ -40,6 +42,7 @@ class FinderOptions {
     this.dartExecutable,
   }) : rootPath = rootPath.absoluteNormalized,
        analysisRootPath = analysisRootPath?.absoluteNormalized,
+       globRootPath = (globRootPath ?? rootPath).absoluteNormalized,
        assert(concurrency > 0, 'concurrency must be positive');
 
   /// The package root to analyze, absolute and normalized.
@@ -48,17 +51,25 @@ class FinderOptions {
   /// The directory the analysis server is pointed at, absolute and normalized,
   /// for references outside [rootPath] — a sibling package depending on it by
   /// `path:`. Must contain [rootPath]; `null` (the default) means the root of
-  /// the pub workspace for a workspace member, and [rootPath] otherwise.
+  /// the package that [rootPath] is in, or, for a pub workspace member, the root
+  /// of the workspace. Outside any package, it means [rootPath].
   ///
   /// Only reference counting widens: candidates, reported paths and the
   /// include/exclude globs stay on [rootPath].
   final String? analysisRootPath;
 
+  /// The directory that every glob, also one of the [entryPoints], and the paths
+  /// of the [translations] are relative to, absolute and normalized.
+  /// It is [rootPath], or a directory above it: for a scan of `lib/`, the
+  /// package root, which a `ProjectConfig` read from there is relative to.
+  final String globRootPath;
+
   /// If non-empty, only files matching one of these globs (relative to
-  /// [rootPath]) are scanned for declarations.
+  /// [globRootPath]) are scanned for declarations.
   final List<String> includeGlobs;
 
-  /// Files matching any of these globs (relative to [rootPath]) are skipped.
+  /// Files matching any of these globs (relative to [globRootPath]) are
+  /// skipped.
   final List<String> excludeGlobs;
 
   /// Which symbol kinds are considered declarations worth reporting.
@@ -69,7 +80,7 @@ class FinderOptions {
   /// declarations are always reported when unused.
   final bool includePublic;
 
-  /// Globs, relative to [rootPath], of the packages that packages outside the
+  /// Globs, relative to [globRootPath], of the packages that packages outside the
   /// analysis import, so what they can import is not reported: libraries in
   /// `lib/` outside `lib/src/`, and what those export. Empty by default, which
   /// checks the API of every package.
@@ -78,8 +89,8 @@ class FinderOptions {
   /// Whether to scan generated files (`*.g.dart`, `*.freezed.dart`, …).
   final bool includeGenerated;
 
-  /// Globs, relative to [rootPath], of more files to treat as generated: read
-  /// for references, never reported or edited. For output a suffix can't pick
+  /// Globs, relative to [globRootPath], of more files to treat as generated:
+  /// read for references, never reported or edited. For output a suffix can't pick
   /// out, like `flutter gen-l10n`'s `lib/l10n/**`, or code that isn't generated
   /// but is kept as is, like a vendored copy. Ignored when [includeGenerated]
   /// is set.
