@@ -44,7 +44,7 @@ final class OverrideHierarchy {
 }
 
 /// Returns the override hierarchies of [candidates] that lie inside
-/// [analysisRoot]. Two candidates that override each other share one.
+/// [analysisRoot] and whose members are all known. Two candidates that override each other share one.
 Future<List<OverrideHierarchy>> overrideHierarchies(
   LspClient client,
   List<Candidate> candidates, {
@@ -80,7 +80,8 @@ Future<List<OverrideHierarchy>> overrideHierarchies(
 }
 
 /// Returns [candidate] and the other members of its hierarchy, or `null` when
-/// one of them is outside the analysis root, such as `Object.==`.
+/// one of them is outside the analysis root, such as `Object.==`, or can't be
+/// found.
 Future<Set<Location>?> _membersOf(
   HierarchyLookup lookup,
   Candidate candidate,
@@ -95,7 +96,11 @@ Future<Set<Location>?> _membersOf(
   final pending = [start];
   while (pending.isNotEmpty) {
     final member = pending.removeLast();
-    for (final location in await lookup.relatedTo(member, name)) {
+    final related = await lookup.relatedTo(member, name);
+    if (related == null) {
+      return null;
+    }
+    for (final location in related) {
       final path = SourceIndex.filePathOf(location.uri);
       if (path == null || !analysisRootContains(analysisRoot, path)) {
         return null;
