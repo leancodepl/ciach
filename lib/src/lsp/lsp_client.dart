@@ -12,6 +12,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ciach/src/lsp/custom_method.dart';
 import 'package:ciach/src/lsp/dart_executable.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/logged_errors.dart';
@@ -152,11 +153,11 @@ class LspClient {
     // Dart server only emits `$/analyzerStatus` after `initialized`, by which
     // point the connection state permits custom notifications.
     client.connection.registerCustomNotificationHandler(
-      const _CustomMethod(_analyzerStatusMethod),
+      const CustomMethod(_analyzerStatusMethod),
       (params, context) async => wrapper._onAnalyzerStatus(params),
     );
     client.connection.registerCustomNotificationHandler(
-      const _CustomMethod(_publishOutlineMethod),
+      const CustomMethod(_publishOutlineMethod),
       (params, context) async => wrapper._onPublishOutline(params),
     );
     client.textDocument.onPublishDiagnostics(
@@ -559,8 +560,8 @@ class LspClient {
   }
 
   /// The declaration of the static type of the expression at [at] in [uri],
-  /// via `textDocument/typeDefinition`. Empty when the server doesn't
-  /// find one, as after a call such as `f()`.
+  /// via `textDocument/typeDefinition`. Empty when the server doesn't find one,
+  /// as after a call such as `f()`.
   Future<List<lsp.Location>> typeDefinition(Uri uri, lsp.Position at) async {
     final result = await _guard(
       lsp.RequestMethod.typeDefinition.value,
@@ -749,13 +750,4 @@ Version? _parsedVersion(String version) {
   } on FormatException {
     return null;
   }
-}
-
-/// Minimal [lsp.LSPMethod] implementation for a custom (non-spec) method,
-/// identified purely by its wire name.
-class _CustomMethod implements lsp.LSPMethod {
-  const _CustomMethod(this.value);
-
-  @override
-  final String value;
 }

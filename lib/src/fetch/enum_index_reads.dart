@@ -156,14 +156,14 @@ final class EnumIndexReads {
         _colon.matchAsPrefix(_sources.codeWithoutComments(path), end) != null) {
       return null;
     }
-    final enumAround = (await _client.documentSymbol(.parse(use.uri)))
+    final symbols = await _client.documentSymbol(.parse(use.uri));
+    final enumAround = symbols
         .firstWhereOrNull(
           (symbol) =>
               symbol.kind == .enum$ && symbol.range.contains(use.range.start),
-        );
-    return enumAround == null
-        ? null
-        : (path: path, name: enumAround.selectionRange.start);
+        )
+        ?.let((symbol) => (path: path, name: symbol.selectionRange.start));
+    return enumAround;
   }
 }
 
