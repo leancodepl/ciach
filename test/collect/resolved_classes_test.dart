@@ -14,6 +14,7 @@ import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
 import 'package:test/test.dart';
@@ -29,6 +30,9 @@ void main() {
     File(p.join(tempDir.path, '.dart_tool', 'package_config.json'))
       ..createSync(recursive: true)
       ..writeAsStringSync(packageConfig({'app': '.'}));
+    File(p.join(tempDir.path, 'lib', 'ffi.dart'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync("export 'dart:ffi';\n");
     File(p.join(tempDir.path, 'lib', 'previews.dart'))
       ..createSync(recursive: true)
       ..writeAsStringSync('''
@@ -101,12 +105,10 @@ class Holder {
     final path = p.join(tempDir.path, 'lib', 'uses.dart');
     File(path).writeAsStringSync(source);
     client.didOpen(File(path).uri, source);
-    final tokens = await client.semanticTokens(
-      File(path).uri,
-      source.split('\n'),
-    );
+    final sources = SourceIndex();
+    final tokens = await sources.semanticTokensOf(client, path);
     final symbols = await client.documentSymbol(File(path).uri);
-    final classes = ResolvedClasses(.new(), .new(rules));
+    final classes = ResolvedClasses(sources, .new(rules));
     await classes.resolve(client, path, 'lib/uses.dart', tokens, symbols);
     return (path: path, symbols: symbols, tokens: tokens, classes: classes);
   }
@@ -343,6 +345,45 @@ void notAClass() {}
           'Plain': isEmpty,
           'notAClass': isEmpty,
         },
+      );
+    },
+  );
+
+  test(
+    'recognizes the classes that extend `Struct` or `Union` from `dart:ffi`, and those that may do it',
+    () async {
+      final (:path, :symbols, classes: resolved, tokens: _) = await resolve('''
+import 'ffi.dart' as ffi;
+
+typedef Alias = ffi.Struct;
+
+final class Exported extends ffi.Struct { external ffi.Pointer<ffi.Void> a; }
+
+final class Aliased extends Alias { external ffi.Pointer<ffi.Void> a; }
+
+final class Overlay extends ffi.Union { external ffi.Pointer<ffi.Void> a; }
+
+final class Unresolved extends Missing { external int a; }
+
+final class PartlyResolved extends Missing implements Plain { external int a; }
+
+class Plain {}
+
+base class Struct {}
+
+base class Lookalike extends Struct { external int a; }
+
+class NoClause { external int a; }
+
+class Shown extends Struct { int a = 1; }
+''', const []);
+
+      expect(
+        {
+          for (final symbol in symbols)
+            if (resolved.isStruct(path, symbol)) symbol.name,
+        },
+        {'Exported', 'Aliased', 'Overlay', 'Unresolved', 'PartlyResolved'},
       );
     },
   );

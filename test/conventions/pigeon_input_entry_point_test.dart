@@ -28,17 +28,7 @@ void main() {
     relativePath: path,
     symbol: symbol('Message', kind: .class$),
     outlineKind: outlineKind,
-    tokensBeforeName: [
-      for (final keyword in keywords)
-        SemanticToken(
-          line: 1,
-          character: 0,
-          length: keyword.length,
-          type: 'keyword',
-          modifiers: const {},
-          text: keyword,
-        ),
-    ],
+    tokensBeforeName: keywordTokens(keywords),
     leadingMetadata: [
       for (final annotation in annotations)
         SemanticToken(
@@ -163,9 +153,7 @@ void main() {
           ('send', SymbolKind.method),
           ('Message', SymbolKind.constructor),
         ])
-          members.any(
-            (kept) => kept.selection.includes(symbol(name, kind: kind)),
-          ),
+          members.any((kept) => kept.selection.includes(member(name, kind))),
       ],
       [true, true, true, true],
     );
