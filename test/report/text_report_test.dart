@@ -385,7 +385,7 @@ Kept 1 empty file because code outside the scanned package imports or exports it
       );
       expect(text, '''
 Removed 1 unused declaration from 1 file. Run `dart format` to tidy up spacing.
-Kept 1 empty file because of a deferred import. To delete it, remove the import and all uses of its prefix, such as `loadLibrary()`:
+Kept 1 empty file because deferred imports name it. To delete it, remove those imports and all uses of their prefixes, such as `loadLibrary()`:
   lib/dead.dart
     bin/main.dart''');
     });

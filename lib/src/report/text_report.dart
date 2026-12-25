@@ -137,7 +137,7 @@ String removalReport(
     ],
     if (removal.deferredFiles case final kept when kept.isNotEmpty) ...[
       style.caution(
-        'Kept ${plural(kept.length, 'empty file', 'empty files')} because of a deferred import. To delete ${pluralWord(kept.length, 'it', 'them')}, remove the import and all uses of its prefix, such as `loadLibrary()`:',
+        'Kept ${plural(kept.length, 'empty file', 'empty files')} because deferred imports name ${pluralWord(kept.length, 'it', 'them')}. To delete ${pluralWord(kept.length, 'it', 'them')}, remove those imports and all uses of their prefixes, such as `loadLibrary()`:',
       ),
       ..._keptFiles(kept),
     ],

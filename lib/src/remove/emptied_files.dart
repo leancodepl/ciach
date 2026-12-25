@@ -39,14 +39,15 @@ deleteEmptiedFiles(
   final pending = paths.map(p.normalize).toSet();
   final deleted = <DeletedFile>[];
   final kept = <String, KeptFile>{};
+  // Lazy, so each use reads the current state of the files.
+  final emptied = pending.where(package.isEmptied).whereNot(kept.containsKey);
 
   // Dropping a `part`/`export` line can empty that file in turn, and a deleted
   // file no longer keeps the files it names in a conditional import.
   var progressed = true;
   while (progressed) {
     progressed = false;
-    final emptied = pending.where(package.isEmptied);
-    for (final path in emptied.whereNot(kept.containsKey).sorted()) {
+    for (final path in emptied.sorted()) {
       final outside = package.outsideFilesNaming(path);
       if (outside.isNotEmpty) {
         kept[path] = (
@@ -67,16 +68,15 @@ deleteEmptiedFiles(
     deleted: deleted,
     kept: [...kept.values],
     deferred: [
-      for (final path in pending.whereNot(kept.containsKey).sorted())
-        if (package.isEmptied(path))
-          if (package.filesDeferring(path) case final importers
-              when importers.isNotEmpty)
-            (
-              filePath: relativePosix(path, root),
-              namedIn: [
-                for (final importer in importers) relativePosix(importer, root),
-              ],
-            ),
+      for (final path in emptied.sorted())
+        if (package.filesWithDeferredImportOf(path) case final importers
+            when importers.isNotEmpty)
+          (
+            filePath: relativePosix(path, root),
+            namedIn: [
+              for (final importer in importers) relativePosix(importer, root),
+            ],
+          ),
     ],
   );
 }
@@ -153,7 +153,7 @@ final class _Package {
       .sorted();
 
   /// The files of the package with a deferred import of [target], sorted.
-  List<String> filesDeferring(String target) => _files
+  List<String> filesWithDeferredImportOf(String target) => _files
       .where(
         (path) => directives(
           path,

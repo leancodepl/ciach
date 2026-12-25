@@ -89,20 +89,23 @@ void kept() {}
     },
   );
 
-  test('an empty file is deleted after the only file that defers it', () {
-    final package = writeTempPackage('pkg', const {
-      'lib/a.dart': '',
-      'lib/b.dart': "import 'a.dart' deferred as a;\n",
-    });
-    final result = removeDeclarations(
-      const [],
-      package.path,
-      emptyFiles: const ['lib/a.dart', 'lib/b.dart'],
-    );
-    expect(result.deletedFiles.map((file) => file.filePath), [
-      'lib/b.dart',
-      'lib/a.dart',
-    ]);
-    expect(result.deferredFiles, isEmpty);
-  });
+  test(
+    'an empty file is deleted after the only file with a deferred import of it',
+    () {
+      final package = writeTempPackage('pkg', const {
+        'lib/a.dart': '',
+        'lib/b.dart': "import 'a.dart' deferred as a;\n",
+      });
+      final result = removeDeclarations(
+        const [],
+        package.path,
+        emptyFiles: const ['lib/a.dart', 'lib/b.dart'],
+      );
+      expect(result.deletedFiles.map((file) => file.filePath), [
+        'lib/b.dart',
+        'lib/a.dart',
+      ]);
+      expect(result.deferredFiles, isEmpty);
+    },
+  );
 }
