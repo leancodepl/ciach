@@ -67,7 +67,7 @@ final class DocImport {
   String removeFrom(String content) {
     final before = content.substring(0, start).split('\n')..removeLast();
     final after = content.substring(consumeLineEnd(content, end)).split('\n');
-    if ((_docText(after.first) ?? '').isEmpty &&
+    if ((_docText(after.first)?.isEmpty ?? true) &&
         _isBlankDoc(before.lastOrNull)) {
       before.removeLast();
     }
