@@ -98,6 +98,9 @@
 - With a format other than `text`, print the summary of `--remove` to stderr, so
   that stdout holds only the report.
   ([#252](https://github.com/leancodepl/ciach/pull/252))
+- Fix `--remove` deleting used declarations, and those that `// ciach:ignore`
+  keeps, after a string such as `'${path.replaceAll(r'\', '/')}'`.
+  ([#253](https://github.com/leancodepl/ciach/pull/253))
 
 ## 0.8.0
 
