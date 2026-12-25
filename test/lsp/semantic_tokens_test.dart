@@ -140,6 +140,23 @@ void f() {}
       expect(decoded.map((t) => t.text), ['/// Doc for [']);
     });
 
+    test('drops the punctuation in an interpolation, but not a name', () {
+      final decoded = decodeSemanticTokens(
+        [
+          0, 0, 1, type('string'), 0, // '
+          0, 1, 2, type('source'), mods(['interpolation']), // ${
+          0, 2, 1, type('parameter'), 0, // d
+          0, 1, 1, type('source'), mods(['interpolation']), // .
+          0, 1, 3, type('source'), 0, // foo
+          0, 3, 3, type('source'), mods(['interpolation']), // ()}
+          0, 3, 1, type('string'), 0, // '
+        ],
+        legend,
+        [r"'${d.foo()}'"],
+      );
+      expect(decoded.map((t) => t.text), ["'", 'd', 'foo', "'"]);
+    });
+
     test('ignores the numbers after the last whole token', () {
       final decoded = decodeSemanticTokens(
         [...data.take(5), 0, 13, 3, type('class')],

@@ -36,9 +36,9 @@ final class NeededConstructors {
   String? hintFor(Candidate constructor) => _hints[constructor];
 
   /// Keeps each constructor among the removable findings that a field needs,
-  /// and returns the findings without them, or `null` when there are none to
-  /// keep. [candidateOf] maps each finding to its index in [candidates].
-  Future<Map<UnusedDeclaration, int>?> keepIn(
+  /// and returns those constructors. [candidateOf] maps each finding to its
+  /// index in [candidates].
+  Future<Iterable<Candidate>> keepIn(
     List<Candidate> candidates,
     Map<UnusedDeclaration, int> candidateOf,
   ) async {
@@ -62,12 +62,7 @@ final class NeededConstructors {
       }
     }
     _hints.addAll(kept);
-    return kept.isEmpty
-        ? null
-        : {
-            for (final MapEntry(key: finding, value: i) in candidateOf.entries)
-              if (!kept.containsKey(candidates[i])) finding: i,
-          };
+    return kept.keys;
   }
 
   /// Returns the names of the fields of [type] in [path] that would stay
