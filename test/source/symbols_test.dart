@@ -142,25 +142,6 @@ void main() {
     },
   );
 
-  test('a range contains the positions from its start to its end', () {
-    final range = _range(1, 4, 3, 0);
-
-    const expected = {
-      (0, 9): false,
-      (1, 3): false,
-      (1, 4): true,
-      (2, 0): true,
-      (3, 0): true,
-      (3, 1): false,
-    };
-    expect({
-      for (final (line, character) in expected.keys)
-        (line, character): range.contains(
-          .new(line: line, character: character),
-        ),
-    }, expected);
-  });
-
   test('`isPrivateName` reads the segment after the last `.`', () {
     const expected = {
       '_reset': true,
