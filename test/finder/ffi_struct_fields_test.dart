@@ -6,10 +6,10 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:ciach/src/finder.dart';
 import 'package:test/test.dart';
 
 import '../support/example_package.dart';
+import '../support/example_scans.dart';
 
 void main() {
   test(
@@ -17,12 +17,11 @@ void main() {
     () async {
       await resolveExample();
 
-      final result = await Ciach(
-        .new(
-          rootPath: examplePath,
-          includeGlobs: const ['lib/scenarios/ffi_struct_fields.dart'],
-        ),
-      ).run();
+      final result = await runFinder(
+        include: const ['lib/scenarios/ffi_struct_fields.dart'],
+        exclude: const [],
+        transitive: true,
+      );
 
       expect(result.unused.map((d) => d.qualifiedName), {
         'Pixel.isBlack',

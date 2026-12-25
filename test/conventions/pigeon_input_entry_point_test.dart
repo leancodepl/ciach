@@ -28,17 +28,7 @@ void main() {
     relativePath: path,
     symbol: symbol('Message', kind: .class$),
     outlineKind: outlineKind,
-    tokensBeforeName: [
-      for (final keyword in keywords)
-        SemanticToken(
-          line: 1,
-          character: 0,
-          length: keyword.length,
-          type: 'keyword',
-          modifiers: const {},
-          text: keyword,
-        ),
-    ],
+    tokensBeforeName: keywordTokens(keywords),
     leadingMetadata: [
       for (final annotation in annotations)
         SemanticToken(

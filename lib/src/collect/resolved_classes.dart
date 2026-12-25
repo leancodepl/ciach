@@ -74,9 +74,9 @@ final class ResolvedClasses {
 
   /// Resolves the annotations among [tokens] and the classes among [symbols],
   /// the semantic tokens and the document symbols of the open file [path] at
-  /// [relativePath], so that [annotationClassesOf], [supertypesOf] and
-  /// [isStruct] can return them. A class with no `extends`, `with` or `implements` clause,
-  /// whose only supertype is `Object`, gets no supertypes.
+  /// [relativePath], for [annotationClassesOf], [supertypesOf] and [isStruct].
+  /// A class with no `extends`, `with` or `implements` clause, whose only
+  /// supertype is `Object`, gets no supertypes.
   Future<void> resolve(
     LspClient client,
     String path,
@@ -117,8 +117,10 @@ final class ResolvedClasses {
           // The fields of a struct have to be `external`.
           (s) =>
               s.kind == .class$ &&
-              _hasKeyword(tokens, s, const {'external'}) &&
-              _hasKeyword(tokens, s, const {'extends'}),
+              _sources.hasKeyword('external', path: path, range: s.range) !=
+                  false &&
+              _sources.hasKeyword('extends', path: path, range: s.range) !=
+                  false,
         ))
           _resolveStruct(client, path, symbol),
     ]);
@@ -140,16 +142,13 @@ final class ResolvedClasses {
   static bool _hasSupertypeClause(
     List<SemanticToken> tokens,
     DocumentSymbol symbol,
-  ) => _hasKeyword(tokens, symbol, const {'extends', 'with', 'implements'});
-
-  /// Whether one of [keywords] is in the declaration [symbol].
-  static bool _hasKeyword(
-    List<SemanticToken> tokens,
-    DocumentSymbol symbol,
-    Set<String> keywords,
   ) => tokens
       .between(symbol.range.start, symbol.range.end)
-      .any((token) => token.isKeyword && keywords.contains(token.text));
+      .any(
+        (token) =>
+            token.isKeyword &&
+            const {'extends', 'with', 'implements'}.contains(token.text),
+      );
 
   /// Returns all the supertypes of the class [symbol] in [path].
   Set<ResolvedClass> supertypesOf(String path, DocumentSymbol symbol) =>

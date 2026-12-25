@@ -57,7 +57,7 @@
   ([#238](https://github.com/leancodepl/ciach/pull/238))
 - Fix `--remove` deleting unused fields of FFI structs, which changed the memory
   layout that native code expects.
-  ([#240](https://github.com/leancodepl/ciach/pull/240))
+  ([#241](https://github.com/leancodepl/ciach/pull/241))
 
 ## 0.8.0
 

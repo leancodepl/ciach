@@ -14,6 +14,7 @@ import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
 import 'package:test/test.dart';
@@ -104,12 +105,10 @@ class Holder {
     final path = p.join(tempDir.path, 'lib', 'uses.dart');
     File(path).writeAsStringSync(source);
     client.didOpen(File(path).uri, source);
-    final tokens = await client.semanticTokens(
-      File(path).uri,
-      source.split('\n'),
-    );
+    final sources = SourceIndex();
+    final tokens = await sources.semanticTokensOf(client, path);
     final symbols = await client.documentSymbol(File(path).uri);
-    final classes = ResolvedClasses(.new(), .new(rules));
+    final classes = ResolvedClasses(sources, .new(rules));
     await classes.resolve(client, path, 'lib/uses.dart', tokens, symbols);
     return (path: path, symbols: symbols, tokens: tokens, classes: classes);
   }
