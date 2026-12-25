@@ -278,10 +278,11 @@ final class NeverReadFields {
     try {
       // A subtype inherits the field itself too.
       return !_hasAllParts[path] ||
-          (await hierarchies.relatedTo(
-            location,
-            .of(symbol),
-          )).any((member) => member != location) ||
+          ((await hierarchies.relatedTo(
+                location,
+                .of(symbol),
+              ))?.any((member) => member != location) ??
+              true) ||
           await annotations.contains(type) ||
           (_sources.isUsableThroughDynamic(field) &&
               await dynamicUses.hasUseOf(symbol.name));

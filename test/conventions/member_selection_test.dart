@@ -22,12 +22,13 @@ void main() {
   });
 
   test(
-    '`structFields` takes the fields and the `external` getters and setters, private ones too',
+    '`structFields` takes the `external` fields, getters and setters, private ones too',
     () {
       expect(
         [
-              member('width', .field),
-              member('_padding', .field),
+              member('width', .field, keywords: const ['external']),
+              member('_padding', .field, keywords: const ['external']),
+              member('count', .field, keywords: const ['static']),
               member('area', .property),
               member('height', .property, keywords: const ['external']),
               member('_depth', .property, keywords: const ['external']),

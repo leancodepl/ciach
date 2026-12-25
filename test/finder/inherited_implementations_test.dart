@@ -354,6 +354,73 @@ void main() => liveCaller(Both());
   );
 
   test(
+    'keeps a member that a mixin application class needs to implement an interface, and `--remove` leaves code that compiles',
+    () async {
+      final (:root, :result) = await scan(const {
+        'lib/ops.dart': '''
+abstract class Base {
+  int run(int value);
+}
+
+class Super {
+  int run(int value) => 1;
+  void unused() {}
+}
+
+mixin Implementing {
+  int run(int value) => 2;
+  void unused() {}
+}
+
+mixin Overriding {
+  int run(int value) => 3;
+}
+
+mixin Connecting implements Base {}
+
+mixin Comparing {
+  int compareTo(Object other) => 0;
+}
+
+mixin Plain {}
+
+class FromMixin = Object with Implementing implements Base;
+class FromSuperclass = Super with Plain implements Base;
+class FromLaterMixin = Super with Implementing, Overriding implements Base;
+class ThroughMixin = Object with Implementing, Connecting;
+class Chained = FromSuperclass with Plain;
+class Sdk = Object with Comparing implements Comparable<Object>;
+''',
+        'bin/main.dart': '''
+import 'package:ops/ops.dart';
+
+void main() {
+  for (final Base base in [
+    FromMixin(),
+    FromSuperclass(),
+    FromLaterMixin(),
+    ThroughMixin(),
+    Chained(),
+  ]) {
+    print(base.run(1));
+  }
+  print(Sdk());
+}
+''',
+      });
+      expect(result.unused.map((d) => d.qualifiedName), [
+        'Super.unused',
+        'Implementing.unused',
+      ]);
+
+      removeDeclarations(result.unused, root.path);
+
+      final analysis = await dartAnalyze(root.path);
+      expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
+    },
+  );
+
+  test(
     'counts a use through one interface for the method of the same name in another interface that a class implements together with it',
     () async {
       expect(
