@@ -73,16 +73,8 @@ extension type Directive._(DeclarationTokens _declaration) {
       // Adjacent strings are one URI, and a condition can compare with a
       // string in its brackets.
       if (part.kind == .string && part.previous?.kind != .string)
-        ?_uriFrom(part),
+        ?part.siblings.takeWhile((t) => t.kind == .string).stringValue,
   ];
-
-  static String? _uriFrom(Token first) {
-    final parts = [
-      for (final part in first.siblings.takeWhile((t) => t.kind == .string))
-        part.stringValue,
-    ];
-    return parts.contains(null) ? null : parts.join();
-  }
 
   /// The names that its `show` clauses let through, or `null` when it has
   /// none.

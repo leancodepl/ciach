@@ -29,6 +29,14 @@ import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
 
+/// A parameter list with the parameters in it that are never read, and the
+/// optional ones that are.
+typedef _ReportableParameters = ({
+  ListEntries list,
+  List<Parameter> unread,
+  List<Parameter> optional,
+});
+
 /// Reports the parameters of a function, method or constructor that its body
 /// never reads, and the optional ones that no call passes, when nothing else
 /// fixes its signature: it isn't an override, nothing overrides it, and no
@@ -107,33 +115,29 @@ final class UnusedParameters {
       _concurrency,
       (function) => functionCalls.of(function.owner),
     );
-    final unread = [
+    List<CalledFunction> functionsWith(
+      List<Parameter> Function(_ReportableParameters parameters) select,
+    ) => [
       for (final (i, (:owner, :parameters)) in reportable.indexed)
-        if (calls[i] case final calls? when parameters.unread.isNotEmpty)
+        if ((calls[i], select(parameters)) case (
+          final calls?,
+          final selected,
+        ) when selected.isNotEmpty)
           (
             owner: owner,
             list: parameters.list,
-            parameters: parameters.unread,
+            parameters: selected,
             calls: calls,
           ),
     ];
-    final optional = [
-      for (final (i, (:owner, :parameters)) in reportable.indexed)
-        if (calls[i] case final calls? when parameters.optional.isNotEmpty)
-          (
-            owner: owner,
-            list: parameters.list,
-            parameters: parameters.optional,
-            calls: calls,
-          ),
-    ];
+    final unread = functionsWith((parameters) => parameters.unread);
     await _removal.findSuperParameters(functionCalls, unread);
     final unsupplied = await UnsuppliedParameters(
       sources: _sources,
       functionCalls: functionCalls,
       dynamicUses: dynamicUses,
       concurrency: _concurrency,
-    ).among(optional);
+    ).among(functionsWith((parameters) => parameters.optional));
     return [
       for (final function in unread)
         if (_removal.cutsOf(function, rootPath, scannedPaths) case final cuts)
@@ -151,8 +155,7 @@ final class UnusedParameters {
   /// ones that it uses, or `null` when it has no body that could use them.
   /// `this.x` counts as used, because it sets a field. A parameter that a
   /// `// ciach:` marker keeps is left out.
-  ({ListEntries list, List<Parameter> unread, List<Parameter> optional})?
-  _reportableParameters(Candidate owner) {
+  _ReportableParameters? _reportableParameters(Candidate owner) {
     final path = owner.path;
     final declared = _sources.parameterListOf(path, owner.outline);
     if (declared == null || !_sources.canReadParameters(path, owner.outline)) {

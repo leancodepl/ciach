@@ -18,12 +18,17 @@ void main() {
     };
     String? valueNameIn(String source) {
       final file = ParsedFile(source);
-      return valueNameAfter(file.sources, file.path, [
+      file.sources.cacheSemanticTokens(file.path, [
         file.token('const', 'keyword'),
         file.token('story', 'variable'),
         file.token('new', 'keyword'),
         file.token('Story', 'class'),
-      ], file.positionOf('story'))?.text;
+      ]);
+      return valueNameAfter(
+        file.sources,
+        file.path,
+        file.positionOf('story'),
+      )?.text;
     }
 
     check({

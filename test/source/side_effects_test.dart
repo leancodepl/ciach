@@ -110,6 +110,7 @@ void use(dynamic p) => f($argument);
         'class C { int? x; }': false,
         'class C { late int x = call(); }': false,
         'class C { static int x = call(); }': false,
+        'class C { int static = call(), x = call(); }': true,
         'class C { C(); final int x = call(); }': true,
         'class C { const C(); final int x = zero; }': false,
         'class C { const factory C() = D; final int x = call(); }': true,

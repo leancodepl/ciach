@@ -16,17 +16,10 @@ import 'package:pro_lsp/pro_lsp.dart' show Position;
 /// `typedef AliasPlain = Plain;`, `Story` in `const story = Story();` and
 /// `held` in `const story = Holder.held;`. Returns `null` when anything but
 /// `const`, `new` and an import prefix comes between the `=` and the name,
-/// as `[` does in `const stories = [Story()];`. [tokens] are the semantic
-/// tokens of [path].
-SemanticToken? valueNameAfter(
-  SourceIndex sources,
-  String path,
-  List<SemanticToken> tokens,
-  Position name,
-) {
-  SemanticToken? semanticTokenOf(Token? token) => token?.let(
-    (token) => tokens.startingAt(sources.positionOf(path, token.offset)),
-  );
+/// as `[` does in `const stories = [Story()];`.
+SemanticToken? valueNameAfter(SourceIndex sources, String path, Position name) {
+  SemanticToken? semanticTokenOf(Token? token) =>
+      token?.let((token) => sources.semanticTokenOf(path, token));
 
   /// The token of the name after [token] and a `.`.
   SemanticToken? memberOf(Token? token) => switch (token?.next) {
@@ -65,6 +58,5 @@ String? callArgumentAfter(
   final first = next?.lexeme == '('
       ? splitAtCommas(next?.inside, areExpressions: true).firstOrNull
       : null;
-  final strings = first?.tokens.map((token) => token.stringValue).toList();
-  return strings == null || strings.contains(null) ? null : strings.join();
+  return first?.tokens.stringValue;
 }

@@ -141,15 +141,10 @@ enum ParameterListShape {
 }
 
 /// The shape of the parameter list a document symbol's [detail] spells out.
-ParameterListShape parameterListShape(String? detail) {
-  final trimmed = detail?.trim() ?? '';
-  final inner = trimmed.startsWith('(') && trimmed.endsWith(')')
-      ? trimmed.substring(1, trimmed.length - 1).trim()
-      : trimmed;
-  return switch (inner) {
-    '' => .none,
-    _ when inner.startsWith('[') => .optionalPositional,
-    _ when inner.startsWith('{') => .named,
-    _ => .positional,
-  };
-}
+ParameterListShape parameterListShape(String? detail) =>
+    switch (parametersIn(detail)) {
+      '' => .none,
+      final first when first.startsWith('[') => .optionalPositional,
+      final first when first.startsWith('{') => .named,
+      _ => .positional,
+    };

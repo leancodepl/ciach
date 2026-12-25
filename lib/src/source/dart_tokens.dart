@@ -162,9 +162,22 @@ final class Token extends _Node {
   /// The value of a string literal without an interpolation or an escape.
   String? get stringValue => kind == .string ? stringLiteralValue(_text) : null;
 
+  /// Whether an expression can end with this token, unlike with the `=` before
+  /// the dot shorthand in `a = .b`. False for the `>` that ends type arguments.
+  bool get canEndExpression =>
+      isClosing ||
+      lexeme == '!' ||
+      kind != .symbol && !isAny(_keywordsBeforeExpression);
+
   @override
   String toString() => '$_text@$offset';
 }
+
+/// The keywords that an expression can follow.
+const _keywordsBeforeExpression = {
+  ...{'if', 'while', 'for', 'switch', 'return', 'case', 'when', 'in', 'is'},
+  ...{'as', 'await', 'yield', 'throw', 'else', 'assert', 'catch', 'const'},
+};
 
 /// The tokens of a Dart file.
 final class DartTokens {
@@ -208,18 +221,17 @@ final class DartTokens {
       all.skip(_indexFrom(start)).takeWhile((token) => token.offset < end);
 
   /// The index of the first token that starts at or after [offset].
-  int _indexFrom(int offset) {
-    var low = 0;
-    var high = all.length;
-    while (low < high) {
-      final middle = (low + high) >> 1;
-      if (all[middle].offset < offset) {
-        low = middle + 1;
-      } else {
-        high = middle;
-      }
-    }
-    return low;
+  int _indexFrom(int offset) =>
+      all.firstIndexWhereNot((token) => token.offset < offset);
+}
+
+extension StringLiteralTokens on Iterable<Token> {
+  /// The value of the string literal that these adjacent ones form, or `null`
+  /// when one of them isn't a string literal, or has an interpolation or an
+  /// escape.
+  String? get stringValue {
+    final values = map((token) => token.stringValue).toList();
+    return values.contains(null) ? null : values.join();
   }
 }
 
@@ -354,20 +366,34 @@ final class _DartGrammar extends GrammarDefinition<List<_Node>> {
             _Nodes([open, ...nodes]),
       );
 
-  /// An annotation. In `@a (int, int) x`, the `(` starts a record type.
-  Parser<_Node> annotation() =>
-      seq4(
-        _token(.symbol, char('@')),
-        ref0(name),
-        seq2(_token(.symbol, char('.')), ref0(name)).star(),
-        [ref0(types), ref2(group, '(', ')')].toChoiceParser().repeat(0, 2),
-      ).map4(
-        (at, name, names, arguments) => _Annotation(at, [
-          name,
-          for (final (dot, name) in names) ...[dot, name],
-          ...arguments,
-        ]),
-      );
+  /// An annotation, such as `@p.A<int>.named(1)`. In `@a (int, int) x`, the `(`
+  /// starts a record type.
+  Parser<_Node> annotation() {
+    Parser<List<_Node>> part(Parser<_Node> node) => seq2(
+      _list(ref0(comment)),
+      node,
+    ).map2((comments, node) => [...comments, node]);
+    final memberName = seq2(
+      part(_token(.symbol, char('.'))),
+      part(ref0(name)),
+    ).map2((dot, name) => [...dot, ...name]);
+    return seq6(
+      _token(.symbol, char('@')),
+      part(ref0(name)),
+      memberName.star(),
+      part(ref0(types)).optional(),
+      memberName.optional(),
+      ref2(group, '(', ')').optional(),
+    ).map6(
+      (at, name, members, types, constructor, arguments) => _Annotation(at, [
+        ...name,
+        ...members.flattened,
+        ...?types,
+        ...?constructor,
+        ?arguments,
+      ]),
+    );
+  }
 
   Parser<Token> symbol() => _token(
     .symbol,

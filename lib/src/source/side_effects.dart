@@ -84,7 +84,7 @@ extension SideEffects on SourceIndex {
     if (first.lexeme == 'const') {
       return !isHashed && _isConstant(first.next!, last);
     }
-    if (expression.tokens.every((token) => token.stringValue != null)) {
+    if (expression.tokens.stringValue != null) {
       return true;
     }
     // An extension can declare an operator, so only the `-` of a negative

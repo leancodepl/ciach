@@ -44,10 +44,12 @@ void main() {
       'final f = () { return 1; };',
       'A() : m = {}, n = <int>{} { print(1); }',
       'A.b() : m = {};',
+      'A.d(int? i) : a = i! { print(1); }',
       'factory A.c() = B<int>.c;',
       'void operator []=(int i, int v) { }',
       'bool operator <(A other) => true;',
       '@C({1}) Map<int, String> g() async { }',
+      '@C (int, int) h() => (1, 2);',
     ];
     final source = 'class A { ${members.join(' ')} }';
     final body = DartTokens.of(source).at(source.indexOf('{'))!;

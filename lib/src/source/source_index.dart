@@ -161,8 +161,8 @@ class SourceIndex {
   /// [tokenAt] the start of [ref].
   Token? tokenAtRef(Location ref) => tokenAt(pathOf(ref.uri), ref.range.start);
 
-  /// Whether the syntax of the file with [ref] is unknown, as [tokenAt] says. When
-  /// it is known, a reference without a token is in a comment.
+  /// Whether the syntax of the file with [ref] is unknown, as [tokenAt] says.
+  /// When it is known, a reference without a token is in a comment.
   bool hasUnknownSyntax(Location ref) => !tokens(pathOf(ref.uri)).isBalanced;
 
   /// The declarations in [path] with the bracket [body] around them, or those
