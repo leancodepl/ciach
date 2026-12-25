@@ -109,8 +109,8 @@ final class HierarchyLookup {
   /// override it, and those that a subtype of its type inherits along with
   /// it, as `Both` inherits both `+` in
   /// `abstract class Both implements Left, Right {}`. A member of an extension
-  /// has none.
-  Future<List<Location>> relatedTo(Location member, MemberName name) async {
+  /// has none. Returns `null` when the supertypes of a subtype are unknown.
+  Future<List<Location>?> relatedTo(Location member, MemberName name) async {
     final declaring = symbolCovering(
       await _client.documentSymbol(.parse(member.uri)),
       member.range.start,
@@ -119,16 +119,17 @@ final class HierarchyLookup {
       return const [];
     }
     final type = Location(uri: member.uri, range: declaring.selectionRange);
-    return [
-      ...await _membersIn(await _supertypes[type] ?? const {}, name),
-      for (final subtype in await _subtypes[type]) ...[
-        ...await _declaredMembers(subtype, name),
-        ...await _membersIn(
-          await _supertypesOf(subtype, type: type) ?? const {},
-          name,
-        ),
-      ],
-    ];
+    final related = await _membersIn(await _supertypes[type] ?? const {}, name);
+    for (final subtype in await _subtypes[type]) {
+      final supertypes = await _supertypesOf(subtype, type: type);
+      if (supertypes == null) {
+        return null;
+      }
+      related
+        ..addAll(await _declaredMembers(subtype, name))
+        ..addAll(await _membersIn(supertypes, name));
+    }
+    return related;
   }
 
   /// Returns the members named [name] that a subtype of [type] inherits along

@@ -17,9 +17,11 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/line_starts.dart';
+import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Position, Range, SelectionRange;
+import 'package:pro_lsp/pro_lsp.dart'
+    show Location, Position, Range, SelectionRange;
 
 const _noSemanticTokens =
     'Could not read comments and annotations; findings may be missed.';
@@ -249,4 +251,11 @@ class SourceIndex {
       replacement.text,
     ),
   );
+}
+
+extension LocationCovers on Location {
+  /// Whether [other] starts in this range, in the same file.
+  bool covers(Location other) =>
+      SourceIndex.pathOf(uri) == SourceIndex.pathOf(other.uri) &&
+      range.contains(other.range.start);
 }

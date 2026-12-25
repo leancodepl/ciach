@@ -68,8 +68,8 @@ final class ReferenceFetch {
   }.toList();
 
   /// The server's references to each name, so that later stages don't request
-  /// them again. The operator and `call` lookups, which send unsaved changes to
-  /// the server, request theirs from [LspClient] instead.
+  /// them again. The operator lookup, which sends unsaved changes to the server,
+  /// requests its own from [LspClient] instead.
   final _requested = <(Uri, Position), Future<List<Location>>>{};
 
   Future<List<Location>> _serverReferences(
@@ -139,9 +139,9 @@ final class ReferenceFetch {
 
   /// [candidates] and [refs], with the uses that the reference query misses
   /// added: the implicit uses of each `call` method, and the uses of each
-  /// operator. An operator whose uses can't be found, such as `==`, is left
-  /// out, and so is every `call` method or operator when its lookup fails, so
-  /// that they are never reported.
+  /// operator. A `call` method or an operator whose uses can't be found, such
+  /// as `==`, is left out, so that it is never reported. When a lookup fails,
+  /// all of its methods or operators are left out.
   Future<FetchedReferences> withImplicitUses(
     LspClient client,
     List<Candidate> candidates,
@@ -153,6 +153,8 @@ final class ReferenceFetch {
         client: client,
         sources: _sources,
         calls: candidates.where((c) => c.symbol.isCallMethod).toList(),
+        referencesTo: (uri, name) => _serverReferences(client, uri, name),
+        analysisRoot: analysisRoot,
         concurrency: options.concurrency,
       ),
       ...?await findOperatorUses(
