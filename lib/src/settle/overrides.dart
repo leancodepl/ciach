@@ -72,15 +72,13 @@ final class OverrideRemovals {
   };
 
   static const _none = (removals: <CoupledRemoval>[], blocked: false);
-  static const blocked = (removals: <CoupledRemoval>[], blocked: true);
 
   /// Override lookups by candidate index, cached across rounds.
   final _byMember = <int, OverriddenMember>{};
 
-  /// The overrides to delete along with each of the dead [members], indexes
-  /// into [candidates], by index. Members with nothing to say are left out.
-  /// A member one of whose overrides is in [kept] is blocked instead: that
-  /// override has to stay, so the member does too.
+  /// The overrides of each of the dead [members], indexes into [candidates],
+  /// by index. Members without overrides are left out. A member one of whose
+  /// overrides is in [kept] is blocked, because that override has to stay.
   Future<Map<int, OverriddenMember>> couple(
     List<Candidate> candidates,
     List<int> members, {
@@ -105,12 +103,11 @@ final class OverrideRemovals {
         continue;
       }
       byCandidate[index] = result;
-      coupled += result.removals.length;
-      if (result.removals.isNotEmpty) {
-        couplingMembers++;
-      }
       if (result.blocked) {
         blockedMembers++;
+      } else {
+        couplingMembers++;
+        coupled += result.removals.length;
       }
     }
     if (coupled > 0) {
@@ -156,7 +153,7 @@ final class OverrideRemovals {
     .new(line: removal.range.startLine, character: removal.range.startColumn),
   );
 
-  /// The overrides of the dead [member], as spans to remove with it.
+  /// Looks up the overrides of the dead [member].
   Future<OverriddenMember> of(Candidate member) async {
     final List<Location> overrides;
     try {
@@ -172,7 +169,7 @@ final class OverrideRemovals {
         position: member.symbol.selectionRange.start,
         name: [?member.container, member.symbol.name].join('.'),
       );
-      return blocked;
+      return const (removals: [], blocked: true);
     }
     if (overrides.isEmpty) {
       return _none;
@@ -237,18 +234,20 @@ final class OverrideRemovals {
     Outline? type,
     Position name,
   ) async {
-    final List<SelectionRange?> ranges;
-    try {
-      ranges = await _client.selectionRanges(uri, [name]);
-    } on LspRequestException catch (e) {
-      recordProblem(_uncheckedOverride, e, path: path, position: name);
-      return true;
+    if (_sources.selectionRangeAt(path, name) == null) {
+      final List<SelectionRange?> ranges;
+      try {
+        ranges = await _client.selectionRanges(uri, [name]);
+      } on LspRequestException catch (e) {
+        recordProblem(_uncheckedOverride, e, path: path, position: name);
+        return true;
+      }
+      final innermost = ranges.single;
+      if (innermost == null) {
+        return true;
+      }
+      _sources.cacheSelectionRange(path, name, innermost);
     }
-    final innermost = ranges.single;
-    if (innermost == null) {
-      return true;
-    }
-    _sources.cacheSelectionRange(path, name, innermost);
     return _sources.isNameInTypeHeader(path, name, type);
   }
 }
