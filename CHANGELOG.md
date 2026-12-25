@@ -77,10 +77,6 @@
 - `--remove` now also deletes an unused parameter when a call that passes it is
   inside a string, such as `'${greet('Ann', 1)}'`.
   ([#248](https://github.com/leancodepl/ciach/pull/248))
-- **Breaking:** Remove the `reason` parameter of
-  `EntryPoint.annotationFromConfig`. Code that passes it can call
-  `EntryPoint.annotationNamed` with `matchesClass: true` instead.
-  ([#248](https://github.com/leancodepl/ciach/pull/248))
 - Fix `--remove` changing the `index` of the enum values after a removed one,
   when code reads it.
   ([#244](https://github.com/leancodepl/ciach/pull/244))
@@ -104,10 +100,10 @@
   ([#252](https://github.com/leancodepl/ciach/pull/252))
 - Fix `--remove` deleting used declarations, and those that `// ciach:ignore`
   keeps, after a string such as `'${path.replaceAll(r'\', '/')}'`.
-  ([#000](https://github.com/leancodepl/ciach/pull/000))
+  ([#253](https://github.com/leancodepl/ciach/pull/253))
 - `// ciach:ignore` and `// ciach:ignore-start` keep a parameter that they mark,
   instead of warning that they keep no declaration.
-  ([#001](https://github.com/leancodepl/ciach/pull/001))
+  ([#254](https://github.com/leancodepl/ciach/pull/254))
 
 ## 0.8.0
 
