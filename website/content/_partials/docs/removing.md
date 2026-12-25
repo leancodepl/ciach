@@ -62,6 +62,7 @@ Findings that ciach can't remove without breaking the build or changing what the
 | An optional parameter that no call passes | its default value has to replace it in the code |
 | A field that code sets but never reads | the code that sets it has to change |
 | An instance field whose initializer may have a side effect, such as `final sub = stream.listen(print);`, or a member that such a field overrides | creating an object would no longer run the initializer |
+| With `--also overrides`, an override of a member that stays, for example for one of the reasons above or because of `// ciach:ignore` | the class might no longer implement the member |
 | A gen-l10n message | gen-l10n would generate it again from the ARB file |
 | A type that only doc comments mention | the links would dangle |
 

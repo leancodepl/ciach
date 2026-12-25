@@ -116,7 +116,6 @@ sealed class EntryPoint {
     String annotation, {
     required String package,
     List<String> files = const [],
-    String reason = _configReason,
   }) {
     if (annotation.startsWith('@')) {
       throw FormatException(
@@ -138,7 +137,7 @@ sealed class EntryPoint {
       packages: {package},
       matchesClass: true,
       files: files,
-      reason: reason,
+      reason: _configReason,
     );
   }
 
@@ -278,8 +277,8 @@ enum MemberSelection {
   /// exports to JavaScript.
   publicMembers,
 
-  /// The fields that define the memory layout of an FFI struct. An `external`
-  /// getter or setter declares such a field too.
+  /// The `external` fields, getters and setters, which define the memory layout
+  /// of an FFI struct.
   structFields,
 
   /// The methods that `defineReflectiveTests` runs, such as `test_parses` and
@@ -292,8 +291,8 @@ enum MemberSelection {
     return switch (this) {
       allMembers => true,
       structFields =>
-        kind == .field ||
-            kind == .property && member.keywords.contains('external'),
+        (kind == .field || kind == .property) &&
+            member.keywords.contains('external'),
       _ when isPrivateName(name) => false,
       publicMethods => kind == .method,
       publicMembers => kind != .constructor,

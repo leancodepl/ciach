@@ -142,6 +142,7 @@ final class Settler {
       _sources,
       scannedPaths: scannedPaths,
       rootPath: rootPath,
+      skipOverrides: options.skipOverrides,
     );
 
     final late = LateReferences(
@@ -439,11 +440,11 @@ final class Settler {
       _conditionalImports,
       enumIndexReads,
     );
-    final cut = await _variableCuts.withCuts(
-      client,
+    final withKept = await overrides.withOverridesKept(
       await _effects.withEffectsKept(client, withIndexesKept, rootPath),
-      rootPath,
+      [for (final finding in unused) candidates[candidateOf[finding]!]],
     );
+    final cut = await _variableCuts.withCuts(client, withKept, rootPath);
     final cutCandidateOf = {
       for (final (k, finding) in cut.indexed) finding: candidateOf[unused[k]]!,
     };

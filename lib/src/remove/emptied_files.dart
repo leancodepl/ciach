@@ -40,15 +40,16 @@ deleteEmptiedFiles(
   final pending = paths.map(p.normalize).toSet();
   final deleted = <DeletedFile>[];
   final kept = <String, KeptFile>{};
-  // Lazy, so each use reads the current state of the files.
-  final emptied = pending.where(package.isEmptied).whereNot(kept.containsKey);
+  // Reads the current state of the files on each call.
+  List<String> emptied() =>
+      pending.where(package.isEmptied).whereNot(kept.containsKey).sorted();
 
   // Dropping a `part`/`export` line can empty that file in turn, and a deleted
   // file no longer keeps the files it names in a conditional import.
   var progressed = true;
   while (progressed) {
     progressed = false;
-    for (final path in emptied.sorted()) {
+    for (final path in emptied()) {
       final outside = package.outsideFilesNaming(path);
       if (outside.isNotEmpty) {
         kept[path] = (
@@ -69,7 +70,7 @@ deleteEmptiedFiles(
     deleted: deleted,
     kept: [...kept.values],
     deferred: [
-      for (final path in emptied.sorted())
+      for (final path in emptied())
         if (package.filesWithDeferredImportOf(path) case final importers
             when importers.isNotEmpty)
           (

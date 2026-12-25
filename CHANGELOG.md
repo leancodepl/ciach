@@ -67,11 +67,19 @@
 - Fix `--remove` deleting an interface or mixin that connects a class to a
   supertype that is still used, as `Mid` does in `class Mid implements Base {}`.
   ([#243](https://github.com/leancodepl/ciach/pull/243))
+- Fix `--remove` breaking the build by deleting a member that a mixin
+  application class, such as `class A = B with M implements I;`, needs to
+  implement an interface.
+  ([#245](https://github.com/leancodepl/ciach/pull/245))
 - Fix `--remove` deleting a `call` method that code uses through an override, or
   only on the result of another call, as in `a(1)(2)`.
   ([#247](https://github.com/leancodepl/ciach/pull/247))
 - `--remove` now also deletes an unused parameter when a call that passes it is
   inside a string, such as `'${greet('Ann', 1)}'`.
+  ([#248](https://github.com/leancodepl/ciach/pull/248))
+- **Breaking:** Remove the `reason` parameter of
+  `EntryPoint.annotationFromConfig`. Code that passes it can call
+  `EntryPoint.annotationNamed` with `matchesClass: true` instead.
   ([#248](https://github.com/leancodepl/ciach/pull/248))
 - Fix `--remove` changing the `index` of the enum values after a removed one,
   when code reads it.
@@ -88,6 +96,9 @@
 - Fix the scan never finishing when an unnamed extension on a type such as
   `Object` or `Iterable` declares an operator or a `call` method.
   ([#250](https://github.com/leancodepl/ciach/pull/250))
+- Fix `--also overrides --remove` breaking the build by deleting an override of
+  a member that stays.
+  ([#251](https://github.com/leancodepl/ciach/pull/251))
 - With a format other than `text`, print the summary of `--remove` to stderr, so
   that stdout holds only the report.
   ([#000](https://github.com/leancodepl/ciach/pull/000))

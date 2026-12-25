@@ -24,6 +24,7 @@ void main() {
       );
 
       expect(result.unused.map((d) => d.qualifiedName), {
+        'Pixel.channels',
         'Pixel.isBlack',
         'Pixel.reset',
         'Unused',
