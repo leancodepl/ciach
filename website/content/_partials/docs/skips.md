@@ -88,6 +88,12 @@ void alsoKept() {}
 
 void keptToo() {} // ciach:ignore    // after code: the one named on its line
 
+int length(
+  String text,
+  // ciach:ignore
+  bool keptParameter,                 // only this parameter
+) => text.length;
+
 // ciach:ignore-start
 class Catalog {                       // everything named in the range
   void member() {}
@@ -97,7 +103,7 @@ class Catalog {                       // everything named in the range
 
 `// ciach:ignore-file` anywhere in a file keeps the whole file: ciach still counts the uses of other code in it, but reports and changes nothing in it.
 
-Any declaration can be marked, enum values and constructors included. Marking a member also keeps its type, while the type's other members are still checked. Free text may follow a marker, as a reason. Only `//` comments count: a marker in a doc comment, a block comment or a string does nothing. ciach warns about a marker that keeps nothing, an unclosed range, and an unknown `// ciach:` word, and `-v` names each kept declaration.
+Any declaration can be marked, enum values, constructors and parameters included. Marking a member also keeps its type, while the type's other members are still checked. Marking a parameter doesn't keep its function: when nothing uses the function, ciach still reports it. A marker at `this.x` doesn't keep the field `x`: mark the field itself. Free text may follow a marker, as a reason. Only `//` comments count: a marker in a doc comment, a block comment or a string does nothing. ciach warns about a marker that keeps nothing, an unclosed range, and an unknown `// ciach:` word, and `-v` names each kept declaration.
 
 ### Generated files
 

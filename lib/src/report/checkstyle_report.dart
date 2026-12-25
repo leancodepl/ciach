@@ -26,6 +26,9 @@ String checkstyleReport(FinderResult result, {String pathPrefix = '.'}) {
     result,
     pathPrefix,
   ).groupListsBy((annotation) => annotation.file);
+  // xml 7.4.0 renamed this class to `XmlNodeBuilder`, which the versions of xml
+  // that support older Dart SDKs don't have.
+  // ignore: deprecated_member_use
   final builder = XmlBuilder()..declaration(encoding: 'UTF-8');
   builder.element(
     'checkstyle',

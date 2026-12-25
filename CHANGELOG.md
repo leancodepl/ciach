@@ -77,10 +77,6 @@
 - `--remove` now also deletes an unused parameter when a call that passes it is
   inside a string, such as `'${greet('Ann', 1)}'`.
   ([#248](https://github.com/leancodepl/ciach/pull/248))
-- **Breaking:** Remove the `reason` parameter of
-  `EntryPoint.annotationFromConfig`. Code that passes it can call
-  `EntryPoint.annotationNamed` with `matchesClass: true` instead.
-  ([#248](https://github.com/leancodepl/ciach/pull/248))
 - Fix `--remove` changing the `index` of the enum values after a removed one,
   when code reads it.
   ([#244](https://github.com/leancodepl/ciach/pull/244))
@@ -102,6 +98,12 @@
 - With a format other than `text`, print the summary of `--remove` to stderr, so
   that stdout holds only the report.
   ([#252](https://github.com/leancodepl/ciach/pull/252))
+- Fix `--remove` deleting used declarations, and those that `// ciach:ignore`
+  keeps, after a string such as `'${path.replaceAll(r'\', '/')}'`.
+  ([#253](https://github.com/leancodepl/ciach/pull/253))
+- `// ciach:ignore` and `// ciach:ignore-start` keep a parameter that they mark,
+  instead of warning that they keep no declaration.
+  ([#254](https://github.com/leancodepl/ciach/pull/254))
 - Fix a scan of a directory in a package, such as `ciach lib`, reporting, and
   `--remove` deleting, code that the rest of the package uses. Such a scan now
   also needs `dart pub get`.
