@@ -278,6 +278,29 @@ void main() {
     );
   });
 
+  test('counts an argument after strings that look like a comment', () async {
+    expect(
+      await unsuppliedIn({
+        'lib/a.dart': '''
+bool log(String url, [int level = 0]) => level > url.length;
+''',
+        'bin/main.dart': r'''
+import 'package:unsupplied/a.dart';
+
+void main(List<String> args) {
+  final path = args.first;
+  if (args.length > 1) {
+    print('${path.replaceAll(r'\', '/')}');
+  } else if (log('http://x', 2)) {
+    print('logged');
+  }
+}
+''',
+      }),
+      isEmpty,
+    );
+  });
+
   test('counts a call through `dynamic` in another file', () async {
     expect(
       await unsuppliedIn({

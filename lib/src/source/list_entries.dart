@@ -60,13 +60,15 @@ extension ListEntries on SourceIndex {
     required bool isParameterList,
     bool ignoresComments = false,
   }) {
-    final text = ignoresComments ? codeWithoutComments(path) : content(path);
+    final text = ignoresComments
+        ? contentWithoutCommentsIn(path, list)
+        : content(path);
     // Every entry holds a token, such as a parameter's name or an argument's
     // literal, so the children of the list around the tokens are its entries.
     final nodes = semanticTokens(path)?.let(
       (tokens) => childrenAt(path, list, [
         for (final token in tokens.between(list.start, list.end))
-          // The text of a comment is blank in [codeWithoutComments].
+          // Only the text of an ignored comment is blank.
           if (text[offsetOf(path, token.start)!].trim().isNotEmpty) token.start,
       ]),
     );

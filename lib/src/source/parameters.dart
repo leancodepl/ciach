@@ -99,14 +99,16 @@ extension Parameters on SourceIndex {
         .map((token) => parameterListOf(path, function, token))
         .nonNulls
         .firstOrNull;
+    if (list == null) {
+      return null;
+    }
     // The list ends with the bracket of its optional parameters and `)`.
-    final beforeEnd = list
-        ?.let((list) => offsetsOf(path, list))
-        ?.let(
-          (r) => codeWithoutComments(
-            path,
-          ).substring(r.start, r.end - 1).trimRight(),
-        );
+    final beforeEnd = offsetsOf(path, list)?.let(
+      (r) => contentWithoutCommentsIn(
+        path,
+        list,
+      ).substring(r.start, r.end - 1).trimRight(),
+    );
     return beforeEnd != null &&
             (beforeEnd.endsWith('}') || beforeEnd.endsWith(']'))
         ? list
