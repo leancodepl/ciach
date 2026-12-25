@@ -101,14 +101,20 @@ final class HierarchyLookup {
   /// Returns the members named [name] that [member] overrides.
   Future<List<Location>> overriddenBy(Location member, MemberName name) async {
     final type = await _typeDeclaring(member);
-    return type == null ? const [] : await _membersInSupertypes(type, name);
+    if (type == null) {
+      return const [];
+    }
+    return await _membersInSupertypes(type, name);
   }
 
   /// Returns the type that declares [member].
-  Future<Location?> _typeDeclaring(Location member) async => symbolCovering(
-    await _client.documentSymbol(.parse(member.uri)),
-    member.range.start,
-  )?.let((type) => .new(uri: member.uri, range: type.selectionRange));
+  Future<Location?> _typeDeclaring(Location member) async {
+    final symbols = await _client.documentSymbol(.parse(member.uri));
+    return symbolCovering(
+      symbols,
+      member.range.start,
+    )?.let((type) => .new(uri: member.uri, range: type.selectionRange));
+  }
 
   /// Returns the members named [name] that a subtype of [type] inherits along
   /// with the member of [type] from another type, as `Both` inherits
