@@ -81,7 +81,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
       argName: 'config',
       valueHelp: 'path',
       helpText:
-          'Path to a YAML config file. Defaults to $configFileName in the analyzed package root, when present.',
+          'Path to a YAML config file. Defaults to the $configFileName in the scanned path, or else to the nearest one above it in the same package.',
     ),
   ),
   // A flag of its own, not a negated `config` — that name is the option above.

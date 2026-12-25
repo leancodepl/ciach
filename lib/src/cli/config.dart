@@ -5,7 +5,10 @@ import 'package:ciach/src/cli/option_values.dart';
 import 'package:ciach/src/cli/removed_options.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:config/config.dart';
 import 'package:path/path.dart' as p;
@@ -25,10 +28,15 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
     required this.settings,
     required this.path,
     required this.ignored,
+    this.directoryAbove,
   });
 
   /// Creates a config that sets nothing, from nowhere.
-  const ConfigFile.empty() : settings = const {}, path = null, ignored = false;
+  const ConfigFile.empty()
+    : settings = const {},
+      path = null,
+      ignored = false,
+      directoryAbove = null;
 
   /// Parses [source], read from the file [origin], which names it in errors.
   ///
@@ -80,7 +88,8 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
   }
 
   /// Finds and reads the config file for a run: [explicitPath] from `--config`
-  /// if given, else [configFileName] in [projectDir].
+  /// if given, else [configFileName] in [projectDir] or in the nearest
+  /// directory above it, up to the root of the package that [projectDir] is in.
   ///
   /// With [ignore] the file is located but never read, so `--verbose` can name
   /// what `--no-config` skipped and an unparseable file is no error.
@@ -100,16 +109,44 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
       return _read(file);
     }
 
-    final discovered = File(p.join(projectDir, configFileName));
+    final own = File(p.join(projectDir, configFileName));
+    final above = own.existsSync() ? null : _directoryAbove(projectDir);
+    final discovered = switch (above) {
+      null when own.existsSync() => own,
+      null => null,
+      final directory => File(p.relative(p.join(directory, configFileName))),
+    };
     if (ignore) {
-      return ._(
-        settings: const {},
-        path: discovered.existsSync() ? discovered.path : null,
-        ignored: true,
-      );
+      return ._(settings: const {}, path: discovered?.path, ignored: true);
     }
+    if (discovered == null) {
+      return const .empty();
+    }
+    final file = _read(discovered);
+    return ._(
+      settings: file.settings,
+      path: file.path,
+      ignored: false,
+      directoryAbove: above,
+    );
+  }
 
-    return discovered.existsSync() ? _read(discovered) : const .empty();
+  /// Returns the nearest directory above [projectDir] that holds a
+  /// [configFileName], up to the root of the package that [projectDir] is in,
+  /// or `null` when there is none. The directory is absolute.
+  static String? _directoryAbove(String projectDir) {
+    final start = projectDir.absoluteNormalized;
+    final package = PackageResolver().packageRootOf(start);
+    if (package == null) {
+      return null;
+    }
+    for (var directory = start; directory != package;) {
+      directory = p.dirname(directory);
+      if (File(p.join(directory, configFileName)).existsSync()) {
+        return directory;
+      }
+    }
+    return null;
   }
 
   /// Parses [file], naming it in a read or parse failure.
@@ -133,10 +170,33 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
   /// Whether `--no-config` skipped a file, leaving it unread.
   final bool ignored;
 
+  /// The directory that holds the file, absolute, when it is above the scanned
+  /// one, and `null` otherwise. The globs and the relative paths in the file
+  /// are then relative to this directory.
+  final String? directoryAbove;
+
   /// The value for [key], a JSON pointer such as `/public`.
   @override
-  Object? valueOrNull(String key, CiachConfiguration cfg) =>
-      _typedValue(key.startsWith('/') ? key.substring(1) : key);
+  Object? valueOrNull(String key, CiachConfiguration cfg) {
+    final name = key.startsWith('/') ? key.substring(1) : key;
+    final value = _typedValue(name);
+    final above = directoryAbove;
+    return above == null
+        ? value
+        : switch (_optionFor(name)) {
+            // The user scans a directory in the package, not the path that the
+            // file names.
+            .path => null,
+            .analysisRoot => (value as String?)?.let(
+              (path) => p.join(above, path),
+            ),
+            // A name without a directory is looked up in `PATH`.
+            .dart => (value as String?)?.let(
+              (path) => p.split(path).length > 1 ? p.join(above, path) : path,
+            ),
+            _ => value,
+          };
+  }
 
   /// The value under [key], as the type its option takes.
   ///

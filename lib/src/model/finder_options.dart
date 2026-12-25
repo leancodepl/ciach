@@ -80,7 +80,7 @@ class FinderOptions {
   /// declarations are always reported when unused.
   final bool includePublic;
 
-  /// Globs, relative to [rootPath], of the packages that packages outside the
+  /// Globs, relative to [globRootPath], of the packages that packages outside the
   /// analysis import, so what they can import is not reported: libraries in
   /// `lib/` outside `lib/src/`, and what those export. Empty by default, which
   /// checks the API of every package.

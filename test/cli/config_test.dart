@@ -495,7 +495,7 @@ concurrency: 4
       expect(config.settings, isEmpty);
     });
 
-    test('does not look outside the project directory', () {
+    test('does not look above a directory that is in no package', () {
       write('ciach.yaml', 'public: false');
       final nested = Directory(p.join(tempDir.path, 'nested'))..createSync();
 
