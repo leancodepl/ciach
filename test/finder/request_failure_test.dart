@@ -370,7 +370,7 @@ void main() => Counter();
       () async {
         final result = await runCli(['--set-exit-if-changed']);
 
-        check(result, because: '${result.stdout}\n${result.stderr}')
+        checkProcess(result)
           ..exitCode.equals(1)
           // Problems are results, so stderr stays clean.
           ..stderr.doesNotContain('brokenLookup')
@@ -403,7 +403,7 @@ void main() => Counter();
     test('with -v, narrates the problem once as it happens', () async {
       final result = await runCli(['-v']);
 
-      check(result, because: '${result.stdout}\n${result.stderr}')
+      checkProcess(result)
         ..exitCode.equals(0)
         ..stderr
             .has(
@@ -418,7 +418,7 @@ void main() => Counter();
     test('says the server died, without a stack trace', () async {
       final result = await runCli([], die: true);
 
-      check(result, because: '${result.stdout}\n${result.stderr}')
+      checkProcess(result)
         ..exitCode.equals(2)
         ..stderr.which(
           .it()

@@ -15,6 +15,7 @@ import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/dart_executable.dart';
 import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
@@ -49,12 +50,7 @@ Future<void> main(List<String> args) async {
   }
 }
 ''');
-    final script = File(p.join(directory.path, 'dart'))
-      ..writeAsStringSync(
-        '#!/bin/sh\nexec "${Platform.resolvedExecutable}" "${proxy.path}" "\$@"\n',
-      );
-    Process.runSync('chmod', ['+x', script.path]);
-    return script.path;
+    return writeDartProxy(directory, proxy.path);
   }
 
   test(

@@ -35,10 +35,7 @@ void main() {
           'UncalledSubclass.new',
         })
         // Its superclass needs an argument.
-        ..has(
-          'blocked',
-          (ds) => ds.where((d) => d.removalBlocked),
-        ).qualifiedNames.deepEquals(['UncalledSubclass.new']);
+        ..blocked.qualifiedNames.deepEquals(['UncalledSubclass.new']);
     },
   );
 

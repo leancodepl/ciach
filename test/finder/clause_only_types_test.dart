@@ -18,11 +18,9 @@ import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
-import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/finder_log.dart';
-import '../support/temp_dir.dart';
 
 void main() {
   setUpAll(resolveExample);
@@ -52,8 +50,7 @@ void main() {
     test(
       '--remove removes them and their clause entries and keeps the rest',
       () async {
-        final copy = createTempDir();
-        copyTree(.new(examplePath), copy);
+        final copy = copyExample();
         final result = await Ciach(
           .new(
             rootPath: copy.path,
@@ -95,8 +92,7 @@ void main() {
       () async {
         const fixture = ['lib/scenarios/clause_only_transitive.dart'];
         final messages = finderLog(.INFO);
-        final copy = createTempDir();
-        copyTree(.new(examplePath), copy);
+        final copy = copyExample();
         Future<List<UnusedDeclaration>> run({required bool transitive}) async =>
             (await Ciach(
               .new(

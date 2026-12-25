@@ -12,7 +12,6 @@ library;
 import 'dart:io';
 
 import 'package:checks/checks.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 import 'package:yaml/yaml.dart';
@@ -21,30 +20,31 @@ import 'package:yaml/yaml.dart';
 const _packages = ['example', 'website', 'tool/ciach_lints'];
 
 void main() {
-  final rootVersion = _leancodeLintVersion('.');
+  test('every package depends on the root `leancode_lint` version', () {
+    final rootVersion = _leancodeLintVersion('.');
 
-  for (final package in _packages) {
-    group('`$package`', () {
-      test('depends on the root `leancode_lint` version', () {
-        check(_leancodeLintVersion(package)).equals(rootVersion);
-      });
+    check({
+      for (final package in _packages) package: _leancodeLintVersion(package),
+    }).deepEquals({for (final package in _packages) package: rootVersion});
+  });
 
-      test('includes the root `analysis_options.yaml`', () {
-        final options = loadYaml(
-          File(p.join(package, 'analysis_options.yaml')).readAsStringSync(),
-        );
-        final include = switch (options) {
-          {'include': final String include} => include,
-          _ => null,
-        };
-
-        check(
-          include?.let((path) => p.normalize(p.join(package, path))),
-        ).equals('analysis_options.yaml');
-      });
+  test('every package includes the root `analysis_options.yaml`', () {
+    check({
+      for (final package in _packages) package: _includedOptions(package),
+    }).deepEquals({
+      for (final package in _packages) package: 'analysis_options.yaml',
     });
-  }
+  });
 }
+
+/// The path, relative to the root, of the file that the
+/// `analysis_options.yaml` of [package] includes.
+String? _includedOptions(String package) => switch (loadYaml(
+  File(p.join(package, 'analysis_options.yaml')).readAsStringSync(),
+)) {
+  {'include': final String include} => p.normalize(p.join(package, include)),
+  _ => null,
+};
 
 /// The `leancode_lint` constraint in the `pubspec.yaml` of [package], from
 /// its dependencies or dev dependencies.

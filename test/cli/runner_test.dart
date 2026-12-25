@@ -37,7 +37,7 @@ void main() {
 
     check(result).isNull;
     check(scannedPaths).isEmpty;
-    check(out.toString())
+    check('$out')
       ..startsWith('ciach ')
       ..contains('Usage: ciach [options] [path]')
       ..contains('--[no-]public')
@@ -49,7 +49,7 @@ void main() {
     () async {
       await runner.run(['--help'], env: const {});
 
-      check(out.toString())
+      check('$out')
         ..contains('\n--version ')
         ..doesNotContain('no-]version')
         ..doesNotContain('{/entry-points}');
@@ -70,13 +70,9 @@ void main() {
     await check(
       runner.run(['--config', 'c.yaml', '--no-config'], env: const {}),
     ).throws<UsageException>(
-      .it()
-        ..has(
-          'message',
-          (e) => e.message,
-        ).contains('mutually exclusive: --config, --no-config'),
+      .it()..message.contains('mutually exclusive: --config, --no-config'),
     );
     check(scannedPaths).isEmpty;
-    check(err.toString()).contains('Usage: ciach [options] [path]');
+    check('$err').contains('Usage: ciach [options] [path]');
   });
 }

@@ -15,10 +15,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
-import '../support/copy_tree.dart';
 import '../support/dart_analyze.dart';
 import '../support/example_package.dart';
-import '../support/temp_dir.dart';
 
 void main() {
   const fixture = [
@@ -68,16 +66,14 @@ void main() {
   test(
     '`--remove` deletes the unused type aliases and leaves code that compiles',
     () async {
-      final copy = createTempDir();
-      copyTree(.new(examplePath), copy);
+      final copy = copyExample();
 
       removeDeclarations((await run(copy.path)).unused, copy.path);
 
       check(
         File(p.join(copy.path, fixture.first)).readAsStringSync(),
       ).doesNotContain('Dead');
-      final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
-      check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
+      await checkAnalyzes(p.join(copy.path, 'lib', 'scenarios'));
       check((await run(copy.path)).unused).isEmpty;
     },
   );

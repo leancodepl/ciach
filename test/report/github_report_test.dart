@@ -26,13 +26,10 @@ void main() {
           ),
         ]),
       );
-      final lines = out.trimRight().split('\n');
-      check(lines)
-        ..length.equals(2)
-        ..first.equals(
-          "::warning file=lib/a.dart,line=3,col=5,title=Unused declaration::Unused function 'foo'",
-        )
-        ..last.contains("Unused private field 'A._bar'");
+      check(out).equals('''
+::warning file=lib/a.dart,line=3,col=5,title=Unused declaration::Unused function 'foo'
+::warning file=lib/a.dart,line=8,col=2,title=Unused declaration::Unused private field 'A._bar'
+''');
     });
 
     test('prepends pathPrefix for sub-directory scans', () {
@@ -62,9 +59,9 @@ void main() {
       final out = githubReport(
         resultWith(const [], docOnly: [decl(name: 'docOnlyThing')]),
       );
-      check(out)
-        ..startsWith('::notice ')
-        ..contains("docOnlyThing' has no code references");
+      check(out).equals('''
+::notice file=lib/a.dart,line=3,col=5,title=Referenced only from a doc comment::function 'docOnlyThing' has no code references, only a dartdoc link
+''');
     });
 
     test('emits a lower-severity ::notice for test-only findings', () {
@@ -116,14 +113,34 @@ void main() {
       final out = githubReport(
         resultWith(const [], recoveredReferences: [warning()]),
       );
-      final lines = out.trimRight().split('\n');
-      check(lines)
-        ..length.equals(1)
-        ..single.which(
-          .it()
-            ..startsWith('::warning file=lib/a.dart,line=4,col=7,')
-            ..contains("::'A.baz' used at lib/b.dart:9:2"),
-        );
+      check(out).equals('''
+::warning file=lib/a.dart,line=4,col=7,title=Recovered reference (possible analyzer bug)::'A.baz' used at lib/b.dart:9:2, but the Dart analyzer did not report this reference (find-references returned none); recovered via definition — likely a Dart SDK find-references bug
+''');
+    });
+
+    test('joins the hint and the dead referrer with dashes', () {
+      final out = githubReport(
+        resultWith([
+          decl(hint: 'a hint', onlyReferencedFrom: [root]),
+        ]),
+      );
+      check(out).contains(
+        "::Unused function 'foo' — a hint — only referenced from dead _root (lib/a.dart:1)",
+      );
+    });
+
+    test('annotates each problem with the position that is known', () {
+      final out = githubReport(
+        resultWith(
+          const [],
+          problems: [problem(), problem(line: null, column: null, name: null)],
+        ),
+        pathPrefix: 'pkg',
+      );
+      check(out).equals('''
+::warning file=pkg/lib/a.dart,line=3,col=5,title=Could not analyze::'A.foo': Could not find the references; kept. Cause: Null check operator used on a null value
+::warning file=pkg/lib/a.dart,title=Could not analyze::Could not find the references; kept. Cause: Null check operator used on a null value
+''');
     });
   });
 }

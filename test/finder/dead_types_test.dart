@@ -18,10 +18,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
-import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
-import '../support/temp_dir.dart';
 
 void main() {
   setUpAll(resolveExample);
@@ -52,8 +50,7 @@ void main() {
     }
 
     test('--remove deletes each unused type and its members', () async {
-      final copy = createTempDir();
-      copyTree(.new(examplePath), copy);
+      final copy = copyExample();
       final file = File(p.join(copy.path, fixture.single));
       Future<FinderResult> run() =>
           Ciach(.new(rootPath: copy.path, includeGlobs: fixture)).run();

@@ -12,11 +12,9 @@ import 'package:ciach/ciach.dart';
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
-import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/finder_log.dart';
-import '../support/temp_dir.dart';
 
 void main() {
   setUpAll(resolveExample);
@@ -93,8 +91,8 @@ void main() {
       // `Token.fromJson` was found while `Token.new` was still used, so it
       // stays removable.
       check(
-        result.unused.where((d) => d.removalBlocked),
-      ).qualifiedNames.unorderedEquals(['Lone', 'Token.new']);
+        result.unused,
+      ).blocked.qualifiedNames.unorderedEquals(['Lone', 'Token.new']);
     },
   );
 
@@ -131,8 +129,7 @@ void main() {
   );
 
   test('after `--remove`, a second run has nothing left to remove', () async {
-    final copy = createTempDir();
-    copyTree(.new(examplePath), copy);
+    final copy = copyExample();
     Future<FinderResult> run() =>
         Ciach(.new(rootPath: copy.path, includeGlobs: fixture)).run();
 

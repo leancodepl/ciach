@@ -30,11 +30,7 @@ void main() {
 
     removeDeclarations(unused, root);
 
-    final analysis = await dartAnalyze(root);
-    check(
-      analysis.exitCode,
-      because: '${analysis.stdout}\n${analysis.stderr}',
-    ).equals(0);
+    await checkAnalyzes(root);
     return {
       for (final finding in unused)
         finding.qualifiedName: finding.removalBlocked,

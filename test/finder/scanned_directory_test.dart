@@ -12,14 +12,11 @@ import 'dart:io';
 import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_options.dart';
-import 'package:ciach/src/project_config/project_config.dart';
 import 'package:ciach/src/remove/remover.dart';
-import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/temp_package.dart';
-import '../support/unlistable.dart';
 
 /// Tests scans of a directory in a package, such as `ciach lib`.
 void main() {
@@ -147,69 +144,6 @@ void main() => usedByApp();
       check(
         await scan(exclude: ['.sdk/**']),
       ).deepEquals({'usedByApp', 'deadEverywhere'});
-    },
-  );
-
-  test('`**` in a scan of a dot directory does not name the ones in it', () {
-    final package = writeTempPackage('core', {
-      '.github/a.dart': '',
-      '.github/.cache/b.dart': '',
-    });
-
-    check({
-      for (final glob in ['.github/**', '.github/.cache/**'])
-        glob: [
-          for (final path in discoverDartFilesSplit(
-            .new(
-              rootPath: p.join(package.path, '.github'),
-              globRootPath: package.path,
-              includeGlobs: [glob],
-            ),
-          ).candidates)
-            p.relative(path, from: package.path),
-        ],
-    }).deepEquals({
-      '.github/**': ['.github/a.dart'],
-      '.github/.cache/**': ['.github/.cache/b.dart'],
-    });
-  });
-
-  test(
-    'the project config of a scanned directory is read when a scan of the package skips the directory',
-    () {
-      final package = writeTempPackage('core', {
-        'build/plugin/pubspec.yaml': '''
-name: plugin
-flutter: {plugin: {platforms: {linux: {dartPluginClass: PluginLinux}}}}
-''',
-        'build/plugin/lib/plugin.dart': '',
-      });
-
-      final config = ProjectConfig.read(
-        package.path,
-        scannedPath: p.join(package.path, 'build'),
-      );
-
-      check(
-        config.entryPoints.single.files,
-      ).deepEquals(['build/plugin/lib/**']);
-    },
-  );
-
-  test(
-    'a directory outside the scanned directory that cannot be listed is left out',
-    () {
-      final package = writeTempPackage('core', {...core, 'data/file.dart': ''});
-
-      final config = withUnlistable(
-        p.join(package.path, 'data'),
-        () => ProjectConfig.read(
-          package.path,
-          scannedPath: p.join(package.path, 'lib'),
-        ),
-      );
-
-      check(config.entryPoints).isEmpty;
     },
   );
 }

@@ -60,11 +60,11 @@ send({'id': id, 'error': {'code': -32801, 'message': 'Document was modified'}});
     () async {
       final client = await clientOf('''
 if (requests == 1) {
-  status(true);
+  sendStatus(analyzing: true);
   $reject
   Timer(const Duration(milliseconds: 300), () {
     idle = true;
-    status(false);
+    sendStatus(analyzing: false);
   });
 } else if (idle) {
   $answer
@@ -153,7 +153,7 @@ Timer(const Duration(milliseconds: 100), () {
     () async {
       final client = await clientOf('''
 if (requests == 1) {
-  status(true);
+  sendStatus(analyzing: true);
   $answer
 } else {
   Timer(const Duration(milliseconds: 500), () {

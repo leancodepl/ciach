@@ -6,10 +6,8 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
-import 'package:pro_lsp/pro_lsp.dart' show Location;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 import 'package:test/scaffolding.dart';
-
-import '../support/temp_dir.dart';
 
 /// The legend the Dart server sends.
 const legend = SemanticTokensLegend(
@@ -84,94 +82,115 @@ void f() {}
   group('decodeSemanticTokens', () {
     final tokens = decodeSemanticTokens(data, legend, lines);
 
+    /// Returns the texts of the tokens that [data] encodes for [lines].
+    Iterable<String> decodedTexts(List<int> data, List<String> lines) =>
+        decodeSemanticTokens(data, legend, lines).map((t) => t.text);
+
     test('resolves positions, types, modifiers and text', () {
-      check(tokens.map((t) => t.text).toList()).deepEquals([
-        '/// Doc for [',
-        'Foo',
-        '].',
-        '@',
-        'override',
-        'void',
-        'f',
+      check([
+        for (final token in tokens) (token.start, token.type, token.text),
+      ]).deepEquals(const [
+        (Position(line: 0, character: 0), 'comment', '/// Doc for ['),
+        (Position(line: 0, character: 13), 'class', 'Foo'),
+        (Position(line: 0, character: 16), 'comment', '].'),
+        (Position(line: 1, character: 0), 'annotation', '@'),
+        (Position(line: 1, character: 1), 'class', 'override'),
+        (Position(line: 2, character: 0), 'keyword', 'void'),
+        (Position(line: 2, character: 5), 'function', 'f'),
       ]);
-      check(tokens[1])
-        ..has(
-          'start',
-          (s) => s.start,
-        ).equals(const .new(line: 0, character: 13))
-        ..has('type', (s) => s.type).equals('class')
-        ..has('isKeywordNamed Foo', (s) => s.isKeywordNamed('Foo')).isFalse;
-      check(tokens[0].isDocComment).isTrue;
-      check(tokens[2].isDocComment).isTrue;
-      check(tokens[4].isAnnotationNamed('override')).isTrue;
-      check(tokens[4].isAnnotationNamed('Override')).isFalse;
-      check(tokens[5])
-        ..has('isKeyword', (s) => s.isKeyword).isTrue
-        ..has('isKeywordNamed void', (s) => s.isKeywordNamed('void')).isTrue
-        ..has('isKeywordNamed var', (s) => s.isKeywordNamed('var')).isFalse
-        ..has('modifiers', (s) => s.modifiers).deepEquals({'void'});
-      check(tokens[6].modifiers).deepEquals({'declaration'});
+      check(tokens.map((t) => t.modifiers)).deepEquals([
+        {'documentation'},
+        const <String>{},
+        {'documentation'},
+        const <String>{},
+        {'annotation'},
+        {'void'},
+        {'declaration'},
+      ]);
+    });
+
+    test('tells doc comments, annotations and keywords apart', () {
+      List<String> textsWhere(bool Function(SemanticToken token) test) => [
+        for (final token in tokens)
+          if (test(token)) token.text,
+      ];
+
+      check({
+        'isDocComment': textsWhere((t) => t.isDocComment),
+        '@override': textsWhere((t) => t.isAnnotationNamed('override')),
+        '@Override': textsWhere((t) => t.isAnnotationNamed('Override')),
+        'isKeyword': textsWhere((t) => t.isKeyword),
+        'void': textsWhere((t) => t.isKeywordNamed('void')),
+        'var': textsWhere((t) => t.isKeywordNamed('var')),
+        'Foo': textsWhere((t) => t.isKeywordNamed('Foo')),
+      }).deepEquals({
+        'isDocComment': ['/// Doc for [', '].'],
+        '@override': ['override'],
+        '@Override': const <String>[],
+        'isKeyword': ['void'],
+        'void': ['void'],
+        'var': const <String>[],
+        'Foo': const <String>[],
+      });
     });
 
     test('drops a token outside the legend or the file', () {
-      final decoded = decodeSemanticTokens(
-        [
+      check(
+        decodedTexts([
           0, 0, 4, 99, 0, // unknown type; the cursor still advances past it
           ...data.take(5),
           5, 0, 1, type('keyword'), 0, // line 5 does not exist
-        ],
-        legend,
-        lines,
-      );
-      check(decoded.map((t) => t.text)).deepEquals(['/// Doc for [']);
+        ], lines),
+      ).deepEquals(['/// Doc for [']);
     });
 
     test('cuts the line break off the token of a multi-line string', () {
-      final decoded = decodeSemanticTokens(
-        [
-          0, 0, 5, type('string'), 0, // `'''a` and the line break
-          1, 0, 1, type('string'), 0, // an empty line
-          1, 0, 3, type('string'), 0,
-        ],
-        legend,
-        ["'''a", '', "'''"],
-      );
-      check(decoded.map((t) => t.text)).deepEquals(["'''a", "'''"]);
+      check(
+        decodedTexts(
+          [
+            0, 0, 5, type('string'), 0, // `'''a` and the line break
+            1, 0, 1, type('string'), 0, // an empty line
+            1, 0, 3, type('string'), 0,
+          ],
+          ["'''a", '', "'''"],
+        ),
+      ).deepEquals(["'''a", "'''"]);
     });
 
     test('drops a token on the line after the last line of the file', () {
-      final decoded = decodeSemanticTokens(
-        [...data.take(5), lines.length, 0, 0, type('keyword'), 0],
-        legend,
-        lines,
-      );
-      check(decoded.map((t) => t.text)).deepEquals(['/// Doc for [']);
+      check(
+        decodedTexts([
+          ...data.take(5),
+          lines.length,
+          0,
+          0,
+          type('keyword'),
+          0,
+        ], lines),
+      ).deepEquals(['/// Doc for [']);
     });
 
     test('drops the punctuation in an interpolation, but not a name', () {
-      final decoded = decodeSemanticTokens(
-        [
-          0, 0, 1, type('string'), 0, // '
-          0, 1, 2, type('source'), mods(['interpolation']), // ${
-          0, 2, 1, type('parameter'), 0, // d
-          0, 1, 1, type('source'), mods(['interpolation']), // .
-          0, 1, 3, type('source'), 0, // foo
-          0, 3, 3, type('source'), mods(['interpolation']), // ()}
-          0, 3, 1, type('string'), 0, // '
-        ],
-        legend,
-        [r"'${d.foo()}'"],
-      );
-      check(decoded.map((t) => t.text)).deepEquals(["'", 'd', 'foo', "'"]);
+      check(
+        decodedTexts(
+          [
+            0, 0, 1, type('string'), 0, // '
+            0, 1, 2, type('source'), mods(['interpolation']), // ${
+            0, 2, 1, type('parameter'), 0, // d
+            0, 1, 1, type('source'), mods(['interpolation']), // .
+            0, 1, 3, type('source'), 0, // foo
+            0, 3, 3, type('source'), mods(['interpolation']), // ()}
+            0, 3, 1, type('string'), 0, // '
+          ],
+          [r"'${d.foo()}'"],
+        ),
+      ).deepEquals(["'", 'd', 'foo', "'"]);
     });
 
     test('ignores the numbers after the last whole token', () {
-      final decoded = decodeSemanticTokens(
-        [...data.take(5), 0, 13, 3, type('class')],
-        legend,
-        lines,
-      );
-      check(decoded.map((t) => t.text)).deepEquals(['/// Doc for [']);
+      check(
+        decodedTexts([...data.take(5), 0, 13, 3, type('class')], lines),
+      ).deepEquals(['/// Doc for [']);
     });
 
     test(
@@ -187,13 +206,15 @@ void f() {}
     );
 
     test("lookups find a line's first token and a token by start", () {
-      check(tokens.firstOnLine(0)?.text).equals('/// Doc for [');
-      check(tokens.firstOnLine(1)?.text).equals('@');
-      check(tokens.firstOnLine(7)).isNull;
-      check(
+      check((
+        tokens.firstOnLine(0)?.text,
+        tokens.firstOnLine(1)?.text,
+        tokens.firstOnLine(7)?.text,
+      )).equals(('/// Doc for [', '@', null));
+      check((
         tokens.startingAt(const .new(line: 0, character: 13))?.text,
-      ).equals('Foo');
-      check(tokens.startingAt(const .new(line: 0, character: 14))).isNull;
+        tokens.startingAt(const .new(line: 0, character: 14))?.text,
+      )).equals(('Foo', null));
       check(
         tokens
             .between(
@@ -206,20 +227,12 @@ void f() {}
   });
 
   group('SourceIndex with cached tokens', () {
-    late Directory tempDir;
-    late String path;
-    late SourceIndex sources;
+    final path = p.absolute('a.dart');
+    final sources = SourceIndex()
+      ..cacheLines(path, lines)
+      ..cacheSemanticTokens(path, decodeSemanticTokens(data, legend, lines));
 
-    setUp(() {
-      tempDir = createTempDir();
-      path = p.join(tempDir.path, 'a.dart');
-      File(path).writeAsStringSync(source);
-      sources = .new()
-        ..cacheLines(path, lines)
-        ..cacheSemanticTokens(path, decodeSemanticTokens(data, legend, lines));
-    });
-
-    Location at(int line, int character) => .new(
+    Location at(String path, int line, int character) => .new(
       uri: File(path).uri.toString(),
       range: .new(
         start: .new(line: line, character: character),
@@ -228,67 +241,48 @@ void f() {}
     );
 
     test('a reference on a doc-comment line is a doc reference', () {
-      check(sources.isDocReference(at(0, 13))).isTrue;
-      check(sources.isDocReference(at(2, 5))).isFalse;
+      check((
+        sources.isDocReference(at(path, 0, 13)),
+        sources.isDocReference(at(path, 2, 5)),
+      )).equals((true, false));
     });
 
     test('a file without tokens yields no doc references', () {
-      final other = p.join(tempDir.path, 'b.dart');
-      File(other).writeAsStringSync('/// [Foo]\n');
-      check(
-        sources.isDocReference(
-          .new(
-            uri: File(other).uri.toString(),
-            range: const .new(
-              start: .new(line: 0, character: 5),
-              end: .new(line: 0, character: 8),
-            ),
-          ),
-        ),
-      ).isFalse;
+      final other = p.absolute('b.dart');
+      sources.cacheLines(other, ['/// [Foo]', '']);
+      check(sources.isDocReference(at(other, 0, 5))).isFalse;
+    });
+
+    /// The outline of `f`, whose name has a range only with [withName].
+    Outline outline({bool withName = true}) => .fromJson({
+      'element': {
+        'kind': 'FUNCTION',
+        'name': 'f',
+        if (withName)
+          'range': {
+            'start': {'line': 2, 'character': 5},
+            'end': {'line': 2, 'character': 6},
+          },
+      },
+      'range': {
+        'start': {'line': 0, 'character': 0},
+        'end': {'line': 2, 'character': 11},
+      },
+      'codeRange': {
+        'start': {'line': 2, 'character': 0},
+        'end': {'line': 2, 'character': 11},
+      },
     });
 
     test('leading metadata is the tokens before the code', () {
-      final outline = Outline.fromJson({
-        'element': {'kind': 'FUNCTION', 'name': 'f'},
-        'range': {
-          'start': {'line': 0, 'character': 0},
-          'end': {'line': 2, 'character': 11},
-        },
-        'codeRange': {
-          'start': {'line': 2, 'character': 0},
-          'end': {'line': 2, 'character': 11},
-        },
-      });
       check(
-        sources.leadingMetadata(path, outline).map((t) => t.text),
+        sources.leadingMetadata(path, outline()).map((t) => t.text),
       ).deepEquals(['/// Doc for [', 'Foo', '].', '@', 'override']);
     });
 
     test('the tokens before the name run from the code to the name', () {
-      Outline outline({required bool withName}) => .fromJson({
-        'element': {
-          'kind': 'FUNCTION',
-          'name': 'f',
-          if (withName)
-            'range': {
-              'start': {'line': 2, 'character': 5},
-              'end': {'line': 2, 'character': 6},
-            },
-        },
-        'range': {
-          'start': {'line': 0, 'character': 0},
-          'end': {'line': 2, 'character': 11},
-        },
-        'codeRange': {
-          'start': {'line': 2, 'character': 0},
-          'end': {'line': 2, 'character': 11},
-        },
-      });
       check(
-        sources
-            .tokensBeforeName(path, outline(withName: true))
-            .map((t) => t.text),
+        sources.tokensBeforeName(path, outline()).map((t) => t.text),
       ).deepEquals(['void']);
       check(sources.tokensBeforeName(path, outline(withName: false))).isEmpty;
     });
@@ -303,33 +297,27 @@ void f() {}
     text: text,
   );
 
-  group('SemanticToken.stringValue', () {
-    test('is the text between the quotes of a plain string literal', () {
-      check(
-        [
-          "'vm:entry-point'",
-          '"vm:entry-point"',
-          "r'vm:entry-point'",
-          "'''vm:entry-point'''",
-          '"""vm:entry-point"""',
-        ].map((text) => token('string', text).stringValue),
-      ).every(.it()..equals('vm:entry-point'));
-    });
+  test(
+    '`stringValue` is the text of a string literal without escapes or interpolations',
+    () {
+      const expected = {
+        "'vm:entry-point'": 'vm:entry-point',
+        '"vm:entry-point"': 'vm:entry-point',
+        "r'vm:entry-point'": 'vm:entry-point',
+        "'''vm:entry-point'''": 'vm:entry-point',
+        '"""vm:entry-point"""': 'vm:entry-point',
+        r"'vm:entry\-point'": null,
+        r"'vm:$point'": null,
+        '\'vm:entry-point"': null,
+      };
 
-    test(
-      'is `null` for a string with an escape or an interpolation, and for another token',
-      () {
-        check(
-          [
-            token('string', r"'vm:entry\-point'"),
-            token('string', r"'vm:$point'"),
-            token('string', '\'vm:entry-point"'),
-            token('variable', 'entryPoint'),
-          ].map((token) => token.stringValue),
-        ).every(.it()..isNull);
-      },
-    );
-  });
+      check({
+        for (final text in expected.keys)
+          text: token('string', text).stringValue,
+      }).deepEquals(expected);
+      check(token('variable', 'entryPoint').stringValue).isNull;
+    },
+  );
 
   group('SemanticTokenLookup.annotationArgumentAfter', () {
     // The tokens that the server gives annotations: their punctuation has

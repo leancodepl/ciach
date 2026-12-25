@@ -4,8 +4,6 @@
  *   harness: Claude Code
  */
 
-import 'dart:io';
-
 import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/versioned_workarounds.dart';
@@ -15,35 +13,10 @@ import '../support/failing_references_server.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  late Directory tmp;
-
-  setUp(() => tmp = createTempDir());
-
-  /// Whether a server that reports each of [versions] needs [workaround].
-  Future<Map<String?, bool>> neededBy(
-    VersionedWorkaround workaround,
-    List<String?> versions,
-  ) async => {
-    for (final version in versions)
-      version: await _neededByServerOf(tmp, workaround, version),
-  };
-
   test(
     '`operatorRenaming` is needed by a server before 3.15.0-125.0.dev, one that reports no version and a build of the `main` branch',
     () async {
-      check(
-        await neededBy(.operatorRenaming, [
-          null,
-          '3.14',
-          '3.14.2',
-          '3.15.0-124.0.dev',
-          '3.15.0-125.0.dev',
-          '3.15.0-196.0.dev',
-          '3.15.0',
-          '3.16.0-edge',
-          '3.16.0-edge.0123abc',
-        ]),
-      ).deepEquals({
+      const expected = {
         null: true,
         '3.14': true,
         '3.14.2': true,
@@ -53,22 +26,27 @@ void main() {
         '3.15.0': false,
         '3.16.0-edge': true,
         '3.16.0-edge.0123abc': true,
-      });
+      };
+
+      check({
+        for (final version in expected.keys)
+          version: await _isNeededBy(version, .operatorRenaming),
+      }).deepEquals(expected);
     },
   );
 }
 
 /// Whether a server that reports [version] needs [workaround].
-Future<bool> _neededByServerOf(
-  Directory dir,
-  VersionedWorkaround workaround,
+Future<bool> _isNeededBy(
   String? version,
+  VersionedWorkaround workaround,
 ) async {
+  final directory = createTempDir();
   final client = await LspClient.start(
-    dartExecutable: failingReferencesServer(dir, version: version),
+    dartExecutable: failingReferencesServer(directory, version: version),
   );
   try {
-    await client.initialize(dir.uri);
+    await client.initialize(directory.uri);
     return client.needsWorkaround(workaround);
   } finally {
     await client.dispose();

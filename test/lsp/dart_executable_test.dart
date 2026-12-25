@@ -37,10 +37,16 @@ void main() {
     });
   });
 
-  test('executableNeedsShell: only Windows batch scripts', () {
-    check(executableNeedsShell(r'C:\flutter\bin\dart.bat')).isTrue;
-    check(executableNeedsShell(r'C:\x\dart.CMD')).isTrue;
-    check(executableNeedsShell(r'C:\dart-sdk\bin\dart.exe')).isFalse;
-    check(executableNeedsShell('/usr/bin/dart')).isFalse;
+  test('`executableNeedsShell` is true only for Windows batch scripts', () {
+    const expected = {
+      r'C:\flutter\bin\dart.bat': true,
+      r'C:\x\dart.CMD': true,
+      r'C:\dart-sdk\bin\dart.exe': false,
+      '/usr/bin/dart': false,
+    };
+
+    check({
+      for (final path in expected.keys) path: executableNeedsShell(path),
+    }).deepEquals(expected);
   });
 }

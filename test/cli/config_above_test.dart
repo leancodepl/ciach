@@ -19,13 +19,10 @@ import '../support/temp_dir.dart';
 
 /// Tests the `ciach.yaml` that ciach finds above the scanned directory.
 void main() {
-  late Directory package;
-
-  setUp(() => package = createTempDir());
-
   test(
     'takes the nearest ciach.yaml above a directory in a package, up to the package root',
     () {
+      final package = createTempDir();
       final member = p.join(package.path, 'member');
       Directory(p.join(member, 'lib', 'src')).createSync(recursive: true);
       Directory(p.join(member, 'test')).createSync();
@@ -58,6 +55,7 @@ void main() {
   test(
     'the globs and paths of a file above the scanned directory are relative to that file',
     () {
+      final package = createTempDir();
       final lib = p.join(package.path, 'lib', 'src');
       Directory(lib).createSync(recursive: true);
       package

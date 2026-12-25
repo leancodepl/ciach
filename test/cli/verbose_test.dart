@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/args.dart';
@@ -59,8 +57,7 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
     });
 
     test('names the file it skipped for --no-config', () {
-      final dir = createTempDir();
-      File(p.join(dir.path, configFileName)).writeAsStringSync('public: false');
+      final dir = createTempDir()..write(configFileName, 'public: false');
 
       final lines = describeConfigSource(
         .load(projectDir: dir.path, ignore: true),
@@ -127,11 +124,12 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
   });
 
   group('describeSettings', () {
-    List<String> describe([
-      List<String> arguments = const [],
+    List<String> describe(
+      List<String> arguments, {
+      ConfigFile config = const .empty(),
       CiRunner? detectedCi,
-    ]) {
-      final configuration = resolveConfiguration(arguments, const .empty());
+    }) {
+      final configuration = resolveConfiguration(arguments, config);
       final resolved = resolveOptions(
         configuration,
         progressDefault: false,
@@ -147,7 +145,7 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
     }
 
     test('lists every setting the run uses, under one key per option', () {
-      final lines = describe();
+      final lines = describe(const []);
 
       check(lines.first).equals('Settings for this run:');
       final keys = lines.skip(1).map((l) => l.trim().split(':').first).toSet();
@@ -190,25 +188,13 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
     );
 
     test('names the layer each value came from', () {
-      final configuration = resolveConfiguration(
+      final lines = describe(
         const ['--no-public', '--no-project-config'],
-        .parse('''
+        config: .parse('''
 format: json
 remove: true
 entry-points: [{name: registerWith, glob: lib/**}]
 range-comments: [{start: a, end: b}]''', origin: 'c.yaml'),
-      );
-      final resolved = resolveOptions(
-        configuration,
-        progressDefault: false,
-        detectedCi: null,
-      );
-      final lines = describeSettings(
-        configuration,
-        resolved,
-        resolved.finderOptions(),
-        analysisRoot: '/repo',
-        dartExecutable: '/sdk/bin/dart',
       );
 
       check(lines)
@@ -222,14 +208,12 @@ range-comments: [{start: a, end: b}]''', origin: 'c.yaml'),
     });
 
     test('shows the CI defaults as detected, and the service as ci', () {
-      final local = describe();
-      check(local)
+      check(describe(const []))
         ..contains('  ci: false (auto-detected)')
         ..contains('  set-exit-if-changed: false (auto-detected)')
         ..contains('  format: text (auto-detected)');
 
-      final onCi = describe(const [], .githubActions);
-      check(onCi)
+      check(describe(const [], detectedCi: .githubActions))
         ..contains('  ci: true (auto-detected)')
         ..contains('  set-exit-if-changed: true (auto-detected)')
         ..contains('  format: github (auto-detected)')
@@ -240,11 +224,12 @@ range-comments: [{start: a, end: b}]''', origin: 'c.yaml'),
     });
 
     test('adds what the project config declares, named as such', () {
-      final package = createTempDir();
-      File(
-        p.join(package.path, 'pubspec.yaml'),
-      ).writeAsStringSync('name: server\ndependencies: {serverpod: any}\n');
-      File(p.join(package.path, 'l10n.yaml')).writeAsStringSync('');
+      final package = createTempDir()
+        ..write(
+          'pubspec.yaml',
+          'name: server\ndependencies: {serverpod: any}\n',
+        )
+        ..write('l10n.yaml', '');
 
       final lines = describe([package.path, '--generated-glob', 'gen/**']);
 
@@ -269,7 +254,7 @@ range-comments: [{start: a, end: b}]''', origin: 'c.yaml'),
     });
 
     test('lists the kinds, all of them by default', () {
-      final kinds = describe()
+      final kinds = describe(const [])
           .singleWhere((l) => l.startsWith('  kinds:'))
           .replaceFirst('  kinds: ', '')
           .replaceFirst(' (default)', '')

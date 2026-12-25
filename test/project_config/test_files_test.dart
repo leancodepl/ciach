@@ -14,28 +14,23 @@ import 'package:test/scaffolding.dart';
 import '../support/temp_dir.dart';
 
 void main() {
-  late String root;
+  late Directory root;
 
-  void write(String path, String contents) =>
-      Directory(root).write(path, contents);
-
-  setUp(() {
-    root = createTempDir().path;
-  });
+  setUp(() => root = createTempDir());
 
   /// Returns the paths among [paths], relative to the temporary root, that
   /// a new [TestFiles] counts as test files.
   Set<String> testFilesAmong(List<String> paths) {
     final testFiles = TestFiles();
     return paths
-        .where((path) => testFiles.contains(p.join(root, path)))
+        .where((path) => testFiles.contains(p.join(root.path, path)))
         .toSet();
   }
 
   test(
     'counts the files in `test/`, `integration_test/`, `test_driver/` and `patrol_test/` of a package, and no others',
     () {
-      write('pubspec.yaml', 'name: app\n');
+      root.write('pubspec.yaml', 'name: app\n');
       check(
         testFilesAmong([
           'test/a_test.dart',
@@ -61,7 +56,7 @@ void main() {
   test(
     'counts the files in the directory that `test_directory` under `patrol:` names, also a nested one',
     () {
-      write('pubspec.yaml', '''
+      root.write('pubspec.yaml', '''
 name: app
 patrol:
   app_name: App
@@ -83,12 +78,13 @@ patrol:
   test(
     'reads the test directories of the package that contains the file, not of the packages around it',
     () {
-      write('pubspec.yaml', '''
+      root
+        ..write('pubspec.yaml', '''
 name: workspace
 patrol:
   test_directory: e2e
-''');
-      write('packages/feature/pubspec.yaml', 'name: feature\n');
+''')
+        ..write('packages/feature/pubspec.yaml', 'name: feature\n');
       check(
         testFilesAmong([
           'packages/feature/test/a_test.dart',

@@ -30,8 +30,7 @@ void main() {
         );
       });
 
-      final problem = log.problems.single;
-      check(problem)
+      check(log.problems).single
         ..location.equals('lib/a.dart:3:5')
         ..name.equals('A.foo')
         ..cause.equals('Null check operator used on a null value')
@@ -46,8 +45,10 @@ void main() {
       a.collect(() async => recordProblem('A', failure, path: '/a/x.dart')),
       b.collect(() async => recordProblem('B', failure, path: '/b/y.dart')),
     ]);
-    check(a.problems.map((p) => p.summary)).deepEquals(['A']);
-    check(b.problems.map((p) => p.summary)).deepEquals(['B']);
+    check((
+      a.problems.single.summary,
+      b.problems.single.summary,
+    )).equals(('A', 'B'));
   });
 
   test('a file system error reads as what the OS said', () async {
@@ -63,7 +64,7 @@ void main() {
         path: '/pkg/a.dart',
       ),
     );
-    check(log.problems.single.cause).equals('Permission denied');
+    check(log.problems).single.cause.equals('Permission denied');
   });
 
   test(
@@ -81,8 +82,7 @@ void main() {
       recordProblem('Lost.', failure, path: '/pkg/lib/a.dart');
       await pumpEventQueue();
 
-      final record = records.single;
-      check(record)
+      check(records).single
         ..has('level', (l) => l.level).equals(.FINE)
         ..has('loggerName', (l) => l.loggerName).equals('ciach.finder')
         ..has('object', (l) => l.object)

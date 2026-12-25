@@ -14,19 +14,9 @@ import 'dart:io';
 import 'package:checks/checks.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
-/// The directories whose Dart files are checked.
-const _dartRoots = [
-  'bin',
-  'lib',
-  'test',
-  'tool',
-  'website/lib',
-  'website/test',
-  'website/tool',
-];
+import 'support/dart_files.dart';
 
 /// A trailing comment in a code sample: code, two or more spaces, `# `.
 final _trailingComment = RegExp(r'\S {2,}# ');
@@ -34,16 +24,12 @@ final _trailingComment = RegExp(r'\S {2,}# ');
 void main() {
   test('the borders of a table in a doc comment are aligned', () {
     final errors = [
-      for (final root in _dartRoots)
-        for (final file in Directory(root).listSync(recursive: true))
-          if (file is File &&
-              file.path.endsWith('.dart') &&
-              !p.split(file.path).contains('.dart_tool'))
-            for (final row in _misalignedRows(
-              file.readAsLinesSync(),
-              _tableBorders,
-            ))
-              '${file.path}:$row',
+      for (final file in dartRoots.expand(dartFilesUnder))
+        for (final row in _misalignedRows(
+          file.readAsLinesSync(),
+          _tableBorders,
+        ))
+          '${file.path}:$row',
     ];
 
     check(errors).isEmpty;

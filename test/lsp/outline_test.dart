@@ -1,5 +1,4 @@
 import 'package:checks/checks.dart';
-import 'package:ciach/src/conventions/serialization.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:test/scaffolding.dart';
 
@@ -88,73 +87,48 @@ void main() {
     });
 
     test('keeps an unknown kind rather than failing', () {
-      check(OutlineKind.fromWire('LIBRARY')).equals(.other);
-      check(OutlineKind.fromWire('EXTENSION_TYPE')).equals(.extensionType);
+      check((
+        OutlineKind.fromWire('LIBRARY'),
+        OutlineKind.fromWire('EXTENSION_TYPE'),
+      )).equals((.other, .extensionType));
     });
   });
 
-  group('OutlineElement.isUnnamedExtension', () {
-    OutlineElement element(String kind, String name) =>
-        .new(kind: .fromWire(kind), name: name);
+  test(
+    '`isUnnamedExtension` recognizes the names that the server makes up',
+    () {
+      const expected = {
+        (kind: 'EXTENSION', name: 'extension on String'): true,
+        (kind: 'EXTENSION', name: 'extension on List<T>'): true,
+        (kind: 'EXTENSION', name: '<unnamed extension>'): true,
+        (kind: 'EXTENSION', name: 'IntX'): false,
+        (kind: 'CLASS', name: 'extension on String'): false,
+      };
 
-    test('recognizes the name the server synthesizes', () {
-      check(
-        element('EXTENSION', 'extension on String').isUnnamedExtension,
-      ).isTrue;
-      check(
-        element('EXTENSION', 'extension on List<T>').isUnnamedExtension,
-      ).isTrue;
-      check(
-        element('EXTENSION', '<unnamed extension>').isUnnamedExtension,
-      ).isTrue;
-    });
+      check({
+        for (final (:kind, :name) in expected.keys)
+          (kind: kind, name: name): OutlineElement(
+            kind: .fromWire(kind),
+            name: name,
+          ).isUnnamedExtension,
+      }).deepEquals(expected);
+    },
+  );
 
-    test('a named extension, or another kind, is not one', () {
-      check(element('EXTENSION', 'IntX').isUnnamedExtension).isFalse;
-      check(element('CLASS', 'extension on String').isUnnamedExtension).isFalse;
-    });
-  });
+  test('`isDeclaration` is false for a call of `test` or `group`', () {
+    const expected = {
+      'UNIT_TEST_TEST': false,
+      'UNIT_TEST_GROUP': false,
+      'METHOD': true,
+      'FUNCTION': true,
+    };
 
-  group('OutlineElement.isDeclaration', () {
-    OutlineElement element(String kind) =>
-        .new(kind: .fromWire(kind), name: 'test("a")');
-
-    test('a test or test-group call is not a declaration', () {
-      check(element('UNIT_TEST_TEST').isDeclaration).isFalse;
-      check(element('UNIT_TEST_GROUP').isDeclaration).isFalse;
-    });
-
-    test('a method or function is a declaration', () {
-      check(element('METHOD').isDeclaration).isTrue;
-      check(element('FUNCTION').isDeclaration).isTrue;
-    });
-  });
-
-  group('isJsonValueType', () {
-    test('accepts JSON value types, nullable or parameterized', () {
-      for (final type in [
-        'Map<String, dynamic>',
-        'List<int>?',
-        'String',
-        'num',
-        'Object?',
-        'dynamic',
-        'Map<String, Object?> ',
-      ]) {
-        check(isJsonValueType(type), because: type).isTrue;
-      }
-    });
-
-    test('rejects other types and an omitted one', () {
-      for (final type in [
-        'Widget',
-        'MapEntry<int, int>',
-        'Strings',
-        '',
-        null,
-      ]) {
-        check(isJsonValueType(type), because: '$type').isFalse;
-      }
-    });
+    check({
+      for (final kind in expected.keys)
+        kind: OutlineElement(
+          kind: .fromWire(kind),
+          name: 'test("a")',
+        ).isDeclaration,
+    }).deepEquals(expected);
   });
 }

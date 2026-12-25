@@ -25,22 +25,23 @@ void main() {
 
   setUpAll(() async => ciachKernel = await compileCiachKernel());
 
-  test('--version prints the version and exits 0', () async {
+  /// Runs ciach with [flag], and returns a check of the result.
+  Future<Subject<ProcessResult>> checkCiach(String flag) async {
     final result = await Process.run(Platform.resolvedExecutable, [
       ciachKernel,
-      '--version',
+      flag,
     ]);
-    check(result, because: '${result.stdout}\n${result.stderr}')
+    return checkProcess(result);
+  }
+
+  test('--version prints the version and exits 0', () async {
+    (await checkCiach('--version'))
       ..exitCode.equals(0)
       ..stdout.equals('ciach $ciachVersion\n');
   });
 
   test('--help leads with the version', () async {
-    final result = await Process.run(Platform.resolvedExecutable, [
-      ciachKernel,
-      '--help',
-    ]);
-    check(result, because: '${result.stdout}\n${result.stderr}')
+    (await checkCiach('--help'))
       ..exitCode.equals(0)
       ..stdout.startsWith('ciach $ciachVersion\n');
   });

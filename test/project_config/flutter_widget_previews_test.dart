@@ -39,32 +39,30 @@ void main() {
   test(
     "keeps a declaration annotated with Flutter's `Preview` or `MultiPreview`, or a subtype of either",
     () {
-      for (final annotationClass in [
-        AnnotationClass(const .new('Preview', 'flutter'), {object}),
-        AnnotationClass(const .new('DarkPreview', 'app'), {
-          const .new('Preview', 'flutter'),
-          object,
-        }),
-        AnnotationClass(const .new('ThemePreviews', 'app'), {
-          const .new('MultiPreview', 'flutter'),
-          object,
-        }),
-      ]) {
-        check(
-          reasonFor(annotationClass),
-          because: 'for $annotationClass',
-        ).equals('shown by `flutter widget-preview`');
-      }
+      const preview = ResolvedClass('Preview', 'flutter');
+      const multiPreview = ResolvedClass('MultiPreview', 'flutter');
+      final supertypes = {
+        preview: {object},
+        multiPreview: {object},
+        const ResolvedClass('DarkPreview', 'app'): {preview, object},
+        const ResolvedClass('ThemePreviews', 'app'): {multiPreview, object},
+      };
+
+      check({
+        for (final MapEntry(:key, :value) in supertypes.entries)
+          key.name: reasonFor(.new(key, value)),
+      }).deepEquals({
+        for (final annotation in supertypes.keys)
+          annotation.name: 'shown by `flutter widget-preview`',
+      });
     },
   );
 
   test('a `Preview` from another package is not a widget preview', () {
-    for (final package in ['app', null]) {
-      check(
-        reasonFor(.new(.new('Preview', package), {object})),
-        because: 'for $package',
-      ).isNull;
-    }
+    check({
+      for (final package in ['app', null])
+        package: ?reasonFor(.new(.new('Preview', package), {object})),
+    }).isEmpty;
   });
 
   test('a package that does not depend on Flutter has no preview rules', () {

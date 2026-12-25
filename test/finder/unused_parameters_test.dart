@@ -195,11 +195,7 @@ void main() {
 
       removeDeclarations((await runOnCopy()).unused, copy.path);
 
-      final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
-      check(
-        analysis.exitCode,
-        because: '${analysis.stdout}\n${analysis.stderr}',
-      ).equals(0);
+      await checkAnalyzes(p.join(copy.path, 'lib', 'scenarios'));
       // `relay` passed its `value` to `log`, whose `level` went with that
       // argument.
       check(

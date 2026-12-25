@@ -23,10 +23,12 @@ void main() {
     List<String> exclude = const [],
     List<String> additionalGenerated = const [],
     bool includeGenerated = false,
+    String? globRoot,
   }) {
     final result = discoverDartFilesSplit(
       .new(
         rootPath: p.join(tempDir.path, root),
+        globRootPath: globRoot?.let((root) => p.join(tempDir.path, root)),
         includeGlobs: include,
         excludeGlobs: exclude,
         additionalGeneratedGlobs: additionalGenerated,
@@ -293,6 +295,25 @@ class DefaultFirebaseOptions {}
     check({
       for (final source in sources) source: isGeneratedBanner(source),
     }).deepEquals({for (final source in sources) source: false});
+  });
+
+  test('`**` in a scan of a dot directory does not name the ones in it', () {
+    tempDir
+      ..write('.github/a.dart', '')
+      ..write('.github/.cache/b.dart', '');
+
+    const expected = {
+      '.github/**': ['.github/a.dart'],
+      '.github/.cache/**': ['.github/.cache/b.dart'],
+    };
+    check({
+      for (final glob in expected.keys)
+        glob: discover(
+          root: '.github',
+          globRoot: '.',
+          include: [glob],
+        ).candidates,
+    }).deepEquals(expected);
   });
 }
 

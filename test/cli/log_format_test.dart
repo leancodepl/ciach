@@ -5,6 +5,7 @@ import 'package:test/scaffolding.dart';
 
 void main() {
   const plain = LogFormatter();
+  const verbose = LogFormatter(verbose: true);
   const styled = LogFormatter(style: .new(enabled: true));
   const elapsed = Duration(milliseconds: 1234);
 
@@ -16,77 +17,86 @@ void main() {
     StackTrace stackTrace = .empty,
   }) => .new(level, message, logger, error, stackTrace);
 
-  String line(LogFormatter f, Level level, String message) =>
-      f.line(record(level, message), elapsed);
+  /// Returns what [formatter] makes of the message `text` at each of [levels].
+  Map<Level, String> lines(LogFormatter formatter, Iterable<Level> levels) => {
+    for (final level in levels)
+      level: formatter.line(record(level, 'text'), elapsed),
+  };
 
-  test('labels errors and warnings; leaves the rest as said', () {
-    check(line(plain, .SEVERE, 'broken')).equals('error: broken\n');
-    check(line(plain, .WARNING, 'odd')).equals('warning: odd\n');
-    check(line(plain, .INFO, 'Opening')).equals('Opening\n');
-    check(line(plain, .CONFIG, 'color: auto')).equals('color: auto\n');
-    check(line(plain, .FINEST, 'deep')).equals('deep\n');
-  });
+  test(
+    'labels errors and warnings, and leaves the other levels as they are',
+    () {
+      final expected = {
+        Level.SEVERE: 'error: text\n',
+        Level.WARNING: 'warning: text\n',
+        Level.INFO: 'text\n',
+        Level.CONFIG: 'text\n',
+        Level.FINEST: 'text\n',
+      };
+
+      check(lines(plain, expected.keys)).deepEquals(expected);
+    },
+  );
 
   test('colors each level', () {
-    check(
-      line(styled, .SEVERE, 'broken'),
-    ).equals('\x1b[1m\x1b[31merror:\x1b[39m\x1b[22m broken\n');
-    check(
-      line(styled, .WARNING, 'odd'),
-    ).equals('\x1b[1m\x1b[33mwarning:\x1b[39m\x1b[22m odd\n');
-    check(line(styled, .INFO, 'Opening')).equals('Opening\n');
-    check(line(styled, .CONFIG, 'x')).equals('\x1b[35mx\x1b[39m\n');
-    check(line(styled, .FINE, 'x')).equals('\x1b[2mx\x1b[22m\n');
-    check(line(styled, .FINER, 'x')).equals('\x1b[2mx\x1b[22m\n');
+    final expected = {
+      Level.SEVERE: '\x1b[1m\x1b[31merror:\x1b[39m\x1b[22m text\n',
+      Level.WARNING: '\x1b[1m\x1b[33mwarning:\x1b[39m\x1b[22m text\n',
+      Level.INFO: 'text\n',
+      Level.CONFIG: '\x1b[35mtext\x1b[39m\n',
+      Level.FINE: '\x1b[2mtext\x1b[22m\n',
+      Level.FINER: '\x1b[2mtext\x1b[22m\n',
+    };
+
+    check(lines(styled, expected.keys)).deepEquals(expected);
   });
 
   test('a severe record carrying an error says all there is about it', () {
-    final text = plain.line(
-      record(.SEVERE, 'ciach stopped.', error: RangeError('Index')),
-      elapsed,
-    );
-    check(text)
+    check(
+        plain.line(
+          record(.SEVERE, 'ciach stopped.', error: RangeError('Index')),
+          elapsed,
+        ),
+      )
       ..startsWith('error: Internal error: RangeError')
       ..contains('This is a bug in ciach')
       ..endsWith('Run with -v for the stack trace.\n');
   });
 
-  test('verbose stamps the time and names the area talking', () {
-    const verbose = LogFormatter(verbose: true);
-    check(
-      verbose.line(record(.INFO, 'Opening'), elapsed),
-    ).equals('[  1.2s] [finder]  Opening\n');
-    check(
-      verbose.line(record(.FINE, 'Started', logger: 'ciach.lsp'), elapsed),
-    ).equals('[  1.2s] [lsp]     Started\n');
-    check(
-      verbose.line(record(.INFO, 'x', logger: 'other'), elapsed),
-    ).equals('[  1.2s] [other]   x\n');
+  test('verbose stamps the time and names the logger', () {
+    const expected = {
+      'ciach.finder': '[  1.2s] [finder]  Opening\n',
+      'ciach.lsp': '[  1.2s] [lsp]     Opening\n',
+      'other': '[  1.2s] [other]   Opening\n',
+    };
+
+    check({
+      for (final logger in expected.keys)
+        logger: verbose.line(record(.INFO, 'Opening', logger: logger), elapsed),
+    }).deepEquals(expected);
   });
 
   test('verbose stamps the time in seconds', () {
     check(
-      const LogFormatter(
-        verbose: true,
-      ).line(record(.INFO, 'Done'), const .new(seconds: 100)),
+      verbose.line(record(.INFO, 'Done'), const .new(seconds: 100)),
     ).equals('[100.0s] [finder]  Done\n');
   });
 
   test('verbose shows the stack trace of a severe record', () {
-    final text = const LogFormatter(verbose: true).line(
-      record(
-        .SEVERE,
-        'ciach stopped.',
-        error: RangeError('Index'),
-        stackTrace: .fromString('#0      main (file:///x.dart:1:1)'),
+    check(
+      verbose.line(
+        record(
+          .SEVERE,
+          'ciach stopped.',
+          error: RangeError('Index'),
+          stackTrace: .fromString('#0      main (file:///x.dart:1:1)'),
+        ),
+        elapsed,
       ),
-      elapsed,
-    );
-    check(text).contains('#0      main (file:///x.dart:1:1)');
+    ).contains('#0      main (file:///x.dart:1:1)');
   });
 
   test('verbose lines up continuation lines under the message', () {
-    const verbose = LogFormatter(verbose: true);
     check(
       verbose.line(
         record(.WARNING, '''

@@ -168,7 +168,7 @@ class Listener {
 void main() => print(Listener());
 
 ''');
-      check((await dartAnalyze(root)).exitCode).equals(0);
+      await checkAnalyzes(root);
     },
   );
 
@@ -207,7 +207,7 @@ void main() => print(<Object>[WithCall(), WithNumber()]);
 
       removeDeclarations(result.unused, root);
 
-      check((await dartAnalyze(root)).exitCode).equals(0);
+      await checkAnalyzes(root);
       check({
         for (final finding in result.unused)
           finding.qualifiedName: finding.hint,

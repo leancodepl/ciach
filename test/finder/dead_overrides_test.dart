@@ -58,10 +58,7 @@ void main() {
           'Halved.dead': [(SymbolKind.field, file)],
           'Valve': [(SymbolKind.method, otherFile)],
         })
-        ..has(
-          'blocked',
-          (ds) => ds.where((d) => d.removalBlocked),
-        ).qualifiedNames.deepEquals(['Rated.rating']);
+        ..blocked.qualifiedNames.deepEquals(['Rated.rating']);
     },
   );
 

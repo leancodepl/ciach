@@ -6,15 +6,13 @@ import 'package:test/scaffolding.dart';
 void main() {
   late StringBuffer out;
   late StringBuffer err;
-  late Level rootLevel;
 
   setUp(() {
     out = .new();
     err = .new();
-    rootLevel = Logger.root.level;
+    final rootLevel = Logger.root.level;
+    addTearDown(() => Logger.root.level = rootLevel);
   });
-
-  tearDown(() => Logger.root.level = rootLevel);
 
   Console console({
     bool ansi = false,
@@ -41,35 +39,35 @@ void main() {
       ..output('findings')
       ..log(record('broken', .SEVERE))
       ..log(record('odd', .WARNING));
-    check(out.toString()).equals('findings\n');
-    check(err.toString()).equals('error: broken\nwarning: odd\n');
+    check((
+      '$out',
+      '$err',
+    )).equals(('findings\n', 'error: broken\nwarning: odd\n'));
   });
 
   test('shows warnings and errors only, until configured otherwise', () {
     final c = console()
       ..log(record('Opening'))
       ..log(record('detail', .FINE));
-    check(err.toString()).isEmpty;
-    check(c.level).equals(.WARNING);
-    check(Logger.root.level).equals(.WARNING);
+    check((
+      '$err',
+      c.level,
+      Logger.root.level,
+    )).equals(('', .WARNING, .WARNING));
   });
 
   test('configure sets the level the root logs at', () {
     final c = console()..configure(progress: true);
-    check(c.level).equals(.INFO);
-    check(Logger.root.level).equals(.INFO);
+    check((c.level, Logger.root.level)).equals((.INFO, .INFO));
     c.configure(verbose: true);
-    check(c.level).equals(.ALL);
-    check(Logger.root.level).equals(.ALL);
+    check((c.level, Logger.root.level)).equals((.ALL, .ALL));
   });
 
   test('styles each stream as configured', () {
     final c = console(ansi: true);
     check(c.outStyle.enabled).isTrue;
     c.configure(color: false);
-    check(c)
-      ..has('outStyle.enabled', (console) => console.outStyle.enabled).isFalse
-      ..has('errStyle.enabled', (console) => console.errStyle.enabled).isFalse;
+    check((c.outStyle.enabled, c.errStyle.enabled)).equals((false, false));
   });
 
   test('a console built with no options has plain styles and no terminal', () {
@@ -96,7 +94,7 @@ void main() {
     addTearDown(subscription.cancel);
     Logger('ciach.lsp').finest('deep');
     await pumpEventQueue();
-    check(err.toString()).contains('deep');
+    check('$err').contains('deep');
   });
 
   group('progress', () {
@@ -110,10 +108,10 @@ void main() {
         ..log(record(second))
         ..output('findings');
       // Padding blanks the rest of the longer first line.
-      check(err.toString()).equals(
+      check('$err').equals(
         '\r$first\r$second${' ' * (first.length - second.length)}\r${' ' * second.length}\r',
       );
-      check(out.toString()).equals('findings\n');
+      check('$out').equals('findings\n');
     });
 
     test('is cleared before a warning, and only once', () {
@@ -122,7 +120,7 @@ void main() {
         ..log(record('Opening'))
         ..log(record('odd', .WARNING))
         ..clearProgress();
-      check(err.toString()).equals('\rOpening\r       \rwarning: odd\n');
+      check('$err').equals('\rOpening\r       \rwarning: odd\n');
     });
 
     test('is cleared before a question', () {
@@ -130,7 +128,7 @@ void main() {
         ..configure(progress: true)
         ..log(record('Opening'))
         ..confirm('Remove?');
-      check(err.toString()).equals('\rOpening\r       \rRemove? [y/N] ');
+      check('$err').equals('\rOpening\r       \rRemove? [y/N] ');
     });
 
     test('clears with an escape where styling is on', () {
@@ -138,21 +136,21 @@ void main() {
         ..configure(progress: true)
         ..log(record('Opening'))
         ..clearProgress();
-      check(err.toString()).endsWith('\r\x1b[2K');
+      check('$err').endsWith('\r\x1b[2K');
     });
 
     test('is cut to the terminal width', () {
       console(width: 10)
         ..configure(progress: true)
         ..log(record('0123456789abc'));
-      check(err.toString()).equals('\r01234567…');
+      check('$err').equals('\r01234567…');
     });
 
     test('is cut when it is exactly as wide as the terminal', () {
       console(width: 10)
         ..configure(progress: true)
         ..log(record('0123456789'));
-      check(err.toString()).equals('\r01234567…');
+      check('$err').equals('\r01234567…');
     });
 
     test('gives way to verbose', () {
@@ -160,7 +158,7 @@ void main() {
         ..configure(progress: true, verbose: true)
         ..log(record('Opening'));
       check(
-        err.toString(),
+        '$err',
       ).matchesPattern(RegExp(r'^\[ +\d+\.\ds\] \[finder\]  Opening\n$'));
     });
   });
@@ -169,15 +167,16 @@ void main() {
     test('asks on stderr, after the preamble, and reads the answer', () {
       final c = console(answers: ['y']);
       check(c.confirm('Remove 2?', preamble: 'findings')).isTrue;
-      check(err.toString()).equals('findings\nRemove 2? [y/N] ');
-      check(out.toString()).isEmpty;
+      check('$err').equals('findings\nRemove 2? [y/N] ');
+      check('$out').isEmpty;
     });
 
     test('anything but yes is a no', () {
       final c = console(answers: ['', 'nope']);
-      check(c.confirm('Remove?')).isFalse;
-      check(c.confirm('Remove?')).isFalse;
-      check(c.confirm('Remove?')).isFalse;
+      // The third question gets no answer at all.
+      check([
+        for (var i = 0; i < 3; i++) c.confirm('Remove?'),
+      ]).deepEquals([false, false, false]);
     });
   });
 }

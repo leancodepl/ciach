@@ -38,10 +38,7 @@ void main() {
             d.qualifiedName: [for (final c in d.coupledRemovals) c.filePath],
         },
       ).deepEquals(coupledFiles)
-      ..has(
-        'blocked',
-        (ds) => ds.where((d) => d.removalBlocked),
-      ).qualifiedNames.deepEquals(blocked);
+      ..blocked.qualifiedNames.deepEquals(blocked);
   }
 
   test(

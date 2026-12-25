@@ -18,7 +18,6 @@ import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
-import '../support/copy_tree.dart';
 import '../support/dart_analyze.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -66,8 +65,7 @@ void main() {
   test(
     '`--remove` deletes the members of the unrelated classes and leaves code that compiles',
     () async {
-      final copy = createTempDir();
-      copyTree(.new(examplePath), copy);
+      final copy = copyExample();
       final result = await Ciach(
         .new(rootPath: copy.path, includeGlobs: fixture),
       ).run();
@@ -78,8 +76,7 @@ void main() {
       check(source)
         ..doesNotContain('UnrelatedClauseOnlyMixin')
         ..doesNotContain("String get message => 'message';");
-      final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
-      check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
+      await checkAnalyzes(p.join(copy.path, 'lib', 'scenarios'));
     },
   );
 
@@ -216,8 +213,7 @@ void main() => liveCaller(Both());
 
       removeDeclarations(result.unused, root.path);
 
-      final analysis = await dartAnalyze(root.path);
-      check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
+      await checkAnalyzes(root.path);
     },
   );
 
@@ -282,8 +278,7 @@ void main() {
 
       removeDeclarations(result.unused, root.path);
 
-      final analysis = await dartAnalyze(root.path);
-      check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
+      await checkAnalyzes(root.path);
     },
   );
 

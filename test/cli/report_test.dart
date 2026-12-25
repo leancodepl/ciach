@@ -13,6 +13,7 @@ import 'package:checks/checks.dart';
 import 'package:ciach/src/cli/report.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/ciach_kernel.dart';
 import '../support/temp_package.dart';
 
@@ -53,15 +54,15 @@ void main() {
         ...const ['--no-ci', '-f', 'json', '--remove', '--force'],
       ]);
 
-      check(result.exitCode, because: '${result.stderr}').equals(0);
-      check(jsonDecode(result.stdout as String))
-          .isA<Map<String, Object?>>()['unused']
-          .isA<List<Object?>>()
-          .length
-          .equals(1);
-      check(
-        result.stderr,
-      ).isA<String>().contains('Removed 1 unused declaration');
+      check(result, because: '${result.stderr}')
+        ..exitCode.equals(0)
+        ..stdout
+            .has('JSON', jsonDecode)
+            .isA<Map<String, Object?>>()['unused']
+            .isA<List<Object?>>()
+            .length
+            .equals(1)
+        ..stderr.contains('Removed 1 unused declaration');
     },
   );
 }

@@ -31,6 +31,10 @@ extension UsageExceptionMessage on Subject<UsageException> {
   Subject<String> get message => has('message', (e) => e.message);
 }
 
+/// Checks [result], and shows its output when a check fails.
+Subject<ProcessResult> checkProcess(ProcessResult result) =>
+    check(result, because: '${result.stdout}\n${result.stderr}');
+
 extension ProcessResultChecks on Subject<ProcessResult> {
   Subject<int> get exitCode => has('exitCode', (r) => r.exitCode);
   Subject<String> get stdout => has('stdout', (r) => r.stdout as String);
@@ -84,6 +88,10 @@ extension UnusedDeclarationChecks on Subject<UnusedDeclaration> {
 extension UnusedDeclarationsChecks on Subject<Iterable<UnusedDeclaration>> {
   Subject<Iterable<String>> get qualifiedNames =>
       has('qualifiedNames', (ds) => ds.map((d) => d.qualifiedName));
+
+  /// The findings that `--remove` leaves in place.
+  Subject<Iterable<UnusedDeclaration>> get blocked =>
+      has('blocked', (ds) => ds.where((d) => d.removalBlocked));
 }
 
 extension RemovalResultChecks on Subject<RemovalResult> {

@@ -17,6 +17,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
+import '../support/dart_executable.dart';
 import '../support/temp_package.dart';
 
 void main() {
@@ -39,14 +40,13 @@ void main() {
 ''',
     }).path;
     final log = File(p.join(root, 'requests.log'));
-    final dart = File(p.join(root, 'dart'))
-      ..writeAsStringSync(
-        '#!/bin/sh\ntee "${log.path}" | "${Platform.resolvedExecutable}" "\$@"\n',
-      );
-    Process.runSync('chmod', ['+x', dart.path]);
+    final dart = writeDartExecutable(
+      .new(root),
+      'tee "${log.path}" | "${Platform.resolvedExecutable}" "\$@"',
+    );
 
     final result = await Ciach(
-      .new(rootPath: root, dartExecutable: dart.path),
+      .new(rootPath: root, dartExecutable: dart),
     ).run();
 
     check(

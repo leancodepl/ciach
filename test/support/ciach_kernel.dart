@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:checks/checks.dart';
 import 'package:path/path.dart' as p;
 
+import 'checks.dart';
 import 'temp_dir.dart';
 
 /// Compiles `bin/ciach.dart` to a kernel file, and returns the file's path.
@@ -26,9 +27,6 @@ Future<String> compileCiachKernel() async {
     '-o',
     kernel,
   ]);
-  check(
-    result.exitCode,
-    because: '${result.stdout}\n${result.stderr}',
-  ).equals(0);
+  checkProcess(result).exitCode.equals(0);
   return kernel;
 }

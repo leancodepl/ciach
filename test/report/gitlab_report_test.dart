@@ -15,14 +15,20 @@ import '../support/findings.dart';
 
 void main() {
   group('gitlabReport', () {
-    List<Object?> issues(FinderResult result) =>
-        jsonDecode(gitlabReport(result, pathPrefix: 'app')) as List<Object?>;
+    List<Map<String, Object?>> issues(FinderResult result) => [
+      ...(jsonDecode(gitlabReport(result, pathPrefix: 'app')) as List<Object?>)
+          .cast(),
+    ];
+
+    List<Object?> fingerprints(List<UnusedDeclaration> unused) => [
+      for (final issue in issues(resultWith(unused))) issue['fingerprint'],
+    ];
 
     test('emits one Code Quality issue per finding', () {
       final [unused, docOnly] = issues(
         resultWith([decl()], docOnly: [decl(name: 'docOnlyThing', line: 9)]),
       );
-      check(unused).isA<Map<Object?, Object?>>().deepEquals({
+      check(unused).deepEquals({
         'description': "Unused function 'foo'",
         'check_name': 'unused-declaration',
         'fingerprint': Condition.it<Object?>()..isA<String>(),
@@ -32,25 +38,11 @@ void main() {
           'lines': {'begin': 3},
         },
       });
-      check(docOnly).isA<Map<Object?, Object?>>()['severity'].equals('info');
+      check(docOnly)['severity'].equals('info');
     });
 
     test('keeps a fingerprint when only the line changes', () {
-      String fingerprintAt(int line) =>
-          (issues(resultWith([decl(line: line)])).single!
-                  as Map<String, Object?>)['fingerprint']!
-              as String;
-      check(fingerprintAt(3))
-        ..equals(fingerprintAt(30))
-        ..matchesPattern(RegExp(r'^[0-9a-f]{16}$'));
-    });
-
-    test('tells identical findings in one file apart', () {
-      final fingerprints = {
-        for (final issue in issues(resultWith([decl(), decl(line: 8)])))
-          (issue! as Map<String, Object?>)['fingerprint'],
-      };
-      check(fingerprints).length.equals(2);
+      check(fingerprints([decl(line: 30)])).deepEquals(fingerprints([decl()]));
     });
 
     test(
@@ -58,18 +50,14 @@ void main() {
       () {
         // The 64-bit FNV-1a hashes of "unused-declaration\napp/lib/a.dart\n
         // Unused function 'foo'\n0" and of the same key ending in "\n1".
-        final fingerprints = [
-          for (final issue in issues(resultWith([decl(), decl(line: 8)])))
-            (issue! as Map<String, Object?>)['fingerprint'],
-        ];
         check(
-          fingerprints,
+          fingerprints([decl(), decl(line: 8)]),
         ).deepEquals(['e9950029aa4ba6ac', 'e9950129aa4ba85f']);
       },
     );
 
     test('puts a finding without a line on the first one', () {
-      final [issue as Map<String, Object?>] = issues(
+      final [issue] = issues(
         resultWith(const [], problems: [problem(line: null, column: null)]),
       );
       check(issue['location']).isA<Map<Object?, Object?>>().deepEquals({
