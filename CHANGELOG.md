@@ -95,6 +95,9 @@
 - Fix `--also overrides --remove` breaking the build by deleting an override of
   a member that stays.
   ([#251](https://github.com/leancodepl/ciach/pull/251))
+- With a format other than `text`, print the summary of `--remove` to stderr, so
+  that stdout holds only the report.
+  ([#252](https://github.com/leancodepl/ciach/pull/252))
 
 ## 0.8.0
 

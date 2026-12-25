@@ -189,7 +189,11 @@ void _removeUnused(FinderResult result, Ciach ciach, ResolvedOptions resolved) {
           : textReport(result, style: _console.errStyle),
     );
     if (!proceed) {
-      _console.output(removalReport(null, style: _console.outStyle));
+      writeRemovalReport(
+        _console,
+        resolved.format,
+        (style) => removalReport(null, style: style),
+      );
       return;
     }
   }
@@ -201,8 +205,10 @@ void _removeUnused(FinderResult result, Ciach ciach, ResolvedOptions resolved) {
     emptyFiles: result.emptyFiles,
     rangeComments: resolved.rangeComments,
   );
-  _console.output(
-    removalReport(
+  writeRemovalReport(
+    _console,
+    resolved.format,
+    (style) => removalReport(
       removal,
       removed: count,
       blocked: blocked,
@@ -211,7 +217,7 @@ void _removeUnused(FinderResult result, Ciach ciach, ResolvedOptions resolved) {
         for (final d in removable)
           if (d.hint case final hint?) '${d.qualifiedName}: $hint',
       },
-      style: _console.outStyle,
+      style: style,
     ),
   );
 }
