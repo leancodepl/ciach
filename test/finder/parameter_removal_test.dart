@@ -101,6 +101,58 @@ void main() {
   });
 
   test(
+    'keeps a parameter only when an argument for it may have a side effect',
+    () async {
+      expect(
+        await remove({
+          'lib/a.dart': '''
+enum Mode { light }
+
+int count() => 1;
+
+int get current => 1;
+
+void _named({
+  Object? mode,
+  Object? type,
+  Object? list,
+  Object? constant,
+  Object? function,
+  Object? callInList,
+  Object? constantInSet,
+  Object? getter,
+  Object? sum,
+}) => print('named');
+
+void main() => _named(
+  mode: Mode.light,
+  type: int,
+  list: <int>[1, -2],
+  constant: const Duration(seconds: 1),
+  function: count,
+  callInList: [count()],
+  constantInSet: {const Object()},
+  getter: current,
+  sum: 1 + 2,
+);
+''',
+        }),
+        {
+          '_named.mode': false,
+          '_named.type': false,
+          '_named.list': false,
+          '_named.constant': false,
+          '_named.function': false,
+          '_named.callInList': true,
+          '_named.constantInSet': true,
+          '_named.getter': true,
+          '_named.sum': true,
+        },
+      );
+    },
+  );
+
+  test(
     'removes the arguments of calls inside an interpolated string',
     () async {
       final root = writeTempPackage('parameters', {

@@ -14,6 +14,7 @@ import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/emptied_containers.dart';
 import 'package:ciach/src/settle/enum_index_shifts.dart';
 import 'package:ciach/src/settle/inherited_uses.dart';
+import 'package:ciach/src/settle/initializer_effects.dart';
 import 'package:ciach/src/settle/late_references.dart';
 import 'package:ciach/src/settle/needed_declarations.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
@@ -87,6 +88,8 @@ final class Settler {
     classifier: _classifier,
     verdict: _verdict,
   );
+
+  late final _effects = InitializerEffects(fetch: _fetch, sources: _sources);
 
   late final _variableCuts = VariableCuts(fetch: _fetch, sources: _sources);
 
@@ -436,7 +439,11 @@ final class Settler {
       _conditionalImports,
       enumIndexReads,
     );
-    final cut = await _variableCuts.withCuts(client, withIndexesKept, rootPath);
+    final cut = await _variableCuts.withCuts(
+      client,
+      await _effects.withEffectsKept(client, withIndexesKept, rootPath),
+      rootPath,
+    );
     final cutCandidateOf = {
       for (final (k, finding) in cut.indexed) finding: candidateOf[unused[k]]!,
     };

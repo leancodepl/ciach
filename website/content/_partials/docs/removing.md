@@ -47,7 +47,7 @@ Both comments of a pair have to be on lines of their own.
 
 ### Report-only findings
 
-Findings that cannot be removed without breaking the build are report-only, marked `unsafe to auto-remove — remove manually` and left in place.
+Findings that ciach can't remove without breaking the build or changing what the code does are report-only, marked `unsafe to auto-remove — remove manually` and left in place.
 
 | Report-only finding | Why |
 | --- | --- |
@@ -61,5 +61,16 @@ Findings that cannot be removed without breaking the build are report-only, mark
 | An unused parameter in one of the cases that [Unused parameters](#unused-parameters) lists | ciach can't delete every argument for it safely |
 | An optional parameter that no call passes | its default value has to replace it in the code |
 | A field that code sets but never reads | the code that sets it has to change |
+| An instance field whose initializer may have a side effect, such as `final sub = stream.listen(print);`, or a member that such a field overrides | creating an object would no longer run the initializer |
 | A gen-l10n message | gen-l10n would generate it again from the ARB file |
 | A type that only doc comments mention | the links would dangle |
+
+`--remove` deletes a field together with these initializers, because they have no side effect:
+
+- a literal, such as `-1` or `'a'`, an enum value or a type;
+- a constant expression, such as `const Duration(seconds: 1)`, and any initializer in an enum or in a class with a `const` constructor;
+- a function that isn't called, such as `print` or `(x) => x`;
+- a collection or record of these, such as `<int>[]`;
+- the initializer of a `late` or static field, which runs only when code reads the field.
+
+A field set to a set with an element such as `const A()`, or to a map with such a key, stays, because the set or map calls the `hashCode` of `A`. A field set to a constant by its name, such as `kDefault`, stays, because ciach can't tell the constant from a getter.

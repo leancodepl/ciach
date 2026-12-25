@@ -125,6 +125,17 @@ class SourceIndex {
   SelectionRange? selectionRangeAt(String path, Position position) =>
       _selectionRanges[path]?[(position.line, position.character)];
 
+  /// Returns the smallest syntax node around the start of [range] in [path]
+  /// that goes past the end of [range], such as `f(1)` for the name `f` in it.
+  /// Needs the selection range at the start of [range].
+  SelectionRange? nodePast(String path, Range range) {
+    var node = selectionRangeAt(path, range.start);
+    while (node != null && node.range.end.atOrBefore(range.end)) {
+      node = node.parent;
+    }
+    return node;
+  }
+
   /// Returns the children of the syntax node [parent] in [path] that hold
   /// [positions], in the order of [positions], or `null` when the selection range at one
   /// of [positions] isn't cached or doesn't reach [parent].

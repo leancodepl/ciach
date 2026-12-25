@@ -96,7 +96,7 @@ Found 4 unused declarations in 1 file (scanned 1 file, 14 declarations, 1.1s)
 `--remove` deletes such a parameter together with its argument at every call. The finding is report-only, with the hint `also remove its argument at every call`, when ciach can't delete every argument safely:
 
 - in an instance method that code can call through `dynamic`, which leaves no reference: a public one, a private one that its library calls that way, and a private one in a library with parts;
-- when a call passes an argument other than a literal, such as `-1`, `'a'` or `null`, a parameter or a constant expression, such as `const Duration(seconds: 1)`. Deleting any other argument could drop a side effect;
+- when a call passes an argument other than a parameter or a value [without a side effect](#report-only-findings). Deleting any other argument could drop a side effect;
 - when the parameter's type names a type parameter that a call infers from the argument: one of the function, as `T` in `void add<T>(T item)`, or the class type parameter of a constructor;
 - when the doc comment links to the parameter, as `[level]` does;
 - when a subclass passes it on as `super.x`;

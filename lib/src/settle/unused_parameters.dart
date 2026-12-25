@@ -27,7 +27,6 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Range;
 
 /// Reports the parameters of a function, method or constructor that its body
 /// never reads, and the optional ones that no call passes, when nothing else
@@ -247,11 +246,7 @@ final class UnusedParameters {
     final ownerName = owner.symbol.declarationName(owner.container);
     final start = parameter.start;
     final range =
-        _sources.selectionRangeAt(owner.path, start)?.range ??
-        Range(
-          start: start,
-          end: .new(line: start.line, character: parameter.end),
-        );
+        _sources.selectionRangeAt(owner.path, start)?.range ?? parameter.range;
     return .new(
       name: parameter.text,
       kind: parameterKind,
