@@ -15,24 +15,18 @@ library;
 import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/fetch/mixin_applications.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
-import 'package:ciach/src/util/extensions.dart';
-import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
-
-/// The position of a declaration's name.
-typedef DeclarationPosition = ({String path, Position name});
+import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
 
 /// A name in the target of a redirecting factory, and the texts of all the
-/// names in that target.
+/// names in that target, with `new`, the name of an unnamed constructor.
 typedef _TargetName = ({
   String path,
   String text,
@@ -48,13 +42,6 @@ final _target = RegExp(r'(?<=\)\s*=)(?![=>])[^;]*');
 
 final _identifier = RegExp(r'[\w$]+');
 
-/// The declaration of a mixin application class from its name on, such as
-/// `Mix = Base with M;` after `class `, up to the name of its superclass. Also
-/// matches a type alias, which the superclass can be.
-final _mixinApplication = RegExp(
-  r'(?<=\b(?:class|typedef)\s+)[\w$]+\s*(?:<[^;]*>)?\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])',
-);
-
 const _unresolvedTarget =
     'Could not resolve the target of a redirecting factory; the declarations it may name are kept.';
 
@@ -63,22 +50,20 @@ final class RedirectingFactories {
   RedirectingFactories({
     required LspClient client,
     required SourceIndex sources,
+    required MixinApplications mixinApplications,
     required List<Candidate> candidates,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
+       _mixinApplications = mixinApplications,
        _candidates = candidates,
        _concurrency = concurrency;
 
   final LspClient _client;
   final SourceIndex _sources;
+  final MixinApplications _mixinApplications;
   final List<Candidate> _candidates;
   final int _concurrency;
-
-  /// The content of each file, with its comments blanked.
-  late final _code = CachedMap<String, String>(
-    (path) => stripComments(_sources.content(path)),
-  );
 
   /// Returns the places in the files at [paths] where redirecting factories
   /// name each class, constructor and type alias, by the position of its
@@ -123,9 +108,11 @@ final class RedirectingFactories {
   /// The names in the targets of the redirecting factories in the file at
   /// [path].
   Iterable<_TargetName> _targetNames(String path) sync* {
-    for (final target in _target.allMatches(_code[path])) {
+    for (final target in _target.allMatches(
+      _sources.codeWithoutComments(path),
+    )) {
       final names = _identifier.allMatches(target[0]!).toList();
-      final targetNames = {for (final name in names) name[0]!};
+      final targetNames = {'new', for (final name in names) name[0]!};
       for (final name in names) {
         yield (
           path: path,
@@ -149,13 +136,20 @@ final class RedirectingFactories {
     return {
       for (final definition in definitions) ...[
         ..._declarationsAt(definition),
-        if (await _superclassOf(definition) case final superclass?)
-          ..._constructorsOf(superclass, name.targetNames),
+        if (await _mixinApplications.superclassOf(definition)
+            case final superclass?)
+          for (final constructor in _mixinApplications.constructorsOf(
+            superclass,
+          ))
+            if (name.targetNames.contains(
+              constructor.symbol.declarationName(constructor.container),
+            ))
+              constructor.namePosition,
       ],
       // The server looks through a type alias, so it never answers with one.
       for (final candidate in _candidates)
         if (candidate.isTypeAlias && candidate.symbol.name == name.text)
-          _positionOf(candidate),
+          candidate.namePosition,
     };
   }
 
@@ -167,7 +161,7 @@ final class RedirectingFactories {
       if (candidate.symbol.kind == .constructor ||
           (candidate.isType || candidate.isTypeAlias) &&
               candidate.symbol.name == name.text)
-        _positionOf(candidate),
+        candidate.namePosition,
   };
 
   /// The declaration named at [location], and the type that it belongs to when
@@ -192,53 +186,4 @@ final class RedirectingFactories {
       }
     }
   }
-
-  /// The name of the class that has the constructors of the mixin application
-  /// class named at [location], or `null` when [location] names anything else.
-  /// For `class Mix = Base with M;`, that is `Base`, or its superclass when
-  /// `Base` is a mixin application class too.
-  Future<Location?> _superclassOf(Location location) async {
-    // Invalid code can have a cycle of superclasses.
-    final seen = <Location>{};
-    var type = location;
-    while (seen.add(type)) {
-      final path = SourceIndex.pathOf(type.uri);
-      final start = _sources.offsetOf(path, type.range.start);
-      final match = start?.let(
-        (start) => _mixinApplication.matchAsPrefix(_code[path], start),
-      );
-      if (match == null) {
-        break;
-      }
-      final definitions = await _client.definition(
-        .parse(type.uri),
-        _sources.positionOf(path, match.end),
-      );
-      type = definitions.firstOrNull ?? type;
-    }
-    return type == location ? null : type;
-  }
-
-  /// The constructors of the class named at [type] that have no name or one of
-  /// [names].
-  Iterable<DeclarationPosition> _constructorsOf(
-    Location type,
-    Set<String> names,
-  ) => _candidates
-      .where(
-        (candidate) =>
-            candidate.symbol.kind == .constructor &&
-            candidate.path == SourceIndex.pathOf(type.uri) &&
-            candidate.containerSymbol!.selectionRange.contains(
-              type.range.start,
-            ) &&
-            {
-              'new',
-              ...names,
-            }.contains(candidate.symbol.declarationName(candidate.container)),
-      )
-      .map(_positionOf);
-
-  static DeclarationPosition _positionOf(Candidate candidate) =>
-      (path: candidate.path, name: candidate.symbol.selectionRange.start);
 }

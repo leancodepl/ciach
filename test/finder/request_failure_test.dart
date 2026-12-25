@@ -39,6 +39,9 @@ environment:
 
   tearDown(() => tmp.deleteSync(recursive: true));
 
+  void write(String name, String contents) =>
+      File(p.join(packagePath, 'lib', name)).writeAsStringSync(contents);
+
   // The real language server, except that requests of [method] at line 1, or
   // at the zero-based [failingLines], fail like the Dart server's do (or, with
   // [die], the server exits).
@@ -129,8 +132,6 @@ exec ${_quoted(Platform.resolvedExecutable)} ${_quoted(proxy.path)} "\$@"
   test(
     'keeps the classes and constructors that a redirecting factory may name when the server cannot resolve it',
     () async {
-      void write(String name, String contents) =>
-          File(p.join(packagePath, 'lib', name)).writeAsStringSync(contents);
       write('a.dart', '''
 import 'b.dart';
 abstract class Shape {
@@ -168,6 +169,45 @@ class Unused {}
           ('Circle', 'lib/a.dart:3:21'),
           ('Tile', 'lib/a.dart:4:35'),
         ]),
+      );
+    },
+  );
+
+  test(
+    'keeps every constructor when the server cannot find the superclass of a mixin application class',
+    () async {
+      write('a.dart', '''
+import 'b.dart';
+class Mix = Base with M;
+''');
+      write('b.dart', '''
+mixin M {}
+class Base {
+  Base(int x) {
+    print(x);
+  }
+}
+class Unused {}
+''');
+      write('c.dart', '''
+import 'a.dart';
+void main() => print(Mix(1));
+''');
+
+      final result = await Ciach(
+        .new(
+          rootPath: packagePath,
+          dartExecutable: proxyDart(
+            method: 'textDocument/definition',
+            failingLines: const {1},
+          ),
+        ),
+      ).run();
+
+      expect(result.unused.map((d) => d.name), ['Unused']);
+      expect(
+        result.problems.map((problem) => (problem.name, problem.location)),
+        [('Mix', 'lib/a.dart:2:7')],
       );
     },
   );

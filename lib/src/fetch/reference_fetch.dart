@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/implicit_calls.dart';
 import 'package:ciach/src/fetch/operator_uses.dart';
-import 'package:ciach/src/fetch/redirecting_factories.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -48,18 +47,24 @@ final class ReferenceFetch {
   /// comments may mention them.
   final uncheckedTypes = <Candidate>[];
 
-  /// The uses in redirecting factories, which the server may not report. Every
-  /// request for references adds them to its result.
-  Map<DeclarationPosition, List<Location>> redirectUses = const {};
+  /// The uses in redirecting factories and through mixin application classes,
+  /// which the server may not report. Every request for references adds them to
+  /// its result.
+  List<Map<DeclarationPosition, List<Location>>> unreportedUses = const [];
 
-  /// The references to the name at [position] in [uri], with [redirectUses].
+  /// Whether [unreportedUses] has a use of [candidate].
+  bool hasUnreportedUse(Candidate candidate) =>
+      unreportedUses.any((uses) => uses.containsKey(candidate.namePosition));
+
+  /// The references to the name at [position] in [uri], with [unreportedUses].
   Future<List<Location>> _allReferences(
     LspClient client,
     Uri uri,
     Position position,
   ) async => {
     ...await client.references(uri, position),
-    ...?redirectUses[(path: uri.toFilePath(), name: position)],
+    for (final uses in unreportedUses)
+      ...?uses[(path: uri.toFilePath(), name: position)],
   }.toList();
 
   /// Queries `textDocument/references` for every candidate through one global

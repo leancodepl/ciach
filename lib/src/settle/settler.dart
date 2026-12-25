@@ -148,9 +148,9 @@ final class Settler {
     required String rootPath,
     required String analysisRoot,
     required DynamicUses dynamicUses,
+    required SuperclassChecks superclasses,
     Set<Candidate> probed = const {},
   }) async {
-    final superclasses = SuperclassChecks(client);
     final neededConstructors = NeededConstructors(
       signatures: .new(client),
       sources: _sources,

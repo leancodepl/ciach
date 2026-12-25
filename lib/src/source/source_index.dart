@@ -15,6 +15,7 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/comment_stripping.dart';
 import 'package:ciach/src/source/line_starts.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -38,6 +39,9 @@ class SourceIndex {
   final _selectionRanges = <String, Map<(int, int), SelectionRange>>{};
   late final _content = CachedMap<String, String>(
     (path) => lines(path).join('\n'),
+  );
+  late final _codeWithoutComments = CachedMap<String, String>(
+    (path) => stripComments(content(path)),
   );
   late final _lineStarts = CachedMap<String, List<int>>(
     (path) => lineStartsOf(content(path)),
@@ -174,6 +178,7 @@ class SourceIndex {
   void cacheLines(String path, List<String> lines) {
     _lines[path] = lines;
     _content.invalidate(path);
+    _codeWithoutComments.invalidate(path);
     _lineStarts.invalidate(path);
     _scanned.add(path);
   }
@@ -181,6 +186,9 @@ class SourceIndex {
   /// The full text of [path], reconstructed from the cached lines so it matches
   /// the document content the analysis server resolved positions against.
   String content(String path) => _content[path];
+
+  /// The content of the file at [path], with its comments blanked.
+  String codeWithoutComments(String path) => _codeWithoutComments[path];
 
   List<int> lineStarts(String path) => _lineStarts[path];
 
