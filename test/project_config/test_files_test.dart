@@ -10,16 +10,16 @@ import 'package:ciach/src/project_config/test_files.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   late String root;
 
-  void write(String path, String contents) => File(p.join(root, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) =>
+      Directory(root).write(path, contents);
 
   setUp(() {
-    root = Directory.systemTemp.createTempSync('ciach_test_files_').path;
-    addTearDown(() => Directory(root).deleteSync(recursive: true));
+    root = createTempDir().path;
   });
 
   /// Returns the paths among [paths], relative to the temporary root, that

@@ -6,17 +6,14 @@
 
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
-
 import 'package_config.dart';
+import 'temp_dir.dart';
 
 /// Writes a package named [name] with [files], by their paths in the package,
 /// to a directory that is deleted after the test, and returns the directory.
 /// The package needs no `pub get`.
 Directory writeTempPackage(String name, Map<String, String> files) {
-  final root = Directory.systemTemp.createTempSync('ciach_${name}_');
-  addTearDown(() => root.deleteSync(recursive: true));
+  final root = createTempDir();
   for (final MapEntry(key: path, value: contents) in {
     '.dart_tool/package_config.json': packageConfig({name: '.'}),
     'pubspec.yaml':
@@ -26,9 +23,7 @@ environment: {sdk: ^3.13.0}
 ''',
     ...files,
   }.entries) {
-    File(p.join(root.path, path))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(contents);
+    root.write(path, contents);
   }
   return root;
 }

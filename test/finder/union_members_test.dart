@@ -7,7 +7,6 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:collection/collection.dart';
@@ -15,23 +14,21 @@ import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/test.dart';
 
 import '../support/example_package.dart';
+import '../support/example_scans.dart';
 
 void main() {
-  final fixturePath = examplePath;
-
   setUpAll(resolveExample);
 
   group('unused union members (opt-in --also union-members)', () {
     // Scan only the union fixture; cross-file references (the live member
     // constructed in bin/app.dart) still resolve, since the analysis server
     // analyzes the whole package regardless of the candidate filter.
-    Future<FinderResult> runUnions({required bool flag}) => Ciach(
-      .new(
-        rootPath: fixturePath,
-        unusedUnionMembers: flag,
-        includeGlobs: const ['lib/scenarios/unions.dart'],
-      ),
-    ).run();
+    Future<FinderResult> runUnions({required bool flag}) => runFinder(
+      include: const ['lib/scenarios/unions.dart'],
+      exclude: const [],
+      transitive: true,
+      unusedUnionMembers: flag,
+    );
 
     UnusedDeclaration? findByName(FinderResult result, String name) =>
         result.unused.firstWhereOrNull((decl) => decl.name == name);

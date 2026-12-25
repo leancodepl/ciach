@@ -16,6 +16,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   final fixturePath = p.join(Directory.current.path, 'example');
@@ -106,11 +107,8 @@ void main() {
   test(
     'keeps the declarations whose annotation is a `Preview` or a `MultiPreview` from Flutter, or a subtype of either',
     () async {
-      final root = Directory.systemTemp.createTempSync('ciach_previews_');
-      addTearDown(() => root.deleteSync(recursive: true));
-      void write(String path, String contents) => File(p.join(root.path, path))
-        ..createSync(recursive: true)
-        ..writeAsStringSync(contents);
+      final root = createTempDir();
+      void write(String path, String contents) => root.write(path, contents);
       // A stand-in for the library of Flutter that declares the classes.
       write('flutter/lib/src/widget_previews/widget_previews.dart', '''
 base class Preview {

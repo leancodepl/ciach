@@ -15,6 +15,8 @@ import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 /// Reads which private types a public declaration exposes, as the analysis
 /// server shows the library.
 void main() {
@@ -23,15 +25,11 @@ void main() {
   var libraries = 0;
 
   setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_exposed_');
+    tempDir = createTempDir();
     client = await LspClient.start();
+    addTearDown(client.dispose);
     await client.initialize(tempDir.uri);
     await client.waitForAnalysisComplete();
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
   });
 
   /// Writes [files], by name, into a new directory, opens them in the server,

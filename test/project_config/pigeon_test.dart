@@ -10,16 +10,12 @@ import 'package:ciach/src/project_config/pigeon.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   late Directory package;
 
-  setUp(() {
-    package = .systemTemp.createTempSync('ciach_pigeon_test_');
-  });
-
-  tearDown(() {
-    package.deleteSync(recursive: true);
-  });
+  setUp(() => package = createTempDir());
 
   /// Writes [content] to [relativePath] and returns the absolute path.
   String write(String relativePath, String content) {

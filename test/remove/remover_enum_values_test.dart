@@ -4,18 +4,13 @@ import 'package:ciach/ciach.dart';
 import 'package:test/test.dart';
 
 import '../support/removal.dart';
+import '../support/temp_dir.dart';
 
 /// `--remove` on enum values: the commas, `;` and members around them.
 void main() {
   late Directory tempDir;
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_enum_values_test_');
-  });
-
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
+  setUp(() => tempDir = createTempDir());
 
   String applyRemoval(String content, List<UnusedDeclaration> decls) =>
       removeFrom(tempDir, content, decls);

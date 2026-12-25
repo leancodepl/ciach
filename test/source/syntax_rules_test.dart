@@ -11,6 +11,8 @@ import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Location, Position, Range, SelectionRange, SymbolKind;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 /// The structural rules, against node chains shaped like the server's.
 void main() {
   late Directory tempDir;
@@ -18,13 +20,9 @@ void main() {
   late SourceIndex sources;
 
   setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_syntax_test_');
+    tempDir = createTempDir();
     path = p.join(tempDir.path, 'a.dart');
     sources = .new();
-  });
-
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
   });
 
   Position at(int line, int character) =>

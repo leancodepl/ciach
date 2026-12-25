@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 import '../support/copy_tree.dart';
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   // A two-package monorepo wired by a `path:` dependency, the layout whose
@@ -28,12 +29,10 @@ void main() {
   late String corePath;
   late String appFile;
 
-  void write(String path, String contents) => File(p.join(repo.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => repo.write(path, contents);
 
   setUp(() {
-    repo = .systemTemp.createTempSync('ciach_analysis_root_');
+    repo = createTempDir();
     corePath = p.join(repo.path, 'pkgs', 'core');
     appFile = p.join(repo.path, 'pkgs', 'app', 'lib', 'app.dart');
 
@@ -73,8 +72,6 @@ void main() => usedByApp();
       packageConfig({'app': '.', 'core': '../core'}),
     );
   });
-
-  tearDown(() => repo.deleteSync(recursive: true));
 
   Future<FinderResult> run({String? analysisRoot}) =>
       Ciach(.new(rootPath: corePath, analysisRootPath: analysisRoot)).run();

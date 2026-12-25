@@ -19,6 +19,7 @@ import 'package:test/test.dart';
 import '../support/copy_tree.dart';
 import '../support/dart_analyze.dart';
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
 void main() {
@@ -176,10 +177,7 @@ void main() {
   test(
     '`--remove` deletes the members of the unrelated classes and leaves code that compiles',
     () async {
-      final copy = Directory.systemTemp.createTempSync(
-        'ciach_inherited_implementations_',
-      );
-      addTearDown(() => copy.deleteSync(recursive: true));
+      final copy = createTempDir();
       copyTree(.new(fixturePath), copy);
 
       removeDeclarations((await run(copy.path)).unused, copy.path);
@@ -455,8 +453,7 @@ void main() => print([call, types]);
   test(
     'with `--also overrides`, reports an unused override of a member that a package outside the analysis root declares, in a class that has a subclass',
     () async {
-      final repo = Directory.systemTemp.createTempSync('ciach_outside_');
-      addTearDown(() => repo.deleteSync(recursive: true));
+      final repo = createTempDir();
       for (final MapEntry(key: path, value: contents) in {
         'outside/pubspec.yaml': 'name: outside\n',
         'outside/lib/outside.dart': '''
@@ -482,9 +479,7 @@ class Sub extends Base {}
 void main() => print(Sub());
 ''',
       }.entries) {
-        File(p.join(repo.path, path))
-          ..createSync(recursive: true)
-          ..writeAsStringSync(contents);
+        repo.write(path, contents);
       }
 
       final result = await Ciach(

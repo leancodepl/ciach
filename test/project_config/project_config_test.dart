@@ -3,25 +3,17 @@ import 'dart:io';
 import 'package:ciach/src/project_config/build_extensions.dart';
 import 'package:ciach/src/project_config/project_config.dart';
 import 'package:glob/glob.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tempDir;
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_project_config_test_');
-  });
+  setUp(() => tempDir = createTempDir());
 
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
-
-  void write(String relativePath, String content) {
-    File(p.join(tempDir.path, p.joinAll(p.posix.split(relativePath))))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(content);
-  }
+  void write(String relativePath, String content) =>
+      tempDir.write(relativePath, content);
 
   ProjectConfig read() => .read(tempDir.path);
 

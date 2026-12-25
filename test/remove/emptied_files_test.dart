@@ -7,26 +7,18 @@ import 'package:test/test.dart';
 
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 /// `--remove` deleting the files it leaves empty, and the directives naming
 /// them.
 void main() {
   late Directory tempDir;
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_emptied_test_');
-  });
-
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
+  setUp(() => tempDir = createTempDir());
 
   group('emptied files', () {
-    void write(String relativePath, String content) {
-      File(p.join(tempDir.path, p.joinAll(p.posix.split(relativePath))))
-        ..createSync(recursive: true)
-        ..writeAsStringSync(content);
-    }
+    void write(String relativePath, String content) =>
+        tempDir.write(relativePath, content);
 
     String read(String relativePath) => File(
       p.join(tempDir.path, p.joinAll(p.posix.split(relativePath))),

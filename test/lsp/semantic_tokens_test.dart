@@ -8,6 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 /// The legend the Dart server sends.
 const legend = SemanticTokensLegend(
   tokenTypes: [
@@ -221,16 +223,12 @@ void f() {}
     late SourceIndex sources;
 
     setUp(() {
-      tempDir = .systemTemp.createTempSync('ciach_tokens_test_');
+      tempDir = createTempDir();
       path = p.join(tempDir.path, 'a.dart');
       File(path).writeAsStringSync(source);
       sources = .new()
         ..cacheLines(path, lines)
         ..cacheSemanticTokens(path, decodeSemanticTokens(data, legend, lines));
-    });
-
-    tearDown(() {
-      tempDir.deleteSync(recursive: true);
     });
 
     Location at(int line, int character) => .new(

@@ -9,6 +9,8 @@ import 'package:ciach/src/cli/verbose.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   group('describeConfigSource', () {
     test('names the file it read and every option it set', () {
@@ -56,8 +58,7 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
     });
 
     test('names the file it skipped for --no-config', () {
-      final dir = Directory.systemTemp.createTempSync('ciach_verbose_test_');
-      addTearDown(() => dir.deleteSync(recursive: true));
+      final dir = createTempDir();
       File(p.join(dir.path, configFileName)).writeAsStringSync('public: false');
 
       final lines = describeConfigSource(
@@ -71,8 +72,7 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
     });
 
     test('says --no-config changed nothing when there was no file', () {
-      final dir = Directory.systemTemp.createTempSync('ciach_verbose_test_');
-      addTearDown(() => dir.deleteSync(recursive: true));
+      final dir = createTempDir();
 
       final lines = describeConfigSource(
         .load(projectDir: dir.path, ignore: true),
@@ -243,8 +243,7 @@ range-comments: [{start: a, end: b}]''', origin: 'c.yaml'),
     });
 
     test('adds what the project config declares, named as such', () {
-      final package = Directory.systemTemp.createTempSync('ciach_verbose_');
-      addTearDown(() => package.deleteSync(recursive: true));
+      final package = createTempDir();
       File(
         p.join(package.path, 'pubspec.yaml'),
       ).writeAsStringSync('name: server\ndependencies: {serverpod: any}\n');

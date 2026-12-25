@@ -15,13 +15,14 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
 
   // `helper`, outside the scanned directory, uses all of `core`.
   setUp(() {
-    tmp = .systemTemp.createTempSync('ciach_copied_packages_');
+    tmp = createTempDir();
     for (final MapEntry(key: path, value: contents) in {
       'root/first/pubspec.yaml': '''
 name: core
@@ -55,13 +56,9 @@ import 'package:core/core.dart';
 void help() => print(shout(Greeter().greet()));
 ''',
     }.entries) {
-      File(p.join(tmp.path, path))
-        ..createSync(recursive: true)
-        ..writeAsStringSync(contents);
+      tmp.write(path, contents);
     }
   });
-
-  tearDown(() => tmp.deleteSync(recursive: true));
 
   Future<List<String>> unusedIn(String package, {String? analysisRoot}) async {
     final result = await Ciach(

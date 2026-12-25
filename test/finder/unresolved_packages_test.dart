@@ -7,13 +7,12 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory root;
 
-  setUp(() => root = .systemTemp.createTempSync('ciach_unresolved_'));
-
-  tearDown(() => root.deleteSync(recursive: true));
+  setUp(() => root = createTempDir());
 
   String abs(String relative) =>
       p.joinAll([root.path, ...p.posix.split(relative)]);

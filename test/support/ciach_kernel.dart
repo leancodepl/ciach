@@ -9,14 +9,15 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import 'temp_dir.dart';
+
 /// Compiles `bin/ciach.dart` to a kernel file, and returns the file's path.
 /// The file is deleted after the tests of the file that calls this function.
 ///
 /// `dart <path>` starts in a fraction of a second, while
 /// `dart run bin/ciach.dart` compiles the CLI again on every run.
 Future<String> compileCiachKernel() async {
-  final directory = Directory.systemTemp.createTempSync('ciach_kernel_');
-  addTearDown(() => directory.deleteSync(recursive: true));
+  final directory = createTempDir();
   final kernel = p.join(directory.path, 'ciach.dill');
   final result = await Process.run(Platform.resolvedExecutable, [
     'compile',

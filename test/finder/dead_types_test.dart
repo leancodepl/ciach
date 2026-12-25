@@ -19,6 +19,7 @@ import 'package:test/test.dart';
 import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -54,8 +55,7 @@ void main() {
     }
 
     test('--remove deletes each unused type and its members', () async {
-      final copy = Directory.systemTemp.createTempSync('ciach_dead_types_');
-      addTearDown(() => copy.deleteSync(recursive: true));
+      final copy = createTempDir();
       copyTree(.new(fixturePath), copy);
       final file = File(p.join(copy.path, fixture.single));
       Future<FinderResult> run() =>

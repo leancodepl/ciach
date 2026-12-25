@@ -5,22 +5,15 @@ import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   late Directory tempDir;
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_discovery_test_');
-  });
+  setUp(() => tempDir = createTempDir());
 
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
-
-  void write(String relativePath, String content) {
-    File(p.join(tempDir.path, p.joinAll(p.posix.split(relativePath))))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(content);
-  }
+  void write(String relativePath, String content) =>
+      tempDir.write(relativePath, content);
 
   /// Relative POSIX paths of [absolutePaths], for order-independent asserts.
   Set<String> rel(List<String> absolutePaths) => {

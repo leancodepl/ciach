@@ -6,13 +6,12 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => root.write(path, contents);
 
   String path(String relative) => p.normalize(p.join(root.path, relative));
 
@@ -21,9 +20,7 @@ void main() {
     String relative,
   ) => jsonDecode(rewritten[path(relative)]!) as Map<String, Object?>;
 
-  setUp(() => root = .systemTemp.createTempSync('ciach_analysis_options_'));
-
-  tearDown(() => root.deleteSync(recursive: true));
+  setUp(() => root = createTempDir());
 
   test('drops lint rules and analyzer plugins, keeping the rest', () {
     write('analysis_options.yaml', '''

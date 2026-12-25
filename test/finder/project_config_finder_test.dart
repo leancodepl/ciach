@@ -11,6 +11,7 @@ import 'package:test/test.dart';
 import '../support/finder_log.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 /// A package whose config declares entry points and generated files:
 /// - pubspec.yaml: dart_frog (`routes/`) and serverpod (`lib/endpoint.dart`);
@@ -28,12 +29,10 @@ void main() {
   late Directory root;
   late Directory package;
 
-  void write(String path, String contents) => File(p.join(package.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => package.write(path, contents);
 
   setUp(() {
-    root = .systemTemp.createTempSync('ciach_project_config_');
+    root = createTempDir();
     package = Directory(p.join(root.path, 'server'))..createSync();
     write('pubspec.yaml', '''
 name: server
@@ -49,26 +48,14 @@ dependencies: {dart_frog: any, serverpod: any}
         'test_reflective_loader': '../test_reflective_loader',
       }),
     );
-    File(p.join(root.path, 'serverpod', 'lib', 'serverpod.dart'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync('abstract class Endpoint {}');
-    File(p.join(root.path, 'js', 'lib', 'js.dart'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync('''
+    root
+      ..write('serverpod/lib/serverpod.dart', 'abstract class Endpoint {}')
+      ..write('js/lib/js.dart', '''
 class JSExport {
   const JSExport();
 }
-''');
-    File(
-        p.join(
-          root.path,
-          'test_reflective_loader',
-          'lib',
-          'test_reflective_loader.dart',
-        ),
-      )
-      ..createSync(recursive: true)
-      ..writeAsStringSync('''
+''')
+      ..write('test_reflective_loader/lib/test_reflective_loader.dart', '''
 const reflectiveTest = Object();
 
 void defineReflectiveTests<T>() {}
@@ -198,8 +185,6 @@ Object onRequest(Object context) => context;
 void unusedRouteHelper() {}
 ''');
   });
-
-  tearDown(() => root.deleteSync(recursive: true));
 
   FinderOptions detected() {
     final config = ProjectConfig.read(package.path);

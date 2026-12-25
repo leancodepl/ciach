@@ -4,10 +4,10 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 /// Classes, mixins and extensions whose members are all unused but that other
 /// code still uses: the finder lists those that `--remove` leaves empty.
@@ -15,10 +15,8 @@ void main() {
   late Directory root;
 
   setUpAll(() {
-    root = .systemTemp.createTempSync('ciach_emptied_containers_');
-    void write(String path, String contents) => File(p.join(root.path, path))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(contents);
+    root = createTempDir();
+    void write(String path, String contents) => root.write(path, contents);
     write('.dart_tool/package_config.json', packageConfig({'shapes': '.'}));
     write('pubspec.yaml', '''
 name: shapes
@@ -61,8 +59,6 @@ void main() {
 }
 ''');
   });
-
-  tearDownAll(() => root.deleteSync(recursive: true));
 
   test('lists the containers --remove leaves empty', () async {
     final result = await Ciach(.new(rootPath: root.path)).run();

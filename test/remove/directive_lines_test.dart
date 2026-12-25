@@ -4,14 +4,15 @@ import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 /// `--remove` dropping the directives that name a deleted file from lines that
 /// hold several directives, and what it leaves in place: their annotations and
 /// the text of strings.
 void main() {
   late Directory root;
 
-  setUp(() => root = .systemTemp.createTempSync('ciach_directive_lines_'));
-  tearDown(() => root.deleteSync(recursive: true));
+  setUp(() => root = createTempDir());
 
   /// Returns [content] after `--remove` deleted the empty files `x.dart` and
   /// `y.dart`.

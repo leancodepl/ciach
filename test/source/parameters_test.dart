@@ -24,6 +24,8 @@ import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 /// Reads parameters, their reads and the calls of a function as the analysis
 /// server sees them: its tokens, syntax nodes and outline.
 void main() {
@@ -32,15 +34,11 @@ void main() {
   var files = 0;
 
   setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_parameters_');
+    tempDir = createTempDir();
     client = await LspClient.start();
+    addTearDown(client.dispose);
     await client.initialize(tempDir.uri);
     await client.waitForAnalysisComplete();
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
   });
 
   /// Opens [source] as a new file, and returns it with its function, method

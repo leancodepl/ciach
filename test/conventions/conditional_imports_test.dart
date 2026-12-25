@@ -6,20 +6,17 @@ import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/test.dart';
 
 import '../support/declarations.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory package;
 
   setUp(() {
-    package = .systemTemp.createTempSync('ciach_conditional_imports_');
+    package = createTempDir();
     File(p.join(package.path, 'pubspec.yaml')).writeAsStringSync('name: pkg');
   });
 
-  tearDown(() => package.deleteSync(recursive: true));
-
-  void write(String path, String content) => File(p.join(package.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(content);
+  void write(String path, String content) => package.write(path, content);
 
   String path(String relative) => p.join(package.path, 'lib', relative);
 

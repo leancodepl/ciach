@@ -12,6 +12,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
@@ -28,9 +29,7 @@ void main() {
   Map<String, String> editsIn(String scanned) =>
       editsWithPath(rootPath: path(scanned), analysisRoot: path(scanned));
 
-  setUp(() => tmp = .systemTemp.createTempSync('ciach_server_cache_'));
-
-  tearDown(() => tmp.deleteSync(recursive: true));
+  setUp(() => tmp = createTempDir());
 
   // ciach can't tell where the pub cache is, so it edits the package config.
   String unclearConfig(String package, String root) => jsonEncode({

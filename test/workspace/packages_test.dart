@@ -5,18 +5,17 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => root.write(path, contents);
 
   String path(String relative) => p.normalize(p.join(root.path, relative));
 
   setUp(() {
-    root = .systemTemp.createTempSync('ciach_packages_');
+    root = createTempDir();
     // A pub workspace: one config at its root, for both members.
     write(
       '.dart_tool/package_config.json',
@@ -28,8 +27,6 @@ void main() {
       packageConfig({'example': '.', 'app': '..'}),
     );
   });
-
-  tearDown(() => root.deleteSync(recursive: true));
 
   test(
     '`dartFilesUnder` leaves out a directory outside the scanned path that cannot be listed',
@@ -75,8 +72,7 @@ void main() {
     });
 
     test('without any config, every package is unknown', () {
-      final outside = Directory.systemTemp.createTempSync('ciach_no_config_');
-      addTearDown(() => outside.deleteSync(recursive: true));
+      final outside = createTempDir();
       expect(
         PackageResolver().resolve(
           'package:app/app.dart',
@@ -141,8 +137,7 @@ workspace: [inner]
     test(
       'is the scanned path for a member without a package config above it',
       () {
-        final outside = Directory.systemTemp.createTempSync('ciach_no_config_');
-        addTearDown(() => outside.deleteSync(recursive: true));
+        final outside = createTempDir();
         File(
           p.join(outside.path, 'pubspec.yaml'),
         ).writeAsStringSync('name: lost\nresolution: workspace\n');

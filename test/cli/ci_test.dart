@@ -4,6 +4,8 @@ import 'package:ciach/src/cli/ci.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   group('CiRunner.detect', () {
     test('is null outside CI', () {
@@ -89,10 +91,7 @@ void main() {
 
   group('checkoutRoot', () {
     late String tmp;
-    setUp(() {
-      tmp = Directory.systemTemp.createTempSync('ciach_checkout').path;
-      addTearDown(() => Directory(tmp).deleteSync(recursive: true));
-    });
+    setUp(() => tmp = createTempDir().path);
 
     String dir(String path) =>
         (Directory(p.join(tmp, path))..createSync(recursive: true)).path;

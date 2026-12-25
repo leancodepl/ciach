@@ -13,6 +13,8 @@ import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 /// Reads the references to a field as the analysis server sees them.
 void main() {
   late Directory tempDir;
@@ -20,15 +22,11 @@ void main() {
   var files = 0;
 
   setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_field_references_');
+    tempDir = createTempDir();
     client = await LspClient.start();
+    addTearDown(client.dispose);
     await client.initialize(tempDir.uri);
     await client.waitForAnalysisComplete();
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
   });
 
   /// Returns, for each reference to the field `x` of the class `A` in which

@@ -19,6 +19,7 @@ import 'package:test/test.dart';
 import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -71,8 +72,7 @@ void main() {
     }
 
     test('--remove keeps a doc-only type and its members', () async {
-      final copy = Directory.systemTemp.createTempSync('ciach_doc_only_');
-      addTearDown(() => copy.deleteSync(recursive: true));
+      final copy = createTempDir();
       copyTree(.new(fixturePath), copy);
       final file = File(p.join(copy.path, fixture.single));
       final before = file.readAsStringSync();

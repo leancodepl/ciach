@@ -36,6 +36,8 @@ Future<FinderResult> runFinder({
   List<String> include = const [],
   List<EntryPoint> entryPoints = const [],
   bool transitive = false,
+  bool unusedUnionMembers = false,
+  bool reportToJson = false,
   List<String> exportedPackages = const [],
 }) => _scans.putIfAbsent(
   [
@@ -46,6 +48,8 @@ Future<FinderResult> runFinder({
     include,
     entryPoints,
     transitive,
+    unusedUnionMembers,
+    reportToJson,
     exportedPackages,
   ],
   () => Ciach(
@@ -59,6 +63,8 @@ Future<FinderResult> runFinder({
       includeGlobs: include,
       entryPoints: entryPoints,
       transitive: transitive,
+      unusedUnionMembers: unusedUnionMembers,
+      reportToJson: reportToJson,
     ),
   ).run(),
 );

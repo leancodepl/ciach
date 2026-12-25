@@ -4,8 +4,9 @@ library;
 import 'dart:io';
 
 import 'package:ciach/src/finder.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import '../support/temp_dir.dart';
 
 /// Leaving out the exported API depends on the package layout, so this builds
 /// a package:
@@ -21,12 +22,10 @@ import 'package:test/test.dart';
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => root.write(path, contents);
 
   setUpAll(() {
-    root = .systemTemp.createTempSync('ciach_exported_');
+    root = createTempDir();
     write('pubspec.yaml', '''
 name: exported_pkg
 environment:
@@ -245,8 +244,6 @@ class Helper {
 void main() => Helper().used();
 ''');
   });
-
-  tearDownAll(() => root.deleteSync(recursive: true));
 
   Future<Set<String>> dead({required bool leaveOutApi}) async {
     final result = await Ciach(

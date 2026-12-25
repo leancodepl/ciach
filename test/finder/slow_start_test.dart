@@ -14,13 +14,13 @@ import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
 void main() {
   late Directory tmp;
 
-  setUp(() => tmp = Directory.systemTemp.createTempSync('ciach_slow_start_'));
-  tearDown(() => tmp.deleteSync(recursive: true));
+  setUp(() => tmp = createTempDir());
 
   /// Returns the path of a `dart` executable that runs the real analysis
   /// server, but passes the change of the workspace folders on a second late.

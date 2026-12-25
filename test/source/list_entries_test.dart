@@ -23,6 +23,7 @@ import 'package:pro_lsp/pro_lsp.dart' show Range;
 import 'package:test/test.dart';
 
 import '../support/removal.dart';
+import '../support/temp_dir.dart';
 
 /// Reads the entries of parameter and argument lists as the analysis server
 /// sees them, and removes some of them with `--remove`.
@@ -32,15 +33,11 @@ void main() {
   var files = 0;
 
   setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_list_entries_');
+    tempDir = createTempDir();
     client = await LspClient.start();
+    addTearDown(client.dispose);
     await client.initialize(tempDir.uri);
     await client.waitForAnalysisComplete();
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
   });
 
   /// Returns [source] without the entries at [removed] of the list that

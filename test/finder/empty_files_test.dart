@@ -10,15 +10,14 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 /// Files with nothing but directives and comments before any removal: found
 /// by the finder, deleted by `--remove`.
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => root.write(path, contents);
 
   String read(String path) => File(p.join(root.path, path)).readAsStringSync();
 
@@ -32,7 +31,7 @@ void main() {
   ).run();
 
   setUp(() {
-    root = .systemTemp.createTempSync('ciach_empty_files_');
+    root = createTempDir();
     write('pubspec.yaml', '''
 name: pkg
 environment:
@@ -63,8 +62,6 @@ void use() => platform();
     write('lib/barrel.dart', "export 'user.dart';\n");
     write('tool/scratch.dart', '/* TODO */\n');
   });
-
-  tearDown(() => root.deleteSync(recursive: true));
 
   test('lists the files with nothing but directives and comments', () async {
     final result = await run();

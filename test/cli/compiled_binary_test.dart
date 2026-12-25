@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 /// In a compiled binary (`dart compile exe`, `dart install`) the resolved
 /// executable is ciach itself; it used to spawn itself as the server (#42).
 void main() {
@@ -26,7 +28,7 @@ void main() {
       expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
     }
 
-    tmp = .systemTemp.createTempSync('ciach_compiled_test');
+    tmp = createTempDir();
     binary = p.join(tmp.path, Platform.isWindows ? 'ciach.exe' : 'ciach');
     final compile = await Process.run(Platform.resolvedExecutable, [
       'compile',
@@ -37,8 +39,6 @@ void main() {
     ]);
     expect(compile.exitCode, 0, reason: '${compile.stdout}\n${compile.stderr}');
   });
-
-  tearDownAll(() => tmp.deleteSync(recursive: true));
 
   Future<ProcessResult> run(Map<String, String> environment) => Process.run(
     binary,

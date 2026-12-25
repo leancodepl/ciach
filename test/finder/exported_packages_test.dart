@@ -4,11 +4,11 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 /// Two packages side by side, neither using its own API: `shared` is imported
 /// from outside the analysis, and `app` only by what is inside it. Each API
@@ -17,12 +17,10 @@ import '../support/package_config.dart';
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => root.write(path, contents);
 
   setUpAll(() {
-    root = .systemTemp.createTempSync('ciach_exported_packages_');
+    root = createTempDir();
     for (final name in ['shared', 'app']) {
       write('$name/.dart_tool/package_config.json', packageConfig({name: '.'}));
       write('$name/pubspec.yaml', '''
@@ -44,8 +42,6 @@ class ${name}Box {
     // A workspace root has no API, so no verdict either.
     write('pubspec.yaml', 'name: _');
   });
-
-  tearDownAll(() => root.deleteSync(recursive: true));
 
   Future<Set<String>> unused(FinderOptions options) async {
     final result = await Ciach(options).run();

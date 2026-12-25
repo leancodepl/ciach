@@ -5,18 +5,17 @@ import 'package:ciach/src/workspace/path_dependents.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   late String repository;
   late String core;
 
-  void write(String path, String contents) => File(p.join(repository, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) =>
+      Directory(repository).write(path, contents);
 
   setUp(() {
-    repository = p.normalize(
-      Directory.systemTemp.createTempSync('ciach_path_dependents_').path,
-    );
+    repository = p.normalize(createTempDir().path);
     core = p.join(repository, 'pkgs', 'core');
     Directory(p.join(repository, '.git')).createSync();
     write('pkgs/core/pubspec.yaml', 'name: core');
@@ -31,8 +30,6 @@ dependencies:
   unrelated: {path: ../unrelated}
 ''');
   });
-
-  tearDown(() => Directory(repository).deleteSync(recursive: true));
 
   test('names the packages outside the analysis root', () {
     expect(pathDependentsOutside(core, core), [

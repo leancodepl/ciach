@@ -20,6 +20,7 @@ import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/finder_log.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -49,8 +50,7 @@ void main() {
     test(
       '--remove removes them and their clause entries and keeps the rest',
       () async {
-        final copy = Directory.systemTemp.createTempSync('ciach_clauses_');
-        addTearDown(() => copy.deleteSync(recursive: true));
+        final copy = createTempDir();
         copyTree(.new(fixturePath), copy);
         final result = await Ciach(
           .new(
@@ -95,8 +95,7 @@ void main() {
       () async {
         const fixture = ['lib/scenarios/clause_only_transitive.dart'];
         final messages = finderLog(.INFO);
-        final copy = Directory.systemTemp.createTempSync('ciach_clauses_');
-        addTearDown(() => copy.deleteSync(recursive: true));
+        final copy = createTempDir();
         copyTree(.new(fixturePath), copy);
         Future<FinderResult> run({required bool transitive}) => Ciach(
           .new(

@@ -8,18 +8,17 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => root.write(path, contents);
 
   String path(String relative) => p.normalize(p.join(root.path, relative));
 
   setUp(() {
-    root = .systemTemp.createTempSync('ciach_public_api_');
+    root = createTempDir();
     write('pubspec.yaml', '''
 name: lib_pkg
 version: 1.0.0
@@ -28,8 +27,6 @@ environment:
 ''');
     write('.dart_tool/package_config.json', packageConfig({'lib_pkg': '.'}));
   });
-
-  tearDown(() => root.deleteSync(recursive: true));
 
   group('PublicApi.scan', () {
     test('every library under lib/ outside lib/src/ is public', () {

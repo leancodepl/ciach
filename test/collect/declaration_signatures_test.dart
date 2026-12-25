@@ -16,6 +16,8 @@ import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   late Directory tempDir;
   late LspClient client;
@@ -23,8 +25,9 @@ void main() {
   late Outline unit;
 
   setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_signatures_');
+    tempDir = createTempDir();
     client = await .start();
+    addTearDown(client.dispose);
     await client.initialize(tempDir.uri);
     await client.waitForAnalysisComplete();
     path = p.join(tempDir.path, 'a.dart');
@@ -50,11 +53,6 @@ class Box<T> {
     File(path).writeAsStringSync(source);
     client.didOpen(File(path).uri, source);
     unit = await client.outline(File(path).uri);
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
   });
 
   Outline declaration(String name) =>

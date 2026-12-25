@@ -9,18 +9,13 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../support/removal.dart';
+import '../support/temp_dir.dart';
 
 /// Removing a declaration at the start or the end of a line or of the file.
 void main() {
   late Directory tempDir;
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_remover_file_edges_test_');
-  });
-
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
+  setUp(() => tempDir = createTempDir());
 
   test('removes a declaration on the first line', () {
     expect(

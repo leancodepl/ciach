@@ -7,15 +7,12 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:ciach/src/finder.dart';
 import 'package:test/test.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
 void main() {
-  final fixturePath = examplePath;
-
   setUpAll(resolveExample);
 
   group('freezed union deserialization-only arms', () {
@@ -66,13 +63,12 @@ void main() {
   group('toJson/fromJson serialization hooks', () {
     // Whole-package analysis still resolves the cross-file uses from bin/app.dart.
     Future<Set<String>> runSerialization({bool reportToJson = false}) async {
-      final result = await Ciach(
-        .new(
-          rootPath: fixturePath,
-          includeGlobs: const ['lib/scenarios/serialization.dart'],
-          reportToJson: reportToJson,
-        ),
-      ).run();
+      final result = await runFinder(
+        include: const ['lib/scenarios/serialization.dart'],
+        exclude: const [],
+        transitive: true,
+        reportToJson: reportToJson,
+      );
       return result.unused.map((d) => d.qualifiedName).toSet();
     }
 

@@ -10,13 +10,14 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/ciach_kernel.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
   late String packagePath;
 
   setUp(() {
-    tmp = .systemTemp.createTempSync('ciach_request_failure_');
+    tmp = createTempDir();
     packagePath = p.join(tmp.path, 'pkg');
     File(p.join(packagePath, 'pubspec.yaml'))
       ..createSync(recursive: true)
@@ -36,8 +37,6 @@ environment:
       ..createSync(recursive: true)
       ..writeAsStringSync('void brokenLookup() {}\nvoid reallyUnused() {}\n');
   });
-
-  tearDown(() => tmp.deleteSync(recursive: true));
 
   void write(String name, String contents) =>
       File(p.join(packagePath, 'lib', name)).writeAsStringSync(contents);

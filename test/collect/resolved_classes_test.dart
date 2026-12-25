@@ -20,22 +20,17 @@ import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tempDir;
   late LspClient client;
 
   setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_resolved_classes_');
-    File(p.join(tempDir.path, '.dart_tool', 'package_config.json'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(packageConfig({'app': '.'}));
-    File(p.join(tempDir.path, 'lib', 'ffi.dart'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync("export 'dart:ffi';\n");
-    File(p.join(tempDir.path, 'lib', 'previews.dart'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync('''
+    tempDir = createTempDir()
+      ..write('.dart_tool/package_config.json', packageConfig({'app': '.'}))
+      ..write('lib/ffi.dart', "export 'dart:ffi';\n")
+      ..write('lib/previews.dart', '''
 class Preview {
   const Preview();
   const Preview.named();
@@ -81,13 +76,9 @@ class Holder {
 }
 ''');
     client = await LspClient.start();
+    addTearDown(client.dispose);
     await client.initialize(tempDir.uri);
     await client.waitForAnalysisComplete();
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
   });
 
   /// Writes [source] to a file in the package, resolves it for [rules], and

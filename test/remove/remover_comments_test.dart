@@ -11,19 +11,14 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/removal.dart';
+import '../support/temp_dir.dart';
 
 /// The `//` comments on the lines above removed code: which ones go with it,
 /// and which ones stay and are reported.
 void main() {
   late Directory tempDir;
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_remover_comments_test_');
-  });
-
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
+  setUp(() => tempDir = createTempDir());
 
   /// Writes [content] to `lib.dart`, removes [decls], and checks that the
   /// file then holds [leaves] and that the comment blocks that stay start on

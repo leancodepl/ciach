@@ -7,23 +7,18 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
 import 'package:ciach/ciach.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   test(
     'an annotation on a statement that declares several variables applies to each of them',
     () async {
-      final root = Directory.systemTemp.createTempSync('ciach_statements_');
-      addTearDown(() => root.deleteSync(recursive: true));
-      void write(String path, String contents) => File(p.join(root.path, path))
-        ..createSync(recursive: true)
-        ..writeAsStringSync(contents);
+      final root = createTempDir();
+      void write(String path, String contents) => root.write(path, contents);
       write('.dart_tool/package_config.json', packageConfig({'vars': '.'}));
       write('pubspec.yaml', '''
 name: vars

@@ -15,31 +15,24 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tempDir;
   late LspClient client;
 
   setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_annotation_packages_');
-    File(p.join(tempDir.path, '.dart_tool', 'package_config.json'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(packageConfig({'app': '.'}));
-    File(p.join(tempDir.path, 'lib', 'local.dart'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync('''
+    tempDir = createTempDir()
+      ..write('.dart_tool/package_config.json', packageConfig({'app': '.'}))
+      ..write('lib/local.dart', '''
 class JSExport {
   const JSExport();
 }
 ''');
     client = await LspClient.start();
+    addTearDown(client.dispose);
     await client.initialize(tempDir.uri);
     await client.waitForAnalysisComplete();
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
   });
 
   test(

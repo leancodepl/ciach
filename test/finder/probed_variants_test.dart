@@ -10,10 +10,10 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 /// An exported package with an internal `Helper` type in two variants of a
 /// conditional import. The server resolves every use to `helper_io.dart`.
@@ -22,12 +22,10 @@ import '../support/package_config.dart';
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => root.write(path, contents);
 
   setUpAll(() {
-    root = .systemTemp.createTempSync('ciach_probed_variants_');
+    root = createTempDir();
     write('.dart_tool/package_config.json', packageConfig({'demo': '.'}));
     write('pubspec.yaml', '''
 name: demo
@@ -57,8 +55,6 @@ import 'make.dart';
 void main() => make().close();
 ''');
   });
-
-  tearDownAll(() => root.deleteSync(recursive: true));
 
   test(
     'a member of both variants used in dead code and live only in an excluded file is used in both',

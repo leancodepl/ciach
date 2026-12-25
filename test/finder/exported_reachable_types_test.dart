@@ -10,10 +10,10 @@ library;
 import 'dart:io';
 
 import 'package:ciach/src/finder.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
 /// Checks which members of a type that no exported library exports
@@ -40,8 +40,7 @@ void main() {
   test(
     'keeps the members of a type from a package that is not exported when an exported package returns it',
     () async {
-      final root = Directory.systemTemp.createTempSync('ciach_reachable_');
-      addTearDown(() => root.deleteSync(recursive: true));
+      final root = createTempDir();
       for (final MapEntry(key: path, value: contents) in {
         'pubspec.yaml': 'name: _',
         'a/pubspec.yaml': '''
@@ -69,9 +68,7 @@ import 'package:a/src/foo.dart';
 Foo get foo => Foo();
 ''',
       }.entries) {
-        File(p.join(root.path, path))
-          ..createSync(recursive: true)
-          ..writeAsStringSync(contents);
+        root.write(path, contents);
       }
 
       expect(

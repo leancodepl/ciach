@@ -5,6 +5,8 @@ import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   List<String?> urisIn(String content) => [
     for (final directive in Directive.allIn(content))
@@ -157,8 +159,7 @@ export 'b.dart';
   group('libraryOf and filesOfLibrary', () {
     late Directory dir;
 
-    setUp(() => dir = Directory.systemTemp.createTempSync('ciach_parts_'));
-    tearDown(() => dir.deleteSync(recursive: true));
+    setUp(() => dir = createTempDir());
 
     /// Writes [files], by name, into [dir] and returns their paths.
     Map<String, String> write(Map<String, String> files) => {

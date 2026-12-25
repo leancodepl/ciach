@@ -13,15 +13,12 @@ import 'package:test/test.dart';
 import '../support/failing_references_server.dart';
 import '../support/recording_server.dart';
 import '../support/sdk_version.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
 
-  setUp(() {
-    tmp = .systemTemp.createTempSync('ciach_lsp_test');
-  });
-
-  tearDown(() => tmp.deleteSync(recursive: true));
+  setUp(() => tmp = createTempDir());
 
   // A `dart` that complains and dies after [seconds], like a compiled ciach
   // spawned as its own server did (#42).

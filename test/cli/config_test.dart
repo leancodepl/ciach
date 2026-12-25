@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/format_exception.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   /// Resolves [arguments] against [config], the environment-probed defaults
@@ -454,13 +455,7 @@ concurrency: 4
   group('ConfigFile.load', () {
     late Directory tempDir;
 
-    setUp(() {
-      tempDir = .systemTemp.createTempSync('ciach_config_test_');
-    });
-
-    tearDown(() {
-      tempDir.deleteSync(recursive: true);
-    });
+    setUp(() => tempDir = createTempDir());
 
     void write(String name, String content) =>
         File(p.join(tempDir.path, name)).writeAsStringSync(content);
@@ -927,7 +922,7 @@ format: text''', origin: 'c.yaml'),
     late Directory package;
 
     setUp(() {
-      package = .systemTemp.createTempSync('ciach_config_project_');
+      package = createTempDir();
       File(p.join(package.path, 'pubspec.yaml')).writeAsStringSync('''
 name: server
 dependencies:
@@ -936,8 +931,6 @@ dependencies:
 ''');
       File(p.join(package.path, 'l10n.yaml')).writeAsStringSync('');
     });
-
-    tearDown(() => package.deleteSync(recursive: true));
 
     test('is merged into the finder options', () {
       final options = resolve(

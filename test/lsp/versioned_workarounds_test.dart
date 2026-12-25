@@ -11,15 +11,12 @@ import 'package:ciach/src/lsp/versioned_workarounds.dart';
 import 'package:test/test.dart';
 
 import '../support/failing_references_server.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
 
-  setUp(() {
-    tmp = .systemTemp.createTempSync('ciach_workarounds_test');
-  });
-
-  tearDown(() => tmp.deleteSync(recursive: true));
+  setUp(() => tmp = createTempDir());
 
   /// Whether a server that reports each of [versions] needs [workaround].
   Future<Map<String?, bool>> neededBy(

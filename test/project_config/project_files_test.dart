@@ -11,21 +11,14 @@ import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../support/temp_dir.dart';
+
 void main() {
   late Directory root;
 
-  setUp(() {
-    root = .systemTemp.createTempSync('ciach_project_files_test_');
-  });
+  setUp(() => root = createTempDir());
 
-  tearDown(() {
-    root.deleteSync(recursive: true);
-  });
-
-  void write(String relativePath) =>
-      File(p.join(root.path, p.joinAll(p.posix.split(relativePath))))
-        ..createSync(recursive: true)
-        ..writeAsStringSync('');
+  void write(String path) => root.write(path, '');
 
   test('`scanPackageTree` does not follow a link to a directory', () {
     [

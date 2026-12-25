@@ -13,6 +13,7 @@ import 'package:pro_lsp/pro_lsp.dart' show Position;
 import 'package:test/test.dart';
 
 import '../support/removal.dart';
+import '../support/temp_dir.dart';
 
 /// Removes fields and top-level variables with cuts worked out from a real
 /// analysis server.
@@ -22,15 +23,11 @@ void main() {
   var files = 0;
 
   setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_declarator_cuts_');
+    tempDir = createTempDir();
     client = await LspClient.start();
+    addTearDown(client.dispose);
     await client.initialize(tempDir.uri);
     await client.waitForAnalysisComplete();
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
   });
 
   /// Writes [source] to a new file, removes the variables named [names] from it

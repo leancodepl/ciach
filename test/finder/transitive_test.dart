@@ -7,8 +7,6 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
@@ -21,6 +19,7 @@ import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/finder_log.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   final fixturePath = examplePath;
@@ -210,8 +209,7 @@ void main() {
     test(
       'flag ON: after --remove, a second run has nothing left to remove',
       () async {
-        final copy = Directory.systemTemp.createTempSync('ciach_transitive_');
-        addTearDown(() => copy.deleteSync(recursive: true));
+        final copy = createTempDir();
         copyTree(.new(fixturePath), copy);
         Future<FinderResult> run() =>
             Ciach(.new(rootPath: copy.path, includeGlobs: fixture)).run();

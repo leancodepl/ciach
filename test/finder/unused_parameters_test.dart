@@ -20,6 +20,8 @@ import 'package:test/test.dart';
 
 import '../support/dart_analyze.dart';
 import '../support/example_package.dart';
+import '../support/example_scans.dart';
+import '../support/temp_dir.dart';
 
 /// Runs the finder on `example/lib/scenarios/unused_parameters.dart`, whose
 /// comments say which parameters are reported.
@@ -30,18 +32,16 @@ void main() {
   setUpAll(resolveExample);
 
   Future<FinderResult> run({
-    String? rootPath,
     List<String> include = const [fixture],
     Set<SymbolKind> kinds = FinderOptions.defaultKinds,
     bool includePublic = true,
-  }) => Ciach(
-    .new(
-      rootPath: rootPath ?? examplePath,
-      includeGlobs: include,
-      kinds: kinds,
-      includePublic: includePublic,
-    ),
-  ).run();
+  }) => runFinder(
+    include: include,
+    exclude: const [],
+    kinds: kinds,
+    includePublic: includePublic,
+    transitive: true,
+  );
 
   Set<String> parameters(FinderResult result) => {
     for (final finding in result.unused)
@@ -176,8 +176,7 @@ void main() {
   test(
     '`--remove` deletes the parameters with their arguments, and the code still compiles',
     () async {
-      final copy = Directory.systemTemp.createTempSync('ciach_parameters_');
-      addTearDown(() => copy.deleteSync(recursive: true));
+      final copy = createTempDir();
       for (final path in [
         fixture,
         callers,
@@ -190,12 +189,15 @@ void main() {
           )..parent.createSync(recursive: true)).path,
         );
       }
-      const kinds = {parameterKind};
+      Future<FinderResult> runOnCopy() => Ciach(
+        .new(
+          rootPath: copy.path,
+          includeGlobs: const [fixture],
+          kinds: const {parameterKind},
+        ),
+      ).run();
 
-      removeDeclarations(
-        (await run(rootPath: copy.path, kinds: kinds)).unused,
-        copy.path,
-      );
+      removeDeclarations((await runOnCopy()).unused, copy.path);
 
       final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
       expect(
@@ -205,7 +207,7 @@ void main() {
       );
       // `relay` passed its `value` to `log`, whose `level` went with that
       // argument.
-      expect(parameters(await run(rootPath: copy.path, kinds: kinds)), {
+      expect(parameters(await runOnCopy()), {
         'Printer.write.prefix',
         '_Ledger._post.memo',
         'notify.code',

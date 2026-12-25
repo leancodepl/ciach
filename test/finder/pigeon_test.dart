@@ -7,24 +7,20 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/project_config/project_config.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   test(
     'keeps what Pigeon reads from an input file, and reports what it skips',
     () async {
-      final root = Directory.systemTemp.createTempSync('ciach_pigeon_');
-      addTearDown(() => root.deleteSync(recursive: true));
-      void write(String path, String contents) => File(p.join(root.path, path))
-        ..createSync(recursive: true)
-        ..writeAsStringSync(contents);
+      final root = createTempDir();
+      void write(String path, String contents) => root.write(path, contents);
       // A stand-in for the library of Pigeon that declares the annotations.
       write('pigeon/lib/pigeon.dart', '''
 class ConfigurePigeon {

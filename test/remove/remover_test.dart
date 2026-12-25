@@ -5,17 +5,12 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/removal.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tempDir;
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_remover_test_');
-  });
-
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
+  setUp(() => tempDir = createTempDir());
 
   String applyRemoval(String content, List<UnusedDeclaration> decls) =>
       removeFrom(tempDir, content, decls);

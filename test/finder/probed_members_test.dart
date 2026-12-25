@@ -10,10 +10,10 @@ library;
 import 'dart:io';
 
 import 'package:ciach/ciach.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 /// An exported package whose `lib/src/helper.dart` type no other package can
 /// reach, so the uses of its members are looked up where the type is named.
@@ -23,12 +23,10 @@ import '../support/package_config.dart';
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => root.write(path, contents);
 
   setUpAll(() {
-    root = .systemTemp.createTempSync('ciach_probed_members_');
+    root = createTempDir();
     write('.dart_tool/package_config.json', packageConfig({'demo': '.'}));
     write('pubspec.yaml', '''
 name: demo
@@ -64,8 +62,6 @@ import 'make.dart';
 void main() => make().close();
 ''');
   });
-
-  tearDownAll(() => root.deleteSync(recursive: true));
 
   test(
     'members used in dead code and live elsewhere are used, with no '

@@ -5,10 +5,10 @@ import 'dart:io';
 
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/util/log.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 /// A package whose declarations nothing calls, some of them kept by
 /// `// ciach:` markers: on the line before, trailing, in a range, and for a
@@ -16,12 +16,10 @@ import '../support/package_config.dart';
 void main() {
   late Directory package;
 
-  void write(String path, String contents) => File(p.join(package.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => package.write(path, contents);
 
   setUp(() {
-    package = .systemTemp.createTempSync('ciach_ignore_markers_');
+    package = createTempDir();
     write('pubspec.yaml', '''
 name: markers
 environment: {sdk: ^3.10.0}
@@ -80,8 +78,6 @@ void keptInIgnoredFile() => helper();
 void helper() {}
 ''');
   });
-
-  tearDown(() => package.deleteSync(recursive: true));
 
   test(
     'a marker keeps every declarator of a field or top-level variable statement',

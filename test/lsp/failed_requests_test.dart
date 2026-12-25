@@ -16,12 +16,12 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 import 'package:test/test.dart';
 
 import '../support/failing_references_server.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
 
-  setUp(() => tmp = Directory.systemTemp.createTempSync('ciach_requests_'));
-  tearDown(() => tmp.deleteSync(recursive: true));
+  setUp(() => tmp = createTempDir());
 
   /// Starts a client of a server that runs [onReferences] for each references
   /// request.

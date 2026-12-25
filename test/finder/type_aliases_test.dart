@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 
 import '../support/copy_tree.dart';
 import '../support/dart_analyze.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   final fixturePath = p.join(Directory.current.path, 'example');
@@ -66,8 +67,7 @@ void main() {
   test(
     '`--remove` deletes the unused type aliases and leaves code that compiles',
     () async {
-      final copy = Directory.systemTemp.createTempSync('ciach_type_aliases_');
-      addTearDown(() => copy.deleteSync(recursive: true));
+      final copy = createTempDir();
       copyTree(.new(fixturePath), copy);
 
       removeDeclarations((await run(copy.path)).unused, copy.path);

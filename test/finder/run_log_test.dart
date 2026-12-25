@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 /// What `--verbose` says about the setup of a run.
 void main() {
@@ -22,15 +23,10 @@ void main() {
   late String core;
 
   void write(String path, String contents) =>
-      File(p.join(repository, p.joinAll(p.posix.split(path))))
-        ..createSync(recursive: true)
-        ..writeAsStringSync(contents);
+      Directory(repository).write(path, contents);
 
   setUp(() {
-    repository = p.normalize(
-      Directory.systemTemp.createTempSync('ciach_run_log_').path,
-    );
-    addTearDown(() => Directory(repository).deleteSync(recursive: true));
+    repository = p.normalize(createTempDir().path);
     core = p.join(repository, 'pkgs', 'core');
     Directory(p.join(repository, '.git')).createSync();
     write('pkgs/core/pubspec.yaml', 'name: core\n');
