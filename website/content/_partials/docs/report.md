@@ -116,7 +116,8 @@ lib/scenarios/unsupplied_parameters.dart
 
 This finding is always report-only, because the default value has to replace the parameter in the code. Such a parameter is not reported in these cases:
 
-- when a call that passes it may exist but ciach can't tell: a file uses a member of the same name through `dynamic`, a call has an argument such as `[]`, an annotation calls the constructor, or the function is in a file that a conditional import chooses;
+- when a call that passes it may exist but ciach can't tell: a file uses a member of the same name through `dynamic`, an annotation calls the constructor, or the function is in a file that a conditional import chooses;
+- when the parameter is positional and a call has a comment between its arguments or an argument such as `[]`;
 - when nothing calls the function;
 - when the constructor only passes the parameter to `super(…)`, as it does with `key` in `Button({Key? key}) : super(key: key)`;
 - when a subclass passes it as `super.x`.

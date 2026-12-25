@@ -55,6 +55,34 @@ extension CallArguments on SourceIndex {
     return arguments.length == calls.length ? arguments : null;
   }
 
+  /// The names of the named arguments of [call], or `null` when they can't be
+  /// read. Unlike [argumentsOf], reads them also when a comment or an argument
+  /// without a token, such as `[]`, is in the list. Needs what [argumentsOf]
+  /// needs.
+  Set<String>? argumentNamesOf(Location call) {
+    final path = SourceIndex.pathOf(call.uri);
+    final list = argumentListOf(call);
+    final tokens = semanticTokens(path);
+    if (list == null || tokens == null) {
+      return null;
+    }
+    final labels = tokens
+        .between(list.start, list.end)
+        .where((token) => token.modifiers.contains('label'));
+    final names = <String>{};
+    for (final label in labels) {
+      final argument = childrenAt(path, list, [label.start])?.single;
+      if (argument == null) {
+        return null;
+      }
+      // A label further inside the argument belongs to another call.
+      if (argument.start == label.start) {
+        names.add(label.text);
+      }
+    }
+    return names;
+  }
+
   /// The name of the named argument [argument] in [path], such as `tag` in
   /// `tag: 1`.
   SemanticToken? labelOf(String path, Range argument) =>
