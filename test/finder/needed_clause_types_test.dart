@@ -22,13 +22,20 @@ void main() {
   Future<Map<String, Set<String>>> removedTypes(
     Map<String, String> sources, {
     bool transitive = true,
+    bool unusedUnionMembers = false,
+    Set<SymbolKind> kinds = FinderOptions.defaultKinds,
   }) async {
     final root = writeTempPackage('clause_types', {
       for (final MapEntry(key: name, value: source) in sources.entries)
         'lib/$name.dart': source,
     }).path;
     final unused = (await Ciach(
-      .new(rootPath: root, transitive: transitive),
+      .new(
+        rootPath: root,
+        transitive: transitive,
+        unusedUnionMembers: unusedUnionMembers,
+        kinds: kinds,
+      ),
     ).run()).unused;
 
     removeDeclarations(unused, root);
@@ -54,6 +61,11 @@ void main() {
   const body = '{ @override int go() => 1; }';
   const usesBase =
       'int run(Base base) => base.go(); void main() => print(run(A()));';
+
+  const memberOfSupertype =
+      '$base abstract class Mid implements Base {} '
+      'abstract class A implements Mid {} class B extends A $body '
+      'void main() { final A a = B(); print(a.go()); }';
 
   test('keeps a type that gives a class a supertype still in use', () async {
     final sources = {
@@ -106,10 +118,14 @@ void main() {
           'extension type A(B b) implements Mid {} '
           'void main() { final Object a = A(B()); print(a); }',
       // Nothing names `Base`, but `go` is called through `A`.
-      'member_of_supertype':
-          '$base abstract class Mid implements Base {} '
-          'abstract class A implements Mid {} class B extends A $body '
-          'void main() { final A a = B(); print(a.go()); }',
+      'member_of_supertype': memberOfSupertype,
+      // `jsonEncode` calls `toJson` without a reference.
+      'to_json_of_supertype':
+          "import 'dart:convert'; "
+          'abstract class Base { Map<String, Object?> toJson(); } '
+          'abstract class Mid implements Base {} class A implements Mid { '
+          '@override Map<String, Object?> toJson() => {}; } '
+          'void main() => print(jsonEncode(A()));',
       // Without `Base`, `A.go` would override nothing.
       'overridden_member':
           '$base abstract class Mid implements Base {} class A implements Mid $body void main() => print(A().go());',
@@ -118,6 +134,44 @@ void main() {
     expect(await removedTypes(sources), {
       for (final name in sources.keys) name: isEmpty,
     });
+  });
+
+  test(
+    'keeps a type whose supertype has members that `kinds` leaves out',
+    () async {
+      expect(
+        await removedTypes({'a': memberOfSupertype}, kinds: const {.class$}),
+        {'a': isEmpty},
+      );
+    },
+  );
+
+  test('keeps a type whose supertype only a type pattern names', () async {
+    expect(
+      await removedTypes({
+        'a':
+            'abstract class Base {} abstract class Mid implements Base {} '
+            'class A implements Mid {} void main() { '
+            'final Object a = A(); switch (a) { case Base(): print(1); } }',
+      }, unusedUnionMembers: true),
+      {'a': isEmpty},
+    );
+  });
+
+  test('keeps a type in every variant of a conditional import', () async {
+    const variant = "import 'base.dart'; abstract class Mid implements Base {}";
+    expect(
+      await removedTypes({
+        'base': base,
+        'io': variant,
+        'web': variant,
+        'main':
+            "import 'base.dart'; "
+            "import 'io.dart' if (dart.library.js_interop) 'web.dart'; "
+            'class A implements Mid $body $usesBase',
+      }),
+      {'base': isEmpty, 'io': isEmpty, 'web': isEmpty, 'main': isEmpty},
+    );
   });
 
   test('keeps a type but removes its unused members', () async {

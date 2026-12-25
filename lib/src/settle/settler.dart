@@ -193,6 +193,7 @@ final class Settler {
         client: client,
         sources: _sources,
         classifier: _classifier,
+        verdict: _verdict,
         lacksReferences: lacksReferences,
         rootPath: rootPath,
       ),

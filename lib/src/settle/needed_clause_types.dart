@@ -13,13 +13,16 @@ import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/removable.dart';
+import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/clause_entries.dart';
+import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, TypeHierarchyItem;
+import 'package:pro_lsp/pro_lsp.dart'
+    show Location, Position, TypeHierarchyItem;
 
 /// Keeps the types that only `with` and `implements` clauses name, but that
 /// give a class a supertype that code still uses, as `Mid` does in
@@ -30,17 +33,20 @@ final class NeededClauseTypes {
     required LspClient client,
     required SourceIndex sources,
     required ReferenceClassifier classifier,
+    required Verdict verdict,
     required bool Function(Candidate candidate) lacksReferences,
     required String rootPath,
   }) : _client = client,
        _sources = sources,
        _classifier = classifier,
+       _verdict = verdict,
        _lacksReferences = lacksReferences,
        _rootPath = rootPath;
 
   final LspClient _client;
   final SourceIndex _sources;
   final ReferenceClassifier _classifier;
+  final Verdict _verdict;
 
   /// Whether not all references of a candidate are known, so that it counts as
   /// used.
@@ -77,24 +83,12 @@ final class NeededClauseTypes {
       return const {};
     }
     final removed = DeadSpans.of(candidateOf.keys, _rootPath);
-    final used = {
-      for (final (i, candidate) in candidates.indexed)
-        if (_lacksReferences(candidate) ||
-            _classifier
-                .usesOf(candidate, refsByCandidate[i], crossLib)
-                .any((use) => removed.ownersOf(use.path, use.position).isEmpty))
-          candidate,
-    };
-    final keysOfUsed = {
-      for (final candidate in used) ...[candidate.key, ?candidate.containerKey],
-    };
-    // A supertype is used through its members too: `a.go()` needs the `Base`
-    // that declares `go`, though it doesn't name `Base`.
-    final unusedTypes = {
-      for (final candidate in candidates)
-        if (candidate.isType && !keysOfUsed.contains(candidate.key))
-          candidate.namePosition,
-    };
+    final unusedTypes = _unusedTypes(
+      candidates,
+      refsByCandidate,
+      crossLib,
+      removed,
+    );
     final removedTypes = {
       for (final i in removableIndices(candidateOf))
         if (candidates[i].isType) candidates[i].namePosition,
@@ -106,8 +100,67 @@ final class NeededClauseTypes {
         removedTypes.remove(type.namePosition);
       }
     }
+    // The variants of a conditional import can declare the same type, and then
+    // one clause entry names them all. It stays when one of them does.
+    final keptEntries = {for (final type in kept) ...entriesOf[type]!};
+    kept.addAll(
+      entriesOf.keys.where(
+        (type) => entriesOf[type]!.any(keptEntries.contains),
+      ),
+    );
     _kept.addAll(kept);
     return kept;
+  }
+
+  /// Returns the names of the types among [candidates] that no code outside
+  /// [removed] uses, by name or through a member. `a.go()` uses the `Base` that
+  /// declares `go`, though it doesn't name `Base`. A type with a member that
+  /// isn't a candidate, such as one that `--kinds` leaves out, isn't returned,
+  /// because ciach doesn't know the uses of that member.
+  Set<DeclarationPosition> _unusedTypes(
+    List<Candidate> candidates,
+    List<List<Location>> refsByCandidate,
+    CrossLibraryReferences crossLib,
+    DeadSpans removed,
+  ) {
+    bool isRemoved(String path, Position position) =>
+        removed.ownersOf(path, position).isNotEmpty;
+    // A type pattern counts here also with `--also union-members`: whether it
+    // matches an object depends on the supertypes of its class.
+    final unused = [
+      for (final (i, candidate) in candidates.indexed)
+        if (!_lacksReferences(candidate) &&
+            !_verdict.isExemptToJson(candidate) &&
+            crossLib
+                .recoveredUsages(candidate)
+                .every(
+                  (use) => isRemoved(
+                    use.path,
+                    .new(line: use.line, character: use.character),
+                  ),
+                ) &&
+            _classifier
+                .externalRefs(candidate, refsByCandidate[i])
+                .every(
+                  (ref) =>
+                      _sources.isDocReference(ref) ||
+                      isRemoved(SourceIndex.pathOf(ref.uri), ref.range.start),
+                ))
+          candidate,
+    ];
+    final unusedMembers = unused
+        .whereNot((candidate) => candidate.isLocalFunctionOfMember)
+        .groupFoldBy<DeclKey?, int>(
+          (member) => member.containerKey,
+          (count, _) => (count ?? 0) + 1,
+        );
+    return {
+      for (final type in unused)
+        if (type.isType &&
+            (type.symbol.children?.length ?? 0) ==
+                (unusedMembers[type.key] ?? 0))
+          type.namePosition,
+    };
   }
 
   /// Returns the positions at which clauses name the type of [finding], which
