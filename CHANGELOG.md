@@ -37,8 +37,8 @@
 - Fix `--remove` deleting a used static member of a subclass because it has the
   name of an unused static member of the superclass.
   ([#232](https://github.com/leancodepl/ciach/pull/232))
-- Fix `--remove` leaving an enum without values when only a constructor that it
-  keeps uses the enum.
+- Fix `--remove` breaking the build by deleting every value of an enum that the
+  remaining code still uses.
   ([#233](https://github.com/leancodepl/ciach/pull/233))
 - Fix `--remove` deleting a class that only a redirecting factory in another
   file, such as `factory Shape() = Circle;`, uses.
