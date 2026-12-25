@@ -98,6 +98,7 @@ void main() {
           '$base abstract class Mid implements Base {} '
           'enum A implements Mid { a; @override int go() => 1; } '
           'int run(Base base) => base.go(); void main() => print(run(A.a));',
+      // `M` calls `go` without a qualifier, and nothing names `Base`.
       'mixin_owner':
           '$base abstract class Mid implements Base {} '
           'mixin M implements Mid { int more() => go(); } '
