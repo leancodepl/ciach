@@ -10,7 +10,6 @@ library;
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/hierarchy_lookup.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/paths.dart';
@@ -27,7 +26,7 @@ final class OperatorHierarchy {
   final List<Candidate> candidates;
 
   /// The name of every member, such as `+` or `[]=`.
-  String get name => candidates.first.symbol.name;
+  MemberName get name => .of(candidates.first.symbol);
 }
 
 /// Returns the override hierarchies of [operators] that lie inside
@@ -35,12 +34,11 @@ final class OperatorHierarchy {
 ///
 /// `==` is always left out, because every `==` overrides `Object.==`.
 Future<List<OperatorHierarchy>> operatorHierarchies(
-  LspClient client,
+  HierarchyLookup lookup,
   List<Candidate> operators, {
   required String analysisRoot,
   required int concurrency,
 }) async {
-  final lookup = HierarchyLookup(client);
   // Skipping `==` here saves the requests that would only reach `Object.==`.
   final lookedUp = operators.where((o) => o.symbol.name != '==').toList();
   final membersOf = await mapPooled(

@@ -25,6 +25,15 @@ final class MemberName {
   final String name;
   final bool _isUnaryOperator;
 
+  @override
+  bool operator ==(Object other) =>
+      other is MemberName &&
+      other.name == name &&
+      other._isUnaryOperator == _isUnaryOperator;
+
+  @override
+  int get hashCode => Object.hash(name, _isUnaryOperator);
+
   /// Returns the members with this name that [type] declares among the
   /// [symbols] of its file.
   Iterable<Location> declaredBy(Location type, List<DocumentSymbol> symbols) =>
@@ -32,9 +41,7 @@ final class MemberName {
         type,
         symbols,
         (member) =>
-            member.kind != .constructor &&
-            member.name == name &&
-            member.isUnaryOperator == _isUnaryOperator,
+            member.kind != .constructor && MemberName.of(member) == this,
       );
 }
 
@@ -64,7 +71,6 @@ final class HierarchyLookup {
   /// Returns the subtypes of [type], the direct and the indirect ones.
   Future<List<Location>> subtypesOf(Location type) => _subtypes[type];
 
-  /// Every supertype of each type, the direct and the indirect ones.
   late final _supertypes = CachedMap<Location, Future<Set<Location>>>(
     (type) async =>
         await (await _client.typeHierarchyItems(
@@ -74,10 +80,22 @@ final class HierarchyLookup {
         const {},
   );
 
+  /// Returns the supertypes of [type], the direct and the indirect ones.
+  Future<Set<Location>> supertypesOf(Location type) => _supertypes[type];
+
   Future<Set<Location>> _supertypeLocations(TypeHierarchyItem type) async => {
     for (final item in await _client.allSupertypes(type))
       .new(uri: item.uri, range: item.selectionRange),
   };
+
+  /// Returns the type or the extension that declares [member].
+  Future<Location?> typeDeclaring(Location member) async {
+    final symbols = await _client.documentSymbol(.parse(member.uri));
+    if (symbolCovering(symbols, member.range.start) case final type?) {
+      return .new(uri: member.uri, range: type.selectionRange);
+    }
+    return null;
+  }
 
   /// Returns the members named [name] that [member] overrides and that
   /// override it, and those that a subtype of its type inherits along with
@@ -85,14 +103,10 @@ final class HierarchyLookup {
   /// `abstract class Both implements Left, Right {}`. A member of an extension
   /// has none.
   Future<List<Location>> relatedTo(Location member, MemberName name) async {
-    final declaring = symbolCovering(
-      await _client.documentSymbol(.parse(member.uri)),
-      member.range.start,
-    );
-    if (declaring == null) {
+    final type = await typeDeclaring(member);
+    if (type == null) {
       return const [];
     }
-    final type = Location(uri: member.uri, range: declaring.selectionRange);
     return [
       ...await _membersInSupertypes(type, name),
       for (final subtype in await _subtypes[type]) ...[
