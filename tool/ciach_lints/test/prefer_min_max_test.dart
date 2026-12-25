@@ -8,8 +8,8 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_min_max.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -53,12 +53,10 @@ class PreferMinMaxTest() extends AnalysisRuleTest {
     ]);
     final fixed =
         '${addsImport ? _import : ''}${code.replaceFirst(flagged, replacement)}';
-    expect(
-      await applyFixes(code, PreferMinMax.code, ReplaceWithMinMax.new),
-      fixed,
-    );
+    check(await applyFixes(code, PreferMinMax.code, ReplaceWithMinMax.new))
+        .equals(fixed);
     final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
+    check((await resolveFile(file.path)).diagnostics).isEmpty;
   }
 
   /// Checks that [flagged] in [code] is flagged with [replacement] as the
@@ -76,10 +74,8 @@ class PreferMinMaxTest() extends AnalysisRuleTest {
         messageContainsAll: ["'$replacement'", "'NaN'"],
       ),
     ]);
-    expect(
-      await applyFixes(code, PreferMinMax.code, ReplaceWithMinMax.new),
-      isNull,
-    );
+    check(await applyFixes(code, PreferMinMax.code, ReplaceWithMinMax.new))
+        .isNull;
   }
 
   Future<void> test_smallerOfTwoNamesBecomesMinAndImportsDartMath() async {

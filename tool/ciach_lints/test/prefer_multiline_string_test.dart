@@ -7,8 +7,8 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_multiline_string.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -262,12 +262,12 @@ const s = 'a\n\'\'\'\n"""';
 
   /// Asserts that the fix turns [code] into [expected].
   Future<void> assertFix(String code, String expected) async {
-    expect(await _applyFix(code), expected);
+    check(await _applyFix(code)).equals(expected);
   }
 
   /// Asserts that the fix is not offered for [code].
   Future<void> assertNoFix(String code) async {
-    expect(await _applyFix(code), isNull);
+    check(await _applyFix(code)).isNull;
   }
 
   Future<String?> _applyFix(String code) => applyFixes(

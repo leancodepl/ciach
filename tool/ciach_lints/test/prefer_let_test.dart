@@ -3,8 +3,8 @@
 
 import 'package:analyzer/src/diagnostic/diagnostic.dart' as diag;
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_let.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -62,9 +62,10 @@ extension Let<T extends Object> on T {
           correctionContains: i < quoted.length ? quoted[i] : null,
         ),
     ]);
-    expect(await applyFixes(code, PreferLet.code, ReplaceWithLet.new), fixed);
+    check(await applyFixes(code, PreferLet.code, ReplaceWithLet.new))
+        .equals(fixed);
     final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
+    check((await resolveFile(file.path)).diagnostics).isEmpty;
   }
 
   Future<void> test_switchToChain() async {

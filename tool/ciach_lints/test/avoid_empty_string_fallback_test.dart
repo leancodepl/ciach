@@ -9,9 +9,9 @@
 
 import 'package:analyzer/error/error.dart';
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/avoid_empty_string_fallback.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -43,12 +43,10 @@ Future<void> _assertRewrites(
   await test.assertDiagnostics(source, [
     for (final (start, length) in spans) test.lint(start, length),
   ]);
-  expect(
-    await test.applyFixes(source, code, MoveFallbackToChainEnd.new),
-    fixed,
-  );
+  check(await test.applyFixes(source, code, MoveFallbackToChainEnd.new))
+      .equals(fixed);
   final file = test.newFile('${test.testPackageLibPath}/fixed.dart', fixed);
-  expect((await test.resolveFile(file.path)).diagnostics, isEmpty);
+  check((await test.resolveFile(file.path)).diagnostics).isEmpty;
 }
 
 @reflectiveTest
@@ -220,13 +218,12 @@ void f(List<int?>? xs) {
   (xs ?? []).length = 2;
 }
 ''';
-    expect(
+    check(
       await applyFixes(
         code,
         AvoidEmptyCollectionFallback.code,
         MoveFallbackToChainEnd.new,
       ),
-      isNull,
-    );
+    ).isNull;
   }
 }

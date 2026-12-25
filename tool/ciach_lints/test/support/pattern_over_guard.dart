@@ -5,8 +5,8 @@
  */
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_pattern_over_guard.dart';
-import 'package:test/test.dart';
 
 import 'fixes.dart';
 
@@ -48,16 +48,15 @@ abstract class PatternOverGuardTest() extends AnalysisRuleTest {
         correctionContains: "'$replacement'",
       ),
     ]);
-    expect(
+    check(
       await applyFixes(
         code,
         PreferPatternOverGuard.code,
         MoveGuardIntoPattern.new,
       ),
-      '$_types\n$fixed',
-    );
+    ).equals('$_types\n$fixed');
     final file = newFile('$testPackageLibPath/fixed.dart', '$_types\n$fixed');
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
+    check((await resolveFile(file.path)).diagnostics).isEmpty;
   }
 
   Future<void> assertKeeps(String snippet) =>

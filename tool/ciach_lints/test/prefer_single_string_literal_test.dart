@@ -8,8 +8,8 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_single_string_literal.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -40,14 +40,13 @@ class PreferSingleStringLiteralTest() extends AnalysisRuleTest {
     await assertDiagnostics(code, [
       lint(code.indexOf(flagged), flagged.length, correctionContains: joined),
     ]);
-    expect(
+    check(
       await applyFixes(
         code,
         PreferSingleStringLiteral.code,
         JoinAdjacentStrings.new,
       ),
-      fixed,
-    );
+    ).equals(fixed);
   }
 
   Future<void> test_twoLines() async {

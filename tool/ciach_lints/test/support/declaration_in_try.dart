@@ -5,8 +5,8 @@
  */
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_declaration_in_try.dart';
-import 'package:test/test.dart';
 
 import 'fixes.dart';
 
@@ -36,17 +36,16 @@ abstract class DeclarationInTryTest() extends AnalysisRuleTest {
           messageContainsAll: ["'${replacements[index]}'"],
         ),
     ]);
-    expect(
+    check(
       await applyFixes(
         code,
         PreferDeclarationInTry.code,
         MoveDeclarationIntoTry.new,
       ),
-      fixed,
-    );
+    ).equals(fixed);
     if (fixed != null) {
       final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-      expect((await resolveFile(file.path)).diagnostics, isEmpty);
+      check((await resolveFile(file.path)).diagnostics).isEmpty;
     }
   }
 }

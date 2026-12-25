@@ -7,10 +7,9 @@ paths:
 
 # Tests
 
-- The tests of ciach itself use `package:checks`, and import
-  `package:test/scaffolding.dart`, which leaves out `expect`. An expectation
-  that `checks` lacks goes in `test/support/checks.dart`. The tests of the lint
-  plugin use `expect`.
+- Tests use `package:checks`, and import `package:test/scaffolding.dart`, which
+  leaves out `expect`. An expectation that `checks` lacks goes in
+  `test/support/checks.dart`.
 - Compare collections with `deepEquals`: `equals` compares them with `==`. Pass
   a `RegExp` to `matchesPattern`, which matches a string literally.
 - A test name states the scenario and the result in full words, with code in

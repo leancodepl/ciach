@@ -8,8 +8,8 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_named_regex_groups.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 void main() {
@@ -51,7 +51,7 @@ class PreferNamedRegexGroupsTest() extends AnalysisRuleTest {
         .getFolder('core')
         .getFile('core.dart');
     final content = core.readAsStringSync();
-    expect(content, contains(_mockMatch));
+    check(content).contains(_mockMatch);
     core.writeAsStringSync(content.replaceFirst(_mockMatch, _match));
   }
 

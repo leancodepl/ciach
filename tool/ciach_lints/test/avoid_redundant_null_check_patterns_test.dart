@@ -9,8 +9,8 @@
 
 import 'package:analyzer/src/diagnostic/diagnostic.dart' as diag;
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/avoid_redundant_null_check_patterns.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -48,16 +48,15 @@ class AvoidRedundantNullCheckPatternsTest() extends AnalysisRuleTest {
         correctionContains: "'$replacement'",
       ),
     ]);
-    expect(
+    check(
       await applyFixes(
         code,
         AvoidRedundantNullCheckPatterns.code,
         RemoveNullCheckPattern.new,
       ),
-      fixed,
-    );
+    ).equals(fixed);
     final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
+    check((await resolveFile(file.path)).diagnostics).isEmpty;
   }
 
   Future<void> test_recordPattern() async {

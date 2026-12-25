@@ -8,8 +8,8 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_for_in_loop.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -55,12 +55,10 @@ class PreferForInLoopTest() extends AnalysisRuleTest {
     await assertDiagnostics(flagged, [
       lint(start, end - start, messageContainsAll: ["'for ($header)'"]),
     ]);
-    expect(
-      await applyFixes(flagged, PreferForInLoop.code, LoopOverElements.new),
-      '$fixed$_indexed',
-    );
+    check(await applyFixes(flagged, PreferForInLoop.code, LoopOverElements.new))
+        .equals('$fixed$_indexed');
     final file = newFile('$testPackageLibPath/fixed.dart', '$fixed$_indexed');
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
+    check((await resolveFile(file.path)).diagnostics).isEmpty;
   }
 
   Future<void> test_loopThatOnlyReadsElementsBecomesForIn() async {
@@ -367,15 +365,13 @@ void f(List<int> xs) {
   }
 }
 ''';
-    expect(
-      [for (final position in group.positions) position.offset],
-      [
-        fixed.indexOf('element in'),
-        fixed.indexOf(r'$element') + 1,
-        fixed.indexOf('element +'),
-      ],
-    );
-    expect(group.length, 'element'.length);
+    check([for (final position in group.positions) position.offset])
+        .deepEquals([
+          fixed.indexOf('element in'),
+          fixed.indexOf(r'$element') + 1,
+          fixed.indexOf('element +'),
+        ]);
+    check(group.length).equals('element'.length);
   }
 
   Future<void> test_reusedNameIsNoLinkedEditGroup() async {
@@ -391,7 +387,7 @@ $_indexed''',
       PreferForInLoop.code,
       LoopOverElements.new,
     );
-    expect(change.linkedEditGroups, isEmpty);
+    check(change.linkedEditGroups).isEmpty;
   }
 }
 

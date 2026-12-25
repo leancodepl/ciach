@@ -10,9 +10,9 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/promotion.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 void main() {
@@ -39,7 +39,7 @@ class PromotionTest() extends AnalysisRuleTest {
       '$code\nvoid check(Object? value) {}\n',
     );
     final unit = await resolveFile(file.path);
-    expect(unit.diagnostics, isEmpty);
+    check(unit.diagnostics).isEmpty;
     final argument = _CheckArgument();
     unit.unit.accept(argument);
     return isPromotable(argument.value!);
@@ -49,7 +49,7 @@ class PromotionTest() extends AnalysisRuleTest {
   Future<bool> assignsN(String code) async {
     final file = newFile(testFile.path, code);
     final unit = await resolveFile(file.path);
-    expect(unit.diagnostics, isEmpty);
+    check(unit.diagnostics).isEmpty;
     final function = unit.unit.declarations.single as FunctionDeclaration;
     final parameter = function.functionExpression.parameters!.parameters.first;
     return assigns(function, parameter.declaredFragment!.element);
@@ -61,63 +61,58 @@ class PromotionTest() extends AnalysisRuleTest {
       'void f(int n) => n++;': true,
       'void f(int n) => (n, _) = (1, 2);': true,
     };
-    expect({
-      for (final code in expected.keys) code: await assignsN(code),
-    }, expected);
+    check({for (final code in expected.keys) code: await assignsN(code)})
+        .deepEquals(expected);
   }
 
   Future<void> test_readAndOtherAssignmentDoNotAssignVariable() async {
-    expect(await assignsN('void f(int n, int m) => m = n;'), isFalse);
+    check(await assignsN('void f(int n, int m) => m = n;')).isFalse;
   }
 
   Future<void> test_localVariableIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f(List<List<int>?> lists) {
   final xs = lists.first;
   check(xs);
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void> test_parameterIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f(List<int>? xs) {
   check(xs);
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void> test_namedParameterIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f({List<int>? xs}) {
   check(xs);
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void> test_parameterThatItsFunctionAssignsIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f(List<int>? xs) {
   xs = xs?.toList();
   check(xs);
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void> test_parameterThatAClosureAssignsIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f(List<int>? xs) {
   void reset() => xs = null;
@@ -125,13 +120,12 @@ void f(List<int>? xs) {
   reset();
 }
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 
   Future<void>
   test_parameterThatAClosureAssignsWithAPatternIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f(List<int>? xs, List<int>? ys) {
   void reset() => (xs, ys) = (null, null);
@@ -139,25 +133,23 @@ void f(List<int>? xs, List<int>? ys) {
   reset();
 }
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 
   Future<void> test_parameterReadInAClosureIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f(List<int>? xs) {
   void g() => check(xs);
   g();
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void>
   test_parameterReadInAClosureAndAssignedByItsFunctionIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f(List<int>? xs) {
   void g() => check(xs);
@@ -165,13 +157,12 @@ void f(List<int>? xs) {
   g();
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void>
   test_parameterThatTheReadingClosureAssignsIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f(List<int>? xs) {
   void g() {
@@ -182,12 +173,11 @@ void f(List<int>? xs) {
   g();
 }
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 
   Future<void> test_closureParameterThatTheClosureAssignsIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 void f(List<List<int>?> lists) {
   lists.forEach((xs) {
@@ -196,12 +186,11 @@ void f(List<List<int>?> lists) {
   });
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void> test_methodParameterThatTheMethodAssignsIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   void f(List<int>? xs) {
@@ -210,13 +199,12 @@ class A {
   }
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void>
   test_constructorParameterThatTheConstructorAssignsIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   A(List<int>? xs) {
@@ -225,12 +213,11 @@ class A {
   }
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void> test_privateFinalFieldIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   A(this._items);
@@ -240,12 +227,11 @@ class A {
   void f() => check(_items);
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void> test_privateFinalFieldOfThisIsPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   A(this._items);
@@ -255,12 +241,11 @@ class A {
   void f() => check(this._items);
 }
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void> test_privateFinalFieldsOfAParameterArePromotable() async {
-    expect(
+    check(
       await promotes('''
 class B {
   B(this._items);
@@ -276,13 +261,12 @@ class A {
 
 void f(A a) => check(a._b._items);
 '''),
-      isTrue,
-    );
+    ).isTrue;
   }
 
   Future<void>
   test_privateFinalFieldOfAParameterThatAClosureAssignsIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   A(this._items);
@@ -296,12 +280,11 @@ void f(A a) {
   reset();
 }
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 
   Future<void> test_privateFinalFieldOfAPublicFieldIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 class B {
   B(this._items);
@@ -317,12 +300,11 @@ class A {
 
 void f(A a) => check(a.b._items);
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 
   Future<void> test_privateFieldThatIsNotFinalIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   List<int>? _items;
@@ -330,12 +312,11 @@ class A {
   void f() => check(_items);
 }
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 
   Future<void> test_privateGetterIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   List<int>? get _items => null;
@@ -343,12 +324,11 @@ class A {
   void f() => check(_items);
 }
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 
   Future<void> test_publicFinalFieldOfAParameterIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   A(this.items);
@@ -358,12 +338,11 @@ class A {
 
 void f(A a) => check(a.items);
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 
   Future<void> test_publicFinalFieldOfThisIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   A(this.items);
@@ -373,12 +352,11 @@ class A {
   void f() => check(this.items);
 }
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 
   Future<void> test_nullAwareReadOfAPrivateFinalFieldIsNotPromotable() async {
-    expect(
+    check(
       await promotes('''
 class A {
   A(this._items);
@@ -388,8 +366,7 @@ class A {
 
 void f(A? a) => check(a?._items);
 '''),
-      isFalse,
-    );
+    ).isFalse;
   }
 }
 

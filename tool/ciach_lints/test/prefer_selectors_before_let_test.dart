@@ -8,8 +8,8 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/prefer_selectors_before_let.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -57,16 +57,15 @@ extension Let<T extends Object> on T {
     await assertDiagnostics(source, [
       for (final (start, length) in spans) lint(start, length),
     ]);
-    expect(
+    check(
       await applyFixes(
         source,
         PreferSelectorsBeforeLet.code,
         MoveSelectorsBeforeLet.new,
       ),
-      '$_import$fixed',
-    );
+    ).equals('$_import$fixed');
     final file = newFile('$testPackageLibPath/fixed.dart', '$_import$fixed');
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
+    check((await resolveFile(file.path)).diagnostics).isEmpty;
   }
 
   /// The offset after the parenthesis that closes the one at [open].

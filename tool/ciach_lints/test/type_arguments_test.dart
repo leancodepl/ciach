@@ -10,9 +10,9 @@
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 void main() {
@@ -58,10 +58,10 @@ class TypeArgumentsTest() extends AnalysisRuleTest {
     final source = '$_declarations$code';
     final file = newFile(testFile.path, source);
     final unit = await resolveFile(file.path);
-    expect(unit.diagnostics, isEmpty);
+    check(unit.diagnostics).isEmpty;
     final finder = _NodeFinder(source.indexOf(node), node.length);
     unit.unit.accept(finder);
-    expect(finder.found, isNotNull);
+    check(finder.found).isNotNull();
     return infersTypeArguments(finder.found);
   }
 
@@ -70,7 +70,7 @@ class TypeArgumentsTest() extends AnalysisRuleTest {
     final source = '$_declarations$code';
     final file = newFile(testFile.path, source);
     final unit = await resolveFile(file.path);
-    expect(unit.diagnostics, isEmpty);
+    check(unit.diagnostics).isEmpty;
     final finder = _NodeFinder(source.lastIndexOf('1'), 1);
     unit.unit.accept(finder);
     return parameterTypeOf(finder.found! as Expression)?.getDisplayString();
@@ -82,9 +82,8 @@ class TypeArgumentsTest() extends AnalysisRuleTest {
       'void show({Object? value}) {} void f() => show(value: 1);': 'Object?',
       'final x = pick<num>(1);': 'num',
     };
-    expect({
-      for (final code in expected.keys) code: await parameterType(code),
-    }, expected);
+    check({for (final code in expected.keys) code: await parameterType(code)})
+        .deepEquals(expected);
   }
 
   Future<void> test_inferredCallAndOtherNodesHaveNoParameterType() async {
@@ -93,54 +92,53 @@ class TypeArgumentsTest() extends AnalysisRuleTest {
       'void show<T>({T? value}) {} void f() => show(value: 1);': null,
       'final x = 1;': null,
     };
-    expect({
-      for (final code in expected.keys) code: await parameterType(code),
-    }, expected);
+    check({for (final code in expected.keys) code: await parameterType(code)})
+        .deepEquals(expected);
   }
 
   Future<void> test_genericCallWithoutTypeArgumentsInfersThem() async {
-    expect(await infers('final int x = pick(1);', 'pick(1)'), isTrue);
+    check(await infers('final int x = pick(1);', 'pick(1)')).isTrue;
   }
 
   Future<void> test_genericCallWithTypeArgumentsDoesNotInferThem() async {
-    expect(await infers('final x = pick<int>(1);', 'pick<int>(1)'), isFalse);
+    check(await infers('final x = pick<int>(1);', 'pick<int>(1)')).isFalse;
   }
 
   Future<void> test_callOfNonGenericFunctionInfersNone() async {
-    expect(await infers("final x = length('a');", "length('a')"), isFalse);
+    check(await infers("final x = length('a');", "length('a')")).isFalse;
   }
 
   Future<void> test_genericConstructorWithoutTypeArgumentsInfersThem() async {
-    expect(await infers('final x = Box(1);', 'Box(1)'), isTrue);
+    check(await infers('final x = Box(1);', 'Box(1)')).isTrue;
   }
 
   Future<void>
   test_genericConstructorWithTypeArgumentsDoesNotInferThem() async {
-    expect(await infers('final x = Box<int>(1);', 'Box<int>(1)'), isFalse);
+    check(await infers('final x = Box<int>(1);', 'Box<int>(1)')).isFalse;
   }
 
   Future<void> test_constructorOfNonGenericClassInfersNone() async {
-    expect(await infers('final x = Plain();', 'Plain()'), isFalse);
+    check(await infers('final x = Plain();', 'Plain()')).isFalse;
   }
 
   Future<void> test_dotShorthandConstructorOfGenericClassInfersThem() async {
-    expect(await infers('final Box<int> x = .new(1);', '.new(1)'), isTrue);
+    check(await infers('final Box<int> x = .new(1);', '.new(1)')).isTrue;
   }
 
   Future<void> test_dotShorthandConstructorOfNonGenericClassInfersNone() async {
-    expect(await infers('final Plain x = .new();', '.new()'), isFalse);
+    check(await infers('final Plain x = .new();', '.new()')).isFalse;
   }
 
   Future<void> test_superConstructorCallInfersNone() async {
-    expect(await infers('', 'super(1)'), isFalse);
+    check(await infers('', 'super(1)')).isFalse;
   }
 
   Future<void> test_redirectingConstructorCallInfersNone() async {
-    expect(await infers('', 'this()'), isFalse);
+    check(await infers('', 'this()')).isFalse;
   }
 
   Future<void> test_annotationIsTakenToInferThem() async {
-    expect(await infers('@A(1)\nvoid f() {}', '@A(1)'), isTrue);
+    check(await infers('@A(1)\nvoid f() {}', '@A(1)')).isTrue;
   }
 }
 

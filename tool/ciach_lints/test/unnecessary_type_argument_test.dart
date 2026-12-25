@@ -11,8 +11,8 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/unnecessary_type_argument.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -70,17 +70,16 @@ class UnnecessaryTypeArgumentTest() extends AnalysisRuleTest {
         lint(start, end - start),
     ]);
     final types = _typesIn(await _resolve(source));
-    expect(
+    check(
       await applyFixes(
         source,
         UnnecessaryTypeArgument.code,
         RemoveTypeArgument.new,
       ),
-      fixed,
-    );
+    ).equals(fixed);
     final result = await _resolve(fixed);
-    expect(result.diagnostics, isEmpty);
-    expect(_typesIn(result), types);
+    check(result.diagnostics).isEmpty;
+    check(_typesIn(result)).deepEquals(types);
   }
 
   Future<ResolvedUnitResult> _resolve(String code) =>

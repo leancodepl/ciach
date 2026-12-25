@@ -8,8 +8,8 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/merge_identical_switch_arms.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -40,16 +40,15 @@ class MergeIdenticalSwitchArmsTest() extends AnalysisRuleTest {
     await assertDiagnostics(code, [
       lint(code.indexOf(flagged), flagged.length, correctionContains: advice),
     ]);
-    expect(
+    check(
       await applyFixes(
         code,
         MergeIdenticalSwitchArms.code,
         MergeSwitchArms.new,
       ),
-      fixed,
-    );
+    ).equals(fixed);
     final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
+    check((await resolveFile(file.path)).diagnostics).isEmpty;
   }
 
   Future<void> test_twoArms() async {
