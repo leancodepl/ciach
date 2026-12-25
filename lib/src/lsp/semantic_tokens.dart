@@ -75,6 +75,11 @@ final class SemanticToken {
   /// Whether this is a use of a member named [name] on a `dynamic` value.
   bool isDynamicUseOf(String name) => type == 'source' && text == name;
 
+  /// Whether this is the text between two other tokens in the `${…}` of a
+  /// string, such as `${`, `, ` or `)}`.
+  bool get _isInterpolationPunctuation =>
+      type == 'source' && modifiers.contains('interpolation');
+
   /// Whether this is the name of an `@[name]` annotation.
   bool isAnnotationNamed(String name) =>
       modifiers.contains('annotation') && text == name;
@@ -114,7 +119,9 @@ typedef AnnotationName = ({
 });
 
 /// Decodes the relative-encoded [data] of a `semanticTokens/full` response.
-/// Tokens outside the legend or the file are dropped.
+/// Drops the tokens outside the legend or the file, and those for the
+/// punctuation in a `${…}`, so that a call in a string has the same tokens as
+/// any other call.
 List<SemanticToken> decodeSemanticTokens(
   List<int> data,
   SemanticTokensLegend legend,
@@ -142,19 +149,20 @@ List<SemanticToken> decodeSemanticTokens(
         character + length > lines[line].length) {
       continue;
     }
-    tokens.add(
-      .new(
-        line: line,
-        character: character,
-        length: length,
-        type: legend.tokenTypes[typeIndex],
-        modifiers: {
-          for (final (bit, tokenModifier) in legend.tokenModifiers.indexed)
-            if ((modifierBits >> bit) & 1 == 1) tokenModifier,
-        },
-        text: lines[line].substring(character, character + length),
-      ),
+    final token = SemanticToken(
+      line: line,
+      character: character,
+      length: length,
+      type: legend.tokenTypes[typeIndex],
+      modifiers: {
+        for (final (bit, tokenModifier) in legend.tokenModifiers.indexed)
+          if ((modifierBits >> bit) & 1 == 1) tokenModifier,
+      },
+      text: lines[line].substring(character, character + length),
     );
+    if (!token._isInterpolationPunctuation) {
+      tokens.add(token);
+    }
   }
   return tokens;
 }
