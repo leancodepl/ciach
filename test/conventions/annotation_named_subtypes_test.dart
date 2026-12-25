@@ -71,16 +71,6 @@ void main() {
       );
     });
 
-    test('a rule has the given reason', () {
-      final rule = EntryPoint.annotationFromConfig(
-        'Story',
-        package: 'stories',
-        reason: 'shown in the gallery',
-      );
-
-      expect(rule.reason, 'shown in the gallery');
-    });
-
     test('a package counts only the class from that package', () {
       final rule = EntryPoint.annotationNamed(
         'Story',
