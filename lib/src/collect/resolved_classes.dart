@@ -301,13 +301,8 @@ final class ResolvedClasses {
     Location definition,
   ) async {
     final path = SourceIndex.pathOf(definition.uri);
-    final tokens = await _sources.semanticTokensOf(client, path);
-    final value = valueNameAfter(
-      _sources,
-      path,
-      tokens,
-      definition.range.start,
-    );
+    await _sources.semanticTokensOf(client, path);
+    final value = valueNameAfter(_sources, path, definition.range.start);
     final readsConstant = switch (value?.type) {
       'class' || 'type' => false,
       'property' || 'variable' => true,

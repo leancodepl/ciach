@@ -43,6 +43,7 @@ void main() {
       'final f = () { return 1; };',
       'A() : m = {}, n = <int>{} { print(1); }',
       'A.b() : m = {};',
+      'A.d(int? i) : a = i! { print(1); }',
       'factory A.c() = B<int>.c;',
       'void operator []=(int i, int v) { }',
       'bool operator <(A other) => true;',

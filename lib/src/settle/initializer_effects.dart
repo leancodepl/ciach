@@ -1,6 +1,5 @@
 /*
  * AI-Provenance:
- *   model: claude-opus-5-6
  *   harness: Claude Code
  */
 

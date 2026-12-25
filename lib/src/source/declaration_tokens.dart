@@ -109,8 +109,12 @@ final class DeclarationTokens {
   bool get isRedirectingFactory =>
       headerEnd?.lexeme == '=' && hasInHeader('factory');
 
-  bool hasInHeader(String keyword) =>
-      header.any((token) => token.lexeme == keyword);
+  /// Whether [keyword] is in the header, not as the name of a variable.
+  bool hasInHeader(String keyword) => header.any(
+    (token) =>
+        token.lexeme == keyword &&
+        !(token.next?.isAny(const {'=', ',', ';'}) ?? true),
+  );
 
   /// The `extends`, `with`, `implements` and `on` clauses of a type.
   Iterable<TypeClause> get clauses sync* {
@@ -175,8 +179,9 @@ final class DeclarationTokens {
       if (token.lexeme == ';') {
         return token;
       }
+      // After an operand, a `{` starts a body rather than a set or a map.
       if (token.lexeme == '{' &&
-          (!hasInitializers || _endsExpression(token.previous!))) {
+          (!hasInitializers || token.previous!.canEndExpression)) {
         return token.partner ?? token;
       }
       hasInitializers |= token.lexeme == ':';
@@ -188,12 +193,6 @@ final class DeclarationTokens {
     }
     return last;
   }
-
-  /// Whether an expression can end with [token], so that a `{` after it starts
-  /// a body rather than a set or a map.
-  static bool _endsExpression(Token token) =>
-      token.isClosing ||
-      token.kind != .symbol && !token.isAny(const {'const', 'return'});
 }
 
 /// The keyword of a clause such as `with A, B<int>`, and the types in it.

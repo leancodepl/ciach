@@ -36,7 +36,7 @@ Token? _operandEndingAt(Token? last) {
       continue;
     }
     if (!token.isClosing && token.lexeme != '>') {
-      return token.kind == .symbol || token.isAny(_keywords) ? null : token;
+      return token.canEndExpression ? token : null;
     }
     final open = token.partner;
     if (!_isAfterOperand(open?.previous)) {
@@ -49,16 +49,12 @@ Token? _operandEndingAt(Token? last) {
 
 /// Whether the bracket after [before] belongs to it, as in `f(1)`, `a[0]` and
 /// `f()(1)`, unlike in `return (a)` and `if (a) (b).c`.
-bool _isAfterOperand(Token? before) =>
-    before != null &&
-    (before.isWord && !before.isAny(_keywords) ||
-        before.isAny(const {']', '>', '!'}) ||
-        before.lexeme == ')' &&
-            !(before.partner?.previous?.isAny(const {'if', 'for', 'while'}) ??
-                false));
-
-/// The keywords that can come before an expression in brackets.
-const _keywords = {
-  ...{'if', 'while', 'for', 'switch', 'return', 'case', 'when', 'in', 'is'},
-  ...{'as', 'await', 'yield', 'throw', 'else', 'assert', 'catch', 'const'},
+bool _isAfterOperand(Token? before) => switch (before) {
+  null ||
+  Token(lexeme: '}') ||
+  Token(
+    lexeme: ')',
+    partner: Token(previous: Token(lexeme: 'if' || 'for' || 'while')),
+  ) => false,
+  _ => before.canEndExpression || before.lexeme == '>',
 };

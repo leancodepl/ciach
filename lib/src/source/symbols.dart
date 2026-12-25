@@ -75,20 +75,9 @@ extension SymbolChecks on DocumentSymbol {
   /// constructor can have.
   bool get isPrimaryConstructorBody => kind == .constructor && name == 'this';
 
-  /// Whether the parameter list is empty. The server reports the signature in
-  /// [DocumentSymbol.detail] as the parenthesized parameter list (`()`,
-  /// `(int a)`, …); if the detail is missing we can't tell the arity, so treat
-  /// it as empty to avoid missing the zero-parameter marker.
-  bool get hasNoParameters {
-    final detail = this.detail?.trim();
-    if (detail == null || detail.isEmpty) {
-      return true;
-    }
-    final inner = detail.startsWith('(') && detail.endsWith(')')
-        ? detail.substring(1, detail.length - 1).trim()
-        : detail;
-    return inner.isEmpty;
-  }
+  /// Whether the parameter list is empty. Without a signature we can't tell the
+  /// arity, so treat it as empty to avoid missing the zero-parameter marker.
+  bool get hasNoParameters => parametersIn(detail).isEmpty;
 
   /// Whether this is the classic prevent-instantiation marker: a class's sole,
   /// zero-parameter private constructor (`Foo._();`). [siblings] are the
@@ -186,6 +175,15 @@ extension DeclarationRangeConversion on DeclarationRange {
   );
 }
 
+/// The parameters in [detail], the signature of a function that the server
+/// reports as `()` or `(int a)`: `int a` for the second one.
+String parametersIn(String? detail) {
+  final trimmed = detail?.trim() ?? '';
+  return trimmed.startsWith('(') && trimmed.endsWith(')')
+      ? trimmed.substring(1, trimmed.length - 1).trim()
+      : trimmed;
+}
+
 /// The last of [items] starting at or before [position], or `null` when none
 /// does. [items] must be in source order, as the analysis server reports
 /// declarations, which makes this a binary search.
@@ -193,19 +191,11 @@ T? lastStartingAtOrBefore<T>(
   List<T> items,
   Position position,
   Position Function(T item) startOf,
-) {
-  var lo = 0;
-  var hi = items.length;
-  while (lo < hi) {
-    final mid = (lo + hi) >> 1;
-    if (startOf(items[mid]).atOrBefore(position)) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return lo == 0 ? null : items[lo - 1];
-}
+) => items
+    .take(
+      items.firstIndexWhereNot((item) => startOf(item).atOrBefore(position)),
+    )
+    .lastOrNull;
 
 /// Returns the last of [items] whose range covers [position]. [items] must be
 /// in source order and must not overlap, like the declarations at one level of

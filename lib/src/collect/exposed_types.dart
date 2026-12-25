@@ -336,10 +336,7 @@ final class ExposedTypes {
     if (element.typeParameters?.isEmpty ?? true) {
       return nameEnd;
     }
-    final parameters = _sources
-        .offsetOf(path, element.range!.start)
-        ?.let(_sources.tokens(path).at)
-        ?.next;
+    final parameters = _sources.tokenAt(path, element.range!.start)?.next;
     return parameters?.lexeme == '<'
         ? parameters?.partner?.end.let((end) => _sources.positionOf(path, end))
         : null;

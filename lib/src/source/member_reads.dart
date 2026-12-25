@@ -28,9 +28,10 @@ extension MemberReads on SourceIndex {
     final receiver = dot.isAny(const {'..', '?..'})
         ? _firstCascadeOf(dot).previous
         : dot.previous;
-    return receiver == null || !_endsExpression(receiver)
-        ? null
-        : positionOf(SourceIndex.pathOf(ref.uri), receiver.end);
+    return receiver != null &&
+            (receiver.canEndExpression || receiver.lexeme == '>')
+        ? positionOf(SourceIndex.pathOf(ref.uri), receiver.end)
+        : null;
   }
 
   /// Whether [ref] is in a field of an object or record pattern, such as
@@ -58,11 +59,3 @@ extension MemberReads on SourceIndex {
 Token _firstCascadeOf(Token dots) => dots.previousSiblings
     .takeWhile((token) => !token.isAny(const {';', ',', '=>', ':', 'return'}))
     .lastWhere((token) => token.isAny(const {'..', '?..'}));
-
-/// Whether an expression can end with [token], unlike with the `=` before the
-/// dot shorthand in `a = .b`.
-bool _endsExpression(Token token) =>
-    token.isClosing ||
-    token.isAny(const {'>', '!'}) ||
-    token.kind != .symbol &&
-        !token.isAny(const {'return', 'case', 'in', 'when', 'const', 'await'});

@@ -43,14 +43,18 @@ void main() {
     expect({
       for (final line in expected.keys)
         line: valueNameAfter(
-          SourceIndex()..cacheLines(path, [line]),
+          SourceIndex()
+            ..cacheLines(path, [line])
+            ..cacheSemanticTokens(
+              path,
+              tokensOf(line, [
+                ('const', 'keyword'),
+                ('story', 'variable'),
+                ('new', 'keyword'),
+                ('Story', 'class'),
+              ]).toList(),
+            ),
           path,
-          tokensOf(line, [
-            ('const', 'keyword'),
-            ('story', 'variable'),
-            ('new', 'keyword'),
-            ('Story', 'class'),
-          ]).toList(),
           const .new(line: 0, character: 6),
         )?.text,
     }, expected);

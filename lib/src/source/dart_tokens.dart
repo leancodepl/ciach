@@ -162,9 +162,22 @@ final class Token extends _Node {
   /// The value of a string literal without an interpolation or an escape.
   String? get stringValue => kind == .string ? stringLiteralValue(_text) : null;
 
+  /// Whether an expression can end with this token, unlike with the `=` before
+  /// the dot shorthand in `a = .b`. False for the `>` that ends type arguments.
+  bool get canEndExpression =>
+      isClosing ||
+      lexeme == '!' ||
+      kind != .symbol && !isAny(_keywordsBeforeExpression);
+
   @override
   String toString() => '$_text@$offset';
 }
+
+/// The keywords that an expression can follow.
+const _keywordsBeforeExpression = {
+  ...{'if', 'while', 'for', 'switch', 'return', 'case', 'when', 'in', 'is'},
+  ...{'as', 'await', 'yield', 'throw', 'else', 'assert', 'catch', 'const'},
+};
 
 /// The tokens of a Dart file.
 final class DartTokens {
@@ -208,18 +221,17 @@ final class DartTokens {
       all.skip(_indexFrom(start)).takeWhile((token) => token.offset < end);
 
   /// The index of the first token that starts at or after [offset].
-  int _indexFrom(int offset) {
-    var low = 0;
-    var high = all.length;
-    while (low < high) {
-      final middle = (low + high) >> 1;
-      if (all[middle].offset < offset) {
-        low = middle + 1;
-      } else {
-        high = middle;
-      }
-    }
-    return low;
+  int _indexFrom(int offset) =>
+      all.firstIndexWhereNot((token) => token.offset < offset);
+}
+
+extension StringLiteralTokens on Iterable<Token> {
+  /// The value of the string literal that these adjacent ones form, or `null`
+  /// when one of them isn't a string literal, or has an interpolation or an
+  /// escape.
+  String? get stringValue {
+    final values = map((token) => token.stringValue).toList();
+    return values.contains(null) ? null : values.join();
   }
 }
 
