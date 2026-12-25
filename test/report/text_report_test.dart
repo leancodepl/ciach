@@ -366,7 +366,7 @@ Deleted 1 empty file:
       );
       expect(text, '''
 Removed 1 unused declaration from 1 file. Run `dart format` to tidy up spacing.
-Kept 1 empty file because code outside the scanned package imports or exports it:
+Kept 1 empty file because files outside the scanned package name it in an import, export or doc import:
   lib/dead.dart
     pkgs/app/lib/app.dart
     pkgs/web/lib/web.dart''');
