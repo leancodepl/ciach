@@ -14,7 +14,7 @@ import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/emptied_containers.dart';
 import 'package:ciach/src/settle/inherited_uses.dart';
 import 'package:ciach/src/settle/late_references.dart';
-import 'package:ciach/src/settle/needed_constructors.dart';
+import 'package:ciach/src/settle/needed_declarations.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/overrides.dart';
 import 'package:ciach/src/settle/probed_references.dart';
@@ -151,11 +151,6 @@ final class Settler {
     required SuperclassChecks superclasses,
     Set<Candidate> probed = const {},
   }) async {
-    final neededConstructors = NeededConstructors(
-      signatures: .new(client),
-      sources: _sources,
-      rootPath: rootPath,
-    );
     final overrides = OverrideRemovals(
       client,
       _sources,
@@ -183,6 +178,24 @@ final class Settler {
       classifier: _classifier,
       candidates: candidates,
       concurrency: options.concurrency,
+    );
+    // Such a candidate counts as used, because a lookup failed for it.
+    bool lacksReferences(Candidate candidate) =>
+        inheritedUses.keeps(candidate) ||
+        probedRefs.fullReferencesFailed(candidate);
+    final needed = NeededDeclarations(
+      constructors: .new(
+        signatures: .new(client),
+        sources: _sources,
+        rootPath: rootPath,
+      ),
+      clauseTypes: .new(
+        client: client,
+        sources: _sources,
+        classifier: _classifier,
+        lacksReferences: lacksReferences,
+        rootPath: rootPath,
+      ),
     );
     var refs = refsByCandidate;
 
@@ -212,10 +225,9 @@ final class Settler {
         crossLib.whereNot(deadSpans.covers),
         deadSpans,
         superclasses,
-        neededConstructors,
+        needed,
         overrides,
-        inheritedUses,
-        probedRefs,
+        lacksReferences,
         scannedPaths,
         rootPath,
         analysisRoot,
@@ -247,24 +259,16 @@ final class Settler {
           deadSpans = next;
           continue;
         }
-        if (!isSettled) {
-          _log.warning(
-            'Stopping after $_maxRounds rounds; later rounds may find more.',
-          );
-        } else if (round > 1) {
-          _log.fine('Settled after ${plural(round, 'round', 'rounds')}.');
-        }
+        _logLastRound(round, isSettled: isSettled);
       }
-      final restart = await _spansWithKept(
-        neededConstructors,
-        candidates,
-        candidateOf,
-        (rest) => sweep(refs, rest),
-      );
-      if (restart == null) {
+      final rest = await needed.keepIn(candidates, candidateOf, refs, crossLib);
+      if (rest == null) {
         break;
       }
-      deadSpans = restart;
+      // What the kept declarations use is alive again, so the group guards
+      // apply to it anew. The restarts end, because each keeps another one.
+      _removableBefore.clear();
+      deadSpans = options.transitive ? sweep(refs, rest) : .empty;
       round = 0;
     }
     ReferenceRecovery.logKept(settled.recovered);
@@ -296,23 +300,14 @@ final class Settler {
     );
   }
 
-  /// Keeps the constructors that a field needs, now that it is known which
-  /// fields stay, and returns the dead spans to start the rounds over with, or
-  /// `null` when every such constructor is kept already.
-  Future<DeadSpans?> _spansWithKept(
-    NeededConstructors neededConstructors,
-    List<Candidate> candidates,
-    Map<UnusedDeclaration, int> candidateOf,
-    DeadSpans Function(Map<UnusedDeclaration, int> candidateOf) sweep,
-  ) async {
-    final rest = await neededConstructors.keepIn(candidates, candidateOf);
-    if (rest == null) {
-      return null;
+  static void _logLastRound(int round, {required bool isSettled}) {
+    if (!isSettled) {
+      _log.warning(
+        'Stopping after $_maxRounds rounds; later rounds may find more.',
+      );
+    } else if (round > 1) {
+      _log.fine('Settled after ${plural(round, 'round', 'rounds')}.');
     }
-    // What the kept constructors use is alive again, so the group guards apply
-    // to it anew. The restarts end, because each keeps another constructor.
-    _removableBefore.clear();
-    return options.transitive ? sweep(rest) : .empty;
   }
 
   /// One round, classifying from [liveRefs], with each unused finding's
@@ -326,18 +321,16 @@ final class Settler {
     CrossLibraryReferences crossLib,
     DeadSpans deadSpans,
     SuperclassChecks superclasses,
-    NeededConstructors neededConstructors,
+    NeededDeclarations needed,
     OverrideRemovals overrides,
-    InheritedUses inheritedUses,
-    ProbedReferences probedRefs,
+    bool Function(Candidate candidate) lacksReferences,
     Set<String> scannedPaths,
     String rootPath,
     String analysisRoot,
   ) async {
     final statuses = [
       for (final (i, candidate) in candidates.indexed)
-        if (inheritedUses.keeps(candidate) ||
-            probedRefs.fullReferencesFailed(candidate))
+        if (lacksReferences(candidate))
           RefStatus.used
         else
           _classifier.classify(candidate, liveRefs[i], crossLib),
@@ -427,7 +420,7 @@ final class Settler {
             liveRefs: liveRefs,
             overridden: overridden[i],
             safety: safety,
-            neededHint: neededConstructors.hintFor(candidate),
+            neededHint: needed.constructors.hintFor(candidate),
             deadSpans: deadSpans,
             rootPath: rootPath,
           );
@@ -470,6 +463,7 @@ final class Settler {
       deadSpans,
       scannedPaths,
       rootPath,
+      isNeeded: needed.clauseTypes.keeps,
     )) {
       cut.add(finding);
       cutCandidateOf[finding] = candidate;
