@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:ciach/src/model/removal_result.dart';
+import 'package:ciach/src/remove/doc_imports.dart';
 import 'package:ciach/src/remove/text_spans.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/util/cached_map.dart';
@@ -16,9 +17,9 @@ final _log = Logger('ciach.remover');
 /// Deletes the [paths] (absolute) left with only `library`/`import`/`part of`
 /// directives, dropping the directives naming them under [rootPath]. Keeps one
 /// that `export`s, owns a `part`, sits in a conditional import, or is named by
-/// a directive whose annotations would be lost. Also keeps one that a deferred
-/// import names, because `prefix.loadLibrary()` needs that import; `deferred`
-/// lists it.
+/// a directive whose annotations would be lost or by a `@docImport` that is not
+/// the whole of a `///` line. Also keeps one that a deferred import names,
+/// because `prefix.loadLibrary()` needs that import; `deferred` lists it.
 ///
 /// `--remove` changes only the scanned package, so a file stays when one
 /// outside [rootPath] but under [analysisRootPath] names it; `kept` lists it.
@@ -82,8 +83,9 @@ deleteEmptiedFiles(
   );
 }
 
-/// Deletes the emptied file at [path], dropping the directives naming it and
-/// queueing their files in [pending]. `null` when a directive blocks that.
+/// Deletes the emptied file at [path], dropping the directives and doc imports
+/// that name it, and queueing the files of the directives in [pending]. `null`
+/// when a directive or doc import blocks that.
 DeletedFile? _deleteUnlessBlocked(
   _Package package,
   String path,
@@ -99,11 +101,13 @@ DeletedFile? _deleteUnlessBlocked(
     pending.add(importer);
   }
   package.delete(path);
+  final docImporters = package.dropDocImportsOf(path);
   pending.remove(path);
   final file = (
     filePath: relativePosix(path, root),
     unlinkedFrom: [
-      for (final importer in links.keys.sorted()) relativePosix(importer, root),
+      for (final importer in {...links.keys, ...docImporters}.sorted())
+        relativePosix(importer, root),
     ],
   );
   _log.fine(
@@ -137,6 +141,10 @@ final class _Package {
     (path) => content(path)?.let(Directive.allIn).toList() ?? const [],
   );
 
+  late final _docImports = CachedMap<String, List<DocImport>>(
+    (path) => content(path)?.let(DocImport.allIn) ?? const [],
+  );
+
   String? content(String path) => _contents[path];
 
   /// The directives in [path], none when it can't be read.
@@ -145,11 +153,15 @@ final class _Package {
   /// Whether [isDirectiveOnly] holds for the file at [path].
   bool isEmptied(String path) => content(path)?.let(isDirectiveOnly) ?? false;
 
-  /// The files outside the package with a directive that names [target],
-  /// sorted.
+  /// The files outside the package with a directive or doc import that names
+  /// [target], sorted.
   List<String> outsideFilesNaming(String target) => _outsideFiles
       .where(
-        (path) => directives(path).any((d) => _link(d, path, target) != .none),
+        (path) => directives(path)
+            .followedBy(
+              _docImports[path].map((docImport) => docImport.directive),
+            )
+            .any((d) => _link(d, path, target) != .none),
       )
       .sorted();
 
@@ -162,13 +174,22 @@ final class _Package {
       )
       .sorted();
 
-  /// The directives that name [target], by file, or `null` when one can't be
-  /// dropped.
+  /// The directives that name [target], by file, or `null` when one of them, or a
+  /// doc import of [target], can't be dropped.
   Map<String, List<Directive>>? linksTo(String target) {
     final links = <String, List<Directive>>{};
     for (final path in _files) {
       if (path == target) {
         continue;
+      }
+      if (_docImports[path].any(
+        (docImport) => switch (_link(docImport.directive, path, target)) {
+          .none => false,
+          .blocking => true,
+          .droppable => !docImport.isWholeLine,
+        },
+      )) {
+        return null;
       }
       for (final directive in directives(path)) {
         switch (_link(directive, path, target)) {
@@ -245,9 +266,34 @@ final class _Package {
       }
       updated = '$before${updated.substring(next)}';
     }
-    File(path).writeAsStringSync(updated);
-    _contents[path] = updated;
+    _write(path, updated);
+  }
+
+  /// Drops the doc imports of [target], and returns the paths of the files that
+  /// had one.
+  Set<String> dropDocImportsOf(String target) {
+    final changed = <String>{};
+    for (final path in _files) {
+      // From the last one on, so that the offsets before it stay valid.
+      final dropped = _docImports[path].reversed.where(
+        (docImport) => _link(docImport.directive, path, target) != .none,
+      );
+      if (dropped.isNotEmpty) {
+        _write(
+          path,
+          dropped.fold(content(path)!, (text, d) => d.removeFrom(text)),
+        );
+        changed.add(path);
+      }
+    }
+    return changed;
+  }
+
+  void _write(String path, String content) {
+    File(path).writeAsStringSync(content);
+    _contents[path] = content;
     _directives.invalidate(path);
+    _docImports.invalidate(path);
   }
 
   void delete(String path) {
@@ -255,6 +301,7 @@ final class _Package {
     _files.remove(path);
     _contents[path] = null;
     _directives[path] = const [];
+    _docImports[path] = const [];
   }
 }
 

@@ -58,6 +58,8 @@
 - Fix `--remove` breaking the build by deleting a deferred import whose prefix
   the remaining code uses to call `loadLibrary()`.
   ([#240](https://github.com/leancodepl/ciach/pull/240))
+- Fix `--remove` leaving behind `@docImport`s that name a file that it deleted.
+  ([#241](https://github.com/leancodepl/ciach/pull/241))
 
 ## 0.8.0
 
