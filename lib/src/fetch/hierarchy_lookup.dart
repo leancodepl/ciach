@@ -110,10 +110,11 @@ final class HierarchyLookup {
   /// Returns the type that declares [member].
   Future<Location?> _typeDeclaring(Location member) async {
     final symbols = await _client.documentSymbol(.parse(member.uri));
-    return symbolCovering(
-      symbols,
-      member.range.start,
-    )?.let((type) => .new(uri: member.uri, range: type.selectionRange));
+    final type = symbolCovering(symbols, member.range.start);
+    if (type == null) {
+      return null;
+    }
+    return .new(uri: member.uri, range: type.selectionRange);
   }
 
   /// Returns the members named [name] that a subtype of [type] inherits along
