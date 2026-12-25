@@ -118,6 +118,9 @@
   ([#256](https://github.com/leancodepl/ciach/pull/256))
 - `--exported-packages` now also works in such a scan.
   ([#256](https://github.com/leancodepl/ciach/pull/256))
+- Fix `--remove` deleting a class that a package exports by a URI in several
+  strings, such as `export 'src/' 'a.dart';`.
+  ([#258](https://github.com/leancodepl/ciach/pull/258))
 
 ## 0.8.0
 
