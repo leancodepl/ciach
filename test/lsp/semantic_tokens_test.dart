@@ -94,17 +94,22 @@ void f() {}
         'void',
         'f',
       ]);
-      check(tokens[1].start).equals(const .new(line: 0, character: 13));
-      check(tokens[1].type).equals('class');
+      check(tokens[1])
+        ..has(
+          'start',
+          (s) => s.start,
+        ).equals(const .new(line: 0, character: 13))
+        ..has('type', (s) => s.type).equals('class')
+        ..has('isKeywordNamed Foo', (s) => s.isKeywordNamed('Foo')).isFalse;
       check(tokens[0].isDocComment).isTrue;
       check(tokens[2].isDocComment).isTrue;
       check(tokens[4].isAnnotationNamed('override')).isTrue;
       check(tokens[4].isAnnotationNamed('Override')).isFalse;
-      check(tokens[5].isKeyword).isTrue;
-      check(tokens[5].isKeywordNamed('void')).isTrue;
-      check(tokens[5].isKeywordNamed('var')).isFalse;
-      check(tokens[1].isKeywordNamed('Foo')).isFalse;
-      check(tokens[5].modifiers).deepEquals({'void'});
+      check(tokens[5])
+        ..has('isKeyword', (s) => s.isKeyword).isTrue
+        ..has('isKeywordNamed void', (s) => s.isKeywordNamed('void')).isTrue
+        ..has('isKeywordNamed var', (s) => s.isKeywordNamed('var')).isFalse
+        ..has('modifiers', (s) => s.modifiers).deepEquals({'void'});
       check(tokens[6].modifiers).deepEquals({'declaration'});
     });
 

@@ -17,12 +17,16 @@ void main() {
       final kindLines = rest.takeWhile((line) => line.isNotEmpty).toList();
 
       check(heading).equals('Declaration kinds (-k, --kinds):');
-      check(kindLines).every(
-        .it()
-          ..startsWith('  ')
-          ..length.isLessOrEqual(76),
-      );
-      check(kindLines.map((line) => line.trim()).join(' ')).equals(kindNames);
+      check(kindLines)
+        ..every(
+          .it()
+            ..startsWith('  ')
+            ..length.isLessOrEqual(76),
+        )
+        ..has(
+          'kinds',
+          (lines) => lines.map((line) => line.trim()).join(' '),
+        ).equals(kindNames);
     },
   );
 }

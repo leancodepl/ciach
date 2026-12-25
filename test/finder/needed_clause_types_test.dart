@@ -11,6 +11,7 @@ import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/dart_analyze.dart';
 import '../support/temp_package.dart';
 
@@ -187,12 +188,11 @@ void main() {
 
     final result = await Ciach(.new(rootPath: root)).run();
 
-    check(
-      result.unused.map((finding) => finding.qualifiedName),
-    ).deepEquals(['Mid.own']);
-    check(
-      result.emptiedContainers.map((type) => type.name),
-    ).deepEquals(['Mid']);
+    check(result)
+      ..unused.qualifiedNames.deepEquals(['Mid.own'])
+      ..emptiedContainers
+          .has('names', (it) => it.map((type) => type.name))
+          .deepEquals(['Mid']);
   });
 
   const removable = {

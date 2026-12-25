@@ -12,6 +12,7 @@ import 'package:ciach/src/model/finder_result.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -69,13 +70,10 @@ void main() {
       () async {
         final result = await runGuards();
         final decl = findByQualified(result, 'LabeledBox.new');
-        check(
-          decl,
-          because: 'the dead constructor is still a find',
-        ).isNotNull();
-        check(decl!.kind).equals(.constructor);
-        // Removing it would strand the `final label` field, so block removal.
-        check(decl.removalBlocked).isTrue;
+        check(decl, because: 'the dead constructor is still a find').isNotNull()
+          ..kind.equals(.constructor)
+          // Removing it would strand the `final label` field, so block removal.
+          ..removalBlocked.isTrue;
       },
     );
 
@@ -84,11 +82,11 @@ void main() {
       () async {
         final result = await runGuards();
         final decl = findByQualified(result, 'ForwardingChild.new');
-        check(decl).isNotNull();
-        check(decl!.kind).equals(.constructor);
-        // Removing it would leave an implicit default constructor calling a
-        // non-existent zero-arg `super()`, so block removal.
-        check(decl.removalBlocked).isTrue;
+        check(decl).isNotNull()
+          ..kind.equals(.constructor)
+          // Removing it would leave an implicit default constructor calling a
+          // non-existent zero-arg `super()`, so block removal.
+          ..removalBlocked.isTrue;
       },
     );
 
@@ -97,12 +95,11 @@ void main() {
       () async {
         final result = await runGuards();
         final decl = findByQualified(result, 'MutableBag.new');
-        check(decl, because: 'still a real unused finding').isNotNull();
-        // Nothing to strand and no super to break: safe to auto-remove.
-        check(
-          decl!.removalBlocked,
-          because: 'no final fields and no super forwarding',
-        ).isFalse;
+        check(decl, because: 'still a real unused finding')
+            .isNotNull()
+            // Nothing to strand and no super to break: safe to auto-remove.
+            .removalBlocked
+            .isFalse;
       },
     );
 

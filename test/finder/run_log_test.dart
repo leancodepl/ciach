@@ -89,11 +89,16 @@ void second() {}
             ),
       ];
       // `lib/empty.dart` declares nothing, so it is done from the start.
-      check(progress.map((line) => line.done)).deepEquals(['2', '3']);
-      check(progress.map((line) => line.total)).deepEquals(['3', '3']);
-      check(
-        progress.map((line) => line.path).toSet(),
-      ).deepEquals({'lib/core.dart', 'lib/two.dart'});
+      check(progress)
+        ..has('done', (l) => l.map((line) => line.done)).deepEquals(['2', '3'])
+        ..has(
+          'total',
+          (l) => l.map((line) => line.total),
+        ).deepEquals(['3', '3'])
+        ..has(
+          'paths.toSet()',
+          (l) => l.map((line) => line.path).toSet(),
+        ).deepEquals({'lib/core.dart', 'lib/two.dart'});
     },
   );
 

@@ -91,14 +91,15 @@ void after() {}
 // ciach:ignore-start
 void kept() {}
 ''');
-      check(markers.keeping(start: 1, nameLine: 1)).isNotNull();
-      check(markers.issues).deepEquals([
-        (
-          line: 0,
-          message:
-              '`// ciach:ignore-start` without a `// ciach:ignore-end`; it runs to the end of the file',
-        ),
-      ]);
+      check(markers)
+        ..has('keeping', (m) => m.keeping(start: 1, nameLine: 1)).isNotNull()
+        ..has('issues', (m) => m.issues).deepEquals([
+          (
+            line: 0,
+            message:
+                '`// ciach:ignore-start` without a `// ciach:ignore-end`; it runs to the end of the file',
+          ),
+        ]);
     });
 
     test('a stray end and a nested start are issues', () {
@@ -108,10 +109,12 @@ void kept() {}
 // ciach:ignore-start
 // ciach:ignore-end
 ''');
-      check(markers.issues.map((issue) => issue.line)).deepEquals([0, 2]);
-      check(
-        markers.issues.last.message,
-      ).equals('`// ciach:ignore-start` inside the range opened on line 2');
+      check(markers.issues)
+        ..has('lines', (l) => l.map((issue) => issue.line)).deepEquals([0, 2])
+        ..has(
+          'last.message',
+          (l) => l.last.message,
+        ).equals('`// ciach:ignore-start` inside the range opened on line 2');
     });
   });
 
@@ -129,10 +132,12 @@ void f() {}
 // ciach:ignroe
 void f() {}
 ''');
-    check(markers.isEmpty).isTrue;
-    check(
-      markers.issues.single.message,
-    ).startsWith('unknown marker `ciach:ignroe`');
+    check(markers)
+      ..has('isEmpty', (i) => i.isEmpty).isTrue
+      ..has(
+        'issues.single.message',
+        (i) => i.issues.single.message,
+      ).startsWith('unknown marker `ciach:ignroe`');
   });
 
   test('a marker in a doc comment, a block comment or a string is text', () {
@@ -147,9 +152,10 @@ const text = """
 void c() {}
 ''';
     final markers = IgnoreMarkers.parse(source);
-    check(markers.isEmpty).isTrue;
-    check(markers.ignoresFile).isFalse;
-    check(markers.issues).isEmpty;
+    check(markers)
+      ..has('isEmpty', (i) => i.isEmpty).isTrue
+      ..has('ignoresFile', (i) => i.ignoresFile).isFalse
+      ..has('issues', (i) => i.issues).isEmpty;
   });
 
   test('a marker in commented-out code is text', () {
@@ -162,8 +168,9 @@ void old() {}
 void f() {}
 ''';
     final markers = IgnoreMarkers.parse(source);
-    check(markers.ignoresFile).isFalse;
-    check(markers.isEmpty).isTrue;
+    check(markers)
+      ..has('ignoresFile', (i) => i.ignoresFile).isFalse
+      ..has('isEmpty', (i) => i.isEmpty).isTrue;
   });
 
   test('punctuation may follow a marker', () {
@@ -199,7 +206,8 @@ void kept() {}
 // ciach: the tool
 void f() {}
 ''');
-    check(markers.isEmpty).isTrue;
-    check(markers.issues).isEmpty;
+    check(markers)
+      ..has('isEmpty', (i) => i.isEmpty).isTrue
+      ..has('issues', (i) => i.issues).isEmpty;
   });
 }

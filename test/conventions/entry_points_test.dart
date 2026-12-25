@@ -377,8 +377,12 @@ void main() {
           final rule = rules.match(
             declarationAt(path, symbol('testExecutable'), null),
           );
-          check(rule?.label, because: 'for $path').equals('testExecutable');
-          check(rule?.reason).isNotNull().contains('flutter test');
+          check(rule, because: 'for $path').isNotNull()
+            ..has('label', (r) => r.label).equals('testExecutable')
+            ..has(
+              'reason',
+              (r) => r.reason,
+            ).isNotNull().contains('flutter test');
         }
       });
 

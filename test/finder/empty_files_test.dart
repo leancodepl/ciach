@@ -10,6 +10,7 @@ import 'package:ciach/src/remove/remover.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
 
@@ -66,21 +67,29 @@ void use() => platform();
 
   test('lists the files with nothing but directives and comments', () async {
     final result = await run();
-    check(result.emptyFiles).deepEquals([
-      'lib/blank.dart',
-      'lib/hollow_part.dart',
-      'lib/zero.dart',
-      'tool/scratch.dart',
-    ]);
-    check(result.emptyVariants).deepEquals(['lib/web.dart']);
+    check(result)
+      ..has('emptyFiles', (f) => f.emptyFiles).deepEquals([
+        'lib/blank.dart',
+        'lib/hollow_part.dart',
+        'lib/zero.dart',
+        'tool/scratch.dart',
+      ])
+      ..has(
+        'emptyVariants',
+        (f) => f.emptyVariants,
+      ).deepEquals(['lib/web.dart']);
   });
 
   test(
     'a file other packages can import is left out when its package is exported',
     () async {
       final result = await run(leaveOutApi: true);
-      check(result.emptyFiles).deepEquals(['tool/scratch.dart']);
-      check(result.emptyVariants).isEmpty;
+      check(result)
+        ..has(
+          'emptyFiles',
+          (f) => f.emptyFiles,
+        ).deepEquals(['tool/scratch.dart'])
+        ..has('emptyVariants', (f) => f.emptyVariants).isEmpty;
     },
   );
 
@@ -92,10 +101,11 @@ void use() => platform();
       emptyFiles: result.emptyFiles,
     );
 
-    check(removal.filesChanged).equals(0);
-    check(
-      removal.deletedFiles.map((d) => d.filePath),
-    ).deepEquals(result.emptyFiles);
+    check(removal)
+      ..has('filesChanged', (r) => r.filesChanged).equals(0)
+      ..deletedFiles
+          .has('filePaths', (files) => files.map((d) => d.filePath))
+          .deepEquals(result.emptyFiles);
     for (final path in result.emptyFiles) {
       check(exists(path), because: path).isFalse;
     }
@@ -107,7 +117,11 @@ void use() => platform();
 ''');
     check(exists('lib/web.dart')).isTrue;
     final again = await run();
-    check(again.emptyFiles).isEmpty;
-    check(again.emptyVariants).deepEquals(['lib/web.dart']);
+    check(again)
+      ..has('emptyFiles', (f) => f.emptyFiles).isEmpty
+      ..has(
+        'emptyVariants',
+        (f) => f.emptyVariants,
+      ).deepEquals(['lib/web.dart']);
   });
 }

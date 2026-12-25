@@ -67,8 +67,9 @@ void main() {
     final c = console(ansi: true);
     check(c.outStyle.enabled).isTrue;
     c.configure(color: false);
-    check(c.outStyle.enabled).isFalse;
-    check(c.errStyle.enabled).isFalse;
+    check(c)
+      ..has('outStyle.enabled', (console) => console.outStyle.enabled).isFalse
+      ..has('errStyle.enabled', (console) => console.errStyle.enabled).isFalse;
   });
 
   test('a console built with no options has plain styles and no terminal', () {

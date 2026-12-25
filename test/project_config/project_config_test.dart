@@ -30,8 +30,9 @@ void main() {
     write('pubspec.yaml', 'name: [unclosed');
     write('build.yaml', '- a list');
 
-    check(read().entryPoints).isEmpty;
-    check(read().generatedGlobs).isEmpty;
+    check(read())
+      ..has('entryPoints', (c) => c.entryPoints).isEmpty
+      ..has('generatedGlobs', (c) => c.generatedGlobs).isEmpty;
   });
 
   test('plugin classes: dartPluginClass, and pluginClass on web only', () {
@@ -144,12 +145,16 @@ builders:
 
       test('by auto_apply, and the builders they apply', () {
         final config = read();
-        check(config.generatedGlobs.toSet()).deepEquals({
-          '**.dependents.dart',
-          '**.everywhere.dart',
-          '**.combined.dart',
-        });
-        check(config.entryPoints).isEmpty;
+        check(config)
+          ..has(
+            'generatedGlobs.toSet()',
+            (p) => p.generatedGlobs.toSet(),
+          ).deepEquals({
+            '**.dependents.dart',
+            '**.everywhere.dart',
+            '**.combined.dart',
+          })
+          ..has('entryPoints', (p) => p.entryPoints).isEmpty;
       });
 
       test('none by auto_apply when the targets opt out', () {
@@ -223,12 +228,14 @@ template-arb-file: app_pl.arb
       check(
         globs,
       ).deepEquals(['lib/src/gen/l10n_*.dart', 'lib/src/gen/l10n.dart']);
-      check(config.translations).deepEquals([
-        (dartFile: 'lib/src/gen/l10n.dart', arbFile: 'lib/l10n/app_pl.arb'),
-      ]);
-      check(
-        config.generatedGlobsExceptTranslations,
-      ).deepEquals(['lib/src/gen/l10n_*.dart']);
+      check(config)
+        ..has('translations', (p) => p.translations).deepEquals([
+          (dartFile: 'lib/src/gen/l10n.dart', arbFile: 'lib/l10n/app_pl.arb'),
+        ])
+        ..has(
+          'generatedGlobsExceptTranslations',
+          (p) => p.generatedGlobsExceptTranslations,
+        ).deepEquals(['lib/src/gen/l10n_*.dart']);
       check(generated(globs, 'lib/src/gen/l10n_pt_BR.dart')).isTrue;
     });
 
@@ -266,13 +273,15 @@ flutter: {plugin: {platforms: {linux: {dartPluginClass: LinuxPlugin}}}}
       'public methods of `Endpoint` subtypes in pkgs/app/**',
       'LinuxPlugin.registerWith in pkgs/plugin/lib/**',
     });
-    check(config.generatedGlobs).deepEquals([
-      'pkgs/app/lib/l10n/strings_*.dart',
-      'pkgs/app/lib/l10n/strings.dart',
-    ]);
-    check(
-      config.translations.single.arbFile,
-    ).equals('pkgs/app/lib/l10n/app_en.arb');
+    check(config)
+      ..has('generatedGlobs', (p) => p.generatedGlobs).deepEquals([
+        'pkgs/app/lib/l10n/strings_*.dart',
+        'pkgs/app/lib/l10n/strings.dart',
+      ])
+      ..has(
+        'translations.single.arbFile',
+        (p) => p.translations.single.arbFile,
+      ).equals('pkgs/app/lib/l10n/app_en.arb');
   });
 
   test('a package analysis_options.yaml loads by path is a plugin', () {

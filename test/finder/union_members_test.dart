@@ -40,12 +40,12 @@ void main() {
       () async {
         final result = await runUnions(flag: true);
         final decl = findByName(result, 'StatementOnlySignal');
-        check(decl, because: 'should be flagged dead').isNotNull();
-        check(decl!.kind).equals(.class$);
-        // Report-only: the class is surfaced so a human sees it is never
-        // constructed, but `--remove` must not delete it or touch its arm.
-        check(decl.removalBlocked).isTrue;
-        check(decl.coupledRemovals).isEmpty;
+        check(decl, because: 'should be flagged dead').isNotNull()
+          ..kind.equals(.class$)
+          // Report-only: the class is surfaced so a human sees it is never
+          // constructed, but `--remove` must not delete it or touch its arm.
+          ..removalBlocked.isTrue
+          ..coupledRemovals.isEmpty;
       },
     );
 
@@ -55,9 +55,9 @@ void main() {
       () async {
         final result = await runUnions(flag: true);
         final decl = findByName(result, 'ExpressionOnlySignal');
-        check(decl).isNotNull();
-        check(decl!.removalBlocked).isTrue;
-        check(decl.coupledRemovals).isEmpty;
+        check(decl).isNotNull()
+          ..removalBlocked.isTrue
+          ..coupledRemovals.isEmpty;
       },
     );
 
@@ -66,10 +66,10 @@ void main() {
       () async {
         final result = await runUnions(flag: true);
         final decl = findByName(result, 'IfCaseOnlySignal');
-        check(decl, because: 'still reported as dead').isNotNull();
-        check(decl!.removalBlocked).isTrue;
-        // Nothing is coupled: `--also union-members` never removes arms.
-        check(decl.coupledRemovals).isEmpty;
+        check(decl, because: 'still reported as dead').isNotNull()
+          ..removalBlocked.isTrue
+          // Nothing is coupled: `--also union-members` never removes arms.
+          ..coupledRemovals.isEmpty;
         // The class stays, so its unused getter is reported on its own.
         check(findByName(result, 'strength')?.removalBlocked).equals(false);
       },
@@ -82,9 +82,10 @@ void main() {
           flag: true,
         )).unused.map((d) => d.qualifiedName).toSet();
         // LiveSignal has a real, non-pattern reference (construction) -> alive.
-        check(names).doesNotContain('LiveSignal');
-        // Signal appears as a parameter/scrutinee type -> a real use.
-        check(names).doesNotContain('Signal');
+        check(names)
+          ..doesNotContain('LiveSignal')
+          // Signal appears as a parameter/scrutinee type -> a real use.
+          ..doesNotContain('Signal');
       },
     );
 

@@ -124,13 +124,12 @@ void main() {
       final names = await runSerialization(reportToJson: true);
       check(names)
         ..contains('Plain.toJson')
-        ..contains('Profile.toJson');
-      // The non-Map JSON-value hooks re-appear under the flag as well.
-      check(names)
+        ..contains('Profile.toJson')
+        // The non-Map JSON-value hooks re-appear under the flag as well.
         ..contains('Listy.toJson')
-        ..contains('Stringy.toJson');
-      // fromJson reporting is independent of the toJson flag.
-      check(names).contains('Plain.fromJson');
+        ..contains('Stringy.toJson')
+        // fromJson reporting is independent of the toJson flag.
+        ..contains('Plain.fromJson');
     });
   });
 }

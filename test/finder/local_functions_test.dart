@@ -9,6 +9,7 @@ library;
 import 'package:checks/checks.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -26,18 +27,19 @@ void main() {
           exclude: const [],
           transitive: transitive,
         );
-        check(result.unused.map((d) => d.qualifiedName)).deepEquals([
-          'Labeled.unusedInLabel',
-          'Labeled.stale',
-          'unusedInInitials',
-          'Untouched',
-          'Sailing.unusedInSail',
-          'Rowing.unusedInRow',
-          'Drifting',
-          'Side.unusedInIsPort',
-          'Knots.unusedInDoubled',
-        ]);
-        check(result.emptiedContainers).isEmpty;
+        check(result)
+          ..unused.qualifiedNames.deepEquals([
+            'Labeled.unusedInLabel',
+            'Labeled.stale',
+            'unusedInInitials',
+            'Untouched',
+            'Sailing.unusedInSail',
+            'Rowing.unusedInRow',
+            'Drifting',
+            'Side.unusedInIsPort',
+            'Knots.unusedInDoubled',
+          ])
+          ..emptiedContainers.isEmpty;
       },
     );
   }

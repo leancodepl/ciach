@@ -27,11 +27,12 @@ void main() {
         ]),
       );
       final lines = out.trimRight().split('\n');
-      check(lines).length.equals(2);
-      check(lines[0]).equals(
-        "::warning file=lib/a.dart,line=3,col=5,title=Unused declaration::Unused function 'foo'",
-      );
-      check(lines[1]).contains("Unused private field 'A._bar'");
+      check(lines)
+        ..length.equals(2)
+        ..first.equals(
+          "::warning file=lib/a.dart,line=3,col=5,title=Unused declaration::Unused function 'foo'",
+        )
+        ..last.contains("Unused private field 'A._bar'");
     });
 
     test('prepends pathPrefix for sub-directory scans', () {
@@ -116,10 +117,13 @@ void main() {
         resultWith(const [], recoveredReferences: [warning()]),
       );
       final lines = out.trimRight().split('\n');
-      check(lines).length.equals(1);
-      check(lines.single)
-        ..startsWith('::warning file=lib/a.dart,line=4,col=7,')
-        ..contains("::'A.baz' used at lib/b.dart:9:2");
+      check(lines)
+        ..length.equals(1)
+        ..single.which(
+          .it()
+            ..startsWith('::warning file=lib/a.dart,line=4,col=7,')
+            ..contains("::'A.baz' used at lib/b.dart:9:2"),
+        );
     });
   });
 }

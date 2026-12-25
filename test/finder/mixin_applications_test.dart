@@ -10,6 +10,7 @@ library;
 import 'package:checks/checks.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -24,19 +25,19 @@ void main() {
         exclude: const [],
       );
 
-      check(result.unused.map((d) => d.qualifiedName)).unorderedEquals({
-        'SuperCallBase.uncalled',
-        'NamedCallBase.new',
-        'UncalledBase.new',
-        'UncalledMixinApplication',
-        'UncalledSubclass.new',
-      });
-      check(
-        result.unused
-            .where((d) => d.removalBlocked)
-            .map((d) => d.qualifiedName),
-        because: 'the superclass needs an argument',
-      ).deepEquals(['UncalledSubclass.new']);
+      check(result.unused)
+        ..qualifiedNames.unorderedEquals({
+          'SuperCallBase.uncalled',
+          'NamedCallBase.new',
+          'UncalledBase.new',
+          'UncalledMixinApplication',
+          'UncalledSubclass.new',
+        })
+        // Its superclass needs an argument.
+        ..has(
+          'blocked',
+          (ds) => ds.where((d) => d.removalBlocked),
+        ).qualifiedNames.deepEquals(['UncalledSubclass.new']);
     },
   );
 }

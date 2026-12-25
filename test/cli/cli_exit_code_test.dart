@@ -70,11 +70,9 @@ void main() {
 
   test('--set-exit-if-changed: an unused private -> exit 1', () async {
     final result = await runCli([...withPrivate, '--set-exit-if-changed']);
-    check(
-      result.exitCode,
-      because: '${result.stdout}\n${result.stderr}',
-    ).equals(1);
-    check(result.stdout).isA<String>().contains('_danglingPrivate');
+    check(result, because: '${result.stdout}\n${result.stderr}')
+      ..exitCode.equals(1)
+      ..stdout.contains('_danglingPrivate');
   });
 
   test('--set-exit-if-changed alone: public counts -> exit 1', () async {
@@ -88,22 +86,20 @@ void main() {
   group('CI', () {
     test('without it, findings are reported as text and exit 0', () async {
       final result = await runCli(publicOnly);
-      check(
-        result.exitCode,
-        because: '${result.stdout}\n${result.stderr}',
-      ).equals(0);
-      check(result.stdout).isA<String>()
-        ..contains('UnusedClass')
-        ..doesNotContain('::warning');
+      check(result, because: '${result.stdout}\n${result.stderr}')
+        ..exitCode.equals(0)
+        ..stdout.which(
+          .it()
+            ..contains('UnusedClass')
+            ..doesNotContain('::warning'),
+        );
     });
 
     test('--ci fails on findings, --no-set-exit-if-changed opts out', () async {
       final failing = await runCli([...publicOnly, '--ci']);
-      check(
-        failing.exitCode,
-        because: '${failing.stdout}\n${failing.stderr}',
-      ).equals(1);
-      check(failing.stdout).isA<String>().doesNotContain('::warning');
+      check(failing, because: '${failing.stdout}\n${failing.stderr}')
+        ..exitCode.equals(1)
+        ..stdout.doesNotContain('::warning');
 
       final reporting = await runCli([
         ...publicOnly,
@@ -120,13 +116,13 @@ void main() {
 
     test('GITHUB_ACTIONS turns on annotations and the exit code', () async {
       final result = await runCli(publicOnly, environment: githubActions);
-      check(
-        result.exitCode,
-        because: '${result.stdout}\n${result.stderr}',
-      ).equals(1);
-      check(result.stdout).isA<String>()
-        ..contains('::warning file=')
-        ..contains('UnusedClass');
+      check(result, because: '${result.stdout}\n${result.stderr}')
+        ..exitCode.equals(1)
+        ..stdout.which(
+          .it()
+            ..contains('::warning file=')
+            ..contains('UnusedClass'),
+        );
     });
 
     test('paths start at the checkout, wherever ciach runs from', () async {
@@ -148,27 +144,23 @@ void main() {
         ...publicOnly,
         '--no-ci',
       ], environment: githubActions);
-      check(
-        result.exitCode,
-        because: '${result.stdout}\n${result.stderr}',
-      ).equals(0);
-      check(result.stdout).isA<String>().doesNotContain('::warning');
+      check(result, because: '${result.stdout}\n${result.stderr}')
+        ..exitCode.equals(0)
+        ..stdout.doesNotContain('::warning');
     });
 
     test('the log, on by default, says which service was detected', () async {
       const gitlab = {'GITLAB_CI': 'true'};
       final result = await runCli(publicOnly, environment: gitlab);
-      check(
-        result.exitCode,
-        because: '${result.stdout}\n${result.stderr}',
-      ).equals(1);
-      // Verbose goes to stderr, the report to stdout.
-      check(result.stderr).isA<String>()
-        ..contains('On GitLab CI (GITLAB_CI is set)')
-        ..contains('Settings for this run:');
-      check(
-        result.stdout,
-      ).isA<String>().doesNotContain('Settings for this run:');
+      check(result, because: '${result.stdout}\n${result.stderr}')
+        ..exitCode.equals(1)
+        // Verbose goes to stderr, the report to stdout.
+        ..stderr.which(
+          .it()
+            ..contains('On GitLab CI (GITLAB_CI is set)')
+            ..contains('Settings for this run:'),
+        )
+        ..stdout.doesNotContain('Settings for this run:');
 
       final quiet = await runCli([
         ...publicOnly,
@@ -183,11 +175,9 @@ void main() {
       '--analysis-root',
       p.join(fixturePath, 'no', 'such', 'dir'),
     ]);
-    check(
-      result.exitCode,
-      because: '${result.stdout}\n${result.stderr}',
-    ).equals(2);
-    check(result.stderr).isA<String>().contains('Analysis root does not exist');
+    check(result, because: '${result.stdout}\n${result.stderr}')
+      ..exitCode.equals(2)
+      ..stderr.contains('Analysis root does not exist');
   });
 
   test('--analysis-root below the analyzed path -> usage error', () async {
@@ -196,13 +186,9 @@ void main() {
       '--analysis-root',
       p.join(fixturePath, 'lib'),
     ]);
-    check(
-      result.exitCode,
-      because: '${result.stdout}\n${result.stderr}',
-    ).equals(2);
-    check(
-      result.stderr,
-    ).isA<String>().contains('must contain the analyzed path');
+    check(result, because: '${result.stdout}\n${result.stderr}')
+      ..exitCode.equals(2)
+      ..stderr.contains('must contain the analyzed path');
   });
 
   test('--analysis-root equal to the analyzed path is accepted', () async {
@@ -211,10 +197,8 @@ void main() {
       '--analysis-root',
       fixturePath,
     ]);
-    check(
-      result.exitCode,
-      because: '${result.stdout}\n${result.stderr}',
-    ).equals(0);
-    check(result.stdout).isA<String>().contains('UnusedClass');
+    check(result, because: '${result.stdout}\n${result.stderr}')
+      ..exitCode.equals(0)
+      ..stdout.contains('UnusedClass');
   });
 }

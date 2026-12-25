@@ -110,21 +110,26 @@ void main() {
         check(warned)
           ..contains('XrefLoadedState.hasActive')
           ..contains('XrefLoadedState.ready')
-          ..contains('XrefEvent.signOut');
-        // Normally referenced -> not recovered, no warning.
-        check(warned)
+          ..contains('XrefEvent.signOut')
+          // Normally referenced -> not recovered, no warning.
           ..doesNotContain('XrefEvent.signIn')
-          ..doesNotContain('XrefLoadedState.localFlag');
-        // Genuinely dead -> stays a finding, not a warning.
-        check(warned)
+          ..doesNotContain('XrefLoadedState.localFlag')
+          // Genuinely dead -> stays a finding, not a warning.
           ..doesNotContain('XrefLoadedState.deadShapeGetter')
           ..doesNotContain('XrefEvent.deadEvent');
         // The warning carries the confirmed usage location and the hedge.
         final signOut = result.recoveredReferences.firstWhere(
           (w) => w.qualifiedName == 'XrefEvent.signOut',
         );
-        check(signOut.usageFilePath).endsWith('xref_uses.dart');
-        check(signOut.message).contains('likely a Dart SDK find-references');
+        check(signOut)
+          ..has(
+            'usageFilePath',
+            (r) => r.usageFilePath,
+          ).endsWith('xref_uses.dart')
+          ..has(
+            'message',
+            (r) => r.message,
+          ).contains('likely a Dart SDK find-references');
       },
       skip: _serverMissesReferences
           ? false
@@ -193,9 +198,10 @@ void main() {
             .map((w) => w.qualifiedName)
             .toSet();
         // The genuinely-dead namesake is still reported.
-        check(unused).contains('DeadState.status');
-        // The used-only-cross-file namesake is recovered, not reported.
-        check(unused).doesNotContain('LiveState.status');
+        check(unused)
+          ..contains('DeadState.status')
+          // The used-only-cross-file namesake is recovered, not reported.
+          ..doesNotContain('LiveState.status');
         check(
           warned,
         ).deepEquals({if (_serverMissesReferences) 'LiveState.status'});

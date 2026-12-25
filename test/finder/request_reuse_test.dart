@@ -64,8 +64,9 @@ ${[for (var i = 0; i < count; i++) '  f$i();\n'].join()}}
       for (final request in requests)
         if (request.method == 'textDocument/references') request.params,
     ];
-    check(references).isNotEmpty;
-    check(references.toSet()).length.equals(references.length);
+    check(references)
+      ..isNotEmpty
+      ..has('toSet()', (l) => l.toSet()).length.equals(references.length);
   });
 
   test(

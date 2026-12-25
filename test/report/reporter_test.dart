@@ -305,9 +305,10 @@ void main() {
               )
               as Map<String, Object?>;
       final summary = json['summary']! as Map<String, Object?>;
-      check(summary['unusedCount']).equals(1);
-      check(summary['docOnlyCount']).equals(1);
-      check(summary['testOnlyCount']).equals(1);
+      check(summary)
+        ..['unusedCount'].equals(1)
+        ..['docOnlyCount'].equals(1)
+        ..['testOnlyCount'].equals(1);
       final unused = json['unused']! as List<Object?>;
       final docOnly = json['docOnly']! as List<Object?>;
       final testOnly = json['testOnly']! as List<Object?>;
@@ -333,15 +334,16 @@ void main() {
       final warnings = json['warnings']! as List<Object?>;
       final entry = warnings.single! as Map<String, Object?>;
       // `name`/`qualifiedName` mean the same as in `unused[]`.
-      check(entry['name']).equals('baz');
-      check(entry['qualifiedName']).equals('A.baz');
-      check(entry['file']).equals('lib/a.dart');
-      check(entry['line']).equals(4);
-      check(entry['column']).equals(7);
-      check(entry['usageFile']).equals('lib/b.dart');
-      check(entry['usageLine']).equals(9);
-      check(entry['usageColumn']).equals(2);
-      check(entry['message']).isA<String>().contains('used at lib/b.dart:9:2');
+      check(entry)
+        ..['name'].equals('baz')
+        ..['qualifiedName'].equals('A.baz')
+        ..['file'].equals('lib/a.dart')
+        ..['line'].equals(4)
+        ..['column'].equals(7)
+        ..['usageFile'].equals('lib/b.dart')
+        ..['usageLine'].equals(9)
+        ..['usageColumn'].equals(2)
+        ..['message'].isA<String>().contains('used at lib/b.dart:9:2');
     });
 
     test('lists the empty files and counts them', () {
@@ -357,14 +359,14 @@ void main() {
               )
               as Map<String, Object?>;
       final summary = json['summary']! as Map<String, Object?>;
-      check(summary['emptyFileCount']).equals(1);
-      check(summary['emptyVariantCount']).equals(1);
-      check(
-        json['emptyFiles'],
-      ).isA<Iterable<Object?>>().deepEquals(['lib/blank.dart']);
-      check(
-        json['emptyVariants'],
-      ).isA<Iterable<Object?>>().deepEquals(['lib/web.dart']);
+      check(summary)
+        ..['emptyFileCount'].equals(1)
+        ..['emptyVariantCount'].equals(1);
+      check(json)
+        ..['emptyFiles'].isA<Iterable<Object?>>().deepEquals(['lib/blank.dart'])
+        ..['emptyVariants'].isA<Iterable<Object?>>().deepEquals([
+          'lib/web.dart',
+        ]);
     });
 
     test('warnings array is empty when there are no recovered references', () {

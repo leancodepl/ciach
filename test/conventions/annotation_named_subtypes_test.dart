@@ -139,8 +139,9 @@ void main() {
         rule.matchesClass,
         rule.reason,
       )).equals(('Story', true, 'shown'));
-      check(rule.packages).deepEquals({'stories'});
-      check(rule.files).deepEquals(['app/**']);
+      check(rule)
+        ..has('packages', (a) => a.packages).deepEquals({'stories'})
+        ..has('files', (a) => a.files).deepEquals(['app/**']);
     });
 
     test('asks the server for the classes, and for no package by hover', () {
@@ -297,8 +298,9 @@ void main() {
       check(rule).isA<AnnotationNamedEntryPoint>();
       rule as AnnotationNamedEntryPoint;
       check((rule.annotation, rule.matchesClass)).equals(('Story', true));
-      check(rule.packages).deepEquals({'stories'});
-      check(rule.files).deepEquals(['app/**']);
+      check(rule)
+        ..has('packages', (a) => a.packages).deepEquals({'stories'})
+        ..has('files', (a) => a.files).deepEquals(['app/**']);
     });
 
     test('prints as the annotation, what counts and its files', () {

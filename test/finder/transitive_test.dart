@@ -15,6 +15,7 @@ import 'package:ciach/src/remove/remover.dart';
 import 'package:collection/collection.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/copy_tree.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -122,19 +123,21 @@ void main() {
         // Dead once `fromJson` is, but the last constructor of a live class with
         // a final field, so it stays.
         final ctor = findByQualified(result, 'Token.new')!;
-        check(ctor.removalBlocked).isTrue;
-        check(
-          ctor.onlyReferencedFrom,
-        ).deepEquals([asOwner(result, 'Token.fromJson')]);
+        check(ctor)
+          ..removalBlocked.isTrue
+          ..has(
+            'onlyReferencedFrom',
+            (u) => u.onlyReferencedFrom,
+          ).deepEquals([asOwner(result, 'Token.fromJson')]);
       },
     );
 
     test("flag ON: a dead class's members go with it, unreported", () async {
       final result = await runTransitive();
       final holder = findByQualified(result, '_DeadHolder');
-      check(holder).isNotNull();
-      check(holder!.kind).equals(.class$);
-      check(holder.removalBlocked).isFalse;
+      check(holder).isNotNull()
+        ..kind.equals(.class$)
+        ..removalBlocked.isFalse;
       for (final member in ['_', 'make', 'value', '_seed']) {
         check(
           findByQualified(result, '_DeadHolder.$member'),
@@ -148,8 +151,10 @@ void main() {
       () async {
         final result = await runTransitive();
         final lone = findByQualified(result, 'Lone');
-        check(lone).isNotNull();
-        check(lone!.removalBlocked, because: 'its only value is unused').isTrue;
+        check(
+          lone,
+          because: 'its only value is unused',
+        ).isNotNull().removalBlocked.isTrue;
         check(findByQualified(result, 'Lone.only')).isNull;
         check(findByQualified(result, '_loneArg')).isNull;
       },

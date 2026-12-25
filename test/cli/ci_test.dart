@@ -55,15 +55,16 @@ void main() {
   test('the defaults are the same everywhere, bar the format', () {
     for (final runner in CiRunner.values) {
       final defaults = runner.defaults;
-      check(defaults.setExitIfChanged, because: runner.label).isTrue;
-      check(defaults.verbose, because: runner.label).isTrue;
-      check(defaults.showProgress, because: runner.label).isFalse;
-      check(defaults.format, because: runner.label).equals(switch (runner) {
-        .githubActions => 'github',
-        .azurePipelines => 'azure',
-        .teamCity => 'teamcity',
-        _ => null,
-      });
+      check(defaults, because: runner.label)
+        ..has('setExitIfChanged', (r) => r.setExitIfChanged).isTrue
+        ..has('verbose', (r) => r.verbose).isTrue
+        ..has('showProgress', (r) => r.showProgress).isFalse
+        ..has('format', (r) => r.format).equals(switch (runner) {
+          .githubActions => 'github',
+          .azurePipelines => 'azure',
+          .teamCity => 'teamcity',
+          _ => null,
+        });
     }
   });
 

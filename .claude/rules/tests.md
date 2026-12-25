@@ -10,6 +10,11 @@ paths:
 - Tests use `package:checks`, and import `package:test/scaffolding.dart`, which
   leaves out `expect`. An expectation that `checks` lacks goes in
   `test/support/checks.dart`.
+- Check one object with one `check`: write
+  `check(result)..exitCode.equals(0)..stdout.contains('A')`, not a `check` for
+  each property. A property without a getter gets `has('path', (c) => c.path)`,
+  or a getter once it is checked often: in `test/support/checks.dart` when
+  several files check it, and otherwise at the end of the test file.
 - Compare collections with `deepEquals`: `equals` compares them with `==`. Pass
   a `RegExp` to `matchesPattern`, which matches a string literally.
 - A test name states the scenario and the result in full words, with code in

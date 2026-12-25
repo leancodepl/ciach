@@ -163,10 +163,13 @@ class Unused {}
         ),
       ).run();
 
-      check(result.unused.map((d) => d.name)).deepEquals(['Unused']);
-      check(result.problems.map((problem) => (problem.name, problem.location)))
-        ..contains(('Circle', 'lib/a.dart:3:21'))
-        ..contains(('Tile', 'lib/a.dart:4:35'));
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['Unused'])
+        ..problems.namesAndLocations.which(
+          .it()
+            ..contains((name: 'Circle', location: 'lib/a.dart:3:21'))
+            ..contains((name: 'Tile', location: 'lib/a.dart:4:35')),
+        );
     },
   );
 
@@ -201,10 +204,11 @@ void main() => print(Mix(1));
         ),
       ).run();
 
-      check(result.unused.map((d) => d.name)).deepEquals(['Unused']);
-      check(
-        result.problems.map((problem) => (problem.name, problem.location)),
-      ).deepEquals([('Mix', 'lib/a.dart:2:7')]);
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['Unused'])
+        ..problems.namesAndLocations.deepEquals([
+          (name: 'Mix', location: 'lib/a.dart:2:7'),
+        ]);
     },
   );
 
@@ -227,10 +231,11 @@ void main() => print(A());
         ),
       ).run();
 
-      check(result.unused.map((d) => d.name)).deepEquals(['Unused']);
-      check(
-        result.problems.map((problem) => (problem.name, problem.location)),
-      ).deepEquals([('Mid', 'lib/a.dart:1:7')]);
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['Unused'])
+        ..problems.namesAndLocations.deepEquals([
+          (name: 'Mid', location: 'lib/a.dart:1:7'),
+        ]);
     },
   );
 
@@ -256,10 +261,11 @@ void main() => print(sizeOf<Point>());
         ),
       ).run();
 
-      check(result.unused).isEmpty;
-      check(
-        result.problems.map((problem) => (problem.name, problem.location)),
-      ).deepEquals([(null, 'lib/a.dart:2:13')]);
+      check(result)
+        ..unused.isEmpty
+        ..problems.namesAndLocations.deepEquals([
+          (name: null, location: 'lib/a.dart:2:13'),
+        ]);
     },
   );
 
@@ -270,14 +276,16 @@ void main() => print(sizeOf<Point>());
         .new(rootPath: packagePath, dartExecutable: proxyDart()),
       ).run();
 
-      check(result.unused.map((d) => d.name)).deepEquals(['reallyUnused']);
-      check(result.declarationsChecked).equals(1);
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['reallyUnused'])
+        ..has('declarationsChecked', (f) => f.declarationsChecked).equals(1);
       final problem = result.problems.single;
-      check(problem.name).equals('brokenLookup');
-      check(problem.location).equals('lib/a.dart:1:6');
-      check(problem.summary).equals('Could not find references; kept.');
-      check(problem.cause).equals('Injected failure');
-      check(problem.detail).equals('#0      injected');
+      check(problem)
+        ..name.equals('brokenLookup')
+        ..location.equals('lib/a.dart:1:6')
+        ..summary.equals('Could not find references; kept.')
+        ..cause.equals('Injected failure')
+        ..detail.equals('#0      injected');
     },
   );
 
@@ -324,10 +332,15 @@ void main() => Helper()
         ),
       ).run();
 
-      check(result.testOnly).isEmpty;
-      check(result.problems.map((problem) => problem.name))
-        ..contains('Helper.run')
-        ..contains('Helper.close');
+      check(result)
+        ..has('testOnly', (f) => f.testOnly).isEmpty
+        ..problems
+            .has('names', (it) => it.map((problem) => problem.name))
+            .which(
+              .it()
+                ..contains('Helper.run')
+                ..contains('Helper.close'),
+            );
     },
   );
 
@@ -354,8 +367,9 @@ void main() => print(_Helper());
         ),
       ).run();
 
-      check(result.unused.map((d) => d.qualifiedName)).deepEquals(['_dead']);
-      check(result.problems.single.name).equals('_Helper.run');
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['_dead'])
+        ..problems.single.name.equals('_Helper.run');
     },
   );
 
@@ -432,10 +446,9 @@ void main() => Counter();
         ),
       ).run();
 
-      check(result.problems.single.name).equals('Counter.new');
-      check(
-        result.unused.map((d) => d.qualifiedName),
-      ).deepEquals(['Counter.reset']);
+      check(result)
+        ..problems.single.name.equals('Counter.new')
+        ..unused.qualifiedNames.deepEquals(['Counter.reset']);
     },
   );
 
@@ -516,15 +529,15 @@ void main() => Counter();
 
     test('says the server died, without a stack trace', () async {
       final result = await runCli(proxyDart(die: true));
-      check(
-        result.exitCode,
-        because: '${result.stdout}\n${result.stderr}',
-      ).equals(2);
-      check(result.stderr).isA<String>()
-        ..contains('error: The Dart analysis server')
-        ..contains('exited unexpectedly with code 3')
-        ..contains('Injected crash')
-        ..doesNotContain('#0');
+      check(result, because: '${result.stdout}\n${result.stderr}')
+        ..exitCode.equals(2)
+        ..stderr.which(
+          .it()
+            ..contains('error: The Dart analysis server')
+            ..contains('exited unexpectedly with code 3')
+            ..contains('Injected crash')
+            ..doesNotContain('#0'),
+        );
     });
   });
 }

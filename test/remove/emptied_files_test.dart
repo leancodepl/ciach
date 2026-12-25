@@ -74,12 +74,13 @@ export 'user.dart';
       check(exists('lib/dead.dart')).isFalse;
       check(result.filesChanged).equals(1);
       final deleted = result.deletedFiles.single;
-      check(deleted.filePath).equals('lib/dead.dart');
-      check(deleted.unlinkedFrom).deepEquals([
-        'lib/barrel.dart',
-        'lib/sub/relative.dart',
-        'lib/user.dart',
-      ]);
+      check(deleted)
+        ..has('filePath', (r) => r.filePath).equals('lib/dead.dart')
+        ..has('unlinkedFrom', (r) => r.unlinkedFrom).deepEquals([
+          'lib/barrel.dart',
+          'lib/sub/relative.dart',
+          'lib/user.dart',
+        ]);
       check(read('lib/user.dart')).equals('''
 import 'dart:io';
 
@@ -200,8 +201,9 @@ class DeadClass {}
 
       check(exists('lib/dead.dart')).isTrue;
       check(result.deletedFiles).isEmpty;
-      check(read('lib/dead.dart')).contains("export 'package:pkg/other.dart'");
-      check(read('lib/dead.dart')).doesNotContain('DeadClass');
+      check(read('lib/dead.dart'))
+        ..contains("export 'package:pkg/other.dart'")
+        ..doesNotContain('DeadClass');
     });
 
     test('a file that still owns a part stays', () {
@@ -500,8 +502,9 @@ void kept() {}
       );
       final result = removeDeclarations([blocked], tempDir.path);
       check(exists('lib/dead.dart')).isTrue;
-      check(result.filesChanged).equals(0);
-      check(result.deletedFiles).isEmpty;
+      check(result)
+        ..has('filesChanged', (r) => r.filesChanged).equals(0)
+        ..deletedFiles.isEmpty;
     });
 
     test(

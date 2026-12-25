@@ -33,10 +33,12 @@ void main() {
 
     final tree = scanPackageTree(p.join(root.path, 'app'));
 
-    check(
-      tree.dartFiles,
-    ).deepEquals({p.join(root.path, 'app', 'lib', 'app.dart')});
-    check(tree.libDirs).isEmpty;
+    check(tree)
+      ..has(
+        'dartFiles',
+        (r) => r.dartFiles,
+      ).deepEquals({p.join(root.path, 'app', 'lib', 'app.dart')})
+      ..has('libDirs', (r) => r.libDirs).isEmpty;
   });
 
   test('`escapeGlob` escapes each glob metacharacter with a backslash', () {

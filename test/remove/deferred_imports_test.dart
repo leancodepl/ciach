@@ -11,6 +11,7 @@ import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/temp_package.dart';
 
 /// `--remove` with an empty file that a deferred import names.
@@ -60,10 +61,17 @@ void kept() {}
       for (final path in files.keys)
         path: File(p.join(package.path, path)).readAsStringSync(),
     }).deepEquals({...files, 'lib/dead.dart': ''});
-    check(result.deletedFiles).isEmpty;
-    check(result.keptFiles).isEmpty;
-    check(result.deferredFiles.single.filePath).equals('lib/dead.dart');
-    check(result.deferredFiles.single.namedIn).deepEquals(['bin/main.dart']);
+    check(result)
+      ..deletedFiles.isEmpty
+      ..keptFiles.isEmpty
+      ..has(
+        'deferredFiles.single.filePath',
+        (r) => r.deferredFiles.single.filePath,
+      ).equals('lib/dead.dart')
+      ..has(
+        'deferredFiles.single.namedIn',
+        (r) => r.deferredFiles.single.namedIn,
+      ).deepEquals(['bin/main.dart']);
   });
 
   test(
@@ -78,8 +86,14 @@ void kept() {}
         },
       );
 
-      check(result.deletedFiles.single.filePath).equals('lib/dead.dart');
-      check(result.deferredFiles.single.filePath).equals('lib/barrel.dart');
+      check(result)
+        ..deletedFiles.single
+            .has('filePath', (it) => it.filePath)
+            .equals('lib/dead.dart')
+        ..has(
+          'deferredFiles.single.filePath',
+          (r) => r.deferredFiles.single.filePath,
+        ).equals('lib/barrel.dart');
       check(
         File(p.join(package.path, 'bin/main.dart')).readAsStringSync(),
       ).equals(main('barrel'));
@@ -98,10 +112,11 @@ void kept() {}
         package.path,
         emptyFiles: const ['lib/a.dart', 'lib/b.dart'],
       );
-      check(
-        result.deletedFiles.map((file) => file.filePath),
-      ).deepEquals(['lib/b.dart', 'lib/a.dart']);
-      check(result.deferredFiles).isEmpty;
+      check(result)
+        ..deletedFiles
+            .has('filePaths', (files) => files.map((file) => file.filePath))
+            .deepEquals(['lib/b.dart', 'lib/a.dart'])
+        ..has('deferredFiles', (r) => r.deferredFiles).isEmpty;
     },
   );
 }

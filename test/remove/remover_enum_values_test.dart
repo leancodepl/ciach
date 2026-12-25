@@ -124,8 +124,8 @@ enum Direction {
           ..contains('c')
           ..doesNotContain('b')
           ..doesNotContain('d')
-          ..doesNotContain(',,');
-        check(result.trim()).equals('enum E { a, c }');
+          ..doesNotContain(',,')
+          ..trimmed.equals('enum E { a, c }');
         expectBalanced(result);
       });
 
@@ -137,8 +137,8 @@ enum Direction {
           ..contains('d')
           ..doesNotContain('b')
           ..doesNotContain('c')
-          ..doesNotContain(',,');
-        check(result.trim()).equals('enum E { a, d }');
+          ..doesNotContain(',,')
+          ..trimmed.equals('enum E { a, d }');
         expectBalanced(result);
       });
 
@@ -151,8 +151,8 @@ enum Direction {
           ..contains('b')
           ..doesNotContain('c')
           ..doesNotContain('d')
-          ..doesNotContain(',,');
-        check(result.trim()).equals('enum E { a, b }');
+          ..doesNotContain(',,')
+          ..trimmed.equals('enum E { a, b }');
         expectBalanced(result);
       });
 
@@ -164,8 +164,8 @@ enum Direction {
           ..contains('d')
           ..doesNotContain('a')
           ..doesNotContain('b')
-          ..doesNotContain(',,');
-        check(result.trim()).equals('enum E { c, d }');
+          ..doesNotContain(',,')
+          ..trimmed.equals('enum E { c, d }');
         expectBalanced(result);
       });
     });
@@ -299,8 +299,8 @@ enum Direction {
           ..doesNotContain('north')
           ..doesNotContain('south')
           ..doesNotContain('east')
-          ..doesNotContain(',');
-        check(result.trim()).equals('enum Direction {\n}');
+          ..doesNotContain(',')
+          ..trimmed.equals('enum Direction {\n}');
         expectBalanced(result);
       });
 
@@ -324,9 +324,9 @@ enum Direction {
         ]);
         check(result)
           ..doesNotContain(',')
-          ..doesNotContain(',,');
-        // Clean span math: header and braces survive, body is emptied.
-        check(result.trim()).equals('enum Empty {  }');
+          ..doesNotContain(',,')
+          // Clean span math: header and braces survive, body is emptied.
+          ..trimmed.equals('enum Empty {  }');
         expectBalanced(result);
       });
     });
@@ -356,9 +356,9 @@ enum E {
             isEnumValue: true,
           ),
         ]);
-        check(result).doesNotContain('  b');
-        // The surviving last value now carries the list-terminating `;`.
         check(result)
+          ..doesNotContain('  b')
+          // The surviving last value now carries the list-terminating `;`.
           ..contains('  a;')
           ..contains('const E();')
           ..contains('int get v => 0;')
@@ -379,8 +379,9 @@ enum E {
             isEnumValue: true,
           ),
         ]);
-        check(result.trim()).equals('enum E { a; final int x = 0; }');
-        check(result).doesNotContain(',,');
+        check(result)
+          ..trimmed.equals('enum E { a; final int x = 0; }')
+          ..doesNotContain(',,');
         expectBalanced(result);
       });
 
@@ -406,9 +407,8 @@ enum E {
         ]);
         check(result)
           ..doesNotContain('  b')
-          ..contains('  a,');
-        // `c` remains the last value and keeps terminating the list with `;`.
-        check(result)
+          ..contains('  a,')
+          // `c` remains the last value and keeps terminating the list with `;`.
           ..contains('  c;')
           ..contains('int get v => 0;')
           ..doesNotContain(',,');
@@ -416,4 +416,8 @@ enum E {
       });
     });
   });
+}
+
+extension on Subject<String> {
+  Subject<String> get trimmed => has('trimmed', (s) => s.trim());
 }

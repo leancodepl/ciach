@@ -43,9 +43,10 @@ void main() {
     test('couples every override of a dead member to its removal', () async {
       final result = await runOverrides();
       final prime = finding(result, 'Pump.prime');
-      check(prime.removalBlocked).isFalse;
-      // `Piston.prime`, and `Turbine.prime` two levels down.
-      check(prime.coupledRemovals).length.equals(2);
+      check(prime)
+        ..removalBlocked.isFalse
+        // `Piston.prime`, and `Turbine.prime` two levels down.
+        ..coupledRemovals.length.equals(2);
       final names = result.unused.map((d) => d.qualifiedName).toSet();
       check(names)
         ..doesNotContain('Piston.prime')
@@ -76,9 +77,10 @@ void main() {
         await runOverrides(withImplFile: false),
         'Valve.close',
       );
-      check(close.removalBlocked).isTrue;
-      check(close.coupledRemovals).isEmpty;
-      check(close.hint).isNotNull().contains('overridden');
+      check(close)
+        ..removalBlocked.isTrue
+        ..coupledRemovals.isEmpty
+        ..hint.isNotNull().contains('overridden');
     });
 
     test('couples an override declared as a plain field', () async {
@@ -89,8 +91,9 @@ void main() {
 
     test('keeps a member whose override is a declaring parameter', () async {
       final rating = finding(await runOverrides(), 'Rated.rating');
-      check(rating.removalBlocked).isTrue;
-      check(rating.coupledRemovals).isEmpty;
+      check(rating)
+        ..removalBlocked.isTrue
+        ..coupledRemovals.isEmpty;
     });
 
     test('couples an override sharing a field statement', () async {
@@ -115,8 +118,9 @@ void main() {
         // Only `dead` implements a dead member, so the statement survives.
         final result = await runOverrides();
         final dead = finding(result, 'Halved.dead');
-        check(dead.removalBlocked).isFalse;
-        check(dead.coupledRemovals.single.kind).equals(.field);
+        check(dead)
+          ..removalBlocked.isFalse
+          ..coupledRemovals.single.has('kind', (it) => it.kind).equals(.field);
         final names = result.unused.map((d) => d.qualifiedName).toSet();
         check(names)
           ..doesNotContain('Halved.live')
@@ -165,8 +169,9 @@ void main() {
     test('couples the override of a dead method in the default run', () async {
       // `Dog.sound` overrides the dead `Animal.sound`; `--remove` takes both.
       final sound = finding(await runFinder(), 'Animal.sound');
-      check(sound.removalBlocked).isFalse;
-      check(sound.coupledRemovals).length.equals(1);
+      check(sound)
+        ..removalBlocked.isFalse
+        ..coupledRemovals.length.equals(1);
     });
 
     test(

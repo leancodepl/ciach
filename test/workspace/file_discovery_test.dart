@@ -177,8 +177,9 @@ class DefaultFirebaseOptions {}
           additionalGeneratedGlobs: const ['lib/l10n/**'],
         ),
       );
-      check(scanned.candidates).length.equals(4);
-      check(scanned.warmOnly).isEmpty;
+      check(scanned)
+        ..has('candidates', (r) => r.candidates).length.equals(4)
+        ..has('warmOnly', (r) => r.warmOnly).isEmpty;
     },
   );
 

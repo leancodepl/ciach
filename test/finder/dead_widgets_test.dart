@@ -32,10 +32,10 @@ void main() {
         final names = result.unused.map((d) => d.qualifiedName).toSet();
         // The widget class itself is reported (its only references are its own
         // constructor and the `State<DeadStatefulWidget>` pairing)...
-        check(names).contains('DeadStatefulWidget');
-        // ...but not its constructor, and not the paired private State subclass,
-        // which is not independently "unused" (createState references it).
         check(names)
+          ..contains('DeadStatefulWidget')
+          // ...but not its constructor, and not the paired private State subclass,
+          // which is not independently "unused" (createState references it).
           ..doesNotContain('DeadStatefulWidget.new')
           ..doesNotContain('_DeadStatefulWidgetState');
         // The State subclass is instead coupled to the widget's removal, so
@@ -44,8 +44,9 @@ void main() {
         final widget = result.unused.firstWhere(
           (d) => d.name == 'DeadStatefulWidget',
         );
-        check(widget.kind).equals(.class$);
-        check(widget.coupledRemovals).isNotEmpty;
+        check(widget)
+          ..kind.equals(.class$)
+          ..coupledRemovals.isNotEmpty;
       },
     );
 
@@ -59,8 +60,9 @@ void main() {
             transitive: transitive,
           );
           final widget = findByQualified(result, 'KeyedWidget')!;
-          check(widget.removalBlocked).isTrue;
-          check(widget.coupledRemovals).isEmpty;
+          check(widget)
+            ..removalBlocked.isTrue
+            ..coupledRemovals.isEmpty;
           check(findByQualified(result, '_KeyedWidgetState')).isNull;
         },
       );
@@ -75,10 +77,11 @@ void main() {
         exclude: const [],
       );
       final widget = findByQualified(result, 'SplitWidget')!;
-      check(widget.removalBlocked).isFalse;
-      check(
-        widget.coupledRemovals.map((c) => c.filePath),
-      ).deepEquals(['lib/scenarios/widgets_state.dart']);
+      check(widget)
+        ..removalBlocked.isFalse
+        ..coupledRemovals
+            .has('filePaths', (it) => it.map((c) => c.filePath))
+            .deepEquals(['lib/scenarios/widgets_state.dart']);
       check(findByQualified(result, 'SplitWidgetState')).isNull;
     });
 
@@ -87,8 +90,9 @@ void main() {
       () async {
         final result = await runWidgets();
         final widget = findByQualified(result, 'SplitWidget')!;
-        check(widget.removalBlocked).isTrue;
-        check(widget.coupledRemovals).isEmpty;
+        check(widget)
+          ..removalBlocked.isTrue
+          ..coupledRemovals.isEmpty;
       },
     );
 
@@ -99,9 +103,10 @@ void main() {
             .map((d) => d.qualifiedName)
             .toSet();
         // Constructed from bin/app.dart -> a real external use.
-        check(names).doesNotContain('LiveWidget');
-        // Used as the supertype of the paired State subclasses.
-        check(names).doesNotContain('State');
+        check(names)
+          ..doesNotContain('LiveWidget')
+          // Used as the supertype of the paired State subclasses.
+          ..doesNotContain('State');
       },
     );
   });

@@ -6,6 +6,8 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
+
 void main() {
   const failure = LspRequestException(
     'textDocument/references',
@@ -29,10 +31,11 @@ void main() {
       });
 
       final problem = log.problems.single;
-      check(problem.location).equals('lib/a.dart:3:5');
-      check(problem.name).equals('A.foo');
-      check(problem.cause).equals('Null check operator used on a null value');
-      check(problem.detail).equals('#0      compute');
+      check(problem)
+        ..location.equals('lib/a.dart:3:5')
+        ..name.equals('A.foo')
+        ..cause.equals('Null check operator used on a null value')
+        ..detail.equals('#0      compute');
     },
   );
 
@@ -79,12 +82,13 @@ void main() {
       await pumpEventQueue();
 
       final record = records.single;
-      check(record.level).equals(.FINE);
-      check(record.loggerName).equals('ciach.finder');
-      check(record.object)
-          .isA<AnalysisProblem>()
-          .has('filePath', (p) => p.filePath)
-          .equals('/pkg/lib/a.dart');
+      check(record)
+        ..has('level', (l) => l.level).equals(.FINE)
+        ..has('loggerName', (l) => l.loggerName).equals('ciach.finder')
+        ..has('object', (l) => l.object)
+            .isA<AnalysisProblem>()
+            .has('filePath', (p) => p.filePath)
+            .equals('/pkg/lib/a.dart');
     },
   );
 }

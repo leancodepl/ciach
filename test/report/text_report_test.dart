@@ -65,12 +65,11 @@ lib/c.dart
         ),
       );
       check(out)
-        ..contains('trulyDead')
         ..contains('onlyLinkedFromDocs')
-        ..contains('not counted, never removed');
-      // The doc-only entry appears after the "not counted..." label, not
-      // mixed into the unused listing above it.
-      check(out.indexOf('not counted')).isGreaterThan(out.indexOf('trulyDead'));
+        ..contains('not counted, never removed')
+        // The doc-only entry appears after the "not counted..." label, not
+        // mixed into the unused listing above it.
+        ..containsInOrder(['trulyDead', 'not counted']);
     });
 
     test(

@@ -66,10 +66,10 @@ void main() {
           'Ranged.high',
         ]) {
           final decl = findByQualified(result, qualified);
-          check(decl, because: 'nothing ever reads $qualified').isNotNull();
-          check(decl!.kind).equals(.field);
-          check(decl.removalBlocked).isTrue;
-          check(decl.hint).isNotNull().contains('declaring parameter');
+          check(decl, because: 'nothing ever reads $qualified').isNotNull()
+            ..kind.equals(.field)
+            ..removalBlocked.isTrue
+            ..hint.isNotNull().contains('declaring parameter');
         }
       },
     );
@@ -77,9 +77,9 @@ void main() {
     test('a dead class takes its header declarations with it', () async {
       final result = await runPrimary();
       final decl = findByQualified(result, 'DeadPoint');
-      check(decl).isNotNull();
-      check(decl!.kind).equals(.class$);
-      check(decl.removalBlocked).isFalse;
+      check(decl).isNotNull()
+        ..kind.equals(.class$)
+        ..removalBlocked.isFalse;
       for (final qualified in const ['DeadPoint.x', 'DeadPoint.y']) {
         check(findByQualified(result, qualified)).isNull;
       }
@@ -93,12 +93,10 @@ void main() {
         'Registry.deadRedirect',
       ]) {
         final decl = findByQualified(result, qualified);
-        check(decl, because: '$qualified is never invoked').isNotNull();
-        check(decl!.kind).equals(.constructor);
-        check(
-          decl.removalBlocked,
-          because: '$qualified is a body member',
-        ).isFalse;
+        check(decl, because: '$qualified is never invoked').isNotNull()
+          ..kind.equals(.constructor)
+          // It is a member of the class body.
+          ..removalBlocked.isFalse;
       }
     });
 
@@ -111,9 +109,9 @@ void main() {
         kinds: const {.constructor},
       );
       final decl = findByQualified(result, 'DeadPoint.new');
-      check(decl, because: '`DeadPoint` is never constructed').isNotNull();
-      check(decl!.removalBlocked).isTrue;
-      check(decl.hint).isNotNull().contains('primary constructor');
+      check(decl, because: '`DeadPoint` is never constructed').isNotNull()
+        ..removalBlocked.isTrue
+        ..hint.isNotNull().contains('primary constructor');
       check(findByQualified(result, 'Point.new')).isNull;
       // A query at the header resolves to the class, so `Secret._` inherits the
       // references of a class that is still used as a type.

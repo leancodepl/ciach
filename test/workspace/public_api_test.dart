@@ -18,6 +18,13 @@ void main() {
 
   String path(String relative) => p.normalize(p.join(root.path, relative));
 
+  /// Checks whether [api] exposes each name of each file in [expected].
+  void checkExposed(PublicApi api, Map<(String, String), bool> expected) =>
+      check({
+        for (final (file, name) in expected.keys)
+          (file, name): api.exposes(path(file), name),
+      }).deepEquals(expected);
+
   setUp(() {
     root = createTempDir();
     write('pubspec.yaml', '''
@@ -38,10 +45,12 @@ environment:
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      check(api.exposes(path('lib/lib_pkg.dart'), 'a')).isTrue;
-      check(api.exposes(path('lib/extra/more.dart'), 'b')).isTrue;
-      check(api.exposes(path('lib/src/hidden.dart'), 'c')).isFalse;
-      check(api.exposes(path('bin/tool.dart'), 'd')).isFalse;
+      checkExposed(api, {
+        ('lib/lib_pkg.dart', 'a'): true,
+        ('lib/extra/more.dart', 'b'): true,
+        ('lib/src/hidden.dart', 'c'): false,
+        ('bin/tool.dart', 'd'): false,
+      });
     });
 
     test('every export on a line makes its library public', () {
@@ -51,8 +60,10 @@ environment:
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      check(api.exposes(path('lib/src/a.dart'), 'a')).isTrue;
-      check(api.exposes(path('lib/src/b.dart'), 'b')).isTrue;
+      checkExposed(api, {
+        ('lib/src/a.dart', 'a'): true,
+        ('lib/src/b.dart', 'b'): true,
+      });
     });
 
     test('exports are followed transitively through show and hide', () {
@@ -69,16 +80,18 @@ export 'src/stub.dart' if (dart.library.io) 'src/io.dart';
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      check(api.exposes(path('lib/src/commented.dart'), 'X')).isFalse;
-      check(api.exposes(path('lib/src/shown.dart'), 'A')).isTrue;
-      check(api.exposes(path('lib/src/shown.dart'), 'B')).isTrue;
-      check(api.exposes(path('lib/src/shown.dart'), 'C')).isFalse;
-      check(api.exposes(path('lib/src/hidden.dart'), 'H')).isFalse;
-      check(api.exposes(path('lib/src/hidden.dart'), 'G')).isTrue;
-      check(api.exposes(path('lib/src/deep.dart'), 'D')).isTrue;
-      check(api.exposes(path('lib/src/deep.dart'), 'E')).isFalse;
-      check(api.exposes(path('lib/src/deep.dart'), 'G')).isFalse;
-      check(api.exposes(path('lib/src/io.dart'), 'f')).isTrue;
+      checkExposed(api, {
+        ('lib/src/commented.dart', 'X'): false,
+        ('lib/src/shown.dart', 'A'): true,
+        ('lib/src/shown.dart', 'B'): true,
+        ('lib/src/shown.dart', 'C'): false,
+        ('lib/src/hidden.dart', 'H'): false,
+        ('lib/src/hidden.dart', 'G'): true,
+        ('lib/src/deep.dart', 'D'): true,
+        ('lib/src/deep.dart', 'E'): false,
+        ('lib/src/deep.dart', 'G'): false,
+        ('lib/src/io.dart', 'f'): true,
+      });
     });
 
     test('a part shares its library visibility', () {
@@ -124,10 +137,12 @@ export 'src/stub.dart' if (dart.library.io) 'src/io.dart';
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      check(api.exposes(path('example/lib/main.dart'), 'plugin')).isTrue;
-      check(api.exposes(path('example/lib/src/a.dart'), 'A')).isTrue;
-      check(api.exposes(path('example/lib/src/b.dart'), 'b')).isFalse;
-      check(api.exposes(path('example/bin/run.dart'), 'run')).isFalse;
+      checkExposed(api, {
+        ('example/lib/main.dart', 'plugin'): true,
+        ('example/lib/src/a.dart', 'A'): true,
+        ('example/lib/src/b.dart', 'b'): false,
+        ('example/bin/run.dart', 'run'): false,
+      });
     });
 
     test('packages sharing a name all have public libraries', () {
@@ -138,8 +153,10 @@ export 'src/stub.dart' if (dart.library.io) 'src/io.dart';
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      check(api.exposes(path('a/lib/a.dart'), 'a')).isTrue;
-      check(api.exposes(path('b/lib/b.dart'), 'b')).isTrue;
+      checkExposed(api, {
+        ('a/lib/a.dart', 'a'): true,
+        ('b/lib/b.dart', 'b'): true,
+      });
     });
   });
 }

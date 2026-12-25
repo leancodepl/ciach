@@ -78,38 +78,40 @@ concurrency: 4
 dart: /sdk/bin/dart
 ''');
 
-      check(resolved.rootPath).equals('packages/app');
-      check(resolved.analysisRootPath).equals('.');
-      check(resolved.includePublic).isFalse;
-      check(resolved.exportedPackages).deepEquals(['packages/shared']);
-      check(resolved.includeGenerated).isTrue;
-      check(resolved.projectConfig).isFalse;
-      check(resolved.unusedTranslations).isFalse;
-      check(resolved.overrides).isTrue;
-      check(resolved.unusedUnionMembers).isTrue;
-      check(resolved.reportToJson).isTrue;
-      check(resolved.transitive).isFalse;
-      check(resolved.setExitIfChanged).isTrue;
-      check(resolved.remove).isTrue;
-      check(resolved.force).isTrue;
-      check(resolved.excludeGlobs).deepEquals(['test/**', 'tool/**']);
-      check(resolved.includeGlobs).deepEquals(['lib/**']);
-      check(resolved.entryPoints.map((e) => '$e')).deepEquals([
-        'registerWith in lib/**_plugin.dart',
-        'bootstrap',
-        'Harness.start in test/a.dart or test/b.dart',
-        'declarations annotated with `@Story` from `package:stories` or a subtype of it in lib/stories/**',
-      ]);
-      check(
-        resolved.rangeComments.map((pair) => (pair.start, pair.end)),
-      ).deepEquals([('my-tool:off', 'my-tool:on')]);
-      check(resolved.additionalGeneratedGlobs).deepEquals(['lib/l10n/**']);
-      check(resolved.kinds).deepEquals(<SymbolKind>{.class$, .function});
-      check(resolved.format).equals('github');
-      check(resolved.color).equals(true);
-      check(resolved.showProgress).isTrue;
-      check(resolved.concurrency).equals(4);
-      check(resolved.dartExecutable).equals('/sdk/bin/dart');
+      check(resolved)
+        ..rootPath.equals('packages/app')
+        ..analysisRootPath.equals('.')
+        ..includePublic.isFalse
+        ..exportedPackages.deepEquals(['packages/shared'])
+        ..includeGenerated.isTrue
+        ..projectConfig.isFalse
+        ..unusedTranslations.isFalse
+        ..overrides.isTrue
+        ..unusedUnionMembers.isTrue
+        ..reportToJson.isTrue
+        ..transitive.isFalse
+        ..setExitIfChanged.isTrue
+        ..remove.isTrue
+        ..force.isTrue
+        ..excludeGlobs.deepEquals(['test/**', 'tool/**'])
+        ..includeGlobs.deepEquals(['lib/**'])
+        ..has('entryPoints', (r) => r.entryPoints.map((e) => '$e')).deepEquals([
+          'registerWith in lib/**_plugin.dart',
+          'bootstrap',
+          'Harness.start in test/a.dart or test/b.dart',
+          'declarations annotated with `@Story` from `package:stories` or a subtype of it in lib/stories/**',
+        ])
+        ..has(
+          'rangeComments',
+          (r) => r.rangeComments.map((pair) => (pair.start, pair.end)),
+        ).deepEquals([('my-tool:off', 'my-tool:on')])
+        ..additionalGeneratedGlobs.deepEquals(['lib/l10n/**'])
+        ..kinds.deepEquals(<SymbolKind>{.class$, .function})
+        ..format.equals('github')
+        ..color.equals(true)
+        ..showProgress.isTrue
+        ..concurrency.equals(4)
+        ..dartExecutable.equals('/sdk/bin/dart');
       // On its own, since it forces `progress` off.
       check(resolveFile('verbose: true').verbose).isTrue;
     });
@@ -135,13 +137,14 @@ exclude: ['test/**']
 concurrency: 4
 ''', origin: 'ciach.yaml');
 
-      check(config.settings).deepEquals({
-        'public': false,
-        'exclude': ['test/**'],
-        'concurrency': 4,
-      });
-      check(config.path).equals('ciach.yaml');
-      check(config.ignored).isFalse;
+      check(config)
+        ..settings.deepEquals({
+          'public': false,
+          'exclude': ['test/**'],
+          'concurrency': 4,
+        })
+        ..path.equals('ciach.yaml')
+        ..ignored.isFalse;
     });
 
     test('treats an empty or comment-only file as no settings', () {
@@ -419,8 +422,9 @@ concurrency: 4
 
       final config = ConfigFile.load(projectDir: tempDir.path);
 
-      check(config.path).equals(p.join(tempDir.path, 'ciach.yaml'));
-      check(config.settings['public']).equals(false);
+      check(config)
+        ..path.equals(p.join(tempDir.path, 'ciach.yaml'))
+        ..settings['public'].equals(false);
     });
 
     test('discovers ciach.yaml only, not other spellings', () {
@@ -439,8 +443,9 @@ concurrency: 4
     test('returns an empty config when the directory has none', () {
       final config = ConfigFile.load(projectDir: tempDir.path);
 
-      check(config.path).isNull;
-      check(config.settings).isEmpty;
+      check(config)
+        ..path.isNull
+        ..settings.isEmpty;
     });
 
     test('does not look outside the project directory', () {
@@ -491,16 +496,18 @@ concurrency: 4
 
       final config = ConfigFile.load(projectDir: tempDir.path, ignore: true);
 
-      check(config.ignored).isTrue;
-      check(config.path).equals(p.join(tempDir.path, 'ciach.yaml'));
-      check(config.settings).isEmpty;
+      check(config)
+        ..ignored.isTrue
+        ..path.equals(p.join(tempDir.path, 'ciach.yaml'))
+        ..settings.isEmpty;
     });
 
     test('ignore reports no path when there was no config anyway', () {
       final config = ConfigFile.load(projectDir: tempDir.path, ignore: true);
 
-      check(config.ignored).isTrue;
-      check(config.path).isNull;
+      check(config)
+        ..ignored.isTrue
+        ..path.isNull;
     });
 
     test('ignore skips an explicit path, and its would-be errors', () {
@@ -518,27 +525,28 @@ concurrency: 4
     test('falls back to the built-in defaults with no config and no args', () {
       final resolved = resolve(const []);
 
-      check(resolved.rootPath).equals('.');
-      check(resolved.includePublic).isTrue;
-      check(resolved.exportedPackages).isEmpty;
-      check(resolved.includeGenerated).isFalse;
-      check(resolved.projectConfig).isTrue;
-      check(resolved.unusedTranslations).isTrue;
-      check(resolved.overrides).isFalse;
-      check(resolved.unusedUnionMembers).isFalse;
-      check(resolved.reportToJson).isFalse;
-      check(resolved.transitive).isTrue;
-      check(resolved.setExitIfChanged).isFalse;
-      check(resolved.remove).isFalse;
-      check(resolved.force).isFalse;
-      check(resolved.includeGlobs).isEmpty;
-      check(resolved.excludeGlobs).isEmpty;
-      check(resolved.additionalGeneratedGlobs).isEmpty;
-      check(resolved.kinds).deepEquals(FinderOptions.defaultKinds);
-      check(resolved.format).equals('text');
-      check(resolved.verbose).isFalse;
-      check(resolved.concurrency).equals(16);
-      check(resolved.dartExecutable).isNull;
+      check(resolved)
+        ..rootPath.equals('.')
+        ..includePublic.isTrue
+        ..exportedPackages.isEmpty
+        ..includeGenerated.isFalse
+        ..projectConfig.isTrue
+        ..unusedTranslations.isTrue
+        ..overrides.isFalse
+        ..unusedUnionMembers.isFalse
+        ..reportToJson.isFalse
+        ..transitive.isTrue
+        ..setExitIfChanged.isFalse
+        ..remove.isFalse
+        ..force.isFalse
+        ..includeGlobs.isEmpty
+        ..excludeGlobs.isEmpty
+        ..additionalGeneratedGlobs.isEmpty
+        ..kinds.deepEquals(FinderOptions.defaultKinds)
+        ..format.equals('text')
+        ..verbose.isFalse
+        ..concurrency.equals(16)
+        ..dartExecutable.isNull;
     });
 
     test('command-line flags override the config', () {
@@ -567,14 +575,15 @@ dart: /sdk/bin/dart
         'packages/other',
       ], config);
 
-      check(resolved.rootPath).equals('packages/other');
-      check(resolved.includePublic).isTrue;
-      check(resolved.includeGenerated).isFalse;
-      check(resolved.format).equals('github');
-      check(resolved.color).equals(true);
-      check(resolved.showProgress).isTrue;
-      check(resolved.concurrency).equals(2);
-      check(resolved.dartExecutable).equals('/other/dart');
+      check(resolved)
+        ..rootPath.equals('packages/other')
+        ..includePublic.isTrue
+        ..includeGenerated.isFalse
+        ..format.equals('github')
+        ..color.equals(true)
+        ..showProgress.isTrue
+        ..concurrency.equals(2)
+        ..dartExecutable.equals('/other/dart');
     });
 
     test('a command-line list replaces the config list, not appends', () {
@@ -585,8 +594,9 @@ dart: /sdk/bin/dart
 
       final resolved = resolve(const ['-e', 'tool/**', '-k', 'method'], config);
 
-      check(resolved.excludeGlobs).deepEquals(['tool/**']);
-      check(resolved.kinds).deepEquals(<SymbolKind>{.method});
+      check(resolved)
+        ..excludeGlobs.deepEquals(['tool/**'])
+        ..kinds.deepEquals(<SymbolKind>{.method});
     });
 
     test('repeated command-line values all survive', () {
@@ -601,10 +611,12 @@ dart: /sdk/bin/dart
         'third_party/**',
       ]);
 
-      check(resolved.excludeGlobs).deepEquals(['test/**', 'tool/**']);
-      check(
-        resolved.additionalGeneratedGlobs,
-      ).deepEquals(['lib/l10n/**', 'third_party/**']);
+      check(resolved)
+        ..excludeGlobs.deepEquals(['test/**', 'tool/**'])
+        ..additionalGeneratedGlobs.deepEquals([
+          'lib/l10n/**',
+          'third_party/**',
+        ]);
     });
 
     test('explicitly passing a flag at its default value still wins', () {
@@ -620,24 +632,27 @@ dart: /sdk/bin/dart
     test('auto-detected color and progress are the last resort', () {
       final auto = resolveWith(const [], const .empty(), progressDefault: true);
       // Each stream decides for itself.
-      check(auto.color).isNull;
-      check(auto.showProgress).isTrue;
+      check(auto)
+        ..color.isNull
+        ..showProgress.isTrue;
 
       final fromConfig = resolveWith(
         const [],
         .parse('color: false\nprogress: false', origin: 'c.yaml'),
         progressDefault: true,
       );
-      check(fromConfig.color).equals(false);
-      check(fromConfig.showProgress).isFalse;
+      check(fromConfig)
+        ..color.equals(false)
+        ..showProgress.isFalse;
 
       final fromArgs = resolveWith(
         const ['--no-color', '--no-progress'],
         .parse('color: true\nprogress: true', origin: 'c.yaml'),
         progressDefault: true,
       );
-      check(fromArgs.color).equals(false);
-      check(fromArgs.showProgress).isFalse;
+      check(fromArgs)
+        ..color.equals(false)
+        ..showProgress.isFalse;
     });
 
     group('CI', () {
@@ -647,11 +662,12 @@ dart: /sdk/bin/dart
           const .empty(),
           progressDefault: true,
         );
-        check(local.ci).isNull;
-        check(local.setExitIfChanged).isFalse;
-        check(local.verbose).isFalse;
-        check(local.showProgress).isTrue;
-        check(local.format).equals('text');
+        check(local)
+          ..ci.isNull
+          ..setExitIfChanged.isFalse
+          ..verbose.isFalse
+          ..showProgress.isTrue
+          ..format.equals('text');
 
         final onCi = resolveWith(
           const [],
@@ -659,12 +675,13 @@ dart: /sdk/bin/dart
           progressDefault: true,
           detectedCi: .gitlab,
         );
-        check(onCi.ci).equals(.gitlab);
-        check(onCi.setExitIfChanged).isTrue;
-        check(onCi.verbose).isTrue;
-        check(onCi.showProgress).isFalse;
-        // GitLab has no annotation format.
-        check(onCi.format).equals('text');
+        check(onCi)
+          ..ci.equals(.gitlab)
+          ..setExitIfChanged.isTrue
+          ..verbose.isTrue
+          ..showProgress.isFalse
+          // GitLab has no annotation format.
+          ..format.equals('text');
       });
 
       test('on GitHub Actions, the format defaults to github', () {
@@ -690,11 +707,12 @@ dart: /sdk/bin/dart
           progressDefault: false,
           detectedCi: .githubActions,
         );
-        check(fromArgs.ci).equals(.githubActions);
-        check(fromArgs.setExitIfChanged).isFalse;
-        check(fromArgs.verbose).isFalse;
-        check(fromArgs.showProgress).isTrue;
-        check(fromArgs.format).equals('json');
+        check(fromArgs)
+          ..ci.equals(.githubActions)
+          ..setExitIfChanged.isFalse
+          ..verbose.isFalse
+          ..showProgress.isTrue
+          ..format.equals('json');
 
         final fromConfig = resolveWith(
           const [],
@@ -706,10 +724,11 @@ format: text''', origin: 'c.yaml'),
           progressDefault: false,
           detectedCi: .githubActions,
         );
-        check(fromConfig.setExitIfChanged).isFalse;
-        check(fromConfig.verbose).isFalse;
-        check(fromConfig.showProgress).isTrue;
-        check(fromConfig.format).equals('text');
+        check(fromConfig)
+          ..setExitIfChanged.isFalse
+          ..verbose.isFalse
+          ..showProgress.isTrue
+          ..format.equals('text');
       });
 
       test('--no-ci keeps the local defaults on a runner', () {
@@ -727,11 +746,12 @@ format: text''', origin: 'c.yaml'),
             detectedCi: .githubActions,
           ),
         ]) {
-          check(resolved.ci).isNull;
-          check(resolved.setExitIfChanged).isFalse;
-          check(resolved.verbose).isFalse;
-          check(resolved.showProgress).isTrue;
-          check(resolved.format).equals('text');
+          check(resolved)
+            ..ci.isNull
+            ..setExitIfChanged.isFalse
+            ..verbose.isFalse
+            ..showProgress.isTrue
+            ..format.equals('text');
         }
       });
 
@@ -741,11 +761,12 @@ format: text''', origin: 'c.yaml'),
           const .empty(),
           progressDefault: true,
         );
-        check(forced.ci).equals(.other);
-        check(forced.setExitIfChanged).isTrue;
-        check(forced.verbose).isTrue;
-        check(forced.showProgress).isFalse;
-        check(forced.format).equals('text');
+        check(forced)
+          ..ci.equals(.other)
+          ..setExitIfChanged.isTrue
+          ..verbose.isTrue
+          ..showProgress.isFalse
+          ..format.equals('text');
 
         // On a known service, --ci only confirms it.
         final confirmed = resolveWith(
@@ -754,8 +775,9 @@ format: text''', origin: 'c.yaml'),
           progressDefault: false,
           detectedCi: .githubActions,
         );
-        check(confirmed.ci).equals(.githubActions);
-        check(confirmed.format).equals('github');
+        check(confirmed)
+          ..ci.equals(.githubActions)
+          ..format.equals('github');
 
         // The command line beats a config file's opt-out.
         check(
@@ -847,13 +869,20 @@ format: text''', origin: 'c.yaml'),
       ], .parse('entry-points: [{name: bootstrap}]', origin: 'ciach.yaml'));
       final options = resolved.finderOptions();
 
-      check(options.rootPath).equals(p.normalize(p.absolute('.')));
-      check(options.includePublic).isFalse;
-      // Inverted for the finder.
-      check(options.skipOverrides).isFalse;
-      check(options.excludeGlobs).deepEquals(['test/**']);
-      check(options.entryPoints.map((e) => '$e')).deepEquals(['bootstrap']);
-      check(options.concurrency).equals(4);
+      check(options)
+        ..has(
+          'rootPath',
+          (f) => f.rootPath,
+        ).equals(p.normalize(p.absolute('.')))
+        ..has('includePublic', (f) => f.includePublic).isFalse
+        // Inverted for the finder.
+        ..has('skipOverrides', (f) => f.skipOverrides).isFalse
+        ..has('excludeGlobs', (f) => f.excludeGlobs).deepEquals(['test/**'])
+        ..has(
+          'entryPoints',
+          (f) => f.entryPoints.map((e) => '$e'),
+        ).deepEquals(['bootstrap'])
+        ..has('concurrency', (f) => f.concurrency).equals(4);
     });
   });
 
@@ -877,13 +906,16 @@ dependencies:
         .parse('entry-points: [{name: bootstrap}]', origin: 'ciach.yaml'),
       ).finderOptions();
 
-      check(
-        options.entryPoints.map((e) => e.label),
-      ).containsEqualInOrder(['bootstrap', 'onRequest']);
-      // The template is scanned for unused messages, so it isn't generated.
-      check(
-        options.additionalGeneratedGlobs,
-      ).deepEquals(['gen/**', 'lib/l10n/app_localizations_*.dart']);
+      check(options)
+        ..has(
+          'entryPoints.labels',
+          (f) => f.entryPoints.map((e) => e.label),
+        ).containsEqualInOrder(['bootstrap', 'onRequest'])
+        // The template is scanned for unused messages, so it isn't generated.
+        ..has(
+          'additionalGeneratedGlobs',
+          (f) => f.additionalGeneratedGlobs,
+        ).deepEquals(['gen/**', 'lib/l10n/app_localizations_*.dart']);
     });
 
     test('--no-project-config reads none of it', () {
@@ -892,8 +924,59 @@ dependencies:
         '--no-project-config',
       ]).finderOptions();
 
-      check(options.entryPoints).isEmpty;
-      check(options.additionalGeneratedGlobs).isEmpty;
+      check(options)
+        ..has('entryPoints', (f) => f.entryPoints).isEmpty
+        ..has(
+          'additionalGeneratedGlobs',
+          (f) => f.additionalGeneratedGlobs,
+        ).isEmpty;
     });
   });
+}
+
+extension on Subject<ResolvedOptions> {
+  Subject<String> get rootPath => has('rootPath', (o) => o.rootPath);
+  Subject<String?> get analysisRootPath =>
+      has('analysisRootPath', (o) => o.analysisRootPath);
+  Subject<List<String>> get includeGlobs =>
+      has('includeGlobs', (o) => o.includeGlobs);
+  Subject<List<String>> get excludeGlobs =>
+      has('excludeGlobs', (o) => o.excludeGlobs);
+  Subject<List<String>> get additionalGeneratedGlobs =>
+      has('additionalGeneratedGlobs', (o) => o.additionalGeneratedGlobs);
+  Subject<Set<SymbolKind>> get kinds => has('kinds', (o) => o.kinds);
+  Subject<bool> get includePublic =>
+      has('includePublic', (o) => o.includePublic);
+  Subject<List<String>> get exportedPackages =>
+      has('exportedPackages', (o) => o.exportedPackages);
+  Subject<bool> get includeGenerated =>
+      has('includeGenerated', (o) => o.includeGenerated);
+  Subject<bool> get projectConfig =>
+      has('projectConfig', (o) => o.projectConfig);
+  Subject<bool> get unusedTranslations =>
+      has('unusedTranslations', (o) => o.unusedTranslations);
+  Subject<bool> get overrides => has('overrides', (o) => o.overrides);
+  Subject<bool> get unusedUnionMembers =>
+      has('unusedUnionMembers', (o) => o.unusedUnionMembers);
+  Subject<bool> get reportToJson => has('reportToJson', (o) => o.reportToJson);
+  Subject<bool> get transitive => has('transitive', (o) => o.transitive);
+  Subject<bool> get setExitIfChanged =>
+      has('setExitIfChanged', (o) => o.setExitIfChanged);
+  Subject<CiRunner?> get ci => has('ci', (o) => o.ci);
+  Subject<bool> get remove => has('remove', (o) => o.remove);
+  Subject<bool> get force => has('force', (o) => o.force);
+  Subject<String> get format => has('format', (o) => o.format);
+  Subject<bool?> get color => has('color', (o) => o.color);
+  Subject<bool> get showProgress => has('showProgress', (o) => o.showProgress);
+  Subject<bool> get verbose => has('verbose', (o) => o.verbose);
+  Subject<int> get concurrency => has('concurrency', (o) => o.concurrency);
+  Subject<String?> get dartExecutable =>
+      has('dartExecutable', (o) => o.dartExecutable);
+}
+
+extension on Subject<ConfigFile> {
+  Subject<String?> get path => has('path', (c) => c.path);
+  Subject<Map<String, Object?>> get settings =>
+      has('settings', (c) => c.settings);
+  Subject<bool> get ignored => has('ignored', (c) => c.ignored);
 }

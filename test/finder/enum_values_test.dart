@@ -35,9 +35,9 @@ void main() {
         check(names)
           ..doesNotContain('IterableColor.red')
           ..doesNotContain('IterableColor.green')
-          ..doesNotContain('IterableColor.blue');
-        // The enum type itself is used (via `.values`) and never flagged.
-        check(names).doesNotContain('IterableColor');
+          ..doesNotContain('IterableColor.blue')
+          // The enum type itself is used (via `.values`) and never flagged.
+          ..doesNotContain('IterableColor');
       },
     );
 

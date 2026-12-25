@@ -330,9 +330,6 @@ String describe(S s) => switch (s) {
 
       final result = applyRemoval(source, [dead]);
       check(result, because: 'report-only: nothing removed').equals(source);
-      check(result)
-        ..contains('class Dead extends S {}')
-        ..contains("Dead() => 'dead'");
     },
   );
 
@@ -364,7 +361,6 @@ Status? statusHolder;
 
       final result = applyRemoval(source, [blockedValue]);
       check(result, because: 'report-only: nothing removed').equals(source);
-      check(result).contains('only,');
     },
   );
 
@@ -398,7 +394,6 @@ Holder? holderRef;
 
       final result = applyRemoval(source, [blockedCtor]);
       check(result, because: 'report-only: nothing removed').equals(source);
-      check(result).contains('const Holder(this.label);');
     },
   );
 

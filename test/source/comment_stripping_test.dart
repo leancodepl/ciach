@@ -22,8 +22,8 @@ void main() {
       check(out)
         ..doesNotContain('@override')
         ..contains('void f() {}')
-        ..contains('void g() {}');
-      check(out.length).equals(src.length);
+        ..contains('void g() {}')
+        ..length.equals(src.length);
       check('\n'.allMatches(out).length).equals('\n'.allMatches(src).length);
     });
 
@@ -32,8 +32,8 @@ void main() {
       final out = stripComments(src);
       check(out)
         ..doesNotContain('@override')
-        ..contains('void f() {}');
-      check(out.length).equals(src.length);
+        ..contains('void f() {}')
+        ..length.equals(src.length);
     });
 
     test('blanks a /// doc comment', () {
@@ -49,9 +49,9 @@ void main() {
       final out = stripComments(src);
       check(out)
         ..doesNotContain('@override')
-        ..doesNotContain('vm:entry-point');
-      check(out.trimRight()).endsWith('x');
-      check(out.length).equals(src.length);
+        ..doesNotContain('vm:entry-point')
+        ..has('trimRight()', (s) => s.trimRight()).endsWith('x')
+        ..length.equals(src.length);
     });
 
     test('keeps a real @override annotation', () {

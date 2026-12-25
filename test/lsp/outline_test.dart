@@ -38,21 +38,36 @@ void main() {
 
     test('reads kinds, names, ranges and children', () {
       final outline = Outline.fromJson(json);
-      check(outline.element.kind).equals(.class$);
-      check(outline.element.name).equals('Foo');
-      check(
-        outline.element.range?.start,
-      ).equals(const .new(line: 2, character: 6));
-      check(outline.range.start).equals(const .new(line: 0, character: 0));
-      check(outline.codeRange.start).equals(const .new(line: 2, character: 0));
-      check(outline.hasLeadingMetadata).isTrue;
+      check(outline)
+        ..has('element.kind', (o) => o.element.kind).equals(.class$)
+        ..has('element.name', (o) => o.element.name).equals('Foo')
+        ..has(
+          'element.range.start',
+          (o) => o.element.range?.start,
+        ).equals(const .new(line: 2, character: 6))
+        ..has(
+          'range.start',
+          (o) => o.range.start,
+        ).equals(const .new(line: 0, character: 0))
+        ..has(
+          'codeRange.start',
+          (o) => o.codeRange.start,
+        ).equals(const .new(line: 2, character: 0))
+        ..has('hasLeadingMetadata', (o) => o.hasLeadingMetadata).isTrue;
 
       final field = outline.children.single;
-      check(field.element.kind).equals(.field);
-      check(field.element.returnType).equals('int');
-      check(field.range.start).equals(const .new(line: 3, character: 2));
-      check(field.codeRange.end).equals(const .new(line: 4, character: 13));
-      check(field.children).isEmpty;
+      check(field)
+        ..has('element.kind', (o) => o.element.kind).equals(.field)
+        ..has('element.returnType', (o) => o.element.returnType).equals('int')
+        ..has(
+          'range.start',
+          (o) => o.range.start,
+        ).equals(const .new(line: 3, character: 2))
+        ..has(
+          'codeRange.end',
+          (o) => o.codeRange.end,
+        ).equals(const .new(line: 4, character: 13))
+        ..has('children', (o) => o.children).isEmpty;
     });
 
     test('lists every node depth-first, the root first', () {
@@ -66,9 +81,10 @@ void main() {
         'element': {'kind': 'FUNCTION', 'name': 'f'},
         'range': range(1, 0, 1, 10),
       });
-      check(outline.codeRange).equals(outline.range);
-      check(outline.hasLeadingMetadata).isFalse;
-      check(outline.element.range).isNull;
+      check(outline)
+        ..has('codeRange', (o) => o.codeRange).equals(outline.range)
+        ..has('hasLeadingMetadata', (o) => o.hasLeadingMetadata).isFalse
+        ..has('element.range', (o) => o.element.range).isNull;
     });
 
     test('keeps an unknown kind rather than failing', () {

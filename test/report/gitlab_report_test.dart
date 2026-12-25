@@ -40,8 +40,9 @@ void main() {
           (issues(resultWith([decl(line: line)])).single!
                   as Map<String, Object?>)['fingerprint']!
               as String;
-      check(fingerprintAt(3)).equals(fingerprintAt(30));
-      check(fingerprintAt(3)).matchesPattern(RegExp(r'^[0-9a-f]{16}$'));
+      check(fingerprintAt(3))
+        ..equals(fingerprintAt(30))
+        ..matchesPattern(RegExp(r'^[0-9a-f]{16}$'));
     });
 
     test('tells identical findings in one file apart', () {

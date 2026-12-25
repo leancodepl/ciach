@@ -58,9 +58,9 @@ void main() {
 
   test('does not report a `call` method that an invoked object uses', () async {
     final unused = await findUnused();
-    check(unused).doesNotContain('Multiplier.call');
-    // The rest of the fixture is genuinely used.
     check(unused)
+      ..doesNotContain('Multiplier.call')
+      // The rest of the fixture is genuinely used.
       ..doesNotContain('Multiplier')
       ..doesNotContain('Multiplier.new')
       ..doesNotContain('Multiplier.factor');
@@ -70,16 +70,15 @@ void main() {
     final unused = await findUnused();
     // A sole, zero-parameter `Foo._()` is no longer special-cased away -> it is
     // reported as unused.
-    check(unused).contains('SoleMarker._');
-    // One of two private constructors -> genuinely dead, reported (`_used` is
-    // referenced by `describe`).
     check(unused)
+      ..contains('SoleMarker._')
+      // One of two private constructors -> genuinely dead, reported (`_used` is
+      // referenced by `describe`).
       ..contains('MultiCtor._unused')
-      ..doesNotContain('MultiCtor._used');
-    // Sole private constructor that takes parameters -> also reported.
-    check(unused).contains('ParamCtor._');
-    // The classes themselves are kept alive by their static references.
-    check(unused)
+      ..doesNotContain('MultiCtor._used')
+      // Sole private constructor that takes parameters -> also reported.
+      ..contains('ParamCtor._')
+      // The classes themselves are kept alive by their static references.
       ..doesNotContain('SoleMarker')
       ..doesNotContain('MultiCtor')
       ..doesNotContain('ParamCtor');
@@ -94,11 +93,11 @@ void main() {
       // The prevent-instantiation shape (sole, zero-parameter `Foo._()`) carries
       // the hint.
       final marker = byQualified('SoleMarker._');
-      check(marker.hint).isNotNull();
-      check(marker.hint).isNotNull().contains('abstract final class');
-      // Removal is not blocked (no final instance fields), so it stays a normal,
-      // removable finding.
-      check(marker.removalBlocked).isFalse;
+      check(marker)
+        ..hint.isNotNull().contains('abstract final class')
+        // Removal is not blocked (no final instance fields), so it stays a
+        // normal, removable finding.
+        ..removalBlocked.isFalse;
       // A private constructor that is not the sole zero-parameter shape carries
       // no hint.
       check(byQualified('MultiCtor._unused').hint).isNull;
@@ -133,9 +132,9 @@ void main() {
     // Named constructor: `Class.ctor`, not `Class.Class.ctor`.
     check(unused)
       ..contains('UsedClass.named')
-      ..doesNotContain('UsedClass.UsedClass.named');
-    // Unnamed constructor of a still-live class: `Class.new`.
-    check(unused).contains('ReferencedAsTypeOnly.new');
+      ..doesNotContain('UsedClass.UsedClass.named')
+      // Unnamed constructor of a still-live class: `Class.new`.
+      ..contains('ReferencedAsTypeOnly.new');
   });
 
   test(
@@ -143,11 +142,12 @@ void main() {
     () async {
       final unused = await findUnused();
       // The whole class is dead: report it once, as the class.
-      check(unused).contains('FullyDeadClass');
-      // Its unnamed constructor is not reported separately — the class removal
-      // takes the constructor with it, so a stray `FullyDeadClass.new` finding
-      // would be a redundant (and, on removal, build-breaking) double report.
-      check(unused).doesNotContain('FullyDeadClass.new');
+      check(unused)
+        ..contains('FullyDeadClass')
+        // Its unnamed constructor is not reported separately — the class removal
+        // takes the constructor with it, so a stray `FullyDeadClass.new` finding
+        // would be a redundant (and, on removal, build-breaking) double report.
+        ..doesNotContain('FullyDeadClass.new');
     },
   );
 
@@ -170,19 +170,18 @@ void main() {
       ..doesNotContain('Loud.emphasize')
       ..doesNotContain('Direction')
       ..doesNotContain('Direction.north')
-      ..doesNotContain('Direction.east');
-    // Cross-file references from bin/app.dart keep these alive.
-    check(unused)
+      ..doesNotContain('Direction.east')
+      // Cross-file references from bin/app.dart keep these alive.
       ..doesNotContain('Animal')
       ..doesNotContain('Dog')
       ..doesNotContain('Dog.pace')
-      ..doesNotContain('Vector2');
-    // `main` is an entry point and is always skipped.
-    check(unused).doesNotContain('main');
-    // So is `testExecutable` in test/flutter_test_config.dart.
-    check(unused).doesNotContain('testExecutable');
-    // Skipped because it is annotated with @override.
-    check(unused).doesNotContain('Dog.sound');
+      ..doesNotContain('Vector2')
+      // `main` is an entry point and is always skipped.
+      ..doesNotContain('main')
+      // So is `testExecutable` in test/flutter_test_config.dart.
+      ..doesNotContain('testExecutable')
+      // Skipped because it is annotated with @override.
+      ..doesNotContain('Dog.sound');
   });
 
   test('--no-public reports only private declarations', () async {
@@ -265,9 +264,8 @@ void main() {
       include: const ['lib/scenarios/test_calls.dart'],
       exclude: const [],
     );
-    check(
-      result.unused.map((d) => d.qualifiedName),
-    ).deepEquals(['deadLocalHelper', 'deadNextToTests']);
-    check(result.docOnly).isEmpty;
+    check(result)
+      ..unused.qualifiedNames.deepEquals(['deadLocalHelper', 'deadNextToTests'])
+      ..docOnly.isEmpty;
   });
 }

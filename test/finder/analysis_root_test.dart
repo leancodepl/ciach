@@ -105,10 +105,11 @@ void main() => usedByApp();
     final result = await run(analysisRoot: repo.path);
 
     // Only `core` is scanned, so paths stay relative to it.
-    check(result.filesScanned).equals(1);
-    check(
-      result.unused.map((d) => d.filePath),
-    ).every(.it()..equals('lib/core.dart'));
+    check(result)
+      ..has('filesScanned', (f) => f.filesScanned).equals(1)
+      ..unused
+          .has('filePaths', (it) => it.map((d) => d.filePath))
+          .every(.it()..equals('lib/core.dart'));
   });
 
   test(
@@ -185,12 +186,15 @@ void main() => greet();
       analysisRootPath: 'pkgs/core/..',
     );
 
-    check(
-      options.rootPath,
-    ).equals(p.join(Directory.current.path, 'pkgs', 'core'));
-    check(
-      options.analysisRootPath,
-    ).equals(p.join(Directory.current.path, 'pkgs'));
+    check(options)
+      ..has(
+        'rootPath',
+        (f) => f.rootPath,
+      ).equals(p.join(Directory.current.path, 'pkgs', 'core'))
+      ..has(
+        'analysisRootPath',
+        (f) => f.analysisRootPath,
+      ).equals(p.join(Directory.current.path, 'pkgs'));
   });
 
   test('an analysis root beside the scanned one is rejected', () {
@@ -249,10 +253,12 @@ void main() => greet();
         analysisRootPath: repo.path,
       );
 
-      check(removal.keptFiles.single.filePath).equals('lib/exported.dart');
-      check(
-        removal.keptFiles.single.namedIn,
-      ).deepEquals(['pkgs/app/lib/barrel.dart']);
+      check(removal.keptFiles.single)
+        ..has('filePath', (r) => r.filePath).equals('lib/exported.dart')
+        ..has(
+          'namedIn',
+          (r) => r.namedIn,
+        ).deepEquals(['pkgs/app/lib/barrel.dart']);
       check(
         File(p.join(corePath, 'lib', 'exported.dart')).existsSync(),
       ).equals(true);
@@ -277,8 +283,13 @@ void deadA() {}
       analysisRootPath: repo.path,
     );
 
-    check(removal.keptFiles.map((k) => k.filePath)).deepEquals(['lib/a.dart']);
-    check(removal.deletedFiles.single.filePath).equals('lib/b.dart');
+    check(removal)
+      ..keptFiles
+          .has('filePaths', (files) => files.map((k) => k.filePath))
+          .deepEquals(['lib/a.dart'])
+      ..deletedFiles.single
+          .has('filePath', (it) => it.filePath)
+          .equals('lib/b.dart');
   });
 
   test('--remove edits a package in a directory named build', () {
@@ -435,11 +446,14 @@ dependencies:
         final removal = removeDeclarations(result.unused, core);
 
         check(namesOf(result)).deepEquals({'Dead', 'Gone'});
-        check(removal.keptFiles.single.filePath).equals('lib/gone.dart');
-        check(
-          removal.keptFiles.single.namedIn,
-        ).deepEquals(['app/lib/barrel.dart']);
-        check(removal.deletedFiles).isEmpty;
+        check(removal)
+          ..keptFiles.single
+              .has('filePath', (it) => it.filePath)
+              .equals('lib/gone.dart')
+          ..keptFiles.single.has('namedIn', (it) => it.namedIn).deepEquals([
+            'app/lib/barrel.dart',
+          ])
+          ..deletedFiles.isEmpty;
 
         final narrow = removeDeclarations(
           const [],

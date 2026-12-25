@@ -276,11 +276,17 @@ void main() {
         );
       }
       final edits = editsIn('ws');
-      check(edits.keys).deepEquals([path('helper/lib/helper.dart')]);
-      check(edits.values.single)
-        ..startsWith('$importsApp\n// ciach ')
-        ..contains(jsonEncode(path('ws/a')))
-        ..contains(jsonEncode(path('ws/b')));
+      check(edits)
+        ..has(
+          'keys',
+          (m) => m.keys,
+        ).deepEquals([path('helper/lib/helper.dart')])
+        ..has('values.single', (m) => m.values.single).which(
+          .it()
+            ..startsWith('$importsApp\n// ciach ')
+            ..contains(jsonEncode(path('ws/a')))
+            ..contains(jsonEncode(path('ws/b'))),
+        );
     });
   });
 

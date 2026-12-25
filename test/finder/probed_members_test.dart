@@ -13,6 +13,7 @@ import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
 
@@ -71,10 +72,9 @@ void main() => make().close();
       final result = await Ciach(
         .new(rootPath: root.path, exportedPackages: const ['**']),
       ).run();
-      check(
-        result.unused.map((d) => d.qualifiedName),
-      ).deepEquals(['_dead', 'Helper.stop']);
-      check(result.recoveredReferences).isEmpty;
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['_dead', 'Helper.stop'])
+        ..has('recoveredReferences', (f) => f.recoveredReferences).isEmpty;
     },
   );
 

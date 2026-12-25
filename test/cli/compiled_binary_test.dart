@@ -57,22 +57,23 @@ void main() {
 
   test('finds the SDK on PATH and analyzes', () async {
     final result = await run({'PATH': sdkBin});
-    check(
-      result.exitCode,
-      because: '${result.stdout}\n${result.stderr}',
-    ).equals(0);
-    check(result.stdout).isA<String>().contains('UnusedClass');
+    check(result, because: '${result.stdout}\n${result.stderr}')
+      ..exitCode.equals(0)
+      ..stdout.contains('UnusedClass');
   });
 
   test(
     'with no SDK on PATH, fails fast with a hint instead of hanging',
     () async {
       final result = await run({'PATH': tmp.path});
-      check(result.exitCode).equals(2);
-      check(result.stderr).isA<String>()
-        ..contains('Could not find a Dart SDK')
-        ..contains('--dart')
-        ..doesNotContain('pending request');
+      check(result)
+        ..exitCode.equals(2)
+        ..stderr.which(
+          .it()
+            ..contains('Could not find a Dart SDK')
+            ..contains('--dart')
+            ..doesNotContain('pending request'),
+        );
     },
   );
 }

@@ -85,19 +85,20 @@ void main() {
         exclude: const [],
       );
 
-      check(result.docOnly.map((d) => d.qualifiedName)).deepEquals([
-        'LinkedWithDeadMembers',
-        'LinkedWithLinkedMember',
-        'LinkedWithLinkedMember.linked',
-        'LinkedEmpty',
-        'LinkedNamesake.LinkedWithUse',
-      ]);
-      check(result.unused.map((d) => d.qualifiedName)).deepEquals([
-        'LinkedWithUse.stale',
-        'LinkedWithDeadMembers.first',
-        'LinkedWithDeadMembers.second',
-        'useLinkedExtensions',
-      ]);
+      check(result)
+        ..docOnly.qualifiedNames.deepEquals([
+          'LinkedWithDeadMembers',
+          'LinkedWithLinkedMember',
+          'LinkedWithLinkedMember.linked',
+          'LinkedEmpty',
+          'LinkedNamesake.LinkedWithUse',
+        ])
+        ..unused.qualifiedNames.deepEquals([
+          'LinkedWithUse.stale',
+          'LinkedWithDeadMembers.first',
+          'LinkedWithDeadMembers.second',
+          'useLinkedExtensions',
+        ]);
     },
   );
 
@@ -137,10 +138,10 @@ void main() {
       () async {
         final result = await runExtensions();
         final decl = findByQualified(result, 'DeadHelpers');
-        check(decl, because: 'nothing calls either member').isNotNull();
-        check(decl!.kind).equals(.namespace);
-        check(decl.kind.label).equals('extension');
-        check(decl.removalBlocked).isFalse;
+        check(decl, because: 'nothing calls either member').isNotNull()
+          ..kind.equals(.namespace)
+          ..kind.has('label', (it) => it.label).equals('extension')
+          ..removalBlocked.isFalse;
         check(findByQualified(result, 'DeadHelpers.first')).isNull;
         check(findByQualified(result, 'DeadHelpers.second')).isNull;
       },
@@ -152,8 +153,7 @@ void main() {
         final result = await runExtensions();
         check(findByQualified(result, 'LiveHelpers')).isNull;
         final stale = findByQualified(result, 'LiveHelpers.stale');
-        check(stale).isNotNull();
-        check(stale!.kind).equals(.method);
+        check(stale).isNotNull().kind.equals(.method);
       },
     );
 
@@ -162,9 +162,9 @@ void main() {
       () async {
         final result = await runExtensions();
         final decl = findByQualified(result, 'extension on String');
-        check(decl).isNotNull();
-        check(decl!.kind).equals(.namespace);
-        check(decl.column).equals(1);
+        check(decl).isNotNull()
+          ..kind.equals(.namespace)
+          ..has('column', (u) => u.column).equals(1);
         check(findByQualified(result, 'shoutedOnce')).isNull;
         check(
           findByQualified(result, 'extension on String.shoutedOnce'),
@@ -197,9 +197,9 @@ void main() {
           'extension on T',
         ]) {
           final decl = findByQualified(result, qualified);
-          check(decl, because: '$qualified is dead').isNotNull();
-          check(decl!.kind).equals(.namespace);
-          check(decl.column).equals(1);
+          check(decl, because: '$qualified is dead').isNotNull()
+            ..kind.equals(.namespace)
+            ..has('column', (u) => u.column).equals(1);
         }
         // Reported whole, so the members are not findings of their own.
         check(findByQualified(result, 'firstOrNothing')).isNull;
@@ -212,10 +212,10 @@ void main() {
       () async {
         final result = await runExtensions();
         final decl = findByQualified(result, 'DeadMeters');
-        check(decl).isNotNull();
-        check(decl!.kind).equals(.struct);
-        check(decl.kind.label).equals('extension type');
-        check(decl.removalBlocked).isFalse;
+        check(decl).isNotNull()
+          ..kind.equals(.struct)
+          ..kind.has('label', (it) => it.label).equals('extension type')
+          ..removalBlocked.isFalse;
         check(findByQualified(result, 'DeadMeters.scaled')).isNull;
       },
     );

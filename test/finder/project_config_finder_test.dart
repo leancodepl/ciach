@@ -240,9 +240,9 @@ void unusedRouteHelper() {}
       ..contains('lib/builder.dart:stampBuilder')
       ..contains('lib/model.stamp.dart:StampOutput')
       ..contains('lib/l10n/strings_pl.dart:StringsPl')
-      ..contains('routes/index.dart:onRequest');
-    // Annotations need no config.
-    check(unused).doesNotContain('lib/js.dart:Counter');
+      ..contains('routes/index.dart:onRequest')
+      // Annotations need no config.
+      ..doesNotContain('lib/js.dart:Counter');
   });
 
   test(
@@ -266,10 +266,11 @@ void unusedRouteHelper() {}
         translations.map((d) => d.qualifiedName),
       ).deepEquals(['Strings.unusedMessage', 'Strings.unusedGreeting']);
       for (final d in translations) {
-        check(d.removalBlocked).isTrue;
-        check(
-          d.hint,
-        ).isNotNull().contains('remove the message from lib/l10n/app_en.arb');
+        check(d)
+          ..removalBlocked.isTrue
+          ..hint.isNotNull().contains(
+            'remove the message from lib/l10n/app_en.arb',
+          );
       }
     },
   );

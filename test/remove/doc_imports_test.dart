@@ -168,10 +168,12 @@ part of 'library.dart';
       test(name, () {
         final (:user, :result) = deleteDead('$before$code');
         check(user).equals('$after$code');
-        check(result.deletedFiles.single.filePath).equals('lib/dead.dart');
-        check(
-          result.deletedFiles.single.unlinkedFrom,
-        ).deepEquals(['lib/user.dart']);
+        check(result.deletedFiles.single)
+          ..has('filePath', (r) => r.filePath).equals('lib/dead.dart')
+          ..has(
+            'unlinkedFrom',
+            (r) => r.unlinkedFrom,
+          ).deepEquals(['lib/user.dart']);
       });
     }
 
