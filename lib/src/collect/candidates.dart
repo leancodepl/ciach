@@ -186,6 +186,13 @@ final class Candidate {
       !symbol.isOperator &&
       !symbol.isCallMethod;
 
+  /// The container of this function's parameters in the report, such as
+  /// `C.new` for a constructor.
+  String get parameterContainer {
+    final name = symbol.declarationName(container);
+    return container?.let((c) => '$c.$name') ?? name;
+  }
+
   /// This candidate's own `(path, name)` key.
   DeclKey get key => .new(path, symbol.name);
 
