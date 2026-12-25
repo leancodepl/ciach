@@ -4,64 +4,52 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/cli/removed_options.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   test('removedOptionMessage names what replaced a removed flag', () {
-    expect(
+    check(
       removedOptionMessage(['lib', '--no-fail-public']),
-      startsWith('`--no-fail-public` was removed: '),
-    );
-    expect(
+    ).isNotNull().startsWith('`--no-fail-public` was removed: ');
+    check(
       removedOptionMessage(['--report-tojson']),
-      '`--report-tojson` was removed: use `--also tojson`.',
-    );
-    expect(
-      removedOptionMessage(['--no-overrides']),
+    ).equals('`--report-tojson` was removed: use `--also tojson`.');
+    check(removedOptionMessage(['--no-overrides'])).equals(
       '`--no-overrides` was removed: that is the default now, so drop it.',
     );
-    expect(
+    check(
       removedOptionMessage(['--operators']),
-      '`--operators` was removed: that is the default now, so drop it.',
-    );
-    expect(
-      removedOptionMessage(['--no-operators']),
+    ).equals('`--operators` was removed: that is the default now, so drop it.');
+    check(removedOptionMessage(['--no-operators'])).equals(
       '`--no-operators` was removed: operators are reported by default now; to keep one, mark it with `// ciach:ignore`.',
     );
-    expect(
-      removedOptionMessage(['--also', 'operators']),
+    check(removedOptionMessage(['--also', 'operators'])).equals(
       '`--also operators` was removed: operators are reported by default now, so drop it.',
     );
-    expect(
-      removedOptionMessage(['--also=overrides,operators']),
+    check(removedOptionMessage(['--also=overrides,operators'])).equals(
       '`--also operators` was removed: operators are reported by default now, so drop it.',
     );
-    expect(
-      removedOptionMessage(['--also', 'overrides, operators']),
+    check(removedOptionMessage(['--also', 'overrides, operators'])).equals(
       '`--also operators` was removed: operators are reported by default now, so drop it.',
     );
-    expect(
+    check(
       removedOptionMessage(['--exported']),
-      '`--exported` was removed: that is the default now, so drop it.',
-    );
-    expect(
+    ).equals('`--exported` was removed: that is the default now, so drop it.');
+    check(
       removedOptionMessage(['--no-exported']),
-      "`--no-exported` was removed: use `--exported-packages '**'`.",
-    );
-    expect(
-      removedOptionMessage(['--generated-suffix', '.gc.dart']),
+    ).equals("`--no-exported` was removed: use `--exported-packages '**'`.");
+    check(removedOptionMessage(['--generated-suffix', '.gc.dart'])).equals(
       "`--generated-suffix` was removed: use `--generated-glob '**/*.gc.dart'`.",
     );
-    expect(
-      removedOptionMessage(['--generated-suffix=.gc.dart']),
+    check(removedOptionMessage(['--generated-suffix=.gc.dart'])).equals(
       "`--generated-suffix` was removed: use `--generated-glob '**/*.gc.dart'`.",
     );
-    expect(
-      removedOptionMessage(['--fail-public']),
+    check(removedOptionMessage(['--fail-public'])).equals(
       '`--fail-public` was removed: that is the default now, so drop it.',
     );
-    expect(removedOptionMessage(['--', '--overrides']), isNull);
-    expect(removedOptionMessage(['--also', 'overrides']), isNull);
+    check(removedOptionMessage(['--', '--overrides'])).isNull;
+    check(removedOptionMessage(['--also', 'overrides'])).isNull;
   });
 }

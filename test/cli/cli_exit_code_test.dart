@@ -13,10 +13,12 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/cli/ci.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/ciach_kernel.dart';
 
 void main() {
@@ -35,7 +37,10 @@ void main() {
         'pub',
         'get',
       ], workingDirectory: fixturePath);
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      check(
+        result.exitCode,
+        because: '${result.stdout}\n${result.stderr}',
+      ).equals(0);
     }
   });
 
@@ -65,51 +70,63 @@ void main() {
 
   test('--set-exit-if-changed: an unused private -> exit 1', () async {
     final result = await runCli([...withPrivate, '--set-exit-if-changed']);
-    expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stdout, contains('_danglingPrivate'));
+    check(
+      result.exitCode,
+      because: '${result.stdout}\n${result.stderr}',
+    ).equals(1);
+    check(result.stdout).isA<String>().contains('_danglingPrivate');
   });
 
   test('--set-exit-if-changed alone: public counts -> exit 1', () async {
     final result = await runCli([...publicOnly, '--set-exit-if-changed']);
-    expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
+    check(
+      result.exitCode,
+      because: '${result.stdout}\n${result.stderr}',
+    ).equals(1);
   });
 
   group('CI', () {
     test('without it, findings are reported as text and exit 0', () async {
       final result = await runCli(publicOnly);
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-      expect(result.stdout, contains('UnusedClass'));
-      expect(result.stdout, isNot(contains('::warning')));
+      check(
+        result.exitCode,
+        because: '${result.stdout}\n${result.stderr}',
+      ).equals(0);
+      check(result.stdout).isA<String>()
+        ..contains('UnusedClass')
+        ..doesNotContain('::warning');
     });
 
     test('--ci fails on findings, --no-set-exit-if-changed opts out', () async {
       final failing = await runCli([...publicOnly, '--ci']);
-      expect(
+      check(
         failing.exitCode,
-        1,
-        reason: '${failing.stdout}\n${failing.stderr}',
-      );
-      expect(failing.stdout, isNot(contains('::warning')));
+        because: '${failing.stdout}\n${failing.stderr}',
+      ).equals(1);
+      check(failing.stdout).isA<String>().doesNotContain('::warning');
 
       final reporting = await runCli([
         ...publicOnly,
         '--ci',
         '--no-set-exit-if-changed',
       ]);
-      expect(
+      check(
         reporting.exitCode,
-        0,
-        reason: '${reporting.stdout}\n${reporting.stderr}',
-      );
+        because: '${reporting.stdout}\n${reporting.stderr}',
+      ).equals(0);
     });
 
     const githubActions = {'GITHUB_ACTIONS': 'true'};
 
     test('GITHUB_ACTIONS turns on annotations and the exit code', () async {
       final result = await runCli(publicOnly, environment: githubActions);
-      expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
-      expect(result.stdout, contains('::warning file='));
-      expect(result.stdout, contains('UnusedClass'));
+      check(
+        result.exitCode,
+        because: '${result.stdout}\n${result.stderr}',
+      ).equals(1);
+      check(result.stdout).isA<String>()
+        ..contains('::warning file=')
+        ..contains('UnusedClass');
     });
 
     test('paths start at the checkout, wherever ciach runs from', () async {
@@ -121,7 +138,9 @@ void main() {
         },
         workingDirectory: fixturePath,
       );
-      expect(result.stdout, contains('file=example/lib/orphans.dart,'));
+      check(
+        result.stdout,
+      ).isA<String>().contains('file=example/lib/orphans.dart,');
     });
 
     test('--no-ci keeps the local defaults on GitHub Actions', () async {
@@ -129,24 +148,33 @@ void main() {
         ...publicOnly,
         '--no-ci',
       ], environment: githubActions);
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-      expect(result.stdout, isNot(contains('::warning')));
+      check(
+        result.exitCode,
+        because: '${result.stdout}\n${result.stderr}',
+      ).equals(0);
+      check(result.stdout).isA<String>().doesNotContain('::warning');
     });
 
     test('the log, on by default, says which service was detected', () async {
       const gitlab = {'GITLAB_CI': 'true'};
       final result = await runCli(publicOnly, environment: gitlab);
-      expect(result.exitCode, 1, reason: '${result.stdout}\n${result.stderr}');
+      check(
+        result.exitCode,
+        because: '${result.stdout}\n${result.stderr}',
+      ).equals(1);
       // Verbose goes to stderr, the report to stdout.
-      expect(result.stderr, contains('On GitLab CI (GITLAB_CI is set)'));
-      expect(result.stderr, contains('Settings for this run:'));
-      expect(result.stdout, isNot(contains('Settings for this run:')));
+      check(result.stderr).isA<String>()
+        ..contains('On GitLab CI (GITLAB_CI is set)')
+        ..contains('Settings for this run:');
+      check(
+        result.stdout,
+      ).isA<String>().doesNotContain('Settings for this run:');
 
       final quiet = await runCli([
         ...publicOnly,
         '--no-verbose',
       ], environment: gitlab);
-      expect(quiet.stderr, isNot(contains('On GitLab CI')));
+      check(quiet.stderr).isA<String>().doesNotContain('On GitLab CI');
     });
   });
 
@@ -155,8 +183,11 @@ void main() {
       '--analysis-root',
       p.join(fixturePath, 'no', 'such', 'dir'),
     ]);
-    expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stderr, contains('Analysis root does not exist'));
+    check(
+      result.exitCode,
+      because: '${result.stdout}\n${result.stderr}',
+    ).equals(2);
+    check(result.stderr).isA<String>().contains('Analysis root does not exist');
   });
 
   test('--analysis-root below the analyzed path -> usage error', () async {
@@ -165,8 +196,13 @@ void main() {
       '--analysis-root',
       p.join(fixturePath, 'lib'),
     ]);
-    expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stderr, contains('must contain the analyzed path'));
+    check(
+      result.exitCode,
+      because: '${result.stdout}\n${result.stderr}',
+    ).equals(2);
+    check(
+      result.stderr,
+    ).isA<String>().contains('must contain the analyzed path');
   });
 
   test('--analysis-root equal to the analyzed path is accepted', () async {
@@ -175,7 +211,10 @@ void main() {
       '--analysis-root',
       fixturePath,
     ]);
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stdout, contains('UnusedClass'));
+    check(
+      result.exitCode,
+      because: '${result.stdout}\n${result.stderr}',
+    ).equals(0);
+    check(result.stdout).isA<String>().contains('UnusedClass');
   });
 }

@@ -7,10 +7,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/model/finder_result.dart';
-import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -31,19 +32,20 @@ void main() {
         final names = result.unused.map((d) => d.qualifiedName).toSet();
         // The widget class itself is reported (its only references are its own
         // constructor and the `State<DeadStatefulWidget>` pairing)...
-        expect(names, contains('DeadStatefulWidget'));
+        check(names).contains('DeadStatefulWidget');
         // ...but not its constructor, and not the paired private State subclass,
         // which is not independently "unused" (createState references it).
-        expect(names, isNot(contains('DeadStatefulWidget.new')));
-        expect(names, isNot(contains('_DeadStatefulWidgetState')));
+        check(names)
+          ..doesNotContain('DeadStatefulWidget.new')
+          ..doesNotContain('_DeadStatefulWidgetState');
         // The State subclass is instead coupled to the widget's removal, so
         // `--remove` deletes both and never leaves `State<DeadStatefulWidget>`
         // referring to a deleted type.
         final widget = result.unused.firstWhere(
           (d) => d.name == 'DeadStatefulWidget',
         );
-        expect(widget.kind, SymbolKind.class$);
-        expect(widget.coupledRemovals, isNotEmpty);
+        check(widget.kind).equals(.class$);
+        check(widget.coupledRemovals).isNotEmpty;
       },
     );
 
@@ -57,9 +59,9 @@ void main() {
             transitive: transitive,
           );
           final widget = findByQualified(result, 'KeyedWidget')!;
-          expect(widget.removalBlocked, isTrue);
-          expect(widget.coupledRemovals, isEmpty);
-          expect(findByQualified(result, '_KeyedWidgetState'), isNull);
+          check(widget.removalBlocked).isTrue;
+          check(widget.coupledRemovals).isEmpty;
+          check(findByQualified(result, '_KeyedWidgetState')).isNull;
         },
       );
     }
@@ -73,11 +75,11 @@ void main() {
         exclude: const [],
       );
       final widget = findByQualified(result, 'SplitWidget')!;
-      expect(widget.removalBlocked, isFalse);
-      expect(widget.coupledRemovals.map((c) => c.filePath), [
-        'lib/scenarios/widgets_state.dart',
-      ]);
-      expect(findByQualified(result, 'SplitWidgetState'), isNull);
+      check(widget.removalBlocked).isFalse;
+      check(
+        widget.coupledRemovals.map((c) => c.filePath),
+      ).deepEquals(['lib/scenarios/widgets_state.dart']);
+      check(findByQualified(result, 'SplitWidgetState')).isNull;
     });
 
     test(
@@ -85,8 +87,8 @@ void main() {
       () async {
         final result = await runWidgets();
         final widget = findByQualified(result, 'SplitWidget')!;
-        expect(widget.removalBlocked, isTrue);
-        expect(widget.coupledRemovals, isEmpty);
+        check(widget.removalBlocked).isTrue;
+        check(widget.coupledRemovals).isEmpty;
       },
     );
 
@@ -97,9 +99,9 @@ void main() {
             .map((d) => d.qualifiedName)
             .toSet();
         // Constructed from bin/app.dart -> a real external use.
-        expect(names, isNot(contains('LiveWidget')));
+        check(names).doesNotContain('LiveWidget');
         // Used as the supertype of the paired State subclasses.
-        expect(names, isNot(contains('State')));
+        check(names).doesNotContain('State');
       },
     );
   });

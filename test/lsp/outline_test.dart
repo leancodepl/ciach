@@ -1,7 +1,7 @@
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/serialization.dart';
 import 'package:ciach/src/lsp/outline.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Position;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 Map<String, Object?> range(int l1, int c1, int l2, int c2) => {
   'start': {'line': l1, 'character': c1},
@@ -38,29 +38,27 @@ void main() {
 
     test('reads kinds, names, ranges and children', () {
       final outline = Outline.fromJson(json);
-      expect(outline.element.kind, OutlineKind.class$);
-      expect(outline.element.name, 'Foo');
-      expect(
+      check(outline.element.kind).equals(.class$);
+      check(outline.element.name).equals('Foo');
+      check(
         outline.element.range?.start,
-        const Position(line: 2, character: 6),
-      );
-      expect(outline.range.start, const Position(line: 0, character: 0));
-      expect(outline.codeRange.start, const Position(line: 2, character: 0));
-      expect(outline.hasLeadingMetadata, isTrue);
+      ).equals(const .new(line: 2, character: 6));
+      check(outline.range.start).equals(const .new(line: 0, character: 0));
+      check(outline.codeRange.start).equals(const .new(line: 2, character: 0));
+      check(outline.hasLeadingMetadata).isTrue;
 
       final field = outline.children.single;
-      expect(field.element.kind, OutlineKind.field);
-      expect(field.element.returnType, 'int');
-      expect(field.range.start, const Position(line: 3, character: 2));
-      expect(field.codeRange.end, const Position(line: 4, character: 13));
-      expect(field.children, isEmpty);
+      check(field.element.kind).equals(.field);
+      check(field.element.returnType).equals('int');
+      check(field.range.start).equals(const .new(line: 3, character: 2));
+      check(field.codeRange.end).equals(const .new(line: 4, character: 13));
+      check(field.children).isEmpty;
     });
 
     test('lists every node depth-first, the root first', () {
-      expect(
+      check(
         Outline.fromJson(json).descendants.map((n) => n.element.name).toList(),
-        ['Foo', 'a'],
-      );
+      ).deepEquals(['Foo', 'a']);
     });
 
     test('falls back to the range when codeRange is absent', () {
@@ -68,14 +66,14 @@ void main() {
         'element': {'kind': 'FUNCTION', 'name': 'f'},
         'range': range(1, 0, 1, 10),
       });
-      expect(outline.codeRange, outline.range);
-      expect(outline.hasLeadingMetadata, isFalse);
-      expect(outline.element.range, isNull);
+      check(outline.codeRange).equals(outline.range);
+      check(outline.hasLeadingMetadata).isFalse;
+      check(outline.element.range).isNull;
     });
 
     test('keeps an unknown kind rather than failing', () {
-      expect(OutlineKind.fromWire('LIBRARY'), OutlineKind.other);
-      expect(OutlineKind.fromWire('EXTENSION_TYPE'), OutlineKind.extensionType);
+      check(OutlineKind.fromWire('LIBRARY')).equals(.other);
+      check(OutlineKind.fromWire('EXTENSION_TYPE')).equals(.extensionType);
     });
   });
 
@@ -84,22 +82,17 @@ void main() {
         .new(kind: .fromWire(kind), name: name);
 
     test('recognizes the name the server synthesizes', () {
-      expect(
+      check(
         element('EXTENSION', 'extension on String').isUnnamedExtension,
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         element('EXTENSION', 'extension on List<T>').isUnnamedExtension,
-        isTrue,
-      );
+      ).isTrue;
     });
 
     test('a named extension, or another kind, is not one', () {
-      expect(element('EXTENSION', 'IntX').isUnnamedExtension, isFalse);
-      expect(
-        element('CLASS', 'extension on String').isUnnamedExtension,
-        isFalse,
-      );
+      check(element('EXTENSION', 'IntX').isUnnamedExtension).isFalse;
+      check(element('CLASS', 'extension on String').isUnnamedExtension).isFalse;
     });
   });
 
@@ -108,13 +101,13 @@ void main() {
         .new(kind: .fromWire(kind), name: 'test("a")');
 
     test('a test or test-group call is not a declaration', () {
-      expect(element('UNIT_TEST_TEST').isDeclaration, isFalse);
-      expect(element('UNIT_TEST_GROUP').isDeclaration, isFalse);
+      check(element('UNIT_TEST_TEST').isDeclaration).isFalse;
+      check(element('UNIT_TEST_GROUP').isDeclaration).isFalse;
     });
 
     test('a method or function is a declaration', () {
-      expect(element('METHOD').isDeclaration, isTrue);
-      expect(element('FUNCTION').isDeclaration, isTrue);
+      check(element('METHOD').isDeclaration).isTrue;
+      check(element('FUNCTION').isDeclaration).isTrue;
     });
   });
 
@@ -129,7 +122,7 @@ void main() {
         'dynamic',
         'Map<String, Object?> ',
       ]) {
-        expect(isJsonValueType(type), isTrue, reason: type);
+        check(isJsonValueType(type), because: type).isTrue;
       }
     });
 
@@ -141,7 +134,7 @@ void main() {
         '',
         null,
       ]) {
-        expect(isJsonValueType(type), isFalse, reason: '$type');
+        check(isJsonValueType(type), because: '$type').isFalse;
       }
     });
   });

@@ -4,10 +4,11 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Position, Range, SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 Range _range(int l1, int c1, int l2, int c2) => .new(
   start: .new(line: l1, character: c1),
@@ -39,10 +40,10 @@ void main() {
       ('_Foo._internal', '_Foo'): '_internal',
       ('named', null): 'named',
     };
-    expect({
+    check({
       for (final (name, container) in expected.keys)
         (name, container): constructorName(name, container),
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test(
@@ -63,10 +64,10 @@ void main() {
         '( )': true,
         '(int a)': false,
       };
-      expect({
+      check({
         for (final detail in expected.keys)
           detail: withDetail(detail).hasNoParameters,
-      }, expected);
+      }).deepEquals(expected);
     },
   );
 
@@ -88,15 +89,19 @@ void main() {
     );
 
     test('finds a top-level symbol by the start of its name', () {
-      expect(symbolNamedAt([box], const .new(line: 0, character: 6)), box);
+      check(
+        symbolNamedAt([box], const .new(line: 0, character: 6)),
+      ).equals(box);
     });
 
     test('finds a member by the start of its name', () {
-      expect(symbolNamedAt([box], const .new(line: 1, character: 7)), open);
+      check(
+        symbolNamedAt([box], const .new(line: 1, character: 7)),
+      ).equals(open);
     });
 
     test('is null for a position inside a symbol but not at a name', () {
-      expect(symbolNamedAt([box], const .new(line: 1, character: 3)), isNull);
+      check(symbolNamedAt([box], const .new(line: 1, character: 3))).isNull;
     });
   });
 
@@ -113,10 +118,10 @@ void main() {
       ('-', '(Vector other)'): false,
       ('reset', '()'): false,
     };
-    expect({
+    check({
       for (final (name, detail) in expected.keys)
         (name, detail): method(name, detail).isUnaryOperator,
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test(
@@ -136,10 +141,10 @@ void main() {
         ('_Foo', SymbolKind.constructor): false,
         ('_reset', SymbolKind.method): false,
       };
-      expect({
+      check({
         for (final (name, kind) in expected.keys)
           (name, kind): symbol(name, kind).isPrivateConstructor,
-      }, expected);
+      }).deepEquals(expected);
     },
   );
 
@@ -159,13 +164,13 @@ void main() {
       (3, 0): true,
       (3, 1): false,
     };
-    expect({
+    check({
       for (final (line, character) in expected.keys)
         (line, character): Position(
           line: line,
           character: character,
         ).within(symbol),
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test('`isPrivateName` reads the segment after the last `.`', () {
@@ -175,8 +180,8 @@ void main() {
       '_Foo.bar': false,
       'Foo': false,
     };
-    expect({
+    check({
       for (final name in expected.keys) name: isPrivateName(name),
-    }, expected);
+    }).deepEquals(expected);
   });
 }

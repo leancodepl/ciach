@@ -4,13 +4,14 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   test('`withoutTypeArguments` drops the type arguments of a type name', () {
-    expect('Map<String, List<int>>'.withoutTypeArguments, 'Map');
-    expect('Story <T>'.withoutTypeArguments, 'Story');
-    expect('Story'.withoutTypeArguments, 'Story');
+    check('Map<String, List<int>>'.withoutTypeArguments).equals('Map');
+    check('Story <T>'.withoutTypeArguments).equals('Story');
+    check('Story'.withoutTypeArguments).equals('Story');
   });
 }

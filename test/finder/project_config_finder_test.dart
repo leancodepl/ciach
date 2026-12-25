@@ -3,11 +3,13 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/options.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/finder_log.dart';
 
 import '../support/package_config.dart';
@@ -203,30 +205,29 @@ void unusedRouteHelper() {}
 
     final result = await Ciach(detected()).run();
 
-    expect(
-      {for (final d in result.unused) '${d.filePath}:${d.qualifiedName}'},
-      {
-        'lib/endpoint.dart:GreetingEndpoint._unusedHelper',
-        // Reported without its member.
-        'lib/endpoint.dart:NotAnEndpoint',
-        'lib/local_endpoint.dart:LocalEndpoint.hello',
-        'lib/builder.dart:unusedBuilderHelper',
-        'lib/js.dart:Counter._neverCalled',
-        'lib/js.dart:Partial.notExported',
-        'lib/js.dart:usePartial',
-        'lib/local_js.dart:LocalCounter',
-        'test/reflective_test.dart:ParserTest.helper',
-        'routes/index.dart:unusedRouteHelper',
-      },
-    );
-    expect(
-      lines,
-      containsAll(const [
+    check({
+      for (final d in result.unused) '${d.filePath}:${d.qualifiedName}',
+    }).deepEquals({
+      'lib/endpoint.dart:GreetingEndpoint._unusedHelper',
+      // Reported without its member.
+      'lib/endpoint.dart:NotAnEndpoint',
+      'lib/local_endpoint.dart:LocalEndpoint.hello',
+      'lib/builder.dart:unusedBuilderHelper',
+      'lib/js.dart:Counter._neverCalled',
+      'lib/js.dart:Partial.notExported',
+      'lib/js.dart:usePartial',
+      'lib/local_js.dart:LocalCounter',
+      'test/reflective_test.dart:ParserTest.helper',
+      'routes/index.dart:unusedRouteHelper',
+    });
+    check(lines)
+      ..contains(
         'Skipped lib/endpoint.dart:4 GreetingEndpoint.hello: called by the Serverpod dispatcher.',
+      )
+      ..contains(
         'Skipped lib/endpoint.dart:11 LoudGreetingEndpoint.shout: called by the Serverpod dispatcher.',
-        'Skipped routes/index.dart:1 onRequest: called by dart_frog.',
-      ]),
-    );
+      )
+      ..contains('Skipped routes/index.dart:1 onRequest: called by dart_frog.');
   });
 
   test('without them, it is all reported', () async {
@@ -235,17 +236,13 @@ void unusedRouteHelper() {}
       for (final d in result.unused) '${d.filePath}:${d.qualifiedName}',
     };
 
-    expect(
-      unused,
-      containsAll([
-        'lib/builder.dart:stampBuilder',
-        'lib/model.stamp.dart:StampOutput',
-        'lib/l10n/strings_pl.dart:StringsPl',
-        'routes/index.dart:onRequest',
-      ]),
-    );
+    check(unused)
+      ..contains('lib/builder.dart:stampBuilder')
+      ..contains('lib/model.stamp.dart:StampOutput')
+      ..contains('lib/l10n/strings_pl.dart:StringsPl')
+      ..contains('routes/index.dart:onRequest');
     // Annotations need no config.
-    expect(unused, isNot(contains('lib/js.dart:Counter')));
+    check(unused).doesNotContain('lib/js.dart:Counter');
   });
 
   test(
@@ -265,13 +262,14 @@ void unusedRouteHelper() {}
           .toList();
 
       // The code gen-l10n writes around the messages is not reported.
-      expect(translations.map((d) => d.qualifiedName), [
-        'Strings.unusedMessage',
-        'Strings.unusedGreeting',
-      ]);
+      check(
+        translations.map((d) => d.qualifiedName),
+      ).deepEquals(['Strings.unusedMessage', 'Strings.unusedGreeting']);
       for (final d in translations) {
-        expect(d.removalBlocked, isTrue);
-        expect(d.hint, contains('remove the message from lib/l10n/app_en.arb'));
+        check(d.removalBlocked).isTrue;
+        check(
+          d.hint,
+        ).isNotNull().contains('remove the message from lib/l10n/app_en.arb');
       }
     },
   );

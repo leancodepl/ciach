@@ -7,7 +7,8 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -23,20 +24,19 @@ void main() {
         exclude: const [],
       );
 
-      expect(result.unused.map((d) => d.qualifiedName), {
+      check(result.unused.map((d) => d.qualifiedName)).unorderedEquals({
         'SuperCallBase.uncalled',
         'NamedCallBase.new',
         'UncalledBase.new',
         'UncalledMixinApplication',
         'UncalledSubclass.new',
       });
-      expect(
+      check(
         result.unused
             .where((d) => d.removalBlocked)
             .map((d) => d.qualifiedName),
-        ['UncalledSubclass.new'],
-        reason: 'the superclass needs an argument',
-      );
+        because: 'the superclass needs an argument',
+      ).deepEquals(['UncalledSubclass.new']);
     },
   );
 }

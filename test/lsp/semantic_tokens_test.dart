@@ -1,12 +1,13 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
-import 'package:test/test.dart';
+import 'package:pro_lsp/pro_lsp.dart' show Location;
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -84,7 +85,7 @@ void f() {}
     final tokens = decodeSemanticTokens(data, legend, lines);
 
     test('resolves positions, types, modifiers and text', () {
-      expect(tokens.map((t) => t.text).toList(), [
+      check(tokens.map((t) => t.text).toList()).deepEquals([
         '/// Doc for [',
         'Foo',
         '].',
@@ -93,18 +94,18 @@ void f() {}
         'void',
         'f',
       ]);
-      expect(tokens[1].start, const Position(line: 0, character: 13));
-      expect(tokens[1].type, 'class');
-      expect(tokens[0].isDocComment, isTrue);
-      expect(tokens[2].isDocComment, isTrue);
-      expect(tokens[4].isAnnotationNamed('override'), isTrue);
-      expect(tokens[4].isAnnotationNamed('Override'), isFalse);
-      expect(tokens[5].isKeyword, isTrue);
-      expect(tokens[5].isKeywordNamed('void'), isTrue);
-      expect(tokens[5].isKeywordNamed('var'), isFalse);
-      expect(tokens[1].isKeywordNamed('Foo'), isFalse);
-      expect(tokens[5].modifiers, {'void'});
-      expect(tokens[6].modifiers, {'declaration'});
+      check(tokens[1].start).equals(const .new(line: 0, character: 13));
+      check(tokens[1].type).equals('class');
+      check(tokens[0].isDocComment).isTrue;
+      check(tokens[2].isDocComment).isTrue;
+      check(tokens[4].isAnnotationNamed('override')).isTrue;
+      check(tokens[4].isAnnotationNamed('Override')).isFalse;
+      check(tokens[5].isKeyword).isTrue;
+      check(tokens[5].isKeywordNamed('void')).isTrue;
+      check(tokens[5].isKeywordNamed('var')).isFalse;
+      check(tokens[1].isKeywordNamed('Foo')).isFalse;
+      check(tokens[5].modifiers).deepEquals({'void'});
+      check(tokens[6].modifiers).deepEquals({'declaration'});
     });
 
     test('drops a token outside the legend or the file', () {
@@ -117,7 +118,7 @@ void f() {}
         legend,
         lines,
       );
-      expect(decoded.map((t) => t.text), ['/// Doc for [']);
+      check(decoded.map((t) => t.text)).deepEquals(['/// Doc for [']);
     });
 
     test('drops a token on the line after the last line of the file', () {
@@ -126,7 +127,7 @@ void f() {}
         legend,
         lines,
       );
-      expect(decoded.map((t) => t.text), ['/// Doc for [']);
+      check(decoded.map((t) => t.text)).deepEquals(['/// Doc for [']);
     });
 
     test('ignores the numbers after the last whole token', () {
@@ -135,7 +136,7 @@ void f() {}
         legend,
         lines,
       );
-      expect(decoded.map((t) => t.text), ['/// Doc for [']);
+      check(decoded.map((t) => t.text)).deepEquals(['/// Doc for [']);
     });
 
     test(
@@ -146,12 +147,12 @@ void f() {}
           legend,
           lines,
         );
-        expect(decoded.single.isDocComment, isFalse);
+        check(decoded.single.isDocComment).isFalse;
       },
     );
 
     test('`lastIn` is the last token that starts within the range', () {
-      expect(
+      check(
         tokens
             .lastIn(
               const .new(
@@ -160,9 +161,8 @@ void f() {}
               ),
             )
             ?.text,
-        '/// Doc for [',
-      );
-      expect(
+      ).equals('/// Doc for [');
+      check(
         tokens
             .lastIn(
               const .new(
@@ -171,49 +171,44 @@ void f() {}
               ),
             )
             ?.text,
-        'override',
-      );
+      ).equals('override');
     });
 
     test('`lastIn` is `null` for a range that no token starts in', () {
-      expect(
+      check(
         tokens.lastIn(
           const .new(
             start: .new(line: 0, character: 1),
             end: .new(line: 0, character: 12),
           ),
         ),
-        isNull,
-      );
-      expect(
+      ).isNull;
+      check(
         tokens.lastIn(
           const .new(
             start: .new(line: 0, character: 0),
             end: .new(line: 0, character: 0),
           ),
         ),
-        isNull,
-      );
+      ).isNull;
     });
 
     test("lookups find a line's first token and a token by start", () {
-      expect(tokens.firstOnLine(0)?.text, '/// Doc for [');
-      expect(tokens.firstOnLine(1)?.text, '@');
-      expect(tokens.firstOnLine(7), isNull);
-      expect(
+      check(tokens.firstOnLine(0)?.text).equals('/// Doc for [');
+      check(tokens.firstOnLine(1)?.text).equals('@');
+      check(tokens.firstOnLine(7)).isNull;
+      check(
         tokens.startingAt(const .new(line: 0, character: 13))?.text,
-        'Foo',
-      );
-      expect(tokens.startingAt(const .new(line: 0, character: 14)), isNull);
-      expect(
+      ).equals('Foo');
+      check(tokens.startingAt(const .new(line: 0, character: 14))).isNull;
+      check(
         tokens
             .between(
               const .new(line: 0, character: 0),
               const .new(line: 2, character: 0),
             )
             .map((t) => t.text),
-        ['/// Doc for [', 'Foo', '].', '@', 'override'],
-      );
+      ).deepEquals(['/// Doc for [', 'Foo', '].', '@', 'override']);
     });
   });
 
@@ -240,14 +235,14 @@ void f() {}
     );
 
     test('a reference on a doc-comment line is a doc reference', () {
-      expect(sources.isDocReference(at(0, 13)), isTrue);
-      expect(sources.isDocReference(at(2, 5)), isFalse);
+      check(sources.isDocReference(at(0, 13))).isTrue;
+      check(sources.isDocReference(at(2, 5))).isFalse;
     });
 
     test('a file without tokens yields no doc references', () {
       final other = p.join(tempDir.path, 'b.dart');
       File(other).writeAsStringSync('/// [Foo]\n');
-      expect(
+      check(
         sources.isDocReference(
           .new(
             uri: File(other).uri.toString(),
@@ -257,8 +252,7 @@ void f() {}
             ),
           ),
         ),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('leading metadata is the tokens before the code', () {
@@ -273,13 +267,9 @@ void f() {}
           'end': {'line': 2, 'character': 11},
         },
       });
-      expect(sources.leadingMetadata(path, outline).map((t) => t.text), [
-        '/// Doc for [',
-        'Foo',
-        '].',
-        '@',
-        'override',
-      ]);
+      check(
+        sources.leadingMetadata(path, outline).map((t) => t.text),
+      ).deepEquals(['/// Doc for [', 'Foo', '].', '@', 'override']);
     });
 
     test('the tokens before the name run from the code to the name', () {
@@ -302,13 +292,12 @@ void f() {}
           'end': {'line': 2, 'character': 11},
         },
       });
-      expect(
+      check(
         sources
             .tokensBeforeName(path, outline(withName: true))
             .map((t) => t.text),
-        ['void'],
-      );
-      expect(sources.tokensBeforeName(path, outline(withName: false)), isEmpty);
+      ).deepEquals(['void']);
+      check(sources.tokensBeforeName(path, outline(withName: false))).isEmpty;
     });
   });
 
@@ -323,7 +312,7 @@ void f() {}
 
   group('SemanticToken.stringValue', () {
     test('is the text between the quotes of a plain string literal', () {
-      expect(
+      check(
         [
           "'vm:entry-point'",
           '"vm:entry-point"',
@@ -331,22 +320,20 @@ void f() {}
           "'''vm:entry-point'''",
           '"""vm:entry-point"""',
         ].map((text) => token('string', text).stringValue),
-        everyElement('vm:entry-point'),
-      );
+      ).every(.it()..equals('vm:entry-point'));
     });
 
     test(
       'is `null` for a string with an escape or an interpolation, and for another token',
       () {
-        expect(
+        check(
           [
             token('string', r"'vm:entry\-point'"),
             token('string', r"'vm:$point'"),
             token('string', '\'vm:entry-point"'),
             token('variable', 'entryPoint'),
           ].map((token) => token.stringValue),
-          everyElement(isNull),
-        );
+        ).every(.it()..isNull);
       },
     );
   });
@@ -369,10 +356,10 @@ void f() {}
         close,
       ];
 
-      expect(
-        (tokens.annotationArgumentAfter(0), tokens.annotationArgumentAfter(1)),
-        ('vm:entry-point', 'vm:entry-point'),
-      );
+      check((
+        tokens.annotationArgumentAfter(0),
+        tokens.annotationArgumentAfter(1),
+      )).equals(('vm:entry-point', 'vm:entry-point'));
     });
 
     test('skips an import prefix, type arguments and a named constructor', () {
@@ -406,14 +393,11 @@ void f() {}
         close,
       ];
 
-      expect(
-        [
-          prefixed.annotationArgumentAfter(0),
-          typed.annotationArgumentAfter(0),
-          named.annotationArgumentAfter(0),
-        ],
-        ['a', 'b', 'c'],
-      );
+      check([
+        prefixed.annotationArgumentAfter(0),
+        typed.annotationArgumentAfter(0),
+        named.annotationArgumentAfter(0),
+      ]).deepEquals(['a', 'b', 'c']);
     });
 
     test(
@@ -444,10 +428,9 @@ void f() {}
           ],
         ];
 
-        expect(
+        check(
           cases.map((tokens) => tokens.annotationArgumentAfter(0)),
-          everyElement(isNull),
-        );
+        ).every(.it()..isNull);
       },
     );
   });

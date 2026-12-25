@@ -1,8 +1,9 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -58,9 +59,9 @@ void f() {}
           "export 'a.dart'; // Why.\n",
     };
 
-    expect({
+    check({
       for (final content in expected.keys) content: withoutEmptyFiles(content),
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test('an import in a string stays when its file is deleted', () {
@@ -70,7 +71,7 @@ import 'x.dart';
 ''';
 """;
 
-    expect(withoutEmptyFiles("import 'x.dart';\n$template"), template);
+    check(withoutEmptyFiles("import 'x.dart';\n$template")).equals(template);
   });
 
   test('an import leaves its annotations to the directive after it', () {
@@ -97,9 +98,9 @@ export 'b.dart';
           "@internal import 'a.dart';\n",
     };
 
-    expect({
+    check({
       for (final content in expected.keys) content: withoutEmptyFiles(content),
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test('a directive stays when its annotations have nowhere to go', () {
@@ -134,8 +135,8 @@ export 'a.dart';
       ],
     ];
 
-    expect(contents.map(withoutEmptyFiles), contents);
-    expect(File(p.join(root.path, 'x.dart')).existsSync(), isTrue);
+    check(contents.map(withoutEmptyFiles)).deepEquals(contents);
+    check(File(p.join(root.path, 'x.dart')).existsSync()).isTrue;
   });
 
   test('a file that holds an annotated directive is not empty', () {
@@ -144,6 +145,6 @@ export 'a.dart';
 
     removeDeclarations(const [], root.path, emptyFiles: const ['mocks.dart']);
 
-    expect(file.existsSync(), isTrue);
+    check(file.existsSync()).isTrue;
   });
 }

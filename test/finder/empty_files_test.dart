@@ -3,11 +3,12 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -65,21 +66,21 @@ void use() => platform();
 
   test('lists the files with nothing but directives and comments', () async {
     final result = await run();
-    expect(result.emptyFiles, [
+    check(result.emptyFiles).deepEquals([
       'lib/blank.dart',
       'lib/hollow_part.dart',
       'lib/zero.dart',
       'tool/scratch.dart',
     ]);
-    expect(result.emptyVariants, ['lib/web.dart']);
+    check(result.emptyVariants).deepEquals(['lib/web.dart']);
   });
 
   test(
     'a file other packages can import is left out when its package is exported',
     () async {
       final result = await run(leaveOutApi: true);
-      expect(result.emptyFiles, ['tool/scratch.dart']);
-      expect(result.emptyVariants, isEmpty);
+      check(result.emptyFiles).deepEquals(['tool/scratch.dart']);
+      check(result.emptyVariants).isEmpty;
     },
   );
 
@@ -91,20 +92,22 @@ void use() => platform();
       emptyFiles: result.emptyFiles,
     );
 
-    expect(removal.filesChanged, 0);
-    expect(removal.deletedFiles.map((d) => d.filePath), result.emptyFiles);
+    check(removal.filesChanged).equals(0);
+    check(
+      removal.deletedFiles.map((d) => d.filePath),
+    ).deepEquals(result.emptyFiles);
     for (final path in result.emptyFiles) {
-      expect(exists(path), isFalse, reason: path);
+      check(exists(path), because: path).isFalse;
     }
-    expect(read('lib/owner.dart'), '\nvoid owned() {}\n');
-    expect(read('lib/user.dart'), '''
+    check(read('lib/owner.dart')).equals('\nvoid owned() {}\n');
+    check(read('lib/user.dart')).equals('''
 import 'io.dart' if (dart.library.js_interop) 'web.dart';
 
 void use() => platform();
 ''');
-    expect(exists('lib/web.dart'), isTrue);
+    check(exists('lib/web.dart')).isTrue;
     final again = await run();
-    expect(again.emptyFiles, isEmpty);
-    expect(again.emptyVariants, ['lib/web.dart']);
+    check(again.emptyFiles).isEmpty;
+    check(again.emptyVariants).deepEquals(['lib/web.dart']);
   });
 }

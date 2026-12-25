@@ -9,6 +9,7 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/collect/resolved_classes.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
@@ -17,7 +18,7 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -157,78 +158,75 @@ void h() {}
         rule,
       ]);
 
-      expect(
-        {
-          for (final (line, _) in source.split('\n').indexed)
-            line: classes.annotationClassesOf(
-              path,
-              tokens.where((token) => token.line == line),
-            ),
-        },
-        {
-          0: isEmpty,
-          1: isEmpty,
-          2: isEmpty,
-          3: [annotationClass('Preview', [])],
-          4: [
-            annotationClass('DarkPreview', ['Preview']),
-          ],
-          5: [
-            annotationClass('ThemedPreview', [
-              'Themed',
-              'DarkPreview',
-              'Preview',
-            ]),
-          ],
-          6: [
-            annotationClass('DarkPreview', ['Preview']),
-          ],
-          7: [annotationClass('Preview', [])],
-          8: [annotationClass('Preview', [])],
-          // `override` is an object of the private class `_Override`.
-          9: [
-            AnnotationClass(const .new('_Override', null), {object}),
-          ],
-          10: isEmpty,
-          // The name of a generic class has no type parameters.
-          11: [
-            annotationClass('Typed', ['Preview']),
-          ],
-          // A typedef stands for the class that it names.
-          12: [
-            annotationClass('DarkPreview', ['Preview']),
-          ],
-          13: [
-            annotationClass('DarkPreview', ['Preview']),
-          ],
-          14: [
-            annotationClass('Typed', ['Preview']),
-          ],
-          // A typedef in the type arguments is not the annotation's class.
-          15: [
-            annotationClass('Typed', ['Preview']),
-          ],
-          // A static constant, not a constructor of `Holder`.
-          16: [
-            annotationClass('DarkPreview', ['Preview']),
-          ],
-          17: [annotationClass('Preview', [])],
-          // A constant that holds another one.
-          18: [annotationClass('Preview', [])],
-          19: [
-            annotationClass('DarkPreview', ['Preview']),
-          ],
-          // A list is not created by a constructor call.
-          20: isEmpty,
-          // A named constructor of a prefixed class.
-          21: [annotationClass('Preview', [])],
-          // A static constant of a prefixed class.
-          22: [
-            annotationClass('DarkPreview', ['Preview']),
-          ],
-          23: isEmpty,
-        },
-      );
+      check({
+        for (final (line, _) in source.split('\n').indexed)
+          line: classes.annotationClassesOf(
+            path,
+            tokens.where((token) => token.line == line),
+          ),
+      }).deepEquals({
+        0: <AnnotationClass>[],
+        1: <AnnotationClass>[],
+        2: <AnnotationClass>[],
+        3: [annotationClass('Preview', [])],
+        4: [
+          annotationClass('DarkPreview', ['Preview']),
+        ],
+        5: [
+          annotationClass('ThemedPreview', [
+            'Themed',
+            'DarkPreview',
+            'Preview',
+          ]),
+        ],
+        6: [
+          annotationClass('DarkPreview', ['Preview']),
+        ],
+        7: [annotationClass('Preview', [])],
+        8: [annotationClass('Preview', [])],
+        // `override` is an object of the private class `_Override`.
+        9: [
+          AnnotationClass(const .new('_Override', null), {object}),
+        ],
+        10: <AnnotationClass>[],
+        // The name of a generic class has no type parameters.
+        11: [
+          annotationClass('Typed', ['Preview']),
+        ],
+        // A typedef stands for the class that it names.
+        12: [
+          annotationClass('DarkPreview', ['Preview']),
+        ],
+        13: [
+          annotationClass('DarkPreview', ['Preview']),
+        ],
+        14: [
+          annotationClass('Typed', ['Preview']),
+        ],
+        // A typedef in the type arguments is not the annotation's class.
+        15: [
+          annotationClass('Typed', ['Preview']),
+        ],
+        // A static constant, not a constructor of `Holder`.
+        16: [
+          annotationClass('DarkPreview', ['Preview']),
+        ],
+        17: [annotationClass('Preview', [])],
+        // A constant that holds another one.
+        18: [annotationClass('Preview', [])],
+        19: [
+          annotationClass('DarkPreview', ['Preview']),
+        ],
+        // A list is not created by a constructor call.
+        20: <AnnotationClass>[],
+        // A named constructor of a prefixed class.
+        21: [annotationClass('Preview', [])],
+        // A static constant of a prefixed class.
+        22: [
+          annotationClass('DarkPreview', ['Preview']),
+        ],
+        23: <AnnotationClass>[],
+      });
     },
   );
 
@@ -248,23 +246,20 @@ import 'previews.dart';
         [rule],
       );
 
-      expect(
-        [
-          for (final line in [2, 3, 4, 5, 6])
-            classes.annotationClassesOf(
-              path,
-              tokens.where((t) => t.line == line),
-            ),
-        ],
-        [
-          [annotationClass('Preview', [], argument: 'shown')],
-          [annotationClass('Preview', [], argument: 'held')],
-          // A constant that holds another one.
-          [annotationClass('Preview', [], argument: 'held')],
-          [annotationClass('Preview', [], argument: 'held')],
-          [annotationClass('Preview', [])],
-        ],
-      );
+      check([
+        for (final line in [2, 3, 4, 5, 6])
+          classes.annotationClassesOf(
+            path,
+            tokens.where((t) => t.line == line),
+          ),
+      ]).deepEquals([
+        [annotationClass('Preview', [], argument: 'shown')],
+        [annotationClass('Preview', [], argument: 'held')],
+        // A constant that holds another one.
+        [annotationClass('Preview', [], argument: 'held')],
+        [annotationClass('Preview', [], argument: 'held')],
+        [annotationClass('Preview', [])],
+      ]);
     },
   );
 
@@ -283,16 +278,13 @@ import 'previews.dart';
         ],
       );
 
-      expect(
-        [
-          for (final line in [2, 3])
-            classes.annotationClassesOf(
-              path,
-              tokens.where((t) => t.line == line),
-            ),
-        ],
-        [isEmpty, isEmpty],
-      );
+      check([
+        for (final line in [2, 3])
+          classes.annotationClassesOf(
+            path,
+            tokens.where((t) => t.line == line),
+          ),
+      ]).deepEquals([<AnnotationClass>[], <AnnotationClass>[]]);
     },
   );
 
@@ -322,21 +314,18 @@ void notAClass() {}
         [.publicMethodsOfSubtypes('Preview', reason: 'called')],
       );
 
-      expect(
-        {
-          for (final symbol in symbols)
-            symbol.name: resolved.supertypesOf(path, symbol),
-        },
-        {
-          'Shown': {app('DarkPreview'), app('Preview'), object},
-          'Implementing': {app('Preview'), object},
-          'Themed': isEmpty,
-          'Mixing': {app('Themed'), object},
-          'Bounded': {object},
-          'Plain': isEmpty,
-          'notAClass': isEmpty,
-        },
-      );
+      check({
+        for (final symbol in symbols)
+          symbol.name: resolved.supertypesOf(path, symbol),
+      }).deepEquals({
+        'Shown': {app('DarkPreview'), app('Preview'), object},
+        'Implementing': {app('Preview'), object},
+        'Themed': <Object>{},
+        'Mixing': {app('Themed'), object},
+        'Bounded': {object},
+        'Plain': <Object>{},
+        'notAClass': <Object>{},
+      });
     },
   );
 
@@ -369,13 +358,16 @@ class NoClause { external int a; }
 class Shown extends Struct { int a = 1; }
 ''', const []);
 
-      expect(
-        {
-          for (final symbol in symbols)
-            if (resolved.isStruct(path, symbol)) symbol.name,
-        },
-        {'Exported', 'Aliased', 'Overlay', 'Unresolved', 'PartlyResolved'},
-      );
+      check({
+        for (final symbol in symbols)
+          if (resolved.isStruct(path, symbol)) symbol.name,
+      }).deepEquals({
+        'Exported',
+        'Aliased',
+        'Overlay',
+        'Unresolved',
+        'PartlyResolved',
+      });
     },
   );
 }

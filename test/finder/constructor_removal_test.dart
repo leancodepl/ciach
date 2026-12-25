@@ -6,9 +6,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/dart_analyze.dart';
 import '../support/temp_package.dart';
 
@@ -32,10 +34,7 @@ void main() {
     removeDeclarations(unused, root);
 
     final analysis = await dartAnalyze(root);
-    expect(
-      '${analysis.stdout}\n${analysis.stderr}',
-      isNot(contains('error - ')),
-    );
+    check('${analysis.stdout}\n${analysis.stderr}').doesNotContain('error - ');
     return unused.where((finding) => finding.kind == .constructor).toList();
   }
 
@@ -60,7 +59,7 @@ void main() {
   ].join('\n');
 
   test('keeps the only constructor that sets a field without a value', () async {
-    expect(
+    check(
       keptByName(
         await remove(
           classesWith({
@@ -85,28 +84,27 @@ void main() {
           }),
         ),
       ),
-      {
-        'Parameter.new': true,
-        'InitializerList.new': true,
-        'Named.named': true,
-        'NoParameters._': true,
-        'KeywordNew.new': true,
-        'LastOfStatement.new': true,
-        'AfterMethod.new': true,
-        'Annotated.new': true,
-        'Final.new': true,
-        'AnnotatedFinal.new': true,
-        'Alias.new': true,
-        'Callback.new': true,
-        'Abstract.new': true,
-        'Generic.new': true,
-        'Inherited.new': true,
-      },
-    );
+    ).deepEquals({
+      'Parameter.new': true,
+      'InitializerList.new': true,
+      'Named.named': true,
+      'NoParameters._': true,
+      'KeywordNew.new': true,
+      'LastOfStatement.new': true,
+      'AfterMethod.new': true,
+      'Annotated.new': true,
+      'Final.new': true,
+      'AnnotatedFinal.new': true,
+      'Alias.new': true,
+      'Callback.new': true,
+      'Abstract.new': true,
+      'Generic.new': true,
+      'Inherited.new': true,
+    });
   });
 
   test('removes a constructor that no field needs', () async {
-    expect(
+    check(
       keptByName(
         await remove(
           classesWith({
@@ -123,25 +121,24 @@ void main() {
           }),
         ),
       ),
-      {
-        'Nullable.new': false,
-        'NullableAlias.new': false,
-        'NullableCallback.new': false,
-        'NullableGeneric.new': false,
-        'Untyped.new': false,
-        'Dynamic.new': false,
-        'Late.new': false,
-        'External.new': false,
-        'Initialized.new': false,
-        'AbstractField.new': false,
-      },
-    );
+    ).deepEquals({
+      'Nullable.new': false,
+      'NullableAlias.new': false,
+      'NullableCallback.new': false,
+      'NullableGeneric.new': false,
+      'Untyped.new': false,
+      'Dynamic.new': false,
+      'Late.new': false,
+      'External.new': false,
+      'Initialized.new': false,
+      'AbstractField.new': false,
+    });
   });
 
   test(
     'removes a constructor when another generative one stays, not when only a `factory` does',
     () async {
-      expect(
+      check(
         keptByName(
           await remove('''
 class Generative {
@@ -188,14 +185,13 @@ void main() {
 }
 '''),
         ),
-        {
-          'Generative.unused': false,
-          'Primary.unused': false,
-          'Factory._': true,
-          'FinalFactory._': true,
-          'KeywordFactory._': true,
-        },
-      );
+      ).deepEquals({
+        'Generative.unused': false,
+        'Primary.unused': false,
+        'Factory._': true,
+        'FinalFactory._': true,
+        'KeywordFactory._': true,
+      });
     },
   );
 
@@ -229,7 +225,7 @@ void main() {
 ''';
 
   test('removes a constructor together with the fields that it sets', () async {
-    expect(keptByName(await remove(partlyDead)), {
+    check(keptByName(await remove(partlyDead))).deepEquals({
       'AllDead.new': false,
       'PartlyDead.new': true,
       'Redirecting.zero': true,
@@ -239,18 +235,20 @@ void main() {
   test(
     'keeps a constructor whose fields only it uses when the scan is not transitive',
     () async {
-      expect(keptByName(await remove(partlyDead, transitive: false)), {
-        'AllDead.new': true,
-        'PartlyDead.new': true,
-        'Redirecting.zero': false,
-      });
+      check(keptByName(await remove(partlyDead, transitive: false))).deepEquals(
+        {
+          'AllDead.new': true,
+          'PartlyDead.new': true,
+          'Redirecting.zero': false,
+        },
+      );
     },
   );
 
   test(
     'removes a constructor and its field when only the override of a dead member reads the field',
     () async {
-      expect(
+      check(
         keptByName(
           await remove('''
 class Base {
@@ -274,13 +272,12 @@ void main() {
 }
 '''),
         ),
-        {'C.new': false},
-      );
+      ).deepEquals({'C.new': false});
     },
   );
 
   test('keeps what a kept constructor uses', () async {
-    expect(
+    check(
       keptByName(
         await remove('''
 enum Mode { a, b }
@@ -301,8 +298,7 @@ class C {
 void main() => print((null as C?)?.x);
 '''),
       ),
-      {'C.new': true, 'Part.new': true},
-    );
+    ).deepEquals({'C.new': true, 'Part.new': true});
   });
 
   test('the hint names the fields to change', () async {
@@ -328,10 +324,12 @@ void main() {
     String hint(String fields) =>
         'the class needs a constructor that sets $fields; give each such field '
         'an initializer or make it `late`, and `--remove` deletes this one';
-    expect(
-      {for (final finding in findings) finding.qualifiedName: finding.hint},
-      {'Several.new': hint('`x`, `y`'), 'NoParameters._': hint('`x`')},
-    );
+    check({
+      for (final finding in findings) finding.qualifiedName: finding.hint,
+    }).deepEquals({
+      'Several.new': hint('`x`, `y`'),
+      'NoParameters._': hint('`x`'),
+    });
   });
 }
 

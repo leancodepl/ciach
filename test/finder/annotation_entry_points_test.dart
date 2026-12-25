@@ -9,11 +9,12 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/project_config/project_config.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -37,7 +38,7 @@ void main() {
   test(
     'reports every declaration that an annotation of the project marks, by default',
     () async {
-      expect(await findUnused(), {
+      check(await findUnused()).deepEquals({
         'Story',
         'DarkStory',
         'DarkerStory',
@@ -61,19 +62,23 @@ void main() {
   test(
     'an `annotation` rule keeps the declarations whose annotation creates an object of the class or of a subtype of it',
     () async {
-      expect(
+      check(
         await findUnused(
           entryPoints: [.annotationFromConfig('Story', package: 'sample_pkg')],
         ),
-        {'deprecatedStory', 'notAStory', 'Gallery.new', 'Gallery.helper'},
-      );
+      ).deepEquals({
+        'deprecatedStory',
+        'notAStory',
+        'Gallery.new',
+        'Gallery.helper',
+      });
     },
   );
 
   test(
     'an `annotationNamed` rule without `matchesClass` keeps only the declarations annotated with the class by its own name',
     () async {
-      expect(
+      check(
         await findUnused(
           entryPoints: [
             .annotationNamed(
@@ -83,24 +88,23 @@ void main() {
             ),
           ],
         ),
-        {
-          'DarkStory',
-          'DarkerStory',
-          'StoryLike',
-          'darkStoryCard',
-          'darkerStoryCard',
-          'likeStoryCard',
-          'StoryAlias',
-          'aliasStoryCard',
-          // Used only by `constantStory`.
-          'story',
-          'constantStory',
-          'deprecatedStory',
-          'notAStory',
-          'Gallery.new',
-          'Gallery.helper',
-        },
-      );
+      ).deepEquals({
+        'DarkStory',
+        'DarkerStory',
+        'StoryLike',
+        'darkStoryCard',
+        'darkerStoryCard',
+        'likeStoryCard',
+        'StoryAlias',
+        'aliasStoryCard',
+        // Used only by `constantStory`.
+        'story',
+        'constantStory',
+        'deprecatedStory',
+        'notAStory',
+        'Gallery.new',
+        'Gallery.helper',
+      });
     },
   );
 
@@ -173,7 +177,7 @@ String notAPreview() => 'OK';
         ),
       ).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), {
+      check(result.unused.map((d) => d.qualifiedName)).unorderedEquals({
         // The `Preview` of other.dart, which only `otherPreview` uses.
         'Preview',
         'otherPreview',

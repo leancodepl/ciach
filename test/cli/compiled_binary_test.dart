@@ -3,9 +3,11 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/temp_dir.dart';
 
 /// In a compiled binary (`dart compile exe`, `dart install`) the resolved
@@ -25,7 +27,10 @@ void main() {
         'pub',
         'get',
       ], workingDirectory: fixturePath);
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      check(
+        result.exitCode,
+        because: '${result.stdout}\n${result.stderr}',
+      ).equals(0);
     }
 
     tmp = createTempDir();
@@ -37,7 +42,10 @@ void main() {
       '-o',
       binary,
     ]);
-    expect(compile.exitCode, 0, reason: '${compile.stdout}\n${compile.stderr}');
+    check(
+      compile.exitCode,
+      because: '${compile.stdout}\n${compile.stderr}',
+    ).equals(0);
   });
 
   Future<ProcessResult> run(Map<String, String> environment) => Process.run(
@@ -49,18 +57,22 @@ void main() {
 
   test('finds the SDK on PATH and analyzes', () async {
     final result = await run({'PATH': sdkBin});
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stdout, contains('UnusedClass'));
+    check(
+      result.exitCode,
+      because: '${result.stdout}\n${result.stderr}',
+    ).equals(0);
+    check(result.stdout).isA<String>().contains('UnusedClass');
   });
 
   test(
     'with no SDK on PATH, fails fast with a hint instead of hanging',
     () async {
       final result = await run({'PATH': tmp.path});
-      expect(result.exitCode, 2);
-      expect(result.stderr, contains('Could not find a Dart SDK'));
-      expect(result.stderr, contains('--dart'));
-      expect(result.stderr, isNot(contains('pending request')));
+      check(result.exitCode).equals(2);
+      check(result.stderr).isA<String>()
+        ..contains('Could not find a Dart SDK')
+        ..contains('--dart')
+        ..doesNotContain('pending request');
     },
   );
 }

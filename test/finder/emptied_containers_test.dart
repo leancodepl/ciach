@@ -3,8 +3,9 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -63,7 +64,7 @@ void main() {
   test('lists the containers --remove leaves empty', () async {
     final result = await Ciach(.new(rootPath: root.path)).run();
 
-    expect(result.unused.map((d) => d.qualifiedName), [
+    check(result.unused.map((d) => d.qualifiedName)).deepEquals([
       'Painter.paint',
       'Canvas.paint',
       'Parsing',
@@ -73,8 +74,8 @@ void main() {
     ]);
     // Canvas keeps erase, and Wrapped and Point keep the fields their headers
     // declare. Dead is removed whole, and so is Parsing, which nothing names.
-    expect(result.emptiedContainers, [
-      (filePath: 'lib/shapes.dart', name: 'Painter'),
-    ]);
+    check(
+      result.emptiedContainers,
+    ).deepEquals([(filePath: 'lib/shapes.dart', name: 'Painter')]);
   });
 }

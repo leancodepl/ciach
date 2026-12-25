@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/removal.dart';
 import '../support/temp_dir.dart';
 
@@ -28,10 +30,11 @@ void alsoKept() {}
     final result = applyRemoval(source, [
       decl(startLine: 3, startColumn: 0, endLine: 3, endColumn: 26, docLine: 2),
     ]);
-    expect(result, isNot(contains('danglingFunction')));
-    expect(result, isNot(contains('Never referenced')));
-    expect(result, contains('void kept() {}'));
-    expect(result, contains('void alsoKept() {}'));
+    check(result)
+      ..doesNotContain('danglingFunction')
+      ..doesNotContain('Never referenced')
+      ..contains('void kept() {}')
+      ..contains('void alsoKept() {}');
   });
 
   group('a field or variable', () {
@@ -63,7 +66,7 @@ class C {
           endColumn: 29,
         )),
       ]);
-      expect(result, '''
+      check(result).equals('''
 class C {
 
   void method() {}
@@ -81,12 +84,12 @@ class C {
           endColumn: 18,
         )),
       ]);
-      expect(result, 'int a = 1, c = 3;\n');
+      check(result).equals('int a = 1, c = 3;\n');
     });
 
     test('stays when it has no cut', () {
       const source = 'int a = 1, b = 2;\n';
-      expect(applyRemoval(source, [declarator(0, 4, null)]), source);
+      check(applyRemoval(source, [declarator(0, 4, null)])).equals(source);
     });
   });
 
@@ -127,10 +130,11 @@ class C {
         docColumn: 2,
       ),
     ]);
-    expect(result, isNot(contains('UnusedClass')));
-    expect(result, isNot(contains('orphanMethod')));
-    expect(result, contains('class Kept {}'));
-    expect(result, contains('class AlsoKept {}'));
+    check(result)
+      ..doesNotContain('UnusedClass')
+      ..doesNotContain('orphanMethod')
+      ..contains('class Kept {}')
+      ..contains('class AlsoKept {}');
     expectBalanced(result);
   });
 
@@ -172,7 +176,7 @@ class Pair {
         ),
       ],
     );
-    expect(applyRemoval(source, [right]), '''
+    check(applyRemoval(source, [right])).equals('''
 class Pair {
 }
 ''');
@@ -217,7 +221,7 @@ class Mixed implements Halved {
         ],
       );
       final result = applyRemoval(source, [member]);
-      expect(result, '''
+      check(result).equals('''
 abstract class Halved {
 }
 
@@ -230,7 +234,7 @@ class Mixed implements Halved {
 
   test('removing nothing leaves the file untouched', () {
     const source = 'void kept() {}\n';
-    expect(applyRemoval(source, const []), source);
+    check(applyRemoval(source, const [])).equals(source);
   });
 
   test(
@@ -276,9 +280,10 @@ class Kept {}
         ],
       );
       final result = applyRemoval(source, [widget]);
-      expect(result, isNot(contains('DeadWidget')));
-      expect(result, isNot(contains('_DeadWidgetState')));
-      expect(result, contains('class Kept {}'));
+      check(result)
+        ..doesNotContain('DeadWidget')
+        ..doesNotContain('_DeadWidgetState')
+        ..contains('class Kept {}');
       expectBalanced(result);
     },
   );
@@ -324,9 +329,10 @@ String describe(S s) => switch (s) {
       );
 
       final result = applyRemoval(source, [dead]);
-      expect(result, equals(source), reason: 'report-only: nothing removed');
-      expect(result, contains('class Dead extends S {}'));
-      expect(result, contains("Dead() => 'dead'"));
+      check(result, because: 'report-only: nothing removed').equals(source);
+      check(result)
+        ..contains('class Dead extends S {}')
+        ..contains("Dead() => 'dead'");
     },
   );
 
@@ -357,8 +363,8 @@ Status? statusHolder;
       );
 
       final result = applyRemoval(source, [blockedValue]);
-      expect(result, equals(source), reason: 'report-only: nothing removed');
-      expect(result, contains('only,'));
+      check(result, because: 'report-only: nothing removed').equals(source);
+      check(result).contains('only,');
     },
   );
 
@@ -391,8 +397,8 @@ Holder? holderRef;
       );
 
       final result = applyRemoval(source, [blockedCtor]);
-      expect(result, equals(source), reason: 'report-only: nothing removed');
-      expect(result, contains('const Holder(this.label);'));
+      check(result, because: 'report-only: nothing removed').equals(source);
+      check(result).contains('const Holder(this.label);');
     },
   );
 
@@ -419,10 +425,11 @@ int useKept() => Kept(1).x;
           docLine: 2,
         ),
       ]);
-      expect(result, isNot(contains('DeadPoint')));
-      expect(result, isNot(contains('Never referenced')));
-      expect(result, contains('class Kept(var int x);'));
-      expect(result, contains('int useKept() => Kept(1).x;'));
+      check(result)
+        ..doesNotContain('DeadPoint')
+        ..doesNotContain('Never referenced')
+        ..contains('class Kept(var int x);')
+        ..contains('int useKept() => Kept(1).x;');
       expectBalanced(result);
     },
   );
@@ -465,10 +472,11 @@ class Registry {
           docColumn: 2,
         ),
       ]);
-      expect(result, isNot(contains('deadNamed')));
-      expect(result, isNot(contains('deadRedirect')));
-      expect(result, contains('new() : tag = null;'));
-      expect(result, contains('final String? tag;'));
+      check(result)
+        ..doesNotContain('deadNamed')
+        ..doesNotContain('deadRedirect')
+        ..contains('new() : tag = null;')
+        ..contains('final String? tag;');
       expectBalanced(result);
     },
   );
@@ -489,21 +497,17 @@ class Registry {
       range: (startLine: 0, startColumn: 0, endLine: 0, endColumn: 11),
     );
 
-    expect(
-      () => removeDeclarations([
-        decl(startLine: 0, startColumn: 0, endLine: 0, endColumn: 11),
-        unreadable,
-      ], tempDir.path),
-      throwsA(
-        isA<RemovalException>()
-            .having((e) => e.filePath, 'filePath', 'other.dart')
-            .having((e) => e.changedFiles, 'changedFiles', ['lib.dart']),
-      ),
-    );
-    expect(
+    check(
+        () => removeDeclarations([
+          decl(startLine: 0, startColumn: 0, endLine: 0, endColumn: 11),
+          unreadable,
+        ], tempDir.path),
+      ).throws<RemovalException>()
+      ..has('filePath', (e) => e.filePath).equals('other.dart')
+      ..has('changedFiles', (e) => e.changedFiles).deepEquals(['lib.dart']);
+    check(
       File(p.join(tempDir.path, 'lib.dart')).readAsStringSync(),
-      'void b() {}\n',
-    );
+    ).equals('void b() {}\n');
   });
 
   test('removes the comment at the end of a removed declaration', () {
@@ -520,14 +524,12 @@ class C {
       decl(startLine: 2, startColumn: 2, endLine: 2, endColumn: 14),
       decl(startLine: 4, startColumn: 2, endLine: 4, endColumn: 14),
     ]);
-    expect(
-      result,
-      startsWith('''
+    check(result)
+      ..startsWith('''
 class C {
   void kept() {}
-'''),
-    );
-    expect(result, contains('int c() => 2; // About both.'));
+''')
+      ..contains('int c() => 2; // About both.');
   });
 
   test('keeps a tool directive at the end of a removed declaration', () {
@@ -541,7 +543,7 @@ class C {
     final result = applyRemoval(source, [
       decl(startLine: 1, startColumn: 2, endLine: 1, endColumn: 14),
     ]);
-    expect(result, contains('// coverage:ignore-start\n  void kept() {}'));
+    check(result).contains('// coverage:ignore-start\n  void kept() {}');
   });
 
   group('a comment above removed code', () {
@@ -579,14 +581,16 @@ void c() {}
           docLine: 4,
         ),
       ]);
-      expect(File(p.join(tempDir.path, 'lib.dart')).readAsStringSync(), '''
+      check(File(p.join(tempDir.path, 'lib.dart')).readAsStringSync()).equals(
+        '''
 
 // About b,
 // on two lines.
 
 void c() {}
-''');
-      expect(lines, [2]);
+''',
+      );
+      check(lines).deepEquals([2]);
     });
 
     test('is not listed with a blank line after it', () {
@@ -597,12 +601,11 @@ void a() {}
 
 void b() {}
 ''';
-      expect(
+      check(
         leftCommentLines(source, [
           decl(startLine: 2, startColumn: 0, endLine: 2, endColumn: 11),
         ]),
-        isEmpty,
-      );
+      ).isEmpty;
     });
 
     test('is not listed when it is a tool directive or goes too', () {
@@ -618,7 +621,7 @@ class C {
 
 void b() {}
 ''';
-      expect(
+      check(
         leftCommentLines(source, [
           decl(startLine: 2, startColumn: 0, endLine: 2, endColumn: 11),
           decl(
@@ -636,8 +639,7 @@ void b() {}
             kind: .method,
           ),
         ]),
-        isEmpty,
-      );
+      ).isEmpty;
     });
 
     test('goes when it applies to the next line, and the rest is listed', () {
@@ -654,13 +656,15 @@ void _b() {}
       final lines = leftCommentLines(source, [
         decl(startLine: 7, startColumn: 0, endLine: 7, endColumn: 12),
       ]);
-      expect(File(p.join(tempDir.path, 'lib.dart')).readAsStringSync(), '''
+      check(File(p.join(tempDir.path, 'lib.dart')).readAsStringSync()).equals(
+        '''
 void a() {}
 
 // About b.
 //ciach:ignore-end
-''');
-      expect(lines, [3]);
+''',
+      );
+      check(lines).deepEquals([3]);
     });
 
     test('is listed by its line once imports of deleted files go', () {
@@ -679,13 +683,15 @@ void b() {}
         tempDir.path,
         emptyFiles: ['gone.dart'],
       );
-      expect(File(p.join(tempDir.path, 'lib.dart')).readAsStringSync(), '''
+      check(File(p.join(tempDir.path, 'lib.dart')).readAsStringSync()).equals(
+        '''
 
 void a() {}
 
 // About b.
-''');
-      expect(result.leftComments, [(filePath: 'lib.dart', line: 4)]);
+''',
+      );
+      check(result.leftComments).deepEquals([(filePath: 'lib.dart', line: 4)]);
     });
 
     test('is not listed when its file is deleted', () {
@@ -695,13 +701,12 @@ import 'dart:math';
 // About a.
 int a() => max(1, 2);
 ''';
-      expect(
+      check(
         leftCommentLines(source, [
           decl(startLine: 3, startColumn: 0, endLine: 3, endColumn: 20),
         ]),
-        isEmpty,
-      );
-      expect(File(p.join(tempDir.path, 'lib.dart')).existsSync(), isFalse);
+      ).isEmpty;
+      check(File(p.join(tempDir.path, 'lib.dart')).existsSync()).isFalse;
     });
   });
 }

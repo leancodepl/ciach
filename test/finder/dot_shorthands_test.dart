@@ -7,8 +7,9 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/model/finder_result.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -107,14 +108,14 @@ void main() {
         };
         // Compared as a set so a failure lists exactly which shorthand context
         // went unseen.
-        expect(reported.intersection(shorthandReached), isEmpty);
+        check(reported.intersection(shorthandReached)).isEmpty;
       },
     );
 
     test(
       'the shorthand fixture reports exactly its dead controls — the detection is real, not a blanket exemption',
       () async {
-        expect(await runShorthands(), {
+        check(await runShorthands()).deepEquals({
           // Same shapes as the shorthand-reached declarations above, but no
           // shorthand (and no other reference) reaches them.
           'Weight.deadWeight',

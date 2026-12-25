@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/removal.dart';
 import '../support/temp_dir.dart';
 
@@ -33,10 +35,11 @@ enum Direction {
           isEnumValue: true,
         ),
       ]);
-      expect(result, isNot(contains('south')));
-      expect(result, contains('north,'));
-      expect(result, contains('east,'));
-      expect(result, isNot(contains(',,')));
+      check(result)
+        ..doesNotContain('south')
+        ..contains('north,')
+        ..contains('east,')
+        ..doesNotContain(',,');
     });
 
     test('removes the last value when there is no trailing comma', () {
@@ -55,9 +58,10 @@ enum Direction {
           isEnumValue: true,
         ),
       ]);
-      expect(result, isNot(contains('south')));
-      expect(result, contains('north'));
-      expect(result, isNot(contains('north,,')));
+      check(result)
+        ..doesNotContain('south')
+        ..contains('north')
+        ..doesNotContain('north,,');
       expectBalanced(result);
     });
 
@@ -77,21 +81,23 @@ enum Direction {
 
       test('removes a middle value without corrupting the declaration', () {
         final result = applyRemoval(source, [valueNamed('medium')]);
-        expect(result, isNot(contains('medium')));
-        expect(result, contains('enum Size {'));
-        expect(result, contains('small'));
-        expect(result, contains('large'));
-        expect(result, isNot(contains(',,')));
+        check(result)
+          ..doesNotContain('medium')
+          ..contains('enum Size {')
+          ..contains('small')
+          ..contains('large')
+          ..doesNotContain(',,');
         expectBalanced(result);
       });
 
       test('removes the last value without corrupting the declaration', () {
         final result = applyRemoval(source, [valueNamed('large')]);
-        expect(result, isNot(contains('large')));
-        expect(result, contains('enum Size {'));
-        expect(result, contains('small'));
-        expect(result, contains('medium'));
-        expect(result, isNot(contains(',,')));
+        check(result)
+          ..doesNotContain('large')
+          ..contains('enum Size {')
+          ..contains('small')
+          ..contains('medium')
+          ..doesNotContain(',,');
         expectBalanced(result);
       });
     });
@@ -112,50 +118,54 @@ enum Direction {
 
       test('removes two non-adjacent middle values', () {
         final result = applyRemoval(source, [valueNamed('b'), valueNamed('d')]);
-        expect(result, contains('enum E {'));
-        expect(result, contains('a'));
-        expect(result, contains('c'));
-        expect(result, isNot(contains('b')));
-        expect(result, isNot(contains('d')));
-        expect(result, isNot(contains(',,')));
-        expect(result.trim(), 'enum E { a, c }');
+        check(result)
+          ..contains('enum E {')
+          ..contains('a')
+          ..contains('c')
+          ..doesNotContain('b')
+          ..doesNotContain('d')
+          ..doesNotContain(',,');
+        check(result.trim()).equals('enum E { a, c }');
         expectBalanced(result);
       });
 
       test('removes two adjacent middle values', () {
         final result = applyRemoval(source, [valueNamed('b'), valueNamed('c')]);
-        expect(result, contains('enum E {'));
-        expect(result, contains('a'));
-        expect(result, contains('d'));
-        expect(result, isNot(contains('b')));
-        expect(result, isNot(contains('c')));
-        expect(result, isNot(contains(',,')));
-        expect(result.trim(), 'enum E { a, d }');
+        check(result)
+          ..contains('enum E {')
+          ..contains('a')
+          ..contains('d')
+          ..doesNotContain('b')
+          ..doesNotContain('c')
+          ..doesNotContain(',,');
+        check(result.trim()).equals('enum E { a, d }');
         expectBalanced(result);
       });
 
       test('removes a trailing run, leaving no dangling separator comma', () {
         // Regression: removing the last values used to leave a dangling `,`.
         final result = applyRemoval(source, [valueNamed('c'), valueNamed('d')]);
-        expect(result, contains('enum E {'));
-        expect(result, contains('a'));
-        expect(result, contains('b'));
-        expect(result, isNot(contains('c')));
-        expect(result, isNot(contains('d')));
-        expect(result, isNot(contains(',,')));
-        expect(result.trim(), 'enum E { a, b }');
+        check(result)
+          ..contains('enum E {')
+          ..contains('a')
+          ..contains('b')
+          ..doesNotContain('c')
+          ..doesNotContain('d')
+          ..doesNotContain(',,');
+        check(result.trim()).equals('enum E { a, b }');
         expectBalanced(result);
       });
 
       test('removes a leading run, keeping the surviving values', () {
         final result = applyRemoval(source, [valueNamed('a'), valueNamed('b')]);
-        expect(result, contains('enum E {'));
-        expect(result, contains('c'));
-        expect(result, contains('d'));
-        expect(result, isNot(contains('a')));
-        expect(result, isNot(contains('b')));
-        expect(result, isNot(contains(',,')));
-        expect(result.trim(), 'enum E { c, d }');
+        check(result)
+          ..contains('enum E {')
+          ..contains('c')
+          ..contains('d')
+          ..doesNotContain('a')
+          ..doesNotContain('b')
+          ..doesNotContain(',,');
+        check(result.trim()).equals('enum E { c, d }');
         expectBalanced(result);
       });
     });
@@ -185,12 +195,13 @@ enum Accuracy { best, high, medium }
         'removing one value keeps the doc comment, header and kept values',
         () {
           final result = applyRemoval(source, [valueNamed('high')]);
-          expect(result, contains('/// Doc comment on the enum type.'));
-          expect(result, contains('enum Accuracy {'));
-          expect(result, contains('best'));
-          expect(result, contains('medium'));
-          expect(result, isNot(contains('high')));
-          expect(result, isNot(contains(',,')));
+          check(result)
+            ..contains('/// Doc comment on the enum type.')
+            ..contains('enum Accuracy {')
+            ..contains('best')
+            ..contains('medium')
+            ..doesNotContain('high')
+            ..doesNotContain(',,');
           expectBalanced(result);
         },
       );
@@ -200,11 +211,12 @@ enum Accuracy { best, high, medium }
           valueNamed('high'),
           valueNamed('medium'),
         ]);
-        expect(result, contains('/// Doc comment on the enum type.'));
-        expect(result, contains('enum Accuracy { best }'));
-        expect(result, isNot(contains('high')));
-        expect(result, isNot(contains('medium')));
-        expect(result, isNot(contains(',,')));
+        check(result)
+          ..contains('/// Doc comment on the enum type.')
+          ..contains('enum Accuracy { best }')
+          ..doesNotContain('high')
+          ..doesNotContain('medium')
+          ..doesNotContain(',,');
         expectBalanced(result);
       });
     });
@@ -236,12 +248,13 @@ enum Level { low, mid, top }
           valueNamed('mid'),
           valueNamed('top'),
         ]);
-        expect(result, contains('// Ordered from least to most precise.'));
-        expect(result, contains('@immutable'));
-        expect(result, contains('enum Level { low }'));
-        expect(result, isNot(contains('mid')));
-        expect(result, isNot(contains('top')));
-        expect(result, isNot(contains(',,')));
+        check(result)
+          ..contains('// Ordered from least to most precise.')
+          ..contains('@immutable')
+          ..contains('enum Level { low }')
+          ..doesNotContain('mid')
+          ..doesNotContain('top')
+          ..doesNotContain(',,');
         expectBalanced(result);
       });
     });
@@ -282,11 +295,12 @@ enum Direction {
           valueNamed('south'),
           valueNamed('east'),
         ]);
-        expect(result, isNot(contains('north')));
-        expect(result, isNot(contains('south')));
-        expect(result, isNot(contains('east')));
-        expect(result, isNot(contains(',')));
-        expect(result.trim(), 'enum Direction {\n}');
+        check(result)
+          ..doesNotContain('north')
+          ..doesNotContain('south')
+          ..doesNotContain('east')
+          ..doesNotContain(',');
+        check(result.trim()).equals('enum Direction {\n}');
         expectBalanced(result);
       });
 
@@ -308,10 +322,11 @@ enum Direction {
           valueNamed('b'),
           valueNamed('c'),
         ]);
-        expect(result, isNot(contains(',')));
-        expect(result, isNot(contains(',,')));
+        check(result)
+          ..doesNotContain(',')
+          ..doesNotContain(',,');
         // Clean span math: header and braces survive, body is emptied.
-        expect(result.trim(), 'enum Empty {  }');
+        check(result.trim()).equals('enum Empty {  }');
         expectBalanced(result);
       });
     });
@@ -341,13 +356,14 @@ enum E {
             isEnumValue: true,
           ),
         ]);
-        expect(result, isNot(contains('  b')));
+        check(result).doesNotContain('  b');
         // The surviving last value now carries the list-terminating `;`.
-        expect(result, contains('  a;'));
-        expect(result, contains('const E();'));
-        expect(result, contains('int get v => 0;'));
-        expect(result, isNot(contains(',,')));
-        expect(result, isNot(contains(', ;')));
+        check(result)
+          ..contains('  a;')
+          ..contains('const E();')
+          ..contains('int get v => 0;')
+          ..doesNotContain(',,')
+          ..doesNotContain(', ;');
         expectBalanced(result);
       });
 
@@ -363,8 +379,8 @@ enum E {
             isEnumValue: true,
           ),
         ]);
-        expect(result.trim(), 'enum E { a; final int x = 0; }');
-        expect(result, isNot(contains(',,')));
+        check(result.trim()).equals('enum E { a; final int x = 0; }');
+        check(result).doesNotContain(',,');
         expectBalanced(result);
       });
 
@@ -388,12 +404,14 @@ enum E {
             isEnumValue: true,
           ),
         ]);
-        expect(result, isNot(contains('  b')));
-        expect(result, contains('  a,'));
+        check(result)
+          ..doesNotContain('  b')
+          ..contains('  a,');
         // `c` remains the last value and keeps terminating the list with `;`.
-        expect(result, contains('  c;'));
-        expect(result, contains('int get v => 0;'));
-        expect(result, isNot(contains(',,')));
+        check(result)
+          ..contains('  c;')
+          ..contains('int get v => 0;')
+          ..doesNotContain(',,');
         expectBalanced(result);
       });
     });

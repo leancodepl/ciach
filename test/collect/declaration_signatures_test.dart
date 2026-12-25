@@ -9,12 +9,13 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/collect/declaration_signatures.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -66,17 +67,14 @@ class Box<T> {
     '`of` joins the outline text of a function and gives the inferred type of a variable without one',
     () async {
       final signatures = DeclarationSignatures(client);
-      expect(
-        {
-          for (final name in ['typed', 'inferred', 'typedVariable'])
-            name: await signatures.of(path, declaration(name).element),
-        },
-        {
-          'typed': '(String s) int',
-          'inferred': 'List<int> inferred',
-          'typedVariable': 'int',
-        },
-      );
+      check({
+        for (final name in ['typed', 'inferred', 'typedVariable'])
+          name: await signatures.of(path, declaration(name).element),
+      }).deepEquals({
+        'typed': '(String s) int',
+        'inferred': 'List<int> inferred',
+        'typedVariable': 'int',
+      });
     },
   );
 
@@ -84,65 +82,59 @@ class Box<T> {
     '`letsCallerReceiveAnyType` holds for `dynamic`, a bare `Function`, a type parameter, a member of a generic class and an untyped function or parameter',
     () async {
       final signatures = DeclarationSignatures(client);
-      expect(
-        {
-          for (final name in [
-            'typed',
-            'untyped',
-            'callBack',
-            'dynamicReturn',
-            'closure',
-            'typedClosure',
-            'generic',
-            'dynamicVariable',
-            'typedVariable',
-            'size',
-          ])
-            name: await signatures.letsCallerReceiveAnyType(
-              path,
-              declaration(name),
-              ownerOf(name),
-              await signatures.of(path, declaration(name).element),
-            ),
-        },
-        {
-          'typed': false,
-          'untyped': true,
-          'callBack': true,
-          'dynamicReturn': true,
-          'closure': true,
-          'typedClosure': false,
-          'generic': true,
-          'dynamicVariable': true,
-          'typedVariable': false,
-          'size': true,
-        },
-      );
+      check({
+        for (final name in [
+          'typed',
+          'untyped',
+          'callBack',
+          'dynamicReturn',
+          'closure',
+          'typedClosure',
+          'generic',
+          'dynamicVariable',
+          'typedVariable',
+          'size',
+        ])
+          name: await signatures.letsCallerReceiveAnyType(
+            path,
+            declaration(name),
+            ownerOf(name),
+            await signatures.of(path, declaration(name).element),
+          ),
+      }).deepEquals({
+        'typed': false,
+        'untyped': true,
+        'callBack': true,
+        'dynamicReturn': true,
+        'closure': true,
+        'typedClosure': false,
+        'generic': true,
+        'dynamicVariable': true,
+        'typedVariable': false,
+        'size': true,
+      });
     },
   );
 
   test('`isNullable` reads the type that the server resolves', () async {
     final signatures = DeclarationSignatures(client);
-    expect(
-      {
-        for (final name in [
-          'inferred',
-          'dynamicVariable',
-          'typedVariable',
-          'aliasVariable',
-          'callbackVariable',
-          'callbackToNullable',
-        ])
-          name: await signatures.isNullable(path, declaration(name).element),
-      },
-      {
-        'inferred': false,
-        'dynamicVariable': true,
-        'typedVariable': false,
-        'aliasVariable': true,
-        'callbackVariable': true,
-        'callbackToNullable': false,
-      },
-    );
+    check({
+      for (final name in [
+        'inferred',
+        'dynamicVariable',
+        'typedVariable',
+        'aliasVariable',
+        'callbackVariable',
+        'callbackToNullable',
+      ])
+        name: await signatures.isNullable(path, declaration(name).element),
+    }).deepEquals({
+      'inferred': false,
+      'dynamicVariable': true,
+      'typedVariable': false,
+      'aliasVariable': true,
+      'callbackVariable': true,
+      'callbackToNullable': false,
+    });
   });
 }

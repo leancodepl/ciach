@@ -1,10 +1,11 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -32,13 +33,13 @@ void main() {
       write('pubspec.yaml', 'name: app\n');
       write('.dart_tool/package_config.json', packageConfig({'app': '.'}));
 
-      expect(unresolved(['lib/a.dart', 'test/a_test.dart']), isEmpty);
+      check(unresolved(['lib/a.dart', 'test/a_test.dart'])).isEmpty;
     });
 
     test('a package without its own package config is unresolved', () {
       write('pubspec.yaml', 'name: app\n');
 
-      expect(unresolved(['lib/a.dart', 'test/a_test.dart']), ['.']);
+      check(unresolved(['lib/a.dart', 'test/a_test.dart'])).deepEquals(['.']);
     });
 
     test('a nested package needs its own package config', () {
@@ -52,14 +53,13 @@ void main() {
       );
       write('packages/ds/pubspec.yaml', 'name: ds\n');
 
-      expect(
+      check(
         unresolved([
           'lib/a.dart',
           'packages/ds/lib/ds.dart',
           'packages/ds/test/helpers.dart',
         ]),
-        ['packages/ds'],
-      );
+      ).deepEquals(['packages/ds']);
     });
 
     test('a workspace member listed in the workspace config is resolved', () {
@@ -70,14 +70,16 @@ void main() {
       );
       write('packages/ds/pubspec.yaml', 'name: ds\nresolution: workspace\n');
 
-      expect(unresolved(['packages/ds/lib/ds.dart']), isEmpty);
+      check(unresolved(['packages/ds/lib/ds.dart'])).isEmpty;
     });
 
     test('a workspace member is unresolved if the workspace has no config', () {
       write('pubspec.yaml', 'name: root\nworkspace: [packages/ds]\n');
       write('packages/ds/pubspec.yaml', 'name: ds\nresolution: workspace\n');
 
-      expect(unresolved(['packages/ds/lib/ds.dart']), ['packages/ds']);
+      check(
+        unresolved(['packages/ds/lib/ds.dart']),
+      ).deepEquals(['packages/ds']);
     });
 
     test('a workspace member the workspace config omits is unresolved', () {
@@ -85,18 +87,20 @@ void main() {
       write('.dart_tool/package_config.json', packageConfig({'root': '.'}));
       write('packages/ds/pubspec.yaml', 'name: ds\nresolution: workspace\n');
 
-      expect(unresolved(['packages/ds/lib/ds.dart']), ['packages/ds']);
+      check(
+        unresolved(['packages/ds/lib/ds.dart']),
+      ).deepEquals(['packages/ds']);
     });
 
     test('ignores a file outside any package', () {
-      expect(unresolved(['tool/script.dart']), isEmpty);
+      check(unresolved(['tool/script.dart'])).isEmpty;
     });
 
     test('ignores a package whose pubspec is above the scanned root', () {
       write('pubspec.yaml', 'name: outer\n');
       final scripts = abs('scripts');
 
-      expect(unresolvedPackages([p.join(scripts, 'a.dart')], scripts), isEmpty);
+      check(unresolvedPackages([p.join(scripts, 'a.dart')], scripts)).isEmpty;
     });
   });
 
@@ -110,15 +114,10 @@ void main() {
     });
 
     test('throws before analysis when a scanned package is unresolved', () {
-      expect(
+      check(
         Ciach(.new(rootPath: root.path)).run(),
-        throwsA(
-          isA<UnresolvedPackagesException>().having(
-            (e) => e.packages,
-            'packages',
-            ['packages/ds'],
-          ),
-        ),
+      ).throws<UnresolvedPackagesException>(
+        .it()..has('packages', (e) => e.packages).deepEquals(['packages/ds']),
       );
     });
 
@@ -130,15 +129,10 @@ void main() {
       write('.github/tool/pubspec.yaml', 'name: tool\n');
       write('.github/tool/bin/tool.dart', 'void main() {}\n');
 
-      expect(
+      check(
         Ciach(.new(rootPath: root.path)).run(),
-        throwsA(
-          isA<UnresolvedPackagesException>().having(
-            (e) => e.packages,
-            'packages',
-            ['.github/tool'],
-          ),
-        ),
+      ).throws<UnresolvedPackagesException>(
+        .it()..has('packages', (e) => e.packages).deepEquals(['.github/tool']),
       );
     });
 
@@ -146,22 +140,26 @@ void main() {
       write('.github/tool/pubspec.yaml', 'name: tool\n');
       write('.github/tool/bin/tool.dart', 'void main() {}\n');
 
-      expect(
+      check(
         Ciach(.new(rootPath: root.path, includeGlobs: ['lib/**'])).run(),
-        completion(
-          isA<FinderResult>().having((r) => r.filesScanned, 'filesScanned', 1),
-        ),
+      ).completes(
+        .it()
+          ..isA<FinderResult>()
+              .has('filesScanned', (r) => r.filesScanned)
+              .equals(1),
       );
     });
 
     test('runs when the unresolved package is excluded', () {
-      expect(
+      check(
         Ciach(
           .new(rootPath: root.path, excludeGlobs: ['packages/ds/**']),
         ).run(),
-        completion(
-          isA<FinderResult>().having((r) => r.filesScanned, 'filesScanned', 1),
-        ),
+      ).completes(
+        .it()
+          ..isA<FinderResult>()
+              .has('filesScanned', (r) => r.filesScanned)
+              .equals(1),
       );
     });
   });

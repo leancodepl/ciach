@@ -4,14 +4,16 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/copy_tree.dart';
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
@@ -90,21 +92,23 @@ void main() => usedByApp();
 
     // `app` calls it, nothing in `core` does, and `app` is outside the
     // analyzed root.
-    expect(namesOf(result), {'usedByApp', 'deadEverywhere'});
+    check(namesOf(result)).deepEquals({'usedByApp', 'deadEverywhere'});
   });
 
   test('an analysis root above the package counts its references', () async {
     final result = await run(analysisRoot: repo.path);
 
-    expect(namesOf(result), {'deadEverywhere'});
+    check(namesOf(result)).deepEquals({'deadEverywhere'});
   });
 
   test('widening does not scan the sibling package', () async {
     final result = await run(analysisRoot: repo.path);
 
     // Only `core` is scanned, so paths stay relative to it.
-    expect(result.filesScanned, 1);
-    expect(result.unused.map((d) => d.filePath), everyElement('lib/core.dart'));
+    check(result.filesScanned).equals(1);
+    check(
+      result.unused.map((d) => d.filePath),
+    ).every(.it()..equals('lib/core.dart'));
   });
 
   test(
@@ -120,7 +124,7 @@ void deadInScript() {}
 
       final result = await run();
 
-      expect(namesOf(result), {'deadEverywhere'});
+      check(namesOf(result)).deepEquals({'deadEverywhere'});
     },
   );
 
@@ -156,7 +160,7 @@ void main() => greet();
     test('its uses do not count', () async {
       final result = await run(analysisRoot: repo.path);
 
-      expect(namesOf(result), {'deadEverywhere', 'name'});
+      check(namesOf(result)).deepEquals({'deadEverywhere', 'name'});
     });
 
     test('a scan of the worktree counts its own uses', () async {
@@ -165,14 +169,14 @@ void main() => greet();
         .new(rootPath: p.join(root, 'pkgs', 'core'), analysisRootPath: root),
       ).run();
 
-      expect(namesOf(result), {'deadEverywhere'});
+      check(namesOf(result)).deepEquals({'deadEverywhere'});
     });
   });
 
   test('the analysis root may be the package itself', () async {
     final result = await run(analysisRoot: corePath);
 
-    expect(namesOf(result), {'usedByApp', 'deadEverywhere'});
+    check(namesOf(result)).deepEquals({'usedByApp', 'deadEverywhere'});
   });
 
   test('FinderOptions makes both paths absolute and normalized', () {
@@ -181,8 +185,12 @@ void main() => greet();
       analysisRootPath: 'pkgs/core/..',
     );
 
-    expect(options.rootPath, p.join(Directory.current.path, 'pkgs', 'core'));
-    expect(options.analysisRootPath, p.join(Directory.current.path, 'pkgs'));
+    check(
+      options.rootPath,
+    ).equals(p.join(Directory.current.path, 'pkgs', 'core'));
+    check(
+      options.analysisRootPath,
+    ).equals(p.join(Directory.current.path, 'pkgs'));
   });
 
   test('an analysis root beside the scanned one is rejected', () {
@@ -192,7 +200,7 @@ void main() => greet();
     );
 
     // Rejected before the analysis server starts, so this costs nothing.
-    expect(Ciach(options).run(), throwsArgumentError);
+    check(Ciach(options).run()).throws<ArgumentError>();
   });
 
   test(
@@ -203,11 +211,8 @@ void main() => greet();
         () => run(analysisRoot: repo.path),
       );
 
-      expect(
-        scan,
-        throwsA(
-          isA<FileSystemException>().having((e) => e.path, 'path', repo.path),
-        ),
+      check(scan).throws<FileSystemException>(
+        .it()..has('path', (e) => e.path).equals(repo.path),
       );
     },
   );
@@ -219,10 +224,11 @@ void main() => greet();
     removeDeclarations(result.unused, corePath);
 
     final core = File(p.join(corePath, 'lib', 'core.dart')).readAsStringSync();
-    expect(core, contains('usedByApp'));
-    expect(core, isNot(contains('deadEverywhere')));
+    check(core)
+      ..contains('usedByApp')
+      ..doesNotContain('deadEverywhere');
     // The sibling package is analyzed, never edited.
-    expect(File(appFile).readAsStringSync(), before);
+    check(File(appFile).readAsStringSync()).equals(before);
   });
 
   test(
@@ -243,13 +249,16 @@ void main() => greet();
         analysisRootPath: repo.path,
       );
 
-      expect(removal.keptFiles.single.filePath, 'lib/exported.dart');
-      expect(removal.keptFiles.single.namedIn, ['pkgs/app/lib/barrel.dart']);
-      expect(File(p.join(corePath, 'lib', 'exported.dart')).existsSync(), true);
-      expect(removal.deletedFiles.map((d) => d.filePath), [
-        'lib/own.dart',
-        'lib/barrel.dart',
-      ]);
+      check(removal.keptFiles.single.filePath).equals('lib/exported.dart');
+      check(
+        removal.keptFiles.single.namedIn,
+      ).deepEquals(['pkgs/app/lib/barrel.dart']);
+      check(
+        File(p.join(corePath, 'lib', 'exported.dart')).existsSync(),
+      ).equals(true);
+      check(
+        removal.deletedFiles.map((d) => d.filePath),
+      ).deepEquals(['lib/own.dart', 'lib/barrel.dart']);
     },
   );
 
@@ -268,8 +277,8 @@ void deadA() {}
       analysisRootPath: repo.path,
     );
 
-    expect(removal.keptFiles.map((k) => k.filePath), ['lib/a.dart']);
-    expect(removal.deletedFiles.single.filePath, 'lib/b.dart');
+    check(removal.keptFiles.map((k) => k.filePath)).deepEquals(['lib/a.dart']);
+    check(removal.deletedFiles.single.filePath).equals('lib/b.dart');
   });
 
   test('--remove edits a package in a directory named build', () {
@@ -286,10 +295,9 @@ void f() {}
       emptyFiles: const ['lib/dead.dart'],
     );
 
-    expect(
+    check(
       File(p.join(repo.path, 'build/lib/barrel.dart')).readAsStringSync(),
-      'void f() {}\n',
-    );
+    ).equals('void f() {}\n');
   });
 
   group('a pub workspace', () {
@@ -335,13 +343,10 @@ void main() => print(A());
 
         final result = await runCore();
 
-        expect(namesOf(result), {'Dead'});
-        expect(result.filesScanned, 1);
-        expect(
-          lines,
-          contains(
-            'Analyzing within $workspace: references outside the scanned package count.',
-          ),
+        check(namesOf(result)).deepEquals({'Dead'});
+        check(result.filesScanned).equals(1);
+        check(lines).contains(
+          'Analyzing within $workspace: references outside the scanned package count.',
         );
       },
     );
@@ -351,7 +356,7 @@ void main() => print(A());
       () async {
         final result = await runCore(analysisRoot: p.join(workspace, 'core'));
 
-        expect(namesOf(result), {'A', 'Dead'});
+        check(namesOf(result)).deepEquals({'A', 'Dead'});
       },
     );
 
@@ -368,12 +373,9 @@ dependencies:
 
         await runCore();
 
-        expect(
-          lines,
-          contains(
-            'Not counting uses in ${p.relative(p.join(repo.path, 'outside'))}, which depend on this package by `path:`: '
-            '`--analysis-root ${p.relative(repo.path)}` counts them, `--analysis-root ${p.relative(workspace)}` silences this.',
-          ),
+        check(lines).contains(
+          'Not counting uses in ${p.relative(p.join(repo.path, 'outside'))}, which depend on this package by `path:`: '
+          '`--analysis-root ${p.relative(repo.path)}` counts them, `--analysis-root ${p.relative(workspace)}` silences this.',
         );
       },
     );
@@ -391,10 +393,10 @@ dependencies:
         for (final analysisRoot in [null, workspace]) {
           final result = await runCore(analysisRoot: analysisRoot);
 
-          expect(problemsOf(result), [
-            (summary: usesNotCounted, path: '../app/bin/m.dart'),
-          ]);
-          expect(namesOf(result), {'A', 'Dead'});
+          check(
+            problemsOf(result),
+          ).deepEquals([(summary: usesNotCounted, path: '../app/bin/m.dart')]);
+          check(namesOf(result)).deepEquals({'A', 'Dead'});
         }
       },
     );
@@ -406,9 +408,9 @@ dependencies:
 
       final result = await runCore();
 
-      expect(problemsOf(result), [
-        (summary: usesNotCounted, path: 'lib/b.dart'),
-      ]);
+      check(
+        problemsOf(result),
+      ).deepEquals([(summary: usesNotCounted, path: 'lib/b.dart')]);
     });
 
     test(
@@ -416,7 +418,9 @@ dependencies:
       () async {
         final result = await withUnlistable(workspace, runCore);
 
-        expect(problemsOf(result), [(summary: usesNotCounted, path: '..')]);
+        check(
+          problemsOf(result),
+        ).deepEquals([(summary: usesNotCounted, path: '..')]);
       },
     );
 
@@ -430,10 +434,12 @@ dependencies:
 
         final removal = removeDeclarations(result.unused, core);
 
-        expect(namesOf(result), {'Dead', 'Gone'});
-        expect(removal.keptFiles.single.filePath, 'lib/gone.dart');
-        expect(removal.keptFiles.single.namedIn, ['app/lib/barrel.dart']);
-        expect(removal.deletedFiles, isEmpty);
+        check(namesOf(result)).deepEquals({'Dead', 'Gone'});
+        check(removal.keptFiles.single.filePath).equals('lib/gone.dart');
+        check(
+          removal.keptFiles.single.namedIn,
+        ).deepEquals(['app/lib/barrel.dart']);
+        check(removal.deletedFiles).isEmpty;
 
         final narrow = removeDeclarations(
           const [],
@@ -442,7 +448,7 @@ dependencies:
           emptyFiles: const ['lib/gone.dart'],
         );
 
-        expect(narrow.deletedFiles.single.filePath, 'lib/gone.dart');
+        check(narrow.deletedFiles.single.filePath).equals('lib/gone.dart');
       },
     );
   });

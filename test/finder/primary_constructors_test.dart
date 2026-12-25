@@ -7,10 +7,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/model/finder_result.dart';
-import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -25,7 +26,7 @@ void main() {
 
     test("reports exactly the fixture's dead declarations", () async {
       final result = await runPrimary();
-      expect(result.unused.map((d) => d.qualifiedName).toSet(), {
+      check(result.unused.map((d) => d.qualifiedName).toSet()).deepEquals({
         'Suit.spades',
         'DeadPoint',
         'Registry.deadNamed',
@@ -45,9 +46,12 @@ void main() {
 
     test("a primary constructor's body part is never a finding of its own", () {
       // The server reports `this : assert(…);` as a constructor named `this`.
-      return expectLater(
+      return check(
         runPrimary().then((r) => r.unused.map((d) => d.qualifiedName)),
-        completion(isNot(contains(anyOf('Delta.this', 'Delta.new')))),
+      ).completes(
+        .it()
+          ..doesNotContain('Delta.this')
+          ..doesNotContain('Delta.new'),
       );
     });
 
@@ -62,10 +66,10 @@ void main() {
           'Ranged.high',
         ]) {
           final decl = findByQualified(result, qualified);
-          expect(decl, isNotNull, reason: 'nothing ever reads $qualified');
-          expect(decl!.kind, SymbolKind.field);
-          expect(decl.removalBlocked, isTrue);
-          expect(decl.hint, contains('declaring parameter'));
+          check(decl, because: 'nothing ever reads $qualified').isNotNull();
+          check(decl!.kind).equals(.field);
+          check(decl.removalBlocked).isTrue;
+          check(decl.hint).isNotNull().contains('declaring parameter');
         }
       },
     );
@@ -73,11 +77,11 @@ void main() {
     test('a dead class takes its header declarations with it', () async {
       final result = await runPrimary();
       final decl = findByQualified(result, 'DeadPoint');
-      expect(decl, isNotNull);
-      expect(decl!.kind, SymbolKind.class$);
-      expect(decl.removalBlocked, isFalse);
+      check(decl).isNotNull();
+      check(decl!.kind).equals(.class$);
+      check(decl.removalBlocked).isFalse;
       for (final qualified in const ['DeadPoint.x', 'DeadPoint.y']) {
-        expect(findByQualified(result, qualified), isNull);
+        check(findByQualified(result, qualified)).isNull;
       }
     });
 
@@ -89,13 +93,12 @@ void main() {
         'Registry.deadRedirect',
       ]) {
         final decl = findByQualified(result, qualified);
-        expect(decl, isNotNull, reason: '$qualified is never invoked');
-        expect(decl!.kind, SymbolKind.constructor);
-        expect(
+        check(decl, because: '$qualified is never invoked').isNotNull();
+        check(decl!.kind).equals(.constructor);
+        check(
           decl.removalBlocked,
-          isFalse,
-          reason: '$qualified is a body member',
-        );
+          because: '$qualified is a body member',
+        ).isFalse;
       }
     });
 
@@ -108,13 +111,13 @@ void main() {
         kinds: const {.constructor},
       );
       final decl = findByQualified(result, 'DeadPoint.new');
-      expect(decl, isNotNull, reason: '`DeadPoint` is never constructed');
-      expect(decl!.removalBlocked, isTrue);
-      expect(decl.hint, contains('primary constructor'));
-      expect(findByQualified(result, 'Point.new'), isNull);
+      check(decl, because: '`DeadPoint` is never constructed').isNotNull();
+      check(decl!.removalBlocked).isTrue;
+      check(decl.hint).isNotNull().contains('primary constructor');
+      check(findByQualified(result, 'Point.new')).isNull;
       // A query at the header resolves to the class, so `Secret._` inherits the
       // references of a class that is still used as a type.
-      expect(findByQualified(result, 'Secret._'), isNull);
+      check(findByQualified(result, 'Secret._')).isNull;
     });
   });
 }

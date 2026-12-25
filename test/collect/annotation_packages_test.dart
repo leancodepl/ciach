@@ -9,10 +9,11 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/collect/annotation_packages.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -59,25 +60,22 @@ import 'local.dart' as local;
 
       await packages.resolve(client, path, 'lib/uses.dart', tokens);
 
-      expect(
-        {
-          for (final (line, _) in source.split('\n').indexed)
-            line: packages
-                .packagesOf(path, tokens.where((token) => token.line == line))
-                .values,
-        },
-        {
-          0: isEmpty,
-          1: isEmpty,
-          2: isEmpty,
-          3: isEmpty,
-          4: ['dart:core'],
-          5: ['dart:js_interop'],
-          6: ['app'],
-          7: isEmpty,
-          8: isEmpty,
-        },
-      );
+      check({
+        for (final (line, _) in source.split('\n').indexed)
+          line: packages
+              .packagesOf(path, tokens.where((token) => token.line == line))
+              .values,
+      }).deepEquals({
+        0: <String>[],
+        1: <String>[],
+        2: <String>[],
+        3: <String>[],
+        4: ['dart:core'],
+        5: ['dart:js_interop'],
+        6: ['app'],
+        7: <String>[],
+        8: <String>[],
+      });
     },
   );
 }

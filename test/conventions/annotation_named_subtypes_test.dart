@@ -4,12 +4,13 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/declarations.dart';
-import '../support/format_exception.dart';
 
 /// The rules that select a declaration by the class of the object that an
 /// annotation on it creates.
@@ -45,14 +46,13 @@ void main() {
         reason: 'shown',
       );
 
-      expect(matchesCard(rule, [annotationClass('Story')]), isTrue);
-      expect(
+      check(matchesCard(rule, [annotationClass('Story')])).isTrue;
+      check(
         matchesCard(rule, [
           annotationClass('DarkStory', supertypes: ['Story']),
         ]),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         rule.matches(
           declarationAt(
             'lib/a.dart',
@@ -61,14 +61,12 @@ void main() {
             annotationClasses: [annotationClass('Story')],
           ),
         ),
-        isTrue,
-      );
-      expect(matchesCard(rule, [annotationClass('Deprecated')]), isFalse);
+      ).isTrue;
+      check(matchesCard(rule, [annotationClass('Deprecated')])).isFalse;
       // A declaration named like the class is not annotated with it.
-      expect(
+      check(
         rule.matches(declarationAt('lib/a.dart', symbol('Story'), null)),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('a package counts only the class from that package', () {
@@ -79,22 +77,19 @@ void main() {
         reason: 'shown',
       );
 
-      expect(matchesCard(rule, [annotationClass('Story')]), isTrue);
-      expect(
+      check(matchesCard(rule, [annotationClass('Story')])).isTrue;
+      check(
         matchesCard(rule, [
           annotationClass('DarkStory', supertypes: ['Story']),
         ]),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         matchesCard(rule, [annotationClass('Story', package: 'app')]),
-        isFalse,
-      );
+      ).isFalse;
       // A class that no package declares, as in the SDK.
-      expect(
+      check(
         matchesCard(rule, [annotationClass('Story', package: null)]),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('a glob limits the rule to the files that it matches', () {
@@ -107,7 +102,7 @@ void main() {
       );
       final story = [annotationClass('Story')];
 
-      expect(
+      check(
         rule.matches(
           declarationAt(
             'lib/stories/card.dart',
@@ -116,9 +111,8 @@ void main() {
             annotationClasses: story,
           ),
         ),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         rule.matches(
           declarationAt(
             'lib/card.dart',
@@ -127,8 +121,7 @@ void main() {
             annotationClasses: story,
           ),
         ),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('limited to a package, it keeps what it selects', () {
@@ -139,14 +132,15 @@ void main() {
         reason: 'shown',
       ).within('app');
 
-      expect(rule, isA<AnnotationNamedEntryPoint>());
+      check(rule).isA<AnnotationNamedEntryPoint>();
       rule as AnnotationNamedEntryPoint;
-      expect(
-        (rule.annotation, rule.matchesClass, rule.reason),
-        ('Story', true, 'shown'),
-      );
-      expect(rule.packages, {'stories'});
-      expect(rule.files, ['app/**']);
+      check((
+        rule.annotation,
+        rule.matchesClass,
+        rule.reason,
+      )).equals(('Story', true, 'shown'));
+      check(rule.packages).deepEquals({'stories'});
+      check(rule.files).deepEquals(['app/**']);
     });
 
     test('asks the server for the classes, and for no package by hover', () {
@@ -157,13 +151,11 @@ void main() {
         reason: 'shown',
       );
 
-      expect(rule.lookups, {ServerLookup.annotationClasses});
+      check(rule.lookups).deepEquals({ServerLookup.annotationClasses});
       // Only the built-in rules ask for a hover.
-      expect(EntryPoints([rule]).annotationNamesIn('lib/a.dart'), {
-        'JSExport',
-        'pragma',
-        'reflectiveTest',
-      });
+      check(
+        EntryPoints([rule]).annotationNamesIn('lib/a.dart'),
+      ).deepEquals({'JSExport', 'pragma', 'reflectiveTest'});
     });
 
     test(
@@ -175,12 +167,11 @@ void main() {
           reason: 'shown',
         );
 
-        expect(
+        check(
           matchesCard(rule, [
             annotationClass('DarkStory', supertypes: ['Story']),
           ]),
-          isFalse,
-        );
+        ).isFalse;
       },
     );
 
@@ -195,7 +186,7 @@ void main() {
           reason: 'shown',
         );
 
-        expect(
+        check(
           [
             annotationClass('Story', argument: 'shown'),
             annotationClass(
@@ -206,20 +197,19 @@ void main() {
             annotationClass('Story', argument: 'hidden'),
             annotationClass('Story'),
           ].map((it) => matchesCard(rule, [it])),
-          [true, true, false, false],
-        );
+        ).deepEquals([true, true, false, false]);
       },
     );
 
     test('prints as the annotation, its package and its files', () {
-      expect(
+      check(
         '${EntryPoint.annotationNamed('Story', packages: {'stories', 'dart:core'}, matchesClass: true, reason: 'shown', files: ['lib/**'])}',
+      ).equals(
         'declarations annotated with `@Story` from `package:stories` or `dart:core` or a subtype of it in lib/**',
       );
-      expect(
+      check(
         '${EntryPoint.annotationNamed('Story', packages: {'stories'}, reason: 'shown')}',
-        'declarations annotated with `@Story` from `package:stories`',
-      );
+      ).equals('declarations annotated with `@Story` from `package:stories`');
     });
   });
 
@@ -227,14 +217,13 @@ void main() {
     test('matches a declaration annotated with the class or a subtype', () {
       final rule = EntryPoint.annotationFromConfig('Story', package: 'stories');
 
-      expect(matchesCard(rule, [annotationClass('Story')]), isTrue);
-      expect(
+      check(matchesCard(rule, [annotationClass('Story')])).isTrue;
+      check(
         matchesCard(rule, [
           annotationClass('DarkStory', supertypes: ['Story']),
         ]),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         rule.matches(
           declarationAt(
             'lib/a.dart',
@@ -243,35 +232,30 @@ void main() {
             annotationClasses: [annotationClass('Story')],
           ),
         ),
-        isTrue,
-      );
-      expect(matchesCard(rule, [annotationClass('Deprecated')]), isFalse);
+      ).isTrue;
+      check(matchesCard(rule, [annotationClass('Deprecated')])).isFalse;
       // A declaration named like the class is not annotated with it.
-      expect(
+      check(
         rule.matches(declarationAt('lib/a.dart', symbol('Story'), null)),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('a package counts only the class from that package', () {
       final rule = EntryPoint.annotationFromConfig('Story', package: 'stories');
 
-      expect(matchesCard(rule, [annotationClass('Story')]), isTrue);
-      expect(
+      check(matchesCard(rule, [annotationClass('Story')])).isTrue;
+      check(
         matchesCard(rule, [
           annotationClass('DarkStory', supertypes: ['Story']),
         ]),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         matchesCard(rule, [annotationClass('Story', package: 'app')]),
-        isFalse,
-      );
+      ).isFalse;
       // A class that no package declares, as in the SDK.
-      expect(
+      check(
         matchesCard(rule, [annotationClass('Story', package: null)]),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('a glob limits the rule to the files that it matches', () {
@@ -282,7 +266,7 @@ void main() {
       );
       final story = [annotationClass('Story')];
 
-      expect(
+      check(
         rule.matches(
           declarationAt(
             'lib/stories/card.dart',
@@ -291,9 +275,8 @@ void main() {
             annotationClasses: story,
           ),
         ),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         rule.matches(
           declarationAt(
             'lib/card.dart',
@@ -302,8 +285,7 @@ void main() {
             annotationClasses: story,
           ),
         ),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('limited to a package, it keeps what it selects', () {
@@ -312,44 +294,43 @@ void main() {
         package: 'stories',
       ).within('app');
 
-      expect(rule, isA<AnnotationNamedEntryPoint>());
+      check(rule).isA<AnnotationNamedEntryPoint>();
       rule as AnnotationNamedEntryPoint;
-      expect((rule.annotation, rule.matchesClass), ('Story', true));
-      expect(rule.packages, {'stories'});
-      expect(rule.files, ['app/**']);
+      check((rule.annotation, rule.matchesClass)).equals(('Story', true));
+      check(rule.packages).deepEquals({'stories'});
+      check(rule.files).deepEquals(['app/**']);
     });
 
     test('prints as the annotation, what counts and its files', () {
-      expect(
+      check(
         '${EntryPoint.annotationFromConfig('Story', package: 'stories', files: ['lib/**'])}',
+      ).equals(
         'declarations annotated with `@Story` from `package:stories` or a subtype of it in lib/**',
       );
     });
 
     test('rejects an `@` before the class name, with a hint', () {
-      expect(
-        () => EntryPoint.annotationFromConfig('@Story', package: 'stories'),
-        throwsA(formatExceptionWith(contains('without `@`, such as `Story`'))),
-      );
+      check(() => EntryPoint.annotationFromConfig('@Story', package: 'stories'))
+          .throws<FormatException>()
+          .message
+          .contains('without `@`, such as `Story`');
     });
 
     test('rejects an annotation that is not a class name', () {
       for (final annotation in ['', 'a-b', 'Story.dark', 'Story()']) {
-        expect(
+        check(
           () => EntryPoint.annotationFromConfig(annotation, package: 'stories'),
-          throwsA(formatExceptionWith(contains('not a class name'))),
-          reason: "for '$annotation'",
-        );
+          because: "for '$annotation'",
+        ).throws<FormatException>().message.contains('not a class name');
       }
     });
 
     test('rejects a package that is not a package name', () {
       for (final package in ['', 'package:stories', 'Stories', 'a-b']) {
-        expect(
+        check(
           () => EntryPoint.annotationFromConfig('Story', package: package),
-          throwsA(formatExceptionWith(contains('not a package name'))),
-          reason: "for '$package'",
-        );
+          because: "for '$package'",
+        ).throws<FormatException>().message.contains('not a package name');
       }
     });
   });

@@ -1,9 +1,10 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -34,9 +35,11 @@ void main() {
       final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
       // The `.g.dart` and banner-marked files are excluded from candidates…
-      expect(rel(result.candidates), {'lib/model.dart'});
+      check(rel(result.candidates)).deepEquals({'lib/model.dart'});
       // …but still returned for warming.
-      expect(rel(result.warmOnly), {'lib/model.g.dart', 'lib/mapper.dart'});
+      check(
+        rel(result.warmOnly),
+      ).deepEquals({'lib/model.g.dart', 'lib/mapper.dart'});
     },
   );
 
@@ -50,7 +53,7 @@ void main() {
     final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
     for (final files in [result.candidates, result.warmOnly, result.ignored]) {
-      expect(files, files.sorted());
+      check(files).deepEquals(files.sorted());
     }
   });
 
@@ -65,7 +68,7 @@ void main() {
       .new(rootPath: tempDir.path, includeGlobs: const ['lib/**']),
     );
 
-    expect(rel(result.candidates), {'lib/model.dart'});
+    check(rel(result.candidates)).deepEquals({'lib/model.dart'});
   });
 
   test('a file marked ciach:ignore-file is opened but not scanned', () {
@@ -83,9 +86,9 @@ class Excluded {}
       .new(rootPath: tempDir.path, excludeGlobs: const ['lib/excluded.dart']),
     );
 
-    expect(rel(result.candidates), {'lib/model.dart'});
-    expect(rel(result.warmOnly), {'lib/catalog.dart'});
-    expect(rel(result.ignored), {'lib/catalog.dart'});
+    check(rel(result.candidates)).deepEquals({'lib/model.dart'});
+    check(rel(result.warmOnly)).deepEquals({'lib/catalog.dart'});
+    check(rel(result.ignored)).deepEquals({'lib/catalog.dart'});
   });
 
   test(
@@ -99,9 +102,9 @@ class Excluded {}
         .new(rootPath: tempDir.path, includeGlobs: const ['lib/model.dart']),
       );
 
-      expect(rel(result.candidates), {'lib/model.dart'});
+      check(rel(result.candidates)).deepEquals({'lib/model.dart'});
       // Warmed even though it doesn't match the include glob.
-      expect(rel(result.warmOnly), {'lib/model.g.dart'});
+      check(rel(result.warmOnly)).deepEquals({'lib/model.g.dart'});
     },
   );
 
@@ -115,8 +118,10 @@ class Excluded {}
         .new(rootPath: tempDir.path, includeGenerated: true),
       );
 
-      expect(rel(result.candidates), {'lib/model.dart', 'lib/model.g.dart'});
-      expect(result.warmOnly, isEmpty);
+      check(
+        rel(result.candidates),
+      ).deepEquals({'lib/model.dart', 'lib/model.g.dart'});
+      check(result.warmOnly).isEmpty;
     },
   );
 
@@ -130,8 +135,8 @@ class DefaultFirebaseOptions {}
 
     final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
-    expect(rel(result.candidates), {'lib/model.dart'});
-    expect(rel(result.warmOnly), {'lib/firebase_options_prod.dart'});
+    check(rel(result.candidates)).deepEquals({'lib/model.dart'});
+    check(rel(result.warmOnly)).deepEquals({'lib/firebase_options_prod.dart'});
   });
 
   test(
@@ -149,23 +154,20 @@ class DefaultFirebaseOptions {}
           additionalGeneratedGlobs: const ['lib/l10n/**'],
         ),
       );
-      expect(rel(result.candidates), {
-        'lib/model.dart',
-        'lib/src/status_l10n.dart',
-      });
-      expect(rel(result.warmOnly), {
-        'lib/l10n/l10n.dart',
-        'lib/l10n/l10n_pl.dart',
-      });
+      check(
+        rel(result.candidates),
+      ).deepEquals({'lib/model.dart', 'lib/src/status_l10n.dart'});
+      check(
+        rel(result.warmOnly),
+      ).deepEquals({'lib/l10n/l10n.dart', 'lib/l10n/l10n_pl.dart'});
 
       final excluded = discoverDartFilesSplit(
         .new(rootPath: tempDir.path, excludeGlobs: const ['lib/l10n/**']),
       );
-      expect(rel(excluded.candidates), {
-        'lib/model.dart',
-        'lib/src/status_l10n.dart',
-      });
-      expect(excluded.warmOnly, isEmpty);
+      check(
+        rel(excluded.candidates),
+      ).deepEquals({'lib/model.dart', 'lib/src/status_l10n.dart'});
+      check(excluded.warmOnly).isEmpty;
 
       // --generated scans them like any other file.
       final scanned = discoverDartFilesSplit(
@@ -175,8 +177,8 @@ class DefaultFirebaseOptions {}
           additionalGeneratedGlobs: const ['lib/l10n/**'],
         ),
       );
-      expect(scanned.candidates, hasLength(4));
-      expect(scanned.warmOnly, isEmpty);
+      check(scanned.candidates).length.equals(4);
+      check(scanned.warmOnly).isEmpty;
     },
   );
 
@@ -187,8 +189,8 @@ class DefaultFirebaseOptions {}
 
     final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
-    expect(rel(result.candidates), {'lib/model.dart'});
-    expect(result.warmOnly, isEmpty);
+    check(rel(result.candidates)).deepEquals({'lib/model.dart'});
+    check(result.warmOnly).isEmpty;
   });
 
   test('files in `.widget_preview` are neither scanned nor opened', () {
@@ -197,8 +199,8 @@ class DefaultFirebaseOptions {}
 
     final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
-    expect(rel(result.candidates), {'lib/button.dart'});
-    expect(result.warmOnly, isEmpty);
+    check(rel(result.candidates)).deepEquals({'lib/button.dart'});
+    check(result.warmOnly).isEmpty;
   });
 
   group('in a directory whose name starts with a dot', () {
@@ -214,9 +216,9 @@ class DefaultFirebaseOptions {}
     test('a file is opened but not scanned, and a worktree is skipped', () {
       final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
-      expect(rel(result.candidates), {'lib/a.dart'});
-      expect(rel(result.warmOnly), {'.github/scripts/check.dart'});
-      expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
+      check(rel(result.candidates)).deepEquals({'lib/a.dart'});
+      check(rel(result.warmOnly)).deepEquals({'.github/scripts/check.dart'});
+      check(rel(result.inDotDirs)).deepEquals({'.github/scripts/check.dart'});
     });
 
     test('a generated file is opened when an include glob names it', () {
@@ -226,7 +228,7 @@ class DefaultFirebaseOptions {}
         .new(rootPath: tempDir.path, includeGlobs: ['.github/**']),
       );
 
-      expect(rel(result.inDotDirs), {'.github/scripts/check.g.dart'});
+      check(rel(result.inDotDirs)).deepEquals({'.github/scripts/check.g.dart'});
     });
 
     test('a submodule is opened', () {
@@ -238,10 +240,7 @@ class DefaultFirebaseOptions {}
 
       final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
 
-      expect(
-        rel(result.inDotDirs),
-        contains('.github/worktrees/sub/tool.dart'),
-      );
+      check(rel(result.inDotDirs)).contains('.github/worktrees/sub/tool.dart');
     });
 
     for (final pattern in [
@@ -254,8 +253,8 @@ class DefaultFirebaseOptions {}
           .new(rootPath: tempDir.path, includeGlobs: [pattern]),
         );
 
-        expect(rel(result.candidates), contains('.github/scripts/check.dart'));
-        expect(result.inDotDirs, isEmpty);
+        check(rel(result.candidates)).contains('.github/scripts/check.dart');
+        check(result.inDotDirs).isEmpty;
       });
     }
 
@@ -265,7 +264,7 @@ class DefaultFirebaseOptions {}
           .new(rootPath: tempDir.path, includeGlobs: [pattern]),
         );
 
-        expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
+        check(rel(result.inDotDirs)).deepEquals({'.github/scripts/check.dart'});
       });
     }
 
@@ -274,7 +273,7 @@ class DefaultFirebaseOptions {}
         .new(rootPath: tempDir.path, excludeGlobs: ['.github/**']),
       );
 
-      expect(result.warmOnly, isEmpty);
+      check(result.warmOnly).isEmpty;
     });
 
     test('a worktree is scanned when it is the root', () {
@@ -282,7 +281,7 @@ class DefaultFirebaseOptions {}
         .new(rootPath: p.join(tempDir.path, worktree)),
       );
 
-      expect(rel(result.candidates), {'$worktree/lib/a.dart'});
+      check(rel(result.candidates)).deepEquals({'$worktree/lib/a.dart'});
     });
   });
 
@@ -317,11 +316,10 @@ class DefaultFirebaseOptions {}
 ''',
         '// Code generated by tool. DO NOT EDIT.\n',
       ]) {
-        expect(
+        check(
           isGeneratedBanner('${banner}class A {}\n'),
-          isTrue,
-          reason: banner,
-        );
+          because: banner,
+        ).isTrue;
       }
     });
 
@@ -333,7 +331,7 @@ class DefaultFirebaseOptions {}
         "const s = 'Generated code. Do not modify.';\n",
         '// Generated files go to lib/gen.\nclass A {}\n',
       ]) {
-        expect(isGeneratedBanner(source), isFalse, reason: source);
+        check(isGeneratedBanner(source), because: source).isFalse;
       }
     });
   });

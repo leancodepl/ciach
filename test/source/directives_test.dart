@@ -1,9 +1,10 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -15,19 +16,18 @@ void main() {
 
   group('isDirectiveOnly', () {
     test('holds for nothing, whitespace and comments', () {
-      expect(isDirectiveOnly(''), isTrue);
-      expect(isDirectiveOnly(' \n\t\r\n'), isTrue);
-      expect(
+      check(isDirectiveOnly('')).isTrue;
+      check(isDirectiveOnly(' \n\t\r\n')).isTrue;
+      check(
         isDirectiveOnly('''
 // a
 /* b /* nested */ c */
 /// d'''),
-        isTrue,
-      );
+      ).isTrue;
     });
 
     test('holds for library, import and part-of directives', () {
-      expect(
+      check(
         isDirectiveOnly('''
 // Copyright.
 library;
@@ -36,38 +36,37 @@ import 'dart:async' show Future;
 import r'raw.dart' as raw;
 import "a.dart" if (dart.library.io) "b.dart";
 '''),
-        isTrue,
-      );
-      expect(isDirectiveOnly('library my.lib;'), isTrue);
-      expect(isDirectiveOnly("part of 'owner.dart';"), isTrue);
-      expect(isDirectiveOnly('part of my.lib;'), isTrue);
-      expect(isDirectiveOnly("library;import 'a.dart';"), isTrue);
+      ).isTrue;
+      check(isDirectiveOnly('library my.lib;')).isTrue;
+      check(isDirectiveOnly("part of 'owner.dart';")).isTrue;
+      check(isDirectiveOnly('part of my.lib;')).isTrue;
+      check(isDirectiveOnly("library;import 'a.dart';")).isTrue;
     });
 
     test(
       'reads past comments and semicolons in strings inside a directive',
       () {
-        expect(isDirectiveOnly("import 'a.dart' // why\n  show A;"), isTrue);
-        expect(isDirectiveOnly("import 'a;b.dart';"), isTrue);
+        check(isDirectiveOnly("import 'a.dart' // why\n  show A;")).isTrue;
+        check(isDirectiveOnly("import 'a;b.dart';")).isTrue;
       },
     );
 
     test('fails on anything else', () {
-      expect(isDirectiveOnly('void f() {}'), isFalse);
-      expect(isDirectiveOnly("import 'a.dart';\nconst x = 1;"), isFalse);
-      expect(isDirectiveOnly("export 'a.dart';"), isFalse);
-      expect(isDirectiveOnly("part 'a_part.dart';"), isFalse);
-      expect(isDirectiveOnly('libraryX;'), isFalse);
-      expect(isDirectiveOnly("import 'a.dart'"), isFalse);
-      expect(isDirectiveOnly('import;'), isFalse);
-      expect(isDirectiveOnly('import'), isFalse);
+      check(isDirectiveOnly('void f() {}')).isFalse;
+      check(isDirectiveOnly("import 'a.dart';\nconst x = 1;")).isFalse;
+      check(isDirectiveOnly("export 'a.dart';")).isFalse;
+      check(isDirectiveOnly("part 'a_part.dart';")).isFalse;
+      check(isDirectiveOnly('libraryX;')).isFalse;
+      check(isDirectiveOnly("import 'a.dart'")).isFalse;
+      check(isDirectiveOnly('import;')).isFalse;
+      check(isDirectiveOnly('import')).isFalse;
     });
   });
 
   test(
     '`Directive.importsIn` returns the imports that are not commented out',
     () {
-      expect(
+      check(
         Directive.importsIn('''
 import 'a.dart';
 // import 'b.dart';
@@ -75,8 +74,7 @@ export 'c.dart';
 part 'd.dart';
 import "e.dart" as e;
 ''').map((import) => import.uris.single.namedGroup('uri')),
-        ['a.dart', 'e.dart'],
-      );
+      ).deepEquals(['a.dart', 'e.dart']);
     },
   );
 
@@ -98,9 +96,9 @@ import "e.dart" as e;
       "import /* b */ 'a.dart' /* ; */ show A;": ['a.dart'],
     };
 
-    expect({
+    check({
       for (final content in expected.keys) content: urisIn(content),
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test('`Directive.allIn` leaves out the text of strings', () {
@@ -151,9 +149,9 @@ export 'b.dart';
       ],
     };
 
-    expect({
+    check({
       for (final content in expected.keys) content: urisIn(content),
-    }, expected);
+    }).deepEquals(expected);
   });
 
   group('libraryOf and filesOfLibrary', () {
@@ -175,11 +173,12 @@ export 'b.dart';
       });
       final packages = PackageResolver();
 
-      expect(
-        {for (final path in paths.values) path: libraryOf(path, packages)},
-        {for (final path in paths.values) path: paths['lib.dart']},
-      );
-      expect(filesOfLibrary(paths['lib.dart']!, packages), {...paths.values});
+      check({
+        for (final path in paths.values) path: libraryOf(path, packages),
+      }).deepEquals({for (final path in paths.values) path: paths['lib.dart']});
+      check(
+        filesOfLibrary(paths['lib.dart']!, packages),
+      ).deepEquals({...paths.values});
     });
 
     test(
@@ -190,7 +189,9 @@ export 'b.dart';
           'a.dart': "part of 'lib.dart';",
         });
 
-        expect(filesOfLibrary(paths['lib.dart']!, .new()), {...paths.values});
+        check(
+          filesOfLibrary(paths['lib.dart']!, .new()),
+        ).deepEquals({...paths.values});
       },
     );
 
@@ -204,13 +205,13 @@ part of 'lib.dart';
       });
       final path = paths['generator.dart']!;
 
-      expect(libraryOf(path, .new()), path);
+      check(libraryOf(path, .new())).equals(path);
     });
 
     test('a part that names its library by name has no known library', () {
       final paths = write({'a.dart': 'part of my.lib;'});
 
-      expect(libraryOf(paths['a.dart']!, .new()), isNull);
+      check(libraryOf(paths['a.dart']!, .new())).isNull;
     });
 
     test('`part of` directives that form a cycle have no library', () {
@@ -219,7 +220,7 @@ part of 'lib.dart';
         'b.dart': "part of 'a.dart';",
       });
 
-      expect(libraryOf(paths['a.dart']!, .new()), isNull);
+      check(libraryOf(paths['a.dart']!, .new())).isNull;
     });
   });
 }

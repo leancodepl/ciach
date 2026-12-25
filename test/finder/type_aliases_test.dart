@@ -9,10 +9,12 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/copy_tree.dart';
 import '../support/dart_analyze.dart';
 import '../support/temp_dir.dart';
@@ -36,26 +38,25 @@ void main() {
     () async {
       final result = await run(fixturePath);
 
-      expect(
-        [for (final d in result.unused) (d.qualifiedName, d.kind.label)],
-        [
-          ('OnlyAliased', 'class'),
-          ('DeadAlias', 'typedef'),
-          ('DeadCallback', 'typedef'),
-          ('DeadCompare', 'typedef'),
-          ('DeadPair', 'typedef'),
-          ('_DeadPrivate', 'typedef'),
-          ('Trait', 'mixin'),
-          ('DeadMixed', 'class'),
-        ],
-      );
+      check([
+        for (final d in result.unused) (d.qualifiedName, d.kind.label),
+      ]).deepEquals([
+        ('OnlyAliased', 'class'),
+        ('DeadAlias', 'typedef'),
+        ('DeadCallback', 'typedef'),
+        ('DeadCompare', 'typedef'),
+        ('DeadPair', 'typedef'),
+        ('_DeadPrivate', 'typedef'),
+        ('Trait', 'mixin'),
+        ('DeadMixed', 'class'),
+      ]);
     },
   );
 
   test('`--kinds=typedef` reports only the type aliases', () async {
     final result = await run(fixturePath, kinds: {.object});
 
-    expect(result.unused.map((d) => d.qualifiedName), [
+    check(result.unused.map((d) => d.qualifiedName)).deepEquals([
       'DeadAlias',
       'DeadCallback',
       'DeadCompare',
@@ -72,13 +73,12 @@ void main() {
 
       removeDeclarations((await run(copy.path)).unused, copy.path);
 
-      expect(
+      check(
         File(p.join(copy.path, fixture.first)).readAsStringSync(),
-        isNot(contains('Dead')),
-      );
+      ).doesNotContain('Dead');
       final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
-      expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
-      expect((await run(copy.path)).unused, isEmpty);
+      check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
+      check((await run(copy.path)).unused).isEmpty;
     },
   );
 }

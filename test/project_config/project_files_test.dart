@@ -6,10 +6,11 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -32,12 +33,16 @@ void main() {
 
     final tree = scanPackageTree(p.join(root.path, 'app'));
 
-    expect(tree.dartFiles, {p.join(root.path, 'app', 'lib', 'app.dart')});
-    expect(tree.libDirs, isEmpty);
+    check(
+      tree.dartFiles,
+    ).deepEquals({p.join(root.path, 'app', 'lib', 'app.dart')});
+    check(tree.libDirs).isEmpty;
   });
 
   test('`escapeGlob` escapes each glob metacharacter with a backslash', () {
-    expect(escapeGlob(r'a*b?[c]{d,e}\f.dart'), r'a\*b\?\[c\]\{d\,e\}\\f.dart');
+    check(
+      escapeGlob(r'a*b?[c]{d,e}\f.dart'),
+    ).equals(r'a\*b\?\[c\]\{d\,e\}\\f.dart');
   });
 
   test(
@@ -56,27 +61,24 @@ void main() {
       final tree = scanPackageTree(root.path);
       final dirs = packageDirs(root.path, tree);
 
-      expect(dirs, [
+      check(dirs).deepEquals([
         '',
         'packages/empty',
         'packages/plugin',
         'packages/plugin/example',
       ]);
-      expect(
-        {
-          for (final MapEntry(key: dir, value: files) in dartFilesByPackage(
-            root.path,
-            dirs,
-            tree,
-          ).entries)
-            dir: {for (final file in files) p.relative(file, from: root.path)},
-        },
-        {
-          '': {'lib/app.dart', 'packages/plugin-tools/bin/tool.dart'},
-          'packages/plugin': {'packages/plugin/lib/plugin.dart'},
-          'packages/plugin/example': {'packages/plugin/example/lib/main.dart'},
-        },
-      );
+      check({
+        for (final MapEntry(key: dir, value: files) in dartFilesByPackage(
+          root.path,
+          dirs,
+          tree,
+        ).entries)
+          dir: {for (final file in files) p.relative(file, from: root.path)},
+      }).deepEquals({
+        '': {'lib/app.dart', 'packages/plugin-tools/bin/tool.dart'},
+        'packages/plugin': {'packages/plugin/lib/plugin.dart'},
+        'packages/plugin/example': {'packages/plugin/example/lib/main.dart'},
+      });
     },
   );
 }

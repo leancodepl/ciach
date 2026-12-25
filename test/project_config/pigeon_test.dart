@@ -6,9 +6,10 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/project_config/pigeon.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -60,18 +61,18 @@ const uri = 'package:pigeon/pigeon.dart';
         write('lib/other.dart', "import 'package:pigeon/other.dart';"),
       ];
 
-      expect(rules(files), [
+      check(rules(files)).deepEquals([
         'declarations that Pigeon reads in pigeons/events.dart or pigeons/messages.dart',
       ]);
     },
   );
 
   test('a package without a Pigeon input file has no rule', () {
-    expect(rules([write('lib/app.dart', 'class App {}')]), isEmpty);
+    check(rules([write('lib/app.dart', 'class App {}')])).isEmpty;
   });
 
   test('a package that does not depend on `pigeon` has no rule', () {
-    expect(
+    check(
       rules(
         [
           write(
@@ -81,7 +82,6 @@ const uri = 'package:pigeon/pigeon.dart';
         ],
         dependencies: {'meta'},
       ),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 }

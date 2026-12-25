@@ -4,11 +4,12 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/declared_values.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   // Nothing exists at this path; each test caches its one line of content.
@@ -40,7 +41,7 @@ void main() {
       'const story = new Story();': 'Story',
       'const story =new Story();': 'Story',
     };
-    expect({
+    check({
       for (final line in expected.keys)
         line: valueNameAfter(
           SourceIndex()..cacheLines(path, [line]),
@@ -53,7 +54,7 @@ void main() {
           ]).toList(),
           const .new(line: 0, character: 6),
         )?.text,
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test('`callArgumentAfter` reads the string right after the `(`', () {
@@ -66,6 +67,6 @@ void main() {
       ("'held'", 'string'),
     ]).toList();
 
-    expect(callArgumentAfter(sources, path, tokens, tokens[2]), 'held');
+    check(callArgumentAfter(sources, path, tokens, tokens[2])).equals('held');
   });
 }

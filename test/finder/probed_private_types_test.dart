@@ -6,12 +6,14 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/ciach_kernel.dart';
 import '../support/temp_package.dart';
@@ -83,54 +85,49 @@ void _dead() => _Kept()
         final result = await Ciach(options).run();
         // The lookup of the uses that the server's references miss isn't what
         // keeps the member.
-        expect(result.recoveredReferences, isEmpty);
+        check(result.recoveredReferences).isEmpty;
         return {for (final finding in result.unused) finding.qualifiedName};
       }
 
       const unused = {'_dead', '_Kept.unused', '_Kept.staticUnused'};
 
       test('by default', () async {
-        expect(await unusedWith(.new(rootPath: writePackage())), {
-          ...unused,
-          '_Kept.usedByDead',
-        });
+        check(
+          await unusedWith(.new(rootPath: writePackage())),
+        ).deepEquals({...unused, '_Kept.usedByDead'});
       });
 
       test('with `exported-packages`', () async {
-        expect(
+        check(
           await unusedWith(
             .new(rootPath: writePackage(), exportedPackages: const ['**']),
           ),
-          {...unused, '_Kept.usedByDead'},
-        );
+        ).deepEquals({...unused, '_Kept.usedByDead'});
       });
 
       test('without `transitive`', () async {
-        expect(
+        check(
           await unusedWith(.new(rootPath: writePackage(), transitive: false)),
-          unused,
-        );
+        ).deepEquals(unused);
       });
 
       test('when that file is excluded', () async {
-        expect(
+        check(
           await unusedWith(
             .new(
               rootPath: writePackage(),
               excludeGlobs: const ['lib/caller.dart'],
             ),
           ),
-          {...unused, '_Kept.usedByDead'},
-        );
+        ).deepEquals({...unused, '_Kept.usedByDead'});
       });
 
       test('when `kinds` leaves the type out', () async {
-        expect(
+        check(
           await unusedWith(
             .new(rootPath: writePackage(), kinds: const {.method}),
           ),
-          {'_Kept.unused', '_Kept.staticUnused'},
-        );
+        ).deepEquals({'_Kept.unused', '_Kept.staticUnused'});
       });
     },
   );
@@ -161,13 +158,10 @@ void show(int value) => print(_Kept(value, 2, 3).readHere);
         ),
       ).run();
 
-      expect(
-        {
-          for (final finding in result.unused)
-            (finding.qualifiedName, finding.hint),
-        },
-        {('_Kept.neverRead', NeverReadFields.hint)},
-      );
+      check({
+        for (final finding in result.unused)
+          (finding.qualifiedName, finding.hint),
+      }).deepEquals({('_Kept.neverRead', NeverReadFields.hint)});
     },
   );
 
@@ -192,13 +186,10 @@ void show() => print(_Kept(copied: 1, read: 2).copyWith(read: 3).read);
       ),
     ).run();
 
-    expect(
-      {
-        for (final finding in result.unused)
-          (finding.qualifiedName, finding.hint),
-      },
-      {('_Kept.copied', NeverReadFields.hint)},
-    );
+    check({
+      for (final finding in result.unused)
+        (finding.qualifiedName, finding.hint),
+    }).deepEquals({('_Kept.copied', NeverReadFields.hint)});
   });
 
   test(
@@ -245,11 +236,11 @@ void show(Object object) {
         limit,
         onTimeout: () {
           process.kill(.sigkill);
-          fail('The scan did not end in ${limit.inSeconds} seconds.');
+          throw TimeoutException('The scan did not end', limit);
         },
       );
 
-      expect(exitCode, 0, reason: (await output).join('\n'));
+      check(exitCode, because: (await output).join('\n')).equals(0);
     },
   );
 
@@ -276,10 +267,9 @@ void show() => _Kept().run();
         ),
       ).run();
 
-      expect(
-        {for (final finding in result.unused) (finding.name, finding.hint)},
-        {('neverPassed', UnusedParameters.unsuppliedHint)},
-      );
+      check({
+        for (final finding in result.unused) (finding.name, finding.hint),
+      }).deepEquals({('neverPassed', UnusedParameters.unsuppliedHint)});
     },
   );
 
@@ -301,9 +291,8 @@ void show() => print(_Kept());
     ).run();
 
     final member = result.unused.singleWhere((d) => d.name == 'run');
-    expect(member.onlyReferencedFrom.map((d) => d.qualifiedName), [
-      '_firstDead',
-      '_secondDead',
-    ]);
+    check(
+      member.onlyReferencedFrom.map((d) => d.qualifiedName),
+    ).deepEquals(['_firstDead', '_secondDead']);
   });
 }

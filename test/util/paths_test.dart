@@ -4,33 +4,32 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/util/paths.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   group('relativeUsagePosix', () {
     test('gives a path inside the scanned package relative to it', () {
-      expect(
+      check(
         relativeUsagePosix(
           '/repo/pkgs/app/lib/x.dart',
           '/repo/pkgs/app',
           '/repo',
         ),
-        'lib/x.dart',
-      );
+      ).equals('lib/x.dart');
     });
 
     test(
       'gives a path outside the scanned package relative to the analysis root',
       () {
-        expect(
+        check(
           relativeUsagePosix(
             '/repo/pkgs/other/lib/x.dart',
             '/repo/pkgs/app',
             '/repo',
           ),
-          'pkgs/other/lib/x.dart',
-        );
+        ).equals('pkgs/other/lib/x.dart');
       },
     );
   });

@@ -16,12 +16,13 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:collection/collection.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   test('README.md lists every section in `## Contents`', () {
-    expect(_readmeTocErrors(File('README.md').readAsStringSync()), isEmpty);
+    check(_readmeTocErrors(File('README.md').readAsStringSync())).isEmpty;
   });
 }
 

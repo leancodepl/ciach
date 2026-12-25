@@ -5,12 +5,13 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Position, Range, SelectionRange;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -119,8 +120,8 @@ class Bag({final int z});
       at(1, 15): chain([range(1, 15, 1, 16), range(1, 2, 1, 17), point, file]),
       at(2, 6): chain([range(2, 6, 2, 11), range(2, 2, 2, 12), point, file]),
     });
-    expect(isExternal(point, at(1, 15)), isTrue);
-    expect(isExternal(point, at(2, 6)), isFalse);
+    check(isExternal(point, at(1, 15))).isTrue;
+    check(isExternal(point, at(2, 6))).isFalse;
   });
 
   test('is false for a declaring parameter', () {
@@ -130,12 +131,12 @@ class Bag({final int z});
       at(4, 21): chain([range(4, 11, 4, 22), range(4, 9, 4, 24), box, file]),
       at(5, 21): chain([range(5, 11, 5, 22), range(5, 9, 5, 24), bag, file]),
     });
-    expect(isExternal(box, at(4, 21)), isFalse);
-    expect(isExternal(bag, at(5, 21)), isFalse);
+    check(isExternal(box, at(4, 21))).isFalse;
+    check(isExternal(bag, at(5, 21))).isFalse;
   });
 
   test('is true when the selection range is unknown', () {
     load(source, tokens, const {});
-    expect(isExternal(point, at(2, 6)), isTrue);
+    check(isExternal(point, at(2, 6))).isTrue;
   });
 }

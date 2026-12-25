@@ -5,13 +5,14 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/field_references.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -59,7 +60,7 @@ $members
     // `maySetOrCopyField` may accept a read, but never refuses a set or a copy.
     for (final ref in refs) {
       if (setters.contains(ref) || sources.copiesField(ref, setters)) {
-        expect(sources.maySetOrCopyField(ref), isTrue, reason: members);
+        check(sources.maySetOrCopyField(ref), because: members).isTrue;
       }
     }
     return [
@@ -88,7 +89,7 @@ $members
       'A({this.x}); factory A.b() = A;': ['set'],
     };
 
-    expect(await usesInEach(expected.keys), expected);
+    check(await usesInEach(expected.keys)).deepEquals(expected);
   });
 
   test('tells which assignments only set the field', () async {
@@ -110,7 +111,7 @@ $members
       'void f() { x; }': ['read'],
     };
 
-    expect(await usesInEach(expected.keys), expected);
+    check(await usesInEach(expected.keys)).deepEquals(expected);
   });
 
   test('tells which compound assignments only set the field', () async {
@@ -118,12 +119,11 @@ $members
       '+=', '-=', '*=', '~/=', '%=', '&=', '|=', '^=', '<<=', '>>=', '>>>=', //
     ];
 
-    expect(
+    check(
       await usesInEach([for (final o in operators) 'void f() { x $o 1; }']),
-      {
-        for (final o in operators) 'void f() { x $o 1; }': ['set'],
-      },
-    );
+    ).deepEquals({
+      for (final o in operators) 'void f() { x $o 1; }': ['set'],
+    });
   });
 
   test('tells which increments and decrements only set the field', () async {
@@ -139,7 +139,7 @@ $members
       'void f() { -x; }': ['read'],
     };
 
-    expect(await usesInEach(expected.keys), expected);
+    check(await usesInEach(expected.keys)).deepEquals(expected);
   });
 
   test('tells which values copy the field into itself', () async {
@@ -161,13 +161,12 @@ $members
       'A f() => A(x: g(x: this.x)); int? g({int? x}) => x;': ['set', 'read'],
     };
 
-    expect(
+    check(
       await usesInEach([for (final f in expected.keys) '$constructor $f']),
-      {
-        for (final MapEntry(key: f, value: uses) in expected.entries)
-          '$constructor $f': ['set', ...uses],
-      },
-    );
+    ).deepEquals({
+      for (final MapEntry(key: f, value: uses) in expected.entries)
+        '$constructor $f': ['set', ...uses],
+    });
   });
 
   test('tells which assigned values copy the field into itself', () async {
@@ -181,7 +180,7 @@ $members
       'int? y; void f(A a) { y = a.x; }': ['read'],
     };
 
-    expect(await usesInEach(expected.keys), expected);
+    check(await usesInEach(expected.keys)).deepEquals(expected);
   });
 
   test(
@@ -195,7 +194,7 @@ $members
         r"String f() => '$x';": ['read'],
       };
 
-      expect(await usesInEach(expected.keys), expected);
+      check(await usesInEach(expected.keys)).deepEquals(expected);
     },
   );
 }

@@ -1,9 +1,10 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/declarations.dart';
 import '../support/temp_dir.dart';
@@ -35,8 +36,8 @@ import 'stub.dart'
     if (dart.library.js_interop) 'web.dart' as impl;
 ''');
 
-    expect(counterpartsOf('web.dart'), {'stub.dart', 'io.dart'});
-    expect(counterpartsOf('stub.dart'), {'io.dart', 'web.dart'});
+    check(counterpartsOf('web.dart')).deepEquals({'stub.dart', 'io.dart'});
+    check(counterpartsOf('stub.dart')).deepEquals({'io.dart', 'web.dart'});
   });
 
   test('a conditional import after another directive on the line counts', () {
@@ -44,7 +45,7 @@ import 'stub.dart'
 import 'dart:io'; import 'io.dart' if (dart.library.js_interop) 'web.dart';
 ''');
 
-    expect(counterpartsOf('web.dart'), {'io.dart'});
+    check(counterpartsOf('web.dart')).deepEquals({'io.dart'});
   });
 
   test('the variants of one directive are not counterparts of another', () {
@@ -55,8 +56,8 @@ export 'io.dart' if (dart.library.js_interop) "web.dart" show f;
 import 'web.dart' if (dart.library.ffi) 'native.dart';
 ''');
 
-    expect(counterpartsOf('web.dart'), {'io.dart', 'native.dart'});
-    expect(counterpartsOf('io.dart'), {'web.dart'});
+    check(counterpartsOf('web.dart')).deepEquals({'io.dart', 'native.dart'});
+    check(counterpartsOf('io.dart')).deepEquals({'web.dart'});
   });
 
   test('a variant includes its parts and the files it exports', () {
@@ -72,12 +73,10 @@ part 'io_part.dart';
     write('lib/src/helper.dart', 'void g() {}');
     write('lib/io_part.dart', "part of 'io.dart';");
 
-    expect(counterpartsOf('web.dart'), {
-      'io.dart',
-      'src/io_impl.dart',
-      'io_part.dart',
-    });
-    expect(counterpartsOf('src/io_impl.dart'), {'web.dart'});
+    check(
+      counterpartsOf('web.dart'),
+    ).deepEquals({'io.dart', 'src/io_impl.dart', 'io_part.dart'});
+    check(counterpartsOf('src/io_impl.dart')).deepEquals({'web.dart'});
   });
 
   test('a string compared in the condition is not a variant', () {
@@ -85,7 +84,7 @@ part 'io_part.dart';
 import 'stub.dart' if (dart.library.io == 'true') 'io.dart';
 ''');
 
-    expect(counterpartsOf('stub.dart'), {'io.dart'});
+    check(counterpartsOf('stub.dart')).deepEquals({'io.dart'});
   });
 
   test('a commented-out directive and a plain import are ignored', () {
@@ -94,14 +93,13 @@ import 'stub.dart' if (dart.library.io == 'true') 'io.dart';
 import 'plain.dart';
 ''');
 
-    expect(
+    check(
       ConditionalImports.scan(
         rootPath: package.path,
         analysisRoot: package.path,
       ).contains(path('stub.dart')),
-      isFalse,
-    );
-    expect(counterpartsOf('plain.dart'), isEmpty);
+    ).isFalse;
+    check(counterpartsOf('plain.dart')).isEmpty;
   });
 
   test(
@@ -117,7 +115,7 @@ import 'io.dart' if (dart.library.js_interop) 'web.dart';
         analysisRoot: package.path,
       );
 
-      expect(imports.contains(web), isTrue);
+      check(imports.contains(web)).isTrue;
     },
   );
 
@@ -128,13 +126,13 @@ import 'io.dart' if (dart.library.js_interop) 'web.dart';
         ('open', SymbolKind.method, 'Web'): 'Web.open',
         ('isWeb', SymbolKind.function, null): 'isWeb',
       };
-      expect({
+      check({
         for (final (name, kind, container) in expected.keys)
           (name, kind, container): ConditionalImports.pairingName(
             symbol(name, kind: kind),
             container,
           ),
-      }, expected);
+      }).deepEquals(expected);
     },
   );
 }

@@ -4,9 +4,10 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/declarations.dart';
 
@@ -47,7 +48,7 @@ void main() {
       ],
     );
 
-    expect(declaration.keywords, {'final'});
-    expect(type.keywords, {'abstract', 'class'});
+    check(declaration.keywords).deepEquals({'final'});
+    check(type.keywords).deepEquals({'abstract', 'class'});
   });
 }

@@ -10,8 +10,8 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
 
 /// The absolute path of `example/`, a real package with a known mix of used
 /// and unused declarations that doubles as the test fixture.
@@ -29,5 +29,8 @@ Future<void> resolveExample() async {
     'pub',
     'get',
   ], workingDirectory: examplePath);
-  expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+  check(
+    result.exitCode,
+    because: '${result.stdout}\n${result.stderr}',
+  ).equals(0);
 }

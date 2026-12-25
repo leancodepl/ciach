@@ -7,10 +7,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/project_config/project_config.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -116,7 +117,7 @@ class Unused {}
         ),
       ).run();
 
-      expect(result.unused.map((d) => d.qualifiedName).toSet(), {
+      check(result.unused.map((d) => d.qualifiedName).toSet()).deepEquals({
         'NotAnApi',
         'notAConstant',
         'notAConstantEither',

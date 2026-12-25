@@ -1,4 +1,5 @@
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
 import '../../tool/check_changelog.dart';
 
@@ -14,140 +15,126 @@ List<String> _errors(String added, {int? pr = 7}) =>
 
 void main() {
   test('passes an entry ending with a link to its pull request', () {
-    expect(
+    check(
       _errors('''
 - New entry,
   on two lines.
   ([#7](https://github.com/leancodepl/ciach/pull/7))'''),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('ignores entries the base already has', () {
-    expect(changelogErrors(_base, base: _base, pr: 7), isEmpty);
+    check(changelogErrors(_base, base: _base, pr: 7)).isEmpty;
   });
 
   test('flags an entry without a link', () {
-    expect(_errors('- New entry.'), hasLength(1));
+    check(_errors('- New entry.')).length.equals(1);
   });
 
   test('flags a link to an issue', () {
-    expect(
+    check(
       _errors('- New. ([#7](https://github.com/leancodepl/ciach/issues/7))'),
-      hasLength(1),
-    );
+    ).length.equals(1);
   });
 
   test('flags a link that is not at the end', () {
-    expect(
+    check(
       _errors(
         '- New ([#7](https://github.com/leancodepl/ciach/pull/7)) entry.',
       ),
-      hasLength(1),
-    );
+    ).length.equals(1);
   });
 
   test('flags a number that differs from the URL', () {
-    expect(
+    check(
       _errors('- New. ([#7](https://github.com/leancodepl/ciach/pull/8))'),
-      hasLength(1),
-    );
+    ).length.equals(1);
   });
 
   test('flags a link to another pull request', () {
-    expect(
+    check(
       _errors('- New. ([#6](https://github.com/leancodepl/ciach/pull/6))'),
-      hasLength(1),
-    );
+    ).length.equals(1);
   });
 
   test('passes an edit of an older entry, which keeps its own link', () {
     // The base has "Old entry. ([#5](…))"; this PR (#7) rewords it.
-    expect(
+    check(
       _errors('- Reworded. ([#5](https://github.com/leancodepl/ciach/pull/5))'),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('passes an entry that links its pull request after another one', () {
-    expect(
+    check(
       _errors('''
 - New.
   ([#6](https://github.com/leancodepl/ciach/pull/6),
   [#7](https://github.com/leancodepl/ciach/pull/7))'''),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('flags several links when none is to its pull request', () {
-    expect(
+    check(
       _errors(
         '- New. ([#6](https://github.com/leancodepl/ciach/pull/6), [#8](https://github.com/leancodepl/ciach/pull/8))',
       ),
-      hasLength(1),
-    );
+    ).length.equals(1);
   });
 
   test('flags several links when one number differs from its URL', () {
-    expect(
+    check(
       _errors(
         '- New. ([#6](https://github.com/leancodepl/ciach/pull/6), [#7](https://github.com/leancodepl/ciach/pull/8))',
       ),
-      hasLength(1),
-    );
+    ).length.equals(1);
   });
 
   test('passes any pull request without --pr', () {
-    expect(
+    check(
       _errors(
         '- New. ([#6](https://github.com/leancodepl/ciach/pull/6))',
         pr: null,
       ),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('passes an entry of five short sentences', () {
-    expect(
+    check(
       _errors(
         '- Fix one. Fix two. Fix three. Fix four. Fix five. ([#7](https://github.com/leancodepl/ciach/pull/7))',
       ),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test(
     'passes an entry of 40 words, with a code span as one word and no link target',
     () {
-      expect(
+      check(
         _errors(
           '- ${_words(38)} `a b c` [docs](https://a.b/c d). ([#7](https://github.com/leancodepl/ciach/pull/7))',
         ),
-        isEmpty,
-      );
+      ).isEmpty;
     },
   );
 
   test('passes an entry of 40 words with a nested list', () {
-    expect(
+    check(
       _errors(
         '- ${_words(20)}\n  - ${_words(20)} ([#7](https://github.com/leancodepl/ciach/pull/7))',
       ),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('flags an entry of 41 words', () {
-    expect(
+    check(
       _errors(
         '- ${_words(41)} ([#7](https://github.com/leancodepl/ciach/pull/7))',
       ),
-      hasLength(1),
-    );
+    ).length.equals(1);
   });
 
   test('flags an entry of 41 words and a missing link twice', () {
-    expect(_errors('- ${_words(41)}'), hasLength(2));
+    check(_errors('- ${_words(41)}')).length.equals(2);
   });
 }
 

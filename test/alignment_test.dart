@@ -11,10 +11,11 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 /// The directories whose Dart files are checked.
 const _dartRoots = [
@@ -45,7 +46,7 @@ void main() {
               '${file.path}:$row',
     ];
 
-    expect(errors, isEmpty);
+    check(errors).isEmpty;
   });
 
   test('the trailing comments of a code sample in the docs are aligned', () {
@@ -65,7 +66,7 @@ void main() {
           '${file.path}:$row',
     ];
 
-    expect(errors, isEmpty);
+    check(errors).isEmpty;
   });
 }
 

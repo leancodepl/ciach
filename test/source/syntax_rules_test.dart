@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/lsp/outline.dart';
@@ -9,7 +10,7 @@ import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart'
     show DocumentSymbol, Location, Position, Range, SelectionRange, SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -133,17 +134,17 @@ void f(Shape s) {
     setUp(() => load(source, tokens, nodes));
 
     test('a switch-expression arm and an if-case are patterns', () {
-      expect(sources.isPatternRef(ref(1, 2, 6)), isTrue);
-      expect(sources.isPatternRef(ref(4, 13, 6)), isTrue);
+      check(sources.isPatternRef(ref(1, 2, 6))).isTrue;
+      check(sources.isPatternRef(ref(4, 13, 6))).isTrue;
     });
 
     test('a construction is not, nor is a position without nodes', () {
-      expect(sources.isPatternRef(ref(5, 12, 6)), isFalse);
-      expect(sources.isPatternRef(ref(0, 16, 5)), isFalse);
+      check(sources.isPatternRef(ref(5, 12, 6))).isFalse;
+      check(sources.isPatternRef(ref(0, 16, 5))).isFalse;
     });
 
     test('the type of a variable pattern is not', () {
-      expect(sources.isPatternRef(ref(6, 19, 6)), isFalse);
+      check(sources.isPatternRef(ref(6, 19, 6))).isFalse;
     });
   });
 
@@ -201,21 +202,20 @@ enum Color {
     setUp(() => load(source, tokens, nodes));
 
     test('a reference followed by .values is a values reference', () {
-      expect(sources.isDotValuesRef(ref(3, 24, 5)), isTrue);
+      check(sources.isDotValuesRef(ref(3, 24, 5))).isTrue;
     });
 
     test('a bare values in the body counts as own iteration', () {
-      expect(sources.enumIteratesOwnValues(enumCandidate()), isTrue);
-      expect(sources.valuesTokensIn(enumCandidate()).map((t) => t.line), [
-        2,
-        3,
-      ]);
+      check(sources.enumIteratesOwnValues(enumCandidate())).isTrue;
+      check(
+        sources.valuesTokensIn(enumCandidate()).map((t) => t.line),
+      ).deepEquals([2, 3]);
     });
 
     test('a values with a receiver is not bare', () {
       // Only the `Color.values` token has nodes: its parent starts at `Color`.
       sources.cacheSemanticTokens(path, [tokens[0], tokens[3]]);
-      expect(sources.enumIteratesOwnValues(enumCandidate()), isFalse);
+      check(sources.enumIteratesOwnValues(enumCandidate())).isFalse;
     });
   });
 
@@ -295,25 +295,25 @@ class Foo {
         range(2, 14, 2, 15),
         fullRange: range(1, 2, 2, 30),
       );
-      expect(sources.redirectProbePosition(a), at(2, 24));
-      expect(sources.isRedirectingFactory(a), isTrue);
+      check(sources.redirectProbePosition(a)).equals(at(2, 24));
+      check(sources.isRedirectingFactory(a)).isTrue;
     });
 
     test('`isFactory` reads the keyword, and is true without tokens', () {
       final a = ctor('Foo.a', range(2, 2, 2, 30), range(2, 14, 2, 15)).outline;
       final c = ctor('Foo.c', range(4, 2, 4, 21), range(4, 6, 4, 7)).outline;
-      expect(sources.isFactory(path, a), isTrue);
-      expect(sources.isFactory(path, c), isFalse);
+      check(sources.isFactory(path, a)).isTrue;
+      check(sources.isFactory(path, c)).isFalse;
       load(source, const [], const {});
-      expect(sources.isFactory(path, c), isTrue);
+      check(sources.isFactory(path, c)).isTrue;
     });
 
     test('an expression body does not, nor does a generative constructor', () {
       final b = ctor('Foo.b', range(3, 2, 3, 27), range(3, 14, 3, 15));
-      expect(sources.isRedirectingFactory(b), isFalse);
+      check(sources.isRedirectingFactory(b)).isFalse;
       final c = ctor('Foo.c', range(4, 2, 4, 21), range(4, 6, 4, 7));
-      expect(sources.redirectProbePosition(c), isNull);
-      expect(sources.isRedirectingFactory(c), isFalse);
+      check(sources.redirectProbePosition(c)).isNull;
+      check(sources.isRedirectingFactory(c)).isFalse;
     });
   });
 
@@ -332,9 +332,9 @@ class Foo {
     );
     const source = 'class C { int? x; }';
     load(source, [token(0, 10, 'int', 'class')], const {});
-    expect(sources.fieldsWithoutValue(path, type).single.isFinal, isFalse);
+    check(sources.fieldsWithoutValue(path, type).single.isFinal).isFalse;
     load(source, const [], const {});
-    expect(sources.fieldsWithoutValue(path, type).single.isFinal, isTrue);
+    check(sources.fieldsWithoutValue(path, type).single.isFinal).isTrue;
   });
 
   group('isStatic', () {
@@ -365,13 +365,13 @@ class C {
     setUp(() => load(source, tokens, const {}));
 
     test('is true for a static method and false for an instance method', () {
-      expect(sources.isStatic(path, method('s', at(1, 14))), isTrue);
-      expect(sources.isStatic(path, method('i', at(2, 7))), isFalse);
+      check(sources.isStatic(path, method('s', at(1, 14)))).isTrue;
+      check(sources.isStatic(path, method('i', at(2, 7)))).isFalse;
     });
 
     test('is false for a file without semantic tokens', () {
       final other = p.join(tempDir.path, 'b.dart');
-      expect(sources.isStatic(other, method('s', at(1, 14))), isFalse);
+      check(sources.isStatic(other, method('s', at(1, 14)))).isFalse;
     });
   });
 
@@ -424,31 +424,28 @@ class Point(var int x) {
     setUp(() => load(source, const [], nodes));
 
     test('a declaring parameter is in the header', () {
-      expect(
+      check(
         sources.isDeclaredInTypeHeader(
           member('x', .field, range(0, 20, 0, 21)),
         ),
-        isTrue,
-      );
+      ).isTrue;
     });
 
     test('a name is not in the header of a missing type', () {
-      expect(sources.isNameInTypeHeader(path, at(0, 20), null), isFalse);
+      check(sources.isNameInTypeHeader(path, at(0, 20), null)).isFalse;
     });
 
     test('a body member is not, nor is one without nodes', () {
-      expect(
+      check(
         sources.isDeclaredInTypeHeader(
           member('sum', .property, range(1, 10, 1, 13)),
         ),
-        isFalse,
-      );
-      expect(
+      ).isFalse;
+      check(
         sources.isDeclaredInTypeHeader(
           member('other', .property, range(1, 14, 1, 15)),
         ),
-        isFalse,
-      );
+      ).isFalse;
     });
   });
 
@@ -467,14 +464,14 @@ class Point(var int x) {
 
     test('is true when a comment stands before `with`', () {
       load(source, tokens, nodes);
-      expect(sources.isMixinApplicationSuperclass(ref(0, 10, 1)), isTrue);
+      check(sources.isMixinApplicationSuperclass(ref(0, 10, 1))).equals(true);
     });
 
     test('is unknown without the syntax nodes or the tokens', () {
       load(source, tokens, const {});
-      expect(sources.isMixinApplicationSuperclass(ref(0, 10, 1)), isNull);
+      check(sources.isMixinApplicationSuperclass(ref(0, 10, 1))).isNull;
       load(source, const [], nodes);
-      expect(sources.isMixinApplicationSuperclass(ref(0, 10, 1)), isNull);
+      check(sources.isMixinApplicationSuperclass(ref(0, 10, 1))).isNull;
     });
   });
 
@@ -518,12 +515,12 @@ class _S extends State<Foo> {
     setUp(() => load(source, tokens, nodes));
 
     test('the type argument of State in an extends clause pairs', () {
-      expect(sources.isStatePairingReference('Foo', ref(0, 23, 3)), isTrue);
-      expect(sources.isStatePairingReference('Bar', ref(0, 23, 3)), isFalse);
+      check(sources.isStatePairingReference('Foo', ref(0, 23, 3))).isTrue;
+      check(sources.isStatePairingReference('Bar', ref(0, 23, 3))).isFalse;
     });
 
     test('a State<Foo> type annotation elsewhere is a real use', () {
-      expect(sources.isStatePairingReference('Foo', ref(1, 8, 3)), isFalse);
+      check(sources.isStatePairingReference('Foo', ref(1, 8, 3))).isFalse;
     });
   });
 }

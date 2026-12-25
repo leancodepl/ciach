@@ -11,9 +11,10 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 import 'package:yaml/yaml.dart';
 
 /// The packages below the root, relative to it.
@@ -25,7 +26,7 @@ void main() {
   for (final package in _packages) {
     group('`$package`', () {
       test('depends on the root `leancode_lint` version', () {
-        expect(_leancodeLintVersion(package), rootVersion);
+        check(_leancodeLintVersion(package)).equals(rootVersion);
       });
 
       test('includes the root `analysis_options.yaml`', () {
@@ -37,10 +38,9 @@ void main() {
           _ => null,
         };
 
-        expect(
+        check(
           include?.let((path) => p.normalize(p.join(package, path))),
-          'analysis_options.yaml',
-        );
+        ).equals('analysis_options.yaml');
       });
     });
   }

@@ -9,9 +9,10 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   test(
@@ -24,7 +25,7 @@ void main() {
         ),
       ).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), {
+      check(result.unused.map((d) => d.qualifiedName)).unorderedEquals({
         'Host.helper',
         'inlined',
         'deprecatedMention',

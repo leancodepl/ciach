@@ -1,8 +1,11 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/errors.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/checks.dart';
 
 void main() {
   final stack = StackTrace.fromString('#0      main (file:///x.dart:1:1)');
@@ -17,7 +20,7 @@ void main() {
       stack,
       verbose: false,
     );
-    expect(text, '''
+    check(text).equals('''
 error: The Dart analysis server (`dart language-server`) exited unexpectedly with code 255.
 Its stderr:
 Out of memory
@@ -33,8 +36,7 @@ Out of memory
       stack,
       verbose: false,
     );
-    expect(
-      text,
+    check(text).equals(
       'error: The Dart analysis server did not answer `textDocument/references` within 1 minute. Run ciach again, and do not change the code while it runs.\n',
     );
   });
@@ -45,21 +47,17 @@ Out of memory
       'Bad state',
       detail: '#0      Server.init',
     );
-    expect(describeFatalError(error, stack, verbose: false), '''
+    check(describeFatalError(error, stack, verbose: false)).equals('''
 error: The Dart analysis server failed initialize: Bad state.
 Likely a Dart SDK bug; -v shows the stack trace.
 ''');
-    expect(
-      describeFatalError(error, stack, verbose: true),
-      allOf(
-        contains('Server stack trace:\n#0      Server.init'),
-        endsWith('#0      main (file:///x.dart:1:1)\n'),
-      ),
-    );
+    check(describeFatalError(error, stack, verbose: true))
+      ..contains('Server stack trace:\n#0      Server.init')
+      ..endsWith('#0      main (file:///x.dart:1:1)\n');
   });
 
   test('a failed removal names the files it already rewrote', () {
-    expect(
+    check(
       describeFatalError(
         const RemovalException(
           filePath: 'lib/b.dart',
@@ -69,52 +67,50 @@ Likely a Dart SDK bug; -v shows the stack trace.
         stack,
         verbose: false,
       ),
+    ).equals(
       'error: Could not remove declarations from lib/b.dart: Permission denied. Already rewritten: lib/a.dart.\n',
     );
   });
 
   test('an unresolved package error lists the packages and the fix', () {
-    expect(
+    check(
       describeFatalError(
         const UnresolvedPackagesException(['.', 'packages/ds']),
         stack,
         verbose: false,
       ),
-      '''
+    ).equals('''
 error: Run `dart pub get` (or `flutter pub get`) in these packages first:
   .
   packages/ds
 Without it, ciach would report code they use as unused.
-''',
-    );
-    expect(
+''');
+    check(
       describeFatalError(
         const UnresolvedPackagesException(['packages/ds']),
         stack,
         verbose: false,
       ),
-      '''
+    ).equals('''
 error: Run `dart pub get` (or `flutter pub get`) in this package first:
   packages/ds
 Without it, ciach would report code it uses as unused.
 To skip it instead, use `--exclude`.
-''',
-    );
+''');
   });
 
   test('-v adds no stack trace to an error the user can fix', () {
-    expect(
+    check(
       describeFatalError(
         const UnresolvedPackagesException(['packages/ds']),
         stack,
         verbose: true,
       ),
-      isNot(contains('#0')),
-    );
+    ).doesNotContain('#0');
   });
 
   test('a file system error reads as one line', () {
-    expect(
+    check(
       describeFatalError(
         const FileSystemException(
           'Cannot open file',
@@ -124,6 +120,7 @@ To skip it instead, use `--exclude`.
         stack,
         verbose: false,
       ),
+    ).equals(
       'error: Cannot open file: lib/a.dart: No such file or directory\n',
     );
   });
@@ -131,7 +128,7 @@ To skip it instead, use `--exclude`.
   test(
     'a program that could not start is described in one line, without asking for a bug report',
     () {
-      expect(
+      check(
         describeFatalError(
           const ProcessException('dart', [
             'language-server',
@@ -139,8 +136,7 @@ To skip it instead, use `--exclude`.
           stack,
           verbose: false,
         ),
-        'error: Could not start `dart`: No such file or directory\n',
-      );
+      ).equals('error: Could not start `dart`: No such file or directory\n');
     },
   );
 
@@ -150,15 +146,15 @@ To skip it instead, use `--exclude`.
       stack,
       verbose: false,
     );
-    expect(text, startsWith('error: Internal error: RangeError'));
-    expect(text, contains('This is a bug in ciach'));
-    expect(text, contains('https://github.com/leancodepl/ciach/issues'));
-    expect(text, endsWith('Run with -v for the stack trace.\n'));
-    expect(text, isNot(contains('#0')));
+    check(text)
+      ..startsWith('error: Internal error: RangeError')
+      ..contains('This is a bug in ciach')
+      ..contains('https://github.com/leancodepl/ciach/issues')
+      ..endsWith('Run with -v for the stack trace.\n')
+      ..doesNotContain('#0');
 
-    expect(
-      describeFatalError(RangeError('x'), stack, verbose: true),
-      allOf(contains('#0      main'), isNot(contains('Run with -v'))),
-    );
+    check(describeFatalError(RangeError('x'), stack, verbose: true))
+      ..contains('#0      main')
+      ..doesNotContain('Run with -v');
   });
 }

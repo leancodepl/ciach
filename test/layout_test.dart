@@ -11,8 +11,9 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 /// The directories of `lib/src/`, from the lowest layer to the highest. A
 /// file may import from its own layer and the layers below it.
@@ -67,7 +68,7 @@ void main() {
       (file) => p.basename(file.path),
     );
 
-    expect(rootFiles.toSet(), _rootFiles);
+    check(rootFiles.toSet()).deepEquals(_rootFiles);
   });
 
   test('every directory of `test/` mirrors one of `lib/src/`', () {
@@ -79,10 +80,9 @@ void main() {
         .whereType<Directory>()
         .map((directory) => p.basename(directory.path));
 
-    expect(
+    check(
       testDirectories.toSet().difference({...stages, ..._testOnlyDirectories}),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('every directory of `lib/src/` has a layer', () {
@@ -91,7 +91,7 @@ void main() {
       (directory) => p.basename(directory.path),
     );
 
-    expect(stages.toSet(), layered);
+    check(stages.toSet()).deepEquals(layered);
   });
 
   test('no file imports from a higher layer', () {
@@ -103,12 +103,11 @@ void main() {
               '${_relative(file.path)} -> $imported',
     ];
 
-    expect(upward.toSet().difference(_allowedUpwardImports), isEmpty);
-    expect(
+    check(upward.toSet().difference(_allowedUpwardImports)).isEmpty;
+    check(
       _allowedUpwardImports.difference(upward.toSet()),
-      isEmpty,
-      reason: 'Remove the imports that are gone from `_allowedUpwardImports`.',
-    );
+      because: 'Remove the imports that are gone from `_allowedUpwardImports`.',
+    ).isEmpty;
   });
 }
 

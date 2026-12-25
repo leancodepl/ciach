@@ -9,8 +9,9 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -66,9 +67,9 @@ void main() => make().close();
           excludeGlobs: const ['bin/**'],
         ),
       ).run();
-      expect(result.unused.map((d) => (d.filePath, d.qualifiedName)), [
-        ('lib/demo.dart', '_dead'),
-      ]);
+      check(
+        result.unused.map((d) => (d.filePath, d.qualifiedName)),
+      ).deepEquals([('lib/demo.dart', '_dead')]);
     },
   );
 }

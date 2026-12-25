@@ -1,26 +1,25 @@
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/declarations.dart';
-import '../support/format_exception.dart';
 
 void main() {
   group('EntryPoint.fromConfig', () {
     test('a bare name matches in any file, whatever the kind', () {
       final rule = EntryPoint.fromConfig('bootstrap');
 
-      expect(rule.files, isEmpty);
-      expect(
+      check(rule.files).isEmpty;
+      check(
         rule.matches(declarationAt('lib/a.dart', symbol('bootstrap'), null)),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         rule.matches(declarationAt('bin/b.dart', symbol('bootstrap'), null)),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         rule.matches(
           declarationAt(
             'lib/a.dart',
@@ -28,12 +27,10 @@ void main() {
             null,
           ),
         ),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         rule.matches(declarationAt('lib/a.dart', symbol('bootstrapped'), null)),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('globs narrow the file, any of them matching', () {
@@ -42,66 +39,55 @@ void main() {
         files: ['lib/**_plugin.dart', 'bin/**'],
       );
 
-      expect(
+      check(
         rule.matches(
           declarationAt('lib/src/my_plugin.dart', symbol('registerWith'), null),
         ),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         rule.matches(
           declarationAt('bin/tool.dart', symbol('registerWith'), null),
         ),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         rule.matches(
           declarationAt('lib/src/my_helper.dart', symbol('registerWith'), null),
         ),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('a qualified name matches a member of that container only', () {
       final rule = EntryPoint.fromConfig('MyPlugin.registerWith');
       final member = symbol('registerWith', kind: .method);
 
-      expect(
+      check(
         rule.matches(declarationAt('lib/a.dart', member, 'MyPlugin')),
-        isTrue,
-      );
-      expect(
-        rule.matches(declarationAt('lib/a.dart', member, 'Other')),
-        isFalse,
-      );
-      expect(
+      ).isTrue;
+      check(rule.matches(declarationAt('lib/a.dart', member, 'Other'))).isFalse;
+      check(
         rule.matches(declarationAt('lib/a.dart', symbol('registerWith'), null)),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('a constructor rule uses the name the report prints', () {
       final unnamed = symbol('Parked', kind: .constructor);
       final named = symbol('Parked.make', kind: .constructor);
 
-      expect(
+      check(
         EntryPoint.fromConfig(
           'Parked.new',
         ).matches(declarationAt('a.dart', unnamed, 'Parked')),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         EntryPoint.fromConfig(
           'Parked.make',
         ).matches(declarationAt('a.dart', named, 'Parked')),
-        isTrue,
-      );
-      expect(
+      ).isTrue;
+      check(
         EntryPoint.fromConfig(
           'Parked.new',
         ).matches(declarationAt('a.dart', named, 'Parked')),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('a type name matches its unnamed constructor, except in an enum', () {
@@ -109,36 +95,30 @@ void main() {
       final unnamed = symbol('Card', kind: .constructor);
       final named = symbol('Card.blank', kind: .constructor);
 
-      expect(
-        rule.matches(declarationAt('lib/a.dart', unnamed, 'Card')),
-        isTrue,
-      );
-      expect(
+      check(rule.matches(declarationAt('lib/a.dart', unnamed, 'Card'))).isTrue;
+      check(
         rule.matches(
           declarationAt('lib/a.dart', unnamed, 'Card', inEnum: true),
         ),
-        isFalse,
-      );
-      expect(rule.matches(declarationAt('lib/a.dart', named, 'Card')), isFalse);
-      expect(
+      ).isFalse;
+      check(rule.matches(declarationAt('lib/a.dart', named, 'Card'))).isFalse;
+      check(
         rule.matches(
           declarationAt('lib/a.dart', symbol('Card', kind: .method), 'Card'),
         ),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('Class.Class is rejected with a hint to write Class.new', () {
-      expect(
+      check(
         () => EntryPoint.fromConfig('Parked.Parked'),
-        throwsA(formatExceptionWith(contains('`Parked.new`'))),
-      );
+      ).throws<FormatException>().message.contains('`Parked.new`');
     });
 
     test('a bare name never matches a member', () {
       final rule = EntryPoint.fromConfig('registerWith');
 
-      expect(
+      check(
         rule.matches(
           declarationAt(
             'lib/a.dart',
@@ -146,42 +126,37 @@ void main() {
             'P',
           ),
         ),
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('prints as the name and its files', () {
-      expect('${EntryPoint.fromConfig('bootstrap')}', 'bootstrap');
-      expect(
+      check('${EntryPoint.fromConfig('bootstrap')}').equals('bootstrap');
+      check(
         '${EntryPoint.fromConfig('run', files: ['a/**', 'b/**'])}',
-        'run in a/** or b/**',
-      );
+      ).equals('run in a/** or b/**');
     });
 
     test('rejects type parameters in a name, with a hint', () {
-      expect(
-        () => EntryPoint.fromConfig('Box<T>.convert'),
-        throwsA(formatExceptionWith(contains('type parameters are not part'))),
-      );
+      check(() => EntryPoint.fromConfig('Box<T>.convert'))
+          .throws<FormatException>()
+          .message
+          .contains('type parameters are not part');
     });
 
     test('rejects a name that is not an identifier', () {
       for (final name in ['', 'a-b', '1abc', 'a.b.c', 'a b', 'A.']) {
-        expect(
+        check(
           () => EntryPoint.fromConfig(name),
-          throwsA(formatExceptionWith(contains('not a declaration name'))),
-          reason: "for '$name'",
-        );
+          because: "for '$name'",
+        ).throws<FormatException>().message.contains('not a declaration name');
       }
     });
 
     test('rejects an invalid glob with the glob as the error source', () {
-      expect(
-        () => EntryPoint.fromConfig('x', files: ['lib/[']),
-        throwsA(
-          isA<FormatException>().having((e) => e.source, 'source', 'lib/['),
-        ),
-      );
+      check(() => EntryPoint.fromConfig('x', files: ['lib/[']))
+          .throws<FormatException>()
+          .has('source', (e) => e.source)
+          .equals('lib/[');
     });
   });
 
@@ -211,21 +186,20 @@ void main() {
     test('`@JSExport` keeps the class and its public members', () {
       final counter = annotatedClass('JSExport', package: 'dart:js_interop');
 
-      expect(rules.match(counter)?.reason, contains('`@JSExport`'));
-      expect(rules.keptMembersOf(counter).map((members) => members.selection), [
-        MemberSelection.publicMembers,
-      ]);
+      check(rules.match(counter)?.reason).isNotNull().contains('`@JSExport`');
+      check(
+        rules.keptMembersOf(counter).map((members) => members.selection),
+      ).deepEquals([MemberSelection.publicMembers]);
     });
 
     test(
       '`@JSExport` from `dart:_js_annotations` or `package:js` keeps the class',
       () {
         for (final package in ['dart:_js_annotations', 'js']) {
-          expect(
+          check(
             rules.match(annotatedClass('JSExport', package: package)),
-            isNotNull,
-            reason: 'for $package',
-          );
+            because: 'for $package',
+          ).isNotNull();
         }
       },
     );
@@ -233,8 +207,8 @@ void main() {
     test('a `JSExport` from another package keeps nothing', () {
       final counter = annotatedClass('JSExport', package: 'app');
 
-      expect(rules.match(counter), isNull);
-      expect(rules.keptMembersOf(counter), isEmpty);
+      check(rules.match(counter)).isNull;
+      check(rules.keptMembersOf(counter)).isEmpty;
     });
 
     test('`@reflectiveTest` keeps the test methods but not the class', () {
@@ -243,17 +217,16 @@ void main() {
         package: 'test_reflective_loader',
       );
 
-      expect(rules.match(test), isNull);
-      expect(rules.keptMembersOf(test).map((members) => members.selection), [
-        MemberSelection.reflectiveTestMethods,
-      ]);
+      check(rules.match(test)).isNull;
+      check(
+        rules.keptMembersOf(test).map((members) => members.selection),
+      ).deepEquals([MemberSelection.reflectiveTestMethods]);
     });
 
     test('a `reflectiveTest` from another package keeps no methods', () {
-      expect(
+      check(
         rules.keptMembersOf(annotatedClass('reflectiveTest', package: 'app')),
-        isEmpty,
-      );
+      ).isEmpty;
     });
 
     test('an FFI struct keeps its fields but may be removed as a whole', () {
@@ -263,10 +236,10 @@ void main() {
         isStruct: true,
       );
 
-      expect(rules.match(struct), isNull);
-      expect(rules.keptMembersOf(struct).map((members) => members.selection), [
-        MemberSelection.structFields,
-      ]);
+      check(rules.match(struct)).isNull;
+      check(
+        rules.keptMembersOf(struct).map((members) => members.selection),
+      ).deepEquals([MemberSelection.structFields]);
     });
 
     test('an annotation whose package is unknown keeps nothing', () {
@@ -279,18 +252,16 @@ void main() {
         ).leadingMetadata,
       );
 
-      expect(rules.match(counter), isNull);
-      expect(rules.keptMembersOf(counter), isEmpty);
+      check(rules.match(counter)).isNull;
+      check(rules.keptMembersOf(counter)).isEmpty;
     });
 
     test(
       'the built-in rules name `JSExport`, `pragma` and `reflectiveTest`',
       () {
-        expect(rules.annotationNamesIn('lib/a.dart'), {
-          'JSExport',
-          'pragma',
-          'reflectiveTest',
-        });
+        check(
+          rules.annotationNamesIn('lib/a.dart'),
+        ).deepEquals({'JSExport', 'pragma', 'reflectiveTest'});
       },
     );
 
@@ -345,10 +316,11 @@ void main() {
           annotation('pragma', ['"vm:entry-point"'], prefix: 'core'),
           annotation('pragma', ["r'vm:entry-point'", "'call'"]),
         ]) {
-          expect(
+          check(
             rules.match(annotatedFunction(leadingMetadata))?.reason,
+            because: 'for ${leadingMetadata.map((t) => t.text).join()}',
+          ).equals(
             "marked `@pragma('vm:entry-point')` for native code or reflection",
-            reason: 'for ${leadingMetadata.map((t) => t.text).join()}',
           );
         }
       },
@@ -362,42 +334,37 @@ void main() {
           annotation('pragma', ["'dart2js:noInline'", "'vm:entry-point'"]),
           annotation('Deprecated', ["'vm:entry-point'"]),
         ]) {
-          expect(
+          check(
             rules.match(annotatedFunction(leadingMetadata)),
-            isNull,
-            reason: 'for ${leadingMetadata.map((t) => t.text).join()}',
-          );
+            because: 'for ${leadingMetadata.map((t) => t.text).join()}',
+          ).isNull;
         }
       },
     );
 
     test('a `pragma` from another package keeps nothing', () {
-      expect(
+      check(
         rules.match(
           annotatedFunction(
             annotation('pragma', ["'vm:entry-point'"]),
             package: 'app',
           ),
         ),
-        isNull,
-      );
+      ).isNull;
     });
 
     test('main is an entry point in every file, but not as a member', () {
-      expect(
+      check(
         rules.match(declarationAt('bin/app.dart', symbol('main'), null))?.label,
-        'main',
-      );
-      expect(
+      ).equals('main');
+      check(
         rules.match(declarationAt('test/a_test.dart', symbol('main'), null)),
-        isNotNull,
-      );
-      expect(
+      ).isNotNull();
+      check(
         rules.match(
           declarationAt('lib/a.dart', symbol('main', kind: .method), 'Runner'),
         ),
-        isNull,
-      );
+      ).isNull;
     });
 
     group('testExecutable', () {
@@ -410,13 +377,13 @@ void main() {
           final rule = rules.match(
             declarationAt(path, symbol('testExecutable'), null),
           );
-          expect(rule?.label, 'testExecutable', reason: 'for $path');
-          expect(rule?.reason, contains('flutter test'));
+          check(rule?.label, because: 'for $path').equals('testExecutable');
+          check(rule?.reason).isNotNull().contains('flutter test');
         }
       });
 
       test('whatever its shape — the bootstrap calls it regardless', () {
-        expect(
+        check(
           rules.match(
             declarationAt(
               'test/flutter_test_config.dart',
@@ -424,8 +391,7 @@ void main() {
               null,
             ),
           ),
-          isNotNull,
-        );
+        ).isNotNull();
       });
 
       test('is not exempt in any other file', () {
@@ -433,16 +399,15 @@ void main() {
           'test/test_config.dart',
           'test/my_flutter_test_config.dart',
         ]) {
-          expect(
+          check(
             rules.match(declarationAt(path, symbol('testExecutable'), null)),
-            isNull,
-            reason: 'for $path',
-          );
+            because: 'for $path',
+          ).isNull;
         }
       });
 
       test('is not exempt as a member', () {
-        expect(
+        check(
           rules.match(
             declarationAt(
               'test/flutter_test_config.dart',
@@ -450,8 +415,7 @@ void main() {
               'Config',
             ),
           ),
-          isNull,
-        );
+        ).isNull;
       });
     });
   });
@@ -461,20 +425,17 @@ void main() {
       .fromConfig('main', files: ['tool/**']),
     ]);
 
-    expect(
+    check(
       rules.match(declarationAt('tool/gen.dart', symbol('main'), null))?.reason,
-      'the program entry point',
-    );
-    expect(
+    ).equals('the program entry point');
+    check(
       rules.match(declarationAt('lib/a.dart', symbol('serve'), null)),
-      isNull,
-    );
-    expect(
+    ).isNull;
+    check(
       EntryPoints([
         .fromConfig('serve'),
       ]).match(declarationAt('lib/a.dart', symbol('serve'), null))?.reason,
-      contains('entry-points'),
-    );
+    ).isNotNull().contains('entry-points');
   });
 
   group('EntryPoint.publicMethodsOfSubtypes', () {
@@ -494,8 +455,8 @@ void main() {
     );
 
     test('keeps a class with the supertype from that package', () {
-      expect(rules.match(endpoint), rule);
-      expect(
+      check(rules.match(endpoint)).equals(rule);
+      check(
         rules.match(
           .new(
             relativePath: 'lib/greeting.dart',
@@ -503,16 +464,15 @@ void main() {
             supertypes: {const .new('Endpoint', 'app')},
           ),
         ),
-        isNull,
-      );
+      ).isNull;
     });
 
     test('keeps the public methods of such a class', () {
       final members = rules.keptMembersOf(endpoint).single;
-      expect(members, same(rule.members));
-      expect(members.selection.includes(member('hello', .method)), isTrue);
-      expect(members.selection.includes(member('_helper', .method)), isFalse);
-      expect(members.selection.includes(member('name', .field)), isFalse);
+      check(members).identicalTo(rule.members!);
+      check(members.selection.includes(member('hello', .method))).isTrue;
+      check(members.selection.includes(member('_helper', .method))).isFalse;
+      check(members.selection.includes(member('name', .field))).isFalse;
     });
   });
 }

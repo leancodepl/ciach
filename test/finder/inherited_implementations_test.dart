@@ -9,13 +9,15 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/copy_tree.dart';
 import '../support/dart_analyze.dart';
 import '../support/package_config.dart';
@@ -71,14 +73,14 @@ void main() {
       test(
         'is never reported, while the members of the same names in unrelated classes are',
         () {
-          expect(findings, expected);
+          check(findings).deepEquals(expected);
         },
       );
 
       test(
         'is kept when it is a method, getter, setter or field of a superclass',
         () {
-          expect(
+          check(
             findingsAmong({
               for (final type in [
                 'ImplementingSuperclass',
@@ -87,89 +89,82 @@ void main() {
                 for (final member in ['method', 'getter', 'setter', 'field'])
                   '$type.$member',
             }),
-            {
-              (name: 'UnrelatedSuperclass.method', hint: null),
-              (name: 'UnrelatedSuperclass.getter', hint: null),
-              (name: 'UnrelatedSuperclass.setter', hint: null),
-              (name: 'UnrelatedSuperclass.field', hint: null),
-            },
-          );
+          ).deepEquals({
+            (name: 'UnrelatedSuperclass.method', hint: null),
+            (name: 'UnrelatedSuperclass.getter', hint: null),
+            (name: 'UnrelatedSuperclass.setter', hint: null),
+            (name: 'UnrelatedSuperclass.field', hint: null),
+          });
         },
       );
 
       test(
         'is kept when it is private and the interface is in the same library',
         () {
-          expect(
+          check(
             findingsAmong({
               'ImplementingSuperclass._private',
               'UnrelatedSuperclass._private',
             }),
-            {(name: 'UnrelatedSuperclass._private', hint: null)},
-          );
+          ).deepEquals({(name: 'UnrelatedSuperclass._private', hint: null)});
         },
       );
 
       test('is kept when it is a method of a mixin', () {
-        expect(
+        check(
           findingsAmong({
             'ImplementingMixin.viaMixin',
             'UnrelatedMixin.viaMixin',
           }),
-          {(name: 'UnrelatedMixin.viaMixin', hint: null)},
-        );
+        ).deepEquals({(name: 'UnrelatedMixin.viaMixin', hint: null)});
       });
 
       test(
         'keeps the mixin that declares it when only a `with` clause names the mixin',
         () {
-          expect(
+          check(
             findingsAmong({
               'ClauseOnlyMixin',
               'ClauseOnlyMixin.scope',
               'UnrelatedClauseOnlyMixin',
               'UnrelatedClauseOnlyMixin.scope',
             }),
-            {
-              (
-                name: 'UnrelatedClauseOnlyMixin',
-                hint: Verdict.namedOnlyInClausesHint,
-              ),
-            },
-          );
+          ).deepEquals({
+            (
+              name: 'UnrelatedClauseOnlyMixin',
+              hint: Verdict.namedOnlyInClausesHint,
+            ),
+          });
         },
       );
 
       test('is kept when the SDK declares the interface member', () {
-        expect(
+        check(
           findingsAmong({
             'SdkInterfaceSuperclass.message',
             'UnrelatedSdkNamesakeClass.message',
           }),
-          {(name: 'UnrelatedSdkNamesakeClass.message', hint: null)},
-        );
+        ).deepEquals({(name: 'UnrelatedSdkNamesakeClass.message', hint: null)});
       });
 
       test('is kept when it is a field that an initializing formal sets', () {
-        expect(
+        check(
           findingsAmong({
             'InitializingFormalSuperclass.message',
             'UnrelatedInitializingFormalClass.message',
           }),
-          {
-            (
-              name: 'UnrelatedInitializingFormalClass.message',
-              hint: NeverReadFields.hint,
-            ),
-          },
-        );
+        ).deepEquals({
+          (
+            name: 'UnrelatedInitializingFormalClass.message',
+            hint: NeverReadFields.hint,
+          ),
+        });
       });
 
       test('is kept when it is an operator', () {
-        expect(
+        check(
           findingsAmong({'ImplementingSuperclass.+', 'UnrelatedSuperclass.+'}),
-          {(name: 'UnrelatedSuperclass.+', hint: null)},
-        );
+        ).deepEquals({(name: 'UnrelatedSuperclass.+', hint: null)});
       });
     },
   );
@@ -183,20 +178,20 @@ void main() {
       removeDeclarations((await run(copy.path)).unused, copy.path);
 
       final source = File(p.join(copy.path, fixture.first)).readAsStringSync();
-      expect(source, isNot(contains('UnrelatedClauseOnlyMixin')));
-      expect(source, isNot(contains("String get message => 'message';")));
+      check(source)
+        ..doesNotContain('UnrelatedClauseOnlyMixin')
+        ..doesNotContain("String get message => 'message';");
       final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
-      expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
+      check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
     },
   );
 
   test(
     'with `--no-transitive`, reports only the members of the unrelated classes',
     () async {
-      expect(
+      check(
         namesAndHints((await run(fixturePath, transitive: false)).unused),
-        expected,
-      );
+      ).deepEquals(expected);
     },
   );
 
@@ -255,7 +250,7 @@ void main() => print([Right(), Both()]);
         exclude: const ['lib/src/left.dart'],
       );
 
-      expect(result.unused, isEmpty);
+      check(result.unused).isEmpty;
     },
   );
 
@@ -301,7 +296,7 @@ void main() => print([Sub(), SdkSubclass('message')]);
 ''',
       });
 
-      expect(result.unused.map((d) => d.qualifiedName), ['Base.run']);
+      check(result.unused.map((d) => d.qualifiedName)).deepEquals(['Base.run']);
     },
   );
 
@@ -332,22 +327,19 @@ import 'package:ops/ops.dart';
 void main() => liveCaller(Both());
 ''',
       });
-      expect(
-        {
-          for (final d in result.unused)
-            (d.qualifiedName, d.onlyReferencedFrom.singleOrNull?.qualifiedName),
-        },
-        {
-          ('Left.method', 'deadCaller'),
-          ('Right.method', 'deadCaller'),
-          ('deadCaller', null),
-        },
-      );
+      check({
+        for (final d in result.unused)
+          (d.qualifiedName, d.onlyReferencedFrom.singleOrNull?.qualifiedName),
+      }).deepEquals({
+        ('Left.method', 'deadCaller'),
+        ('Right.method', 'deadCaller'),
+        ('deadCaller', null),
+      });
 
       removeDeclarations(result.unused, root.path);
 
       final analysis = await dartAnalyze(root.path);
-      expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
+      check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
     },
   );
 
@@ -406,22 +398,21 @@ void main() {
 }
 ''',
       });
-      expect(result.unused.map((d) => d.qualifiedName), [
-        'Super.unused',
-        'Implementing.unused',
-      ]);
+      check(
+        result.unused.map((d) => d.qualifiedName),
+      ).deepEquals(['Super.unused', 'Implementing.unused']);
 
       removeDeclarations(result.unused, root.path);
 
       final analysis = await dartAnalyze(root.path);
-      expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
+      check(analysis.exitCode, because: '${analysis.stdout}').equals(0);
     },
   );
 
   test(
     'counts a use through one interface for the method of the same name in another interface that a class implements together with it',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 abstract class Left {
@@ -445,8 +436,7 @@ void types(Right right, Both both) => print([right, both]);
 void main() => print([call, types]);
 ''',
         ),
-        {'Right.unused'},
-      );
+      ).deepEquals({'Right.unused'});
     },
   );
 
@@ -486,7 +476,9 @@ void main() => print(Sub());
         .new(rootPath: p.join(repo.path, 'app'), skipOverrides: false),
       ).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), ['Base.hook']);
+      check(
+        result.unused.map((d) => d.qualifiedName),
+      ).deepEquals(['Base.hook']);
     },
   );
 }

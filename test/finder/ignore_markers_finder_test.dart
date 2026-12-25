@@ -3,9 +3,10 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/util/log.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -108,10 +109,10 @@ void main() => print(area(Square()));
 
       final result = await Ciach(.new(rootPath: package.path)).run();
 
-      expect([
+      check([
         for (final d in result.unused)
           if (d.filePath == 'lib/fields.dart') d.qualifiedName,
-      ], isEmpty);
+      ]).isEmpty;
     },
   );
 
@@ -135,7 +136,7 @@ void main() => print(Impl());
       (d) => d.qualifiedName == 'Base.hook',
     );
 
-    expect(hook.removalBlocked, isTrue);
+    check(hook.removalBlocked).isTrue;
   });
 
   test('marked declarations are not reported, and the log says why', () async {
@@ -153,32 +154,39 @@ void main() => print(Impl());
 
     final result = await Ciach(.new(rootPath: package.path)).run();
 
-    expect(
-      {for (final d in result.unused) '${d.filePath}:${d.qualifiedName}'},
-      {
-        'lib/single.dart:reported',
-        'lib/single.dart:reportedAfterBlankLine',
-        'lib/single.dart:Catalog.reportedMember',
-        'lib/single.dart:marker',
-        'lib/single.dart:reportedBesideString',
-        'lib/single.dart:reportedAfterTypo',
-        'lib/range.dart:reportedBefore',
-        'lib/range.dart:reportedAfter',
-      },
-    );
-    expect(
-      lines,
-      containsAll(const [
-        'Skipped lib/ignored.dart: marked `// ciach:ignore-file`.',
+    check({
+      for (final d in result.unused) '${d.filePath}:${d.qualifiedName}',
+    }).deepEquals({
+      'lib/single.dart:reported',
+      'lib/single.dart:reportedAfterBlankLine',
+      'lib/single.dart:Catalog.reportedMember',
+      'lib/single.dart:marker',
+      'lib/single.dart:reportedBesideString',
+      'lib/single.dart:reportedAfterTypo',
+      'lib/range.dart:reportedBefore',
+      'lib/range.dart:reportedAfter',
+    });
+    check(lines)
+      ..contains('Skipped lib/ignored.dart: marked `// ciach:ignore-file`.')
+      ..contains(
         'Skipped lib/single.dart:2 keptNextLine: kept by `// ciach:ignore` on line 1.',
+      )
+      ..contains(
         'Skipped lib/single.dart:7 keptAmongMetadata: kept by `// ciach:ignore` on line 5.',
+      )
+      ..contains(
         'Skipped lib/single.dart:9 keptTrailing: kept by `// ciach:ignore` on line 9.',
+      )
+      ..contains(
         'Skipped lib/single.dart:19 Catalog.keptMember: kept by `// ciach:ignore` on line 18.',
+      )
+      ..contains(
         'Skipped lib/single.dart:17 Catalog: declares Catalog.keptMember, kept by `// ciach:ignore`.',
+      )
+      ..contains(
         'Skipped lib/range.dart:7 KeptInRange.keptMember: kept by `// ciach:ignore-start` on line 3.',
-      ]),
-    );
-    expect(warnings, [
+      );
+    check(warnings).deepEquals([
       'lib/single.dart:13: `// ciach:ignore` keeps no declaration: on a line of its own it applies to the declaration on the next line, after code to the one named on its line.',
       'lib/single.dart:26: unknown marker `ciach:ignroe`; the markers are ciach:ignore, ciach:ignore-file, ciach:ignore-start and ciach:ignore-end.',
     ]);

@@ -3,8 +3,9 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
@@ -49,7 +50,7 @@ class ${name}Box {
   }
 
   test("by default, every package's API is checked", () async {
-    expect(await unused(.new(rootPath: root.path)), {
+    check(await unused(.new(rootPath: root.path))).deepEquals({
       'sharedApi',
       'sharedMember',
       'sharedInternals',
@@ -60,33 +61,29 @@ class ${name}Box {
   });
 
   test("'**' leaves out every package's exported API", () async {
-    expect(await unused(.new(rootPath: root.path, exportedPackages: ['**'])), {
-      'sharedInternals',
-      'appInternals',
-    });
+    check(
+      await unused(.new(rootPath: root.path, exportedPackages: ['**'])),
+    ).deepEquals({'sharedInternals', 'appInternals'});
   });
 
   test("only the listed packages' exported API is left out", () async {
     final lines = finderLog(.CONFIG);
 
-    expect(
+    check(
       await unused(.new(rootPath: root.path, exportedPackages: ['shared'])),
-      {'sharedInternals', 'appApi', 'appMember', 'appInternals'},
-    );
-    expect(
-      lines,
-      containsAll(const [
+    ).deepEquals({'sharedInternals', 'appApi', 'appMember', 'appInternals'});
+    check(lines)
+      ..contains(
         'shared is in `exported-packages`: what other packages can import is left out.',
-        'app is not in `exported-packages`: its API is checked.',
-      ]),
-    );
-    expect(lines, isNot(contains(startsWith('The scanned package'))));
+      )
+      ..contains('app is not in `exported-packages`: its API is checked.')
+      ..not(.it()..any(.it()..startsWith('The scanned package')));
   });
 
   test(
     'with `--no-public`, a public declaration that the exported API leaves out is not reported',
     () async {
-      expect(
+      check(
         await unused(
           .new(
             rootPath: root.path,
@@ -94,8 +91,7 @@ class ${name}Box {
             exportedPackages: ['**'],
           ),
         ),
-        isEmpty,
-      );
+      ).isEmpty;
     },
   );
 }

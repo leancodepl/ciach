@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
@@ -10,7 +11,7 @@ import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Position;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/removal.dart';
 import '../support/temp_dir.dart';
@@ -83,7 +84,7 @@ void main() {
   test(
     'removes the whole statement with its doc comment and annotation when every declarator goes',
     () async {
-      expect(
+      check(
         await remove(
           '''
 class C {
@@ -95,30 +96,31 @@ class C {
 ''',
           ['a', 'b'],
         ),
-        '''
+      ).equals('''
 class C {
   int kept = 0;
 }
-''',
-      );
+''');
     },
   );
 
   test('has no cut for a declarator without a selection range', () {
     const declarator = (path: '/a.dart', name: Position(line: 0, character: 4));
-    expect(SourceIndex().declaratorCuts([declarator]), {declarator: null});
+    check(
+      SourceIndex().declaratorCuts([declarator]),
+    ).deepEquals({declarator: null});
   });
 
   test('takes the comma after a declarator, or before the last one', () async {
     const source = 'var a = 1, b = 2, c = 3;\n';
-    expect(await remove(source, ['a']), 'var b = 2, c = 3;\n');
-    expect(await remove(source, ['b']), 'var a = 1, c = 3;\n');
-    expect(await remove(source, ['c']), 'var a = 1, b = 2;\n');
-    expect(await remove(source, ['b', 'c']), 'var a = 1;\n');
+    check(await remove(source, ['a'])).equals('var b = 2, c = 3;\n');
+    check(await remove(source, ['b'])).equals('var a = 1, c = 3;\n');
+    check(await remove(source, ['c'])).equals('var a = 1, b = 2;\n');
+    check(await remove(source, ['b', 'c'])).equals('var a = 1;\n');
   });
 
   test('handles comments between and after variables', () async {
-    expect(
+    check(
       await remove(
         '''
 class C {
@@ -129,15 +131,14 @@ class C {
 ''',
         ['g', 'h', 'i', 'j'],
       ),
-      '''
+    ).equals('''
 class C {
 }
-''',
-    );
+''');
   });
 
   test('cuts a declarator from a statement split over lines', () async {
-    expect(
+    check(
       await remove(
         '''
 class C {
@@ -148,19 +149,17 @@ class C {
 ''',
         ['f'],
       ),
-      '''
+    ).equals('''
 class C {
   final int
       e = 1;
 }
-''',
-    );
+''');
   });
 
   test('does not take a closure parameter for a variable', () async {
-    expect(
+    check(
       await remove('var a = 1, b = [1].map((x) => x).length;\n', ['a']),
-      'var b = [1].map((x) => x).length;\n',
-    );
+    ).equals('var b = [1].map((x) => x).length;\n');
   });
 }

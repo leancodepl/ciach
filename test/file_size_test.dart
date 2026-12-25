@@ -11,10 +11,11 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:collection/collection.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 /// A file stays under about 500 lines; this leaves room for "about".
 const _lineLimit = 550;
@@ -52,7 +53,7 @@ void main() {
           '$path no longer exists: remove it from `_longFiles`.',
     ];
 
-    expect(errors, isEmpty);
+    check(errors).isEmpty;
   });
 }
 

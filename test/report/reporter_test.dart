@@ -10,15 +10,17 @@
 
 import 'dart:convert';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/report/azure_report.dart';
 import 'package:ciach/src/report/checkstyle_report.dart';
 import 'package:ciach/src/report/github_report.dart';
 import 'package:ciach/src/report/json_report.dart';
 import 'package:ciach/src/report/sarif_report.dart';
 import 'package:ciach/src/report/teamcity_report.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 import 'package:xml/xml.dart';
 
+import '../support/checks.dart';
 import '../support/findings.dart';
 
 void main() {
@@ -32,7 +34,7 @@ void main() {
         ),
         pathPrefix: 'app',
       );
-      expect(out, '''
+      check(out).equals('''
 ##vso[task.logissue type=warning;sourcepath=app/lib/a.dart;linenumber=3;columnnumber=5]Unused declaration: Unused function 'foo'
 ##vso[task.logissue type=warning;sourcepath=app/lib/blank.dart;linenumber=1;columnnumber=1]Empty file: Has nothing but comments and library, import or part-of directives
 ##vso[task.logissue type=warning;sourcepath=app/lib/a.dart;linenumber=9;columnnumber=5]Referenced only from a doc comment: function 'docOnlyThing' has no code references, only a dartdoc link
@@ -43,8 +45,9 @@ void main() {
       final out = azureReport(
         resultWith([decl(name: '50%', filePath: 'lib/a;b].dart')]),
       );
-      expect(out, contains('sourcepath=lib/a%3Bb%5D.dart;'));
-      expect(out, contains("Unused function '50%AZP25'"));
+      check(out)
+        ..contains('sourcepath=lib/a%3Bb%5D.dart;')
+        ..contains("Unused function '50%AZP25'");
     });
 
     test('leaves out the position a problem lacks', () {
@@ -54,8 +57,7 @@ void main() {
           problems: [problem(line: null, column: null, name: null)],
         ),
       );
-      expect(
-        out,
+      check(out).equals(
         '##vso[task.logissue type=warning;sourcepath=lib/a.dart]Could not analyze: '
         'Could not find the references; kept. '
         'Cause: Null check operator used on a null value\n',
@@ -63,7 +65,7 @@ void main() {
     });
 
     test('produces no output when nothing is found', () {
-      expect(azureReport(resultWith(const [])), isEmpty);
+      check(azureReport(resultWith(const []))).isEmpty;
     });
   });
 
@@ -76,7 +78,7 @@ void main() {
         ),
         pathPrefix: 'app',
       );
-      expect(out, '''
+      check(out).equals('''
 ##teamcity[inspectionType id='ciach.unused-declaration' name='Unused declaration' category='ciach' description='Unused declaration']
 ##teamcity[inspection typeId='ciach.unused-declaration' message='Unused function |'foo|'' file='app/lib/a.dart' line='3' SEVERITY='WARNING']
 ##teamcity[inspection typeId='ciach.unused-declaration' message='Unused function |'bar|'' file='app/lib/a.dart' line='7' SEVERITY='WARNING']
@@ -89,14 +91,14 @@ void main() {
       final out = teamCityReport(
         resultWith([decl(name: 'a|b', hint: '[x]\ny')]),
       );
-      expect(out, contains("message='Unused function |'a||b|' — |[x|]|ny'"));
+      check(out).contains("message='Unused function |'a||b|' — |[x|]|ny'");
     });
 
     test('escapes the Unicode line breaks', () {
       final out = teamCityReport(
         resultWith([decl(hint: 'a\u0085b\u2028c\u2029d')]),
       );
-      expect(out, contains('a|xb|lc|pd'));
+      check(out).contains('a|xb|lc|pd');
     });
 
     test('leaves out the line a problem lacks', () {
@@ -106,12 +108,13 @@ void main() {
           problems: [problem(line: null, column: null, name: null)],
         ),
       );
-      expect(out, isNot(contains('line=')));
-      expect(out, contains("file='lib/a.dart' SEVERITY='WARNING'"));
+      check(out)
+        ..doesNotContain('line=')
+        ..contains("file='lib/a.dart' SEVERITY='WARNING'");
     });
 
     test('produces no output when nothing is found', () {
-      expect(teamCityReport(resultWith(const [])), isEmpty);
+      check(teamCityReport(resultWith(const []))).isEmpty;
     });
   });
 
@@ -128,27 +131,24 @@ void main() {
                 ),
               )
               as Map<String, Object?>;
-      expect(log['version'], '2.1.0');
+      check(log['version']).equals('2.1.0');
       final [run as Map<String, Object?>] = log['runs']! as List<Object?>;
       final driver =
           (run['tool']! as Map<String, Object?>)['driver']!
               as Map<String, Object?>;
-      expect(driver['name'], 'ciach');
-      expect(
-        [
-          for (final rule in driver['rules']! as List<Object?>)
-            (rule! as Map<String, Object?>)['id'],
-        ],
-        [
-          'unused-declaration',
-          'empty-file',
-          'doc-only',
-          'test-only',
-          'recovered-reference',
-          'not-analyzed',
-        ],
-      );
-      expect(run['results'], [
+      check(driver['name']).equals('ciach');
+      check([
+        for (final rule in driver['rules']! as List<Object?>)
+          (rule! as Map<String, Object?>)['id'],
+      ]).deepEquals([
+        'unused-declaration',
+        'empty-file',
+        'doc-only',
+        'test-only',
+        'recovered-reference',
+        'not-analyzed',
+      ]);
+      check(run['results']).isA<Iterable<Object?>>().deepEquals([
         {
           'ruleId': 'unused-declaration',
           'ruleIndex': 0,
@@ -187,7 +187,7 @@ void main() {
       final out = sarifReport(
         resultWith([decl(filePath: 'lib/my widget#1.dart')]),
       );
-      expect(out, contains('"uri": "lib/my%20widget%231.dart"'));
+      check(out).contains('"uri": "lib/my%20widget%231.dart"');
     });
 
     test('leaves out the region a problem lacks', () {
@@ -201,7 +201,7 @@ void main() {
                 ),
               )
               as Map<String, Object?>;
-      expect(jsonEncode(log), isNot(contains('region')));
+      check(jsonEncode(log)).doesNotContain('region');
     });
   });
 
@@ -214,7 +214,7 @@ void main() {
         ),
         pathPrefix: 'app',
       );
-      expect(out, """
+      check(out).equals("""
 <?xml version="1.0" encoding="UTF-8"?>
 <checkstyle version="4.3">
   <file name="app/lib/a.dart">
@@ -241,7 +241,7 @@ void main() {
       final out = checkstyleReport(
         resultWith([decl(name: 'a<b>&"c"', filePath: 'lib/a&b.dart')]),
       );
-      expect(nameAndMessage(out), (
+      check(nameAndMessage(out)).equals((
         name: 'lib/a&b.dart',
         message: """Unused function 'a<b>&"c"'""",
       ));
@@ -249,12 +249,12 @@ void main() {
 
     test('keeps whitespace and drops what XML cannot hold', () {
       final out = checkstyleReport(resultWith([decl(hint: 'a\r\n\tb\x1Bc')]));
-      expect(out, isNot(contains('&#x1B;')));
-      expect(nameAndMessage(out).message, endsWith('a\r\n\tbc'));
+      check(out).doesNotContain('&#x1B;');
+      check(nameAndMessage(out).message).endsWith('a\r\n\tbc');
     });
 
     test('has no files when nothing is found', () {
-      expect(checkstyleReport(resultWith(const [])), '''
+      check(checkstyleReport(resultWith(const []))).equals('''
 <?xml version="1.0" encoding="UTF-8"?>
 <checkstyle version="4.3"/>
 ''');
@@ -267,11 +267,8 @@ void main() {
         decl(hint: 'a hint', onlyReferencedFrom: [root]),
       ]),
     );
-    expect(
-      out,
-      contains(
-        "::Unused function 'foo' — a hint — only referenced from dead _root (lib/a.dart:1)",
-      ),
+    check(out).contains(
+      "::Unused function 'foo' — a hint — only referenced from dead _root (lib/a.dart:1)",
     );
   });
 
@@ -286,7 +283,9 @@ void main() {
             )
             as Map<String, Object?>;
     final unused = json['unused']! as List<Object?>;
-    expect((unused.single! as Map)['onlyReferencedFrom'], [
+    check(
+      (unused.single! as Map)['onlyReferencedFrom'],
+    ).isA<Iterable<Object?>>().deepEquals([
       {'qualifiedName': '_root', 'file': 'lib/a.dart', 'line': 1},
       {'qualifiedName': '_other', 'file': 'lib/b.dart', 'line': 7},
     ]);
@@ -306,21 +305,21 @@ void main() {
               )
               as Map<String, Object?>;
       final summary = json['summary']! as Map<String, Object?>;
-      expect(summary['unusedCount'], 1);
-      expect(summary['docOnlyCount'], 1);
-      expect(summary['testOnlyCount'], 1);
+      check(summary['unusedCount']).equals(1);
+      check(summary['docOnlyCount']).equals(1);
+      check(summary['testOnlyCount']).equals(1);
       final unused = json['unused']! as List<Object?>;
       final docOnly = json['docOnly']! as List<Object?>;
       final testOnly = json['testOnly']! as List<Object?>;
-      expect((unused.single! as Map<String, Object?>)['name'], 'trulyDead');
-      expect(
+      check(
+        (unused.single! as Map<String, Object?>)['name'],
+      ).equals('trulyDead');
+      check(
         (docOnly.single! as Map<String, Object?>)['name'],
-        'onlyLinkedFromDocs',
-      );
-      expect(
+      ).equals('onlyLinkedFromDocs');
+      check(
         (testOnly.single! as Map<String, Object?>)['name'],
-        'onlyCalledFromTests',
-      );
+      ).equals('onlyCalledFromTests');
     });
 
     test('includes recovered references as a warnings array', () {
@@ -334,15 +333,15 @@ void main() {
       final warnings = json['warnings']! as List<Object?>;
       final entry = warnings.single! as Map<String, Object?>;
       // `name`/`qualifiedName` mean the same as in `unused[]`.
-      expect(entry['name'], 'baz');
-      expect(entry['qualifiedName'], 'A.baz');
-      expect(entry['file'], 'lib/a.dart');
-      expect(entry['line'], 4);
-      expect(entry['column'], 7);
-      expect(entry['usageFile'], 'lib/b.dart');
-      expect(entry['usageLine'], 9);
-      expect(entry['usageColumn'], 2);
-      expect(entry['message'], contains('used at lib/b.dart:9:2'));
+      check(entry['name']).equals('baz');
+      check(entry['qualifiedName']).equals('A.baz');
+      check(entry['file']).equals('lib/a.dart');
+      check(entry['line']).equals(4);
+      check(entry['column']).equals(7);
+      check(entry['usageFile']).equals('lib/b.dart');
+      check(entry['usageLine']).equals(9);
+      check(entry['usageColumn']).equals(2);
+      check(entry['message']).isA<String>().contains('used at lib/b.dart:9:2');
     });
 
     test('lists the empty files and counts them', () {
@@ -358,16 +357,20 @@ void main() {
               )
               as Map<String, Object?>;
       final summary = json['summary']! as Map<String, Object?>;
-      expect(summary['emptyFileCount'], 1);
-      expect(summary['emptyVariantCount'], 1);
-      expect(json['emptyFiles'], ['lib/blank.dart']);
-      expect(json['emptyVariants'], ['lib/web.dart']);
+      check(summary['emptyFileCount']).equals(1);
+      check(summary['emptyVariantCount']).equals(1);
+      check(
+        json['emptyFiles'],
+      ).isA<Iterable<Object?>>().deepEquals(['lib/blank.dart']);
+      check(
+        json['emptyVariants'],
+      ).isA<Iterable<Object?>>().deepEquals(['lib/web.dart']);
     });
 
     test('warnings array is empty when there are no recovered references', () {
       final json =
           jsonDecode(jsonReport(resultWith([decl()]))) as Map<String, Object?>;
-      expect(json['warnings'], isEmpty);
+      check(json['warnings']).isA<List<Object?>>().isEmpty;
     });
   });
 
@@ -376,7 +379,7 @@ void main() {
       final decoded =
           jsonDecode(jsonReport(resultWith(const [], problems: [problem()])))
               as Map<String, Object?>;
-      expect(decoded['problems'], [
+      check(decoded['problems']).isA<Iterable<Object?>>().deepEquals([
         {
           'summary': 'Could not find the references; kept.',
           'cause': 'Null check operator used on a null value',
@@ -397,8 +400,7 @@ void main() {
         ),
         pathPrefix: 'pkg',
       );
-      expect(
-        github,
+      check(github).equals(
         '::warning file=pkg/lib/a.dart,line=3,col=5,title=Could not analyze'
         "::'A.foo': Could not find the references; kept. "
         'Cause: Null check operator used on a null value\n'

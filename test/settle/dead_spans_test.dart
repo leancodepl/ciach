@@ -1,8 +1,9 @@
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/source/clause_entries.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   const rootPath = '/root';
@@ -34,7 +35,7 @@ void main() {
         [short, long],
         [long, short],
       ]) {
-        expect(DeadSpans.of(order, rootPath).ownerOf(path, inside), long);
+        check(DeadSpans.of(order, rootPath).ownerOf(path, inside)).equals(long);
       }
     });
 
@@ -45,14 +46,16 @@ void main() {
         [inner, outer],
         [outer, inner],
       ]) {
-        expect(DeadSpans.of(order, rootPath).ownerOf(path, inside), outer);
+        check(
+          DeadSpans.of(order, rootPath).ownerOf(path, inside),
+        ).equals(outer);
       }
     });
 
     test('is null outside every span', () {
       final spans = DeadSpans.of([finding('f', (0, 0), (2, 0))], rootPath);
-      expect(spans.ownerOf(path, const .new(line: 3, character: 0)), isNull);
-      expect(spans.ownerOf('/root/lib/b.dart', inside), isNull);
+      check(spans.ownerOf(path, const .new(line: 3, character: 0))).isNull;
+      check(spans.ownerOf('/root/lib/b.dart', inside)).isNull;
     });
   });
 
@@ -96,27 +99,27 @@ void main() {
     final d = clauseOnly('D', 1, 24, 32);
 
     test('keeps a reference to the type at the start of its own entry', () {
-      expect(DeadSpans.of([c], rootPath).ownerOf(path, atC), isNull);
+      check(DeadSpans.of([c], rootPath).ownerOf(path, atC)).isNull;
     });
 
     test('lists the type as an owner of the start of its own entry', () {
-      expect(DeadSpans.of([c], rootPath).ownersOf(path, atC), [c]);
+      check(DeadSpans.of([c], rootPath).ownersOf(path, atC)).deepEquals([c]);
     });
 
     // In both tests, the type whose entry holds the reference comes second,
     // so that a lookup that takes the first span that holds it fails.
     test('assigns a type argument of the first entry to its type', () {
-      expect(DeadSpans.of([d, c], rootPath).ownerOf(path, atArg), c);
+      check(DeadSpans.of([d, c], rootPath).ownerOf(path, atArg)).equals(c);
     });
 
     test('assigns a type argument of the last entry to its type', () {
-      expect(DeadSpans.of([c, d], rootPath).ownerOf(path, atOther), d);
+      check(DeadSpans.of([c, d], rootPath).ownerOf(path, atOther)).equals(d);
     });
 
     test('deletes a reference in a clause of a removed declaration', () {
       final held = finding('Held', (3, 0), (3, 35));
 
-      expect(DeadSpans.of([c, held], rootPath).ownerOf(path, atC), held);
+      check(DeadSpans.of([c, held], rootPath).ownerOf(path, atC)).equals(held);
     });
   });
 
@@ -124,10 +127,10 @@ void main() {
     test('compares the ranges, not the findings that own them', () {
       DeadSpans spans(List<(int, int)> ends) =>
           .of([for (final end in ends) finding('f', (0, 0), end)], rootPath);
-      expect(spans([(2, 0)]).sameAs(spans([(2, 0)])), isTrue);
-      expect(spans([(2, 0)]).sameAs(spans([(3, 0)])), isFalse);
-      expect(spans([(2, 0)]).sameAs(spans([(2, 0), (3, 0)])), isFalse);
-      expect(spans([(2, 0)]).sameAs(.empty), isFalse);
+      check(spans([(2, 0)]).sameAs(spans([(2, 0)]))).isTrue;
+      check(spans([(2, 0)]).sameAs(spans([(3, 0)]))).isFalse;
+      check(spans([(2, 0)]).sameAs(spans([(2, 0), (3, 0)]))).isFalse;
+      check(spans([(2, 0)]).sameAs(.empty)).isFalse;
     });
   });
 }

@@ -9,11 +9,12 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/collect/top_level_name.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -61,14 +62,14 @@ void main() {
     part.deleteSync();
     names.add(exposedTypes.nameIn(part.path, '_B'));
 
-    expect(names, [
+    check(names).deepEquals([
       TopLevelName('_A', library: library),
       TopLevelName('_B', library: library),
     ]);
   });
 
   test('a supertype of a public class exposes its instance members', () async {
-    expect(
+    check(
       await exposedIn({
         'a.dart': '''
 class _Root {}
@@ -76,12 +77,14 @@ class _Base extends _Root {}
 class Circle extends _Base {}
 ''',
       }),
-      {'_Root': ExposedMembers.instance, '_Base': ExposedMembers.instance},
-    );
+    ).deepEquals({
+      '_Root': ExposedMembers.instance,
+      '_Base': ExposedMembers.instance,
+    });
   });
 
   test('a type alias of a class or an enum exposes all its members', () async {
-    expect(
+    check(
       await exposedIn({
         'a.dart': '''
 class _Aliased {}
@@ -90,14 +93,16 @@ typedef Alias = _Aliased;
 typedef Level = _Level;
 ''',
       }),
-      {'_Aliased': ExposedMembers.all, '_Level': ExposedMembers.all},
-    );
+    ).deepEquals({
+      '_Aliased': ExposedMembers.all,
+      '_Level': ExposedMembers.all,
+    });
   });
 
   test(
     'a type alias exposes all the members of a type that a public function exposed first',
     () async {
-      expect(
+      check(
         await exposedIn({
           'a.dart': '''
 class _Shared {}
@@ -105,15 +110,14 @@ _Shared make() => _Shared();
 typedef Shared = _Shared;
 ''',
         }),
-        {'_Shared': ExposedMembers.all},
-      );
+      ).deepEquals({'_Shared': ExposedMembers.all});
     },
   );
 
   test(
     'a type alias that names the type only as a type argument exposes its instance members',
     () async {
-      expect(
+      check(
         await exposedIn({
           'a.dart': '''
 class _Crate {}
@@ -122,18 +126,17 @@ typedef Stock = List<_Crate>;
 typedef Visit = void Function(_Visited);
 ''',
         }),
-        {
-          '_Crate': ExposedMembers.instance,
-          '_Visited': ExposedMembers.instance,
-        },
-      );
+      ).deepEquals({
+        '_Crate': ExposedMembers.instance,
+        '_Visited': ExposedMembers.instance,
+      });
     },
   );
 
   test(
     'a public function exposes its return type, and that type its getter type',
     () async {
-      expect(
+      check(
         await exposedIn({
           'a.dart': '''
 _Tool makeTool() => _Tool();
@@ -145,27 +148,28 @@ class _Part {}
 class _Hidden {}
 ''',
         }),
-        {'_Tool': ExposedMembers.instance, '_Part': ExposedMembers.instance},
-      );
+      ).deepEquals({
+        '_Tool': ExposedMembers.instance,
+        '_Part': ExposedMembers.instance,
+      });
     },
   );
 
   test('a public variable exposes the types of its inferred type', () async {
-    expect(
+    check(
       await exposedIn({
         'a.dart': '''
 final items = [_Item()];
 class _Item {}
 ''',
       }),
-      {'_Item': ExposedMembers.instance},
-    );
+    ).deepEquals({'_Item': ExposedMembers.instance});
   });
 
   test(
     'a bound exposes a type only when the class uses its type parameter',
     () async {
-      expect(
+      check(
         await exposedIn({
           'a.dart': '''
 class _Unused {}
@@ -176,14 +180,13 @@ class Holder<T extends _Held> {
 }
 ''',
         }),
-        {'_Held': ExposedMembers.instance},
-      );
+      ).deepEquals({'_Held': ExposedMembers.instance});
     },
   );
 
   test('a concrete class exposes the types that it implements, and an '
       'extension does not expose its `on` type', () async {
-    expect(
+    check(
       await exposedIn({
         'a.dart': '''
 class _Gauge {
@@ -197,12 +200,11 @@ class _Extended {}
 extension Doubling on _Extended {}
 ''',
       }),
-      {'_Gauge': ExposedMembers.instance},
-    );
+    ).deepEquals({'_Gauge': ExposedMembers.instance});
   });
 
   test('a body and a private declaration expose nothing', () async {
-    expect(
+    check(
       await exposedIn({
         'a.dart': '''
 void run() => _InBody();
@@ -211,14 +213,13 @@ class _InBody {}
 class _Private {}
 ''',
       }),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test(
     'a public declaration whose signature lets a caller receive any type exposes the types that its body names',
     () async {
-      expect(
+      check(
         await exposedIn({
           'a.dart': '''
 untyped() => _Untyped();
@@ -241,26 +242,25 @@ class _Held {}
 class _Getter {}
 ''',
         }),
-        {
-          for (final type in [
-            '_Untyped',
-            '_Argument',
-            '_Closure',
-            '_Generic',
-            '_Variable',
-            '_Held',
-            '_Getter',
-          ])
-            type: ExposedMembers.instance,
-        },
-      );
+      ).deepEquals({
+        for (final type in [
+          '_Untyped',
+          '_Argument',
+          '_Closure',
+          '_Generic',
+          '_Variable',
+          '_Held',
+          '_Getter',
+        ])
+          type: ExposedMembers.instance,
+      });
     },
   );
 
   test(
     'a typed body, an `Object` return type and the arguments of an enum value expose nothing',
     () async {
-      expect(
+      check(
         await exposedIn({
           'a.dart': '''
 int typed() => _InTypedBody().hashCode;
@@ -278,13 +278,12 @@ class _InArgument {
 }
 ''',
         }),
-        isEmpty,
-      );
+      ).isEmpty;
     },
   );
 
   test('a subtype in a part file exposes a type of the library', () async {
-    expect(
+    check(
       await exposedIn({
         'a.dart': '''
 part 'a_part.dart';
@@ -295,14 +294,13 @@ part of 'a.dart';
 class FromPart extends _InPart {}
 ''',
       }),
-      {'_InPart': ExposedMembers.instance},
-    );
+    ).deepEquals({'_InPart': ExposedMembers.instance});
   });
 
   test(
     'every private type is exposed in full when the library is unknown',
     () async {
-      expect(
+      check(
         await exposedIn({
           'a.dart': '''
 part of 'b.dart';
@@ -310,8 +308,7 @@ class _Kept {}
 ''',
           'b.dart': "part of 'a.dart';",
         }),
-        {'_Kept': ExposedMembers.all},
-      );
+      ).deepEquals({'_Kept': ExposedMembers.all});
     },
   );
 }

@@ -9,9 +9,10 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_package.dart';
@@ -44,36 +45,33 @@ void main() {
   test(
     'reports only the `call` methods that no object invocation, tear-off or explicit `.call` uses',
     () async {
-      expect(
+      check(
         await findUnused(const [
           'lib/scenarios/call_methods.dart',
           'lib/scenarios/call_methods_uses.dart',
         ]),
-        expected,
-      );
+      ).deepEquals(expected);
     },
   );
 
   test(
     'counts a use of a `call` method for its overrides when they are checked',
     () async {
-      expect(
+      check(
         await findUnused(const [
           'lib/scenarios/call_methods.dart',
           'lib/scenarios/call_methods_uses.dart',
         ], skipOverrides: false),
-        {...expected, 'NeverCalledOverride.call'},
-      );
+      ).deepEquals({...expected, 'NeverCalledOverride.call'});
     },
   );
 
   test(
     'counts the implicit uses of a `call` method in a file that is not scanned',
     () async {
-      expect(
+      check(
         await findUnused(const ['lib/scenarios/call_methods.dart']),
-        expected,
-      );
+      ).deepEquals(expected);
     },
   );
 
@@ -94,7 +92,7 @@ void main() => print(A().one);
 
       final result = await Ciach(.new(rootPath: root.path)).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), isEmpty);
+      check(result.unused.map((d) => d.qualifiedName)).isEmpty;
     },
   );
 
@@ -126,7 +124,7 @@ void main() => print(Override()(1));
         .new(rootPath: root.path, includeGlobs: const ['lib/base.dart']),
       ).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), isEmpty);
+      check(result.unused.map((d) => d.qualifiedName)).isEmpty;
     },
   );
 
@@ -162,7 +160,9 @@ void main() => print([Override(), NeverCalled()]);
 
       final result = await Ciach(.new(rootPath: root.path)).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), ['NeverCalled.call']);
+      check(
+        result.unused.map((d) => d.qualifiedName),
+      ).deepEquals(['NeverCalled.call']);
     },
   );
 
@@ -189,7 +189,9 @@ void main() {
 
       final result = await Ciach(.new(rootPath: root.path)).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), ['NeverCalled.call']);
+      check(
+        result.unused.map((d) => d.qualifiedName),
+      ).deepEquals(['NeverCalled.call']);
     },
   );
 
@@ -220,7 +222,7 @@ void main() {
 
       final result = await Ciach(.new(rootPath: root.path)).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), isEmpty);
+      check(result.unused.map((d) => d.qualifiedName)).isEmpty;
     },
   );
 
@@ -249,7 +251,7 @@ void main() {
 
       final result = await Ciach(.new(rootPath: root.path)).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), isEmpty);
+      check(result.unused.map((d) => d.qualifiedName)).isEmpty;
     },
   );
 }

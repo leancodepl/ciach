@@ -7,9 +7,10 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -31,21 +32,18 @@ void main() {
         // used, so removing the values would leave `enum EmptyableStatus {}`.
         // An enum whose `.values` is read counts as used instead; the group
         // about `.values` below tests that.
-        expect(
-          [
-            for (final d in result.unused)
-              if (d.qualifiedName.startsWith('EmptyableStatus'))
-                (d.qualifiedName, d.kind, d.removalBlocked, d.hint),
-          ],
-          [
-            (
-              'EmptyableStatus',
-              SymbolKind.enum$,
-              true,
-              'none of its values are used, and an enum needs at least one value',
-            ),
-          ],
-        );
+        check([
+          for (final d in result.unused)
+            if (d.qualifiedName.startsWith('EmptyableStatus'))
+              (d.qualifiedName, d.kind, d.removalBlocked, d.hint),
+        ]).deepEquals([
+          (
+            'EmptyableStatus',
+            SymbolKind.enum$,
+            true,
+            'none of its values are used, and an enum needs at least one value',
+          ),
+        ]);
       },
     );
 
@@ -57,13 +55,12 @@ void main() {
           exclude: const [],
           kinds: const {.enumMember},
         );
-        expect(
-          [for (final d in result.unused) (d.qualifiedName, d.removalBlocked)],
-          [
-            ('EmptyableStatus.pending', true),
-            ('EmptyableStatus.settled', true),
-          ],
-        );
+        check([
+          for (final d in result.unused) (d.qualifiedName, d.removalBlocked),
+        ]).deepEquals([
+          ('EmptyableStatus.pending', true),
+          ('EmptyableStatus.settled', true),
+        ]);
       },
     );
 
@@ -72,10 +69,13 @@ void main() {
       () async {
         final result = await runGuards();
         final decl = findByQualified(result, 'LabeledBox.new');
-        expect(decl, isNotNull, reason: 'the dead constructor is still a find');
-        expect(decl!.kind, SymbolKind.constructor);
+        check(
+          decl,
+          because: 'the dead constructor is still a find',
+        ).isNotNull();
+        check(decl!.kind).equals(.constructor);
         // Removing it would strand the `final label` field, so block removal.
-        expect(decl.removalBlocked, isTrue);
+        check(decl.removalBlocked).isTrue;
       },
     );
 
@@ -84,11 +84,11 @@ void main() {
       () async {
         final result = await runGuards();
         final decl = findByQualified(result, 'ForwardingChild.new');
-        expect(decl, isNotNull);
-        expect(decl!.kind, SymbolKind.constructor);
+        check(decl).isNotNull();
+        check(decl!.kind).equals(.constructor);
         // Removing it would leave an implicit default constructor calling a
         // non-existent zero-arg `super()`, so block removal.
-        expect(decl.removalBlocked, isTrue);
+        check(decl.removalBlocked).isTrue;
       },
     );
 
@@ -97,13 +97,12 @@ void main() {
       () async {
         final result = await runGuards();
         final decl = findByQualified(result, 'MutableBag.new');
-        expect(decl, isNotNull, reason: 'still a real unused finding');
+        check(decl, because: 'still a real unused finding').isNotNull();
         // Nothing to strand and no super to break: safe to auto-remove.
-        expect(
+        check(
           decl!.removalBlocked,
-          isFalse,
-          reason: 'no final fields and no super forwarding',
-        );
+          because: 'no final fields and no super forwarding',
+        ).isFalse;
       },
     );
 
@@ -111,23 +110,20 @@ void main() {
       'a sole constructor is removal-blocked exactly when the implicit `super()` would not compile',
       () async {
         final result = await runGuards();
-        expect(
-          [
-            for (final name in [
-              'ChildOfConstructorlessBase.new',
-              'ChildOfNamedConstructorBase.new',
-              'ChildOfRequiredNamedBase.new',
-              'ChildOfOptionalNamedBase.new',
-            ])
-              (name, findByQualified(result, name)?.removalBlocked),
-          ],
-          [
-            ('ChildOfConstructorlessBase.new', false),
-            ('ChildOfNamedConstructorBase.new', true),
-            ('ChildOfRequiredNamedBase.new', true),
-            ('ChildOfOptionalNamedBase.new', false),
-          ],
-        );
+        check([
+          for (final name in [
+            'ChildOfConstructorlessBase.new',
+            'ChildOfNamedConstructorBase.new',
+            'ChildOfRequiredNamedBase.new',
+            'ChildOfOptionalNamedBase.new',
+          ])
+            (name, findByQualified(result, name)?.removalBlocked),
+        ]).deepEquals([
+          ('ChildOfConstructorlessBase.new', false),
+          ('ChildOfNamedConstructorBase.new', true),
+          ('ChildOfRequiredNamedBase.new', true),
+          ('ChildOfOptionalNamedBase.new', false),
+        ]);
       },
     );
   });

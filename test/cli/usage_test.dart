@@ -4,9 +4,10 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/cli/option_values.dart';
 import 'package:ciach/src/cli/usage.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   test(
@@ -15,12 +16,13 @@ void main() {
       final [heading, ...rest] = usageFooter.split('\n');
       final kindLines = rest.takeWhile((line) => line.isNotEmpty).toList();
 
-      expect(heading, 'Declaration kinds (-k, --kinds):');
-      expect(
-        kindLines,
-        everyElement(allOf(startsWith('  '), hasLength(lessThanOrEqualTo(76)))),
+      check(heading).equals('Declaration kinds (-k, --kinds):');
+      check(kindLines).every(
+        .it()
+          ..startsWith('  ')
+          ..length.isLessOrEqual(76),
       );
-      expect(kindLines.map((line) => line.trim()).join(' '), kindNames);
+      check(kindLines.map((line) => line.trim()).join(' ')).equals(kindNames);
     },
   );
 }

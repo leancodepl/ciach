@@ -13,6 +13,7 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
@@ -22,7 +23,7 @@ import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -87,24 +88,26 @@ void main() {
     test(
       'lists positional, optional and named parameters of a function',
       () async {
-        expect(await ownOf('void f(int a, [int b = 0]) {}\n', 'f'), ['a', 'b']);
-        expect(
+        check(
+          await ownOf('void f(int a, [int b = 0]) {}\n', 'f'),
+        ).deepEquals(['a', 'b']);
+        check(
           await ownOf('void f(int a, {int c = 1, required int d}) {}\n', 'f'),
-          ['a', 'c', 'd'],
-        );
+        ).deepEquals(['a', 'c', 'd']);
       },
     );
 
     test('lists the parameters of a generic function and method', () async {
-      expect(await ownOf('T f<T>(T a, [int b = 0]) => a;\n', 'f'), ['a', 'b']);
-      expect(
+      check(
+        await ownOf('T f<T>(T a, [int b = 0]) => a;\n', 'f'),
+      ).deepEquals(['a', 'b']);
+      check(
         await ownOf('''
 class C {
   void m<T>(T a, [int b = 0]) {}
 }
 ''', 'm'),
-        ['a', 'b'],
-      );
+      ).deepEquals(['a', 'b']);
     });
 
     test('lists the parameters of a method and a named constructor', () async {
@@ -115,19 +118,18 @@ class C {
   void m(int x) {}
 }
 ''';
-      expect(await ownOf(source, 'C.named'), ['a']);
-      expect(await ownOf(source, 'm'), ['x']);
+      check(await ownOf(source, 'C.named')).deepEquals(['a']);
+      check(await ownOf(source, 'm')).deepEquals(['x']);
     });
 
     test('leaves out the parameters of closures and function types inside', () {
-      return expectLater(
+      return check(
         ownOf('''
 void f(void Function(int inType) callback, int a) {
   [1].map((inClosure) => a);
 }
 ''', 'f'),
-        completion(['callback', 'a']),
-      );
+      ).completes(.it()..deepEquals(['callback', 'a']));
     });
 
     test(
@@ -139,8 +141,8 @@ class B extends A {
   B(super.kept, super.plain, int own);
 }
 ''';
-        expect(await ownOf(source, 'A'), ['plain']);
-        expect(await ownOf(source, 'B'), ['own']);
+        check(await ownOf(source, 'A')).deepEquals(['plain']);
+        check(await ownOf(source, 'B')).deepEquals(['own']);
       },
     );
 
@@ -153,8 +155,8 @@ class B(int super.a, int super.f(int inner), [super.b = 1, int own = 0]) extends
 class C({required int c}) {}
 class D({required super.c, int own = 0}) extends C;
 ''';
-        expect(await ownOf(source, 'B'), ['own']);
-        expect(await ownOf(source, 'D'), ['own']);
+        check(await ownOf(source, 'B')).deepEquals(['own']);
+        check(await ownOf(source, 'D')).deepEquals(['own']);
       },
     );
 
@@ -167,21 +169,20 @@ class C(var int a, final b, covariant var int c, final int Function(int x) f, th
 }
 class D(int plain, {required final int e});
 ''';
-        expect(await ownOf(source, 'C'), ['plain']);
-        expect(await ownOf(source, 'D'), ['plain']);
+        check(await ownOf(source, 'C')).deepEquals(['plain']);
+        check(await ownOf(source, 'D')).deepEquals(['plain']);
       },
     );
 
     test(
       'lists the parameters of a named and a `const` primary constructor',
       () async {
-        expect(
+        check(
           await ownOf('class C.named(final int a, int plain);\n', 'C.named'),
-          ['plain'],
-        );
-        expect(await ownOf('class const C(final int a, int plain);\n', 'C'), [
-          'plain',
-        ]);
+        ).deepEquals(['plain']);
+        check(
+          await ownOf('class const C(final int a, int plain);\n', 'C'),
+        ).deepEquals(['plain']);
       },
     );
   });
@@ -197,24 +198,21 @@ class D(int plain, {required final int e});
     }
 
     test('is true for a read in the body', () {
-      return expectLater(
+      return check(
         isReadIn('int f(int a) => a + 1;\n'),
-        completion(isTrue),
-      );
+      ).completes(.it()..isTrue);
     });
 
     test('is false for a named argument of the same name', () {
-      return expectLater(
+      return check(
         isReadIn('void f(int a) => g(a: 1);\nvoid g({int a = 0}) {}\n'),
-        completion(isFalse),
-      );
+      ).completes(.it()..isFalse);
     });
 
     test('is true for a closure parameter of the same name', () {
-      return expectLater(
+      return check(
         isReadIn('int f(int a) => [1].map((a) => a).length;\n'),
-        completion(isTrue),
-      );
+      ).completes(.it()..isTrue);
     });
 
     test('is true for a file without semantic tokens', () async {
@@ -223,7 +221,7 @@ class D(int plain, {required final int e});
         'f',
       );
       final parameter = sources.ownParameters(path, function).first;
-      expect(SourceIndex().isRead(path, function.codeRange, parameter), isTrue);
+      check(SourceIndex().isRead(path, function.codeRange, parameter)).isTrue;
     });
   });
 
@@ -239,28 +237,26 @@ class D(int plain, {required final int e});
     }
 
     test('is true for the arrow body of a generic function', () {
-      return expectLater(
+      return check(
         hasBodyIn('T f<T>(T a) => a;\n', 'f'),
-        completion(isTrue),
-      );
+      ).completes(.it()..isTrue);
     });
 
     test('is true for a block, an empty block and an arrow body', () async {
-      expect(await hasBodyIn('void f(int a) { print(1); }\n', 'f'), isTrue);
-      expect(await hasBodyIn('void f(int a) {}\n', 'f'), isTrue);
-      expect(await hasBodyIn('int f(int a) => 1;\n', 'f'), isTrue);
+      check(await hasBodyIn('void f(int a) { print(1); }\n', 'f')).isTrue;
+      check(await hasBodyIn('void f(int a) {}\n', 'f')).isTrue;
+      check(await hasBodyIn('int f(int a) => 1;\n', 'f')).isTrue;
     });
 
     test('is false for an abstract method and an external function', () async {
-      expect(
+      check(
         await hasBodyIn('''
 abstract class C {
   void m(int a);
 }
 ''', 'm'),
-        isFalse,
-      );
-      expect(await hasBodyIn('external void f(int a);\n', 'f'), isFalse);
+      ).isFalse;
+      check(await hasBodyIn('external void f(int a);\n', 'f')).isFalse;
     });
   });
 
@@ -286,13 +282,13 @@ class C {
     test(
       'is true for an `external` factory and generative constructor',
       () async {
-        expect(await isExternalIn('C'), isTrue);
-        expect(await isExternalIn('C.named'), isTrue);
+        check(await isExternalIn('C')).isTrue;
+        check(await isExternalIn('C.named')).isTrue;
       },
     );
 
     test('is false for a constructor with no body', () {
-      return expectLater(isExternalIn('C.plain'), completion(isFalse));
+      return check(isExternalIn('C.plain')).completes(.it()..isFalse);
     });
   });
 
@@ -336,7 +332,7 @@ class C {
     }
 
     test('tells calls of a function from its tear-offs', () {
-      return expectLater(
+      return check(
         callsOf(
           '''
 void f(int a) {}
@@ -350,12 +346,11 @@ void use(List<int> xs) {
           'f',
           const .new(line: 0, character: 5),
         ),
-        completion([true, false, false, false]),
-      );
+      ).completes(.it()..deepEquals([true, false, false, false]));
     });
 
     test('tells calls of a method from its tear-offs', () {
-      return expectLater(
+      return check(
         callsOf(
           '''
 class C {
@@ -370,12 +365,11 @@ void use(C c, List<int> xs) {
           'm',
           const .new(line: 1, character: 7),
         ),
-        completion([true, true, false]),
-      );
+      ).completes(.it()..deepEquals([true, true, false]));
     });
 
     test('tells calls of a constructor from its tear-offs', () {
-      return expectLater(
+      return check(
         callsOf(
           '''
 class C {
@@ -389,12 +383,11 @@ void use() {
           'C.named',
           const .new(line: 1, character: 4),
         ),
-        completion([true, false]),
-      );
+      ).completes(.it()..deepEquals([true, false]));
     });
 
     test('takes a generic call for a call', () {
-      return expectLater(
+      return check(
         callsOf(
           '''
 T f<T>(T a) => a;
@@ -405,8 +398,7 @@ void use() {
           'f',
           const .new(line: 0, character: 2),
         ),
-        completion([true]),
-      );
+      ).completes(.it()..deepEquals([true]));
     });
   });
 
@@ -443,7 +435,7 @@ void use() {
     }
 
     test('finds the arguments of a call of a function, also a generic one', () {
-      return expectLater(
+      return check(
         argumentsOf(
           '''
 T f<T>(T a, [T? b]) => a;
@@ -455,12 +447,11 @@ void use() {
           'f',
           const .new(line: 0, character: 2),
         ),
-        completion(['(1)', '(f(2, 3), 4)', '(2, 3)']),
-      );
+      ).completes(.it()..deepEquals(['(1)', '(f(2, 3), 4)', '(2, 3)']));
     });
 
     test('finds the arguments of a call of a method and a cascade', () {
-      return expectLater(
+      return check(
         argumentsOf(
           '''
 class C {
@@ -474,12 +465,11 @@ void use(C c) {
           'm',
           const .new(line: 1, character: 7),
         ),
-        completion(['(1)', '(2)']),
-      );
+      ).completes(.it()..deepEquals(['(1)', '(2)']));
     });
 
     test('finds the arguments of `super(…)` and of an enum value', () async {
-      expect(
+      check(
         await argumentsOf(
           '''
 class A {
@@ -492,9 +482,8 @@ class B extends A {
           'A',
           const .new(line: 1, character: 2),
         ),
-        ['(1)'],
-      );
-      expect(
+      ).deepEquals(['(1)']);
+      check(
         await argumentsOf(
           '''
 enum E {
@@ -505,8 +494,7 @@ enum E {
           'E',
           const .new(line: 2, character: 8),
         ),
-        ['(1)'],
-      );
+      ).deepEquals(['(1)']);
     });
   });
 }

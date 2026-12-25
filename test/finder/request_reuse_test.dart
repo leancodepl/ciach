@@ -11,9 +11,10 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_package.dart';
 
@@ -58,13 +59,13 @@ ${[for (var i = 0; i < count; i++) '  f$i();\n'].join()}}
   test('requests the references of each function once', () async {
     final (:unused, :requests) = await scan(functions(3));
 
-    expect(unused, {'f0.x', 'f1.x', 'f2.x'});
+    check(unused).deepEquals({'f0.x', 'f1.x', 'f2.x'});
     final references = [
       for (final request in requests)
         if (request.method == 'textDocument/references') request.params,
     ];
-    expect(references, isNotEmpty);
-    expect(references.toSet(), hasLength(references.length));
+    check(references).isNotEmpty;
+    check(references.toSet()).length.equals(references.length);
   });
 
   test(
@@ -72,14 +73,14 @@ ${[for (var i = 0; i < count; i++) '  f$i();\n'].join()}}
     () async {
       Future<int> syntaxRequests(int count) async {
         final (:unused, :requests) = await scan(functions(count));
-        expect(unused, hasLength(count));
+        check(unused).length.equals(count);
         return requests
             .where((r) => r.method == 'textDocument/selectionRange')
             .where((r) => r.params.contains('bin/main.dart'))
             .length;
       }
 
-      expect(await syntaxRequests(8), await syntaxRequests(2));
+      check(await syntaxRequests(8)).equals(await syntaxRequests(2));
     },
   );
 }

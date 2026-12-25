@@ -3,9 +3,10 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -37,10 +38,10 @@ environment:
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      expect(api.exposes(path('lib/lib_pkg.dart'), 'a'), isTrue);
-      expect(api.exposes(path('lib/extra/more.dart'), 'b'), isTrue);
-      expect(api.exposes(path('lib/src/hidden.dart'), 'c'), isFalse);
-      expect(api.exposes(path('bin/tool.dart'), 'd'), isFalse);
+      check(api.exposes(path('lib/lib_pkg.dart'), 'a')).isTrue;
+      check(api.exposes(path('lib/extra/more.dart'), 'b')).isTrue;
+      check(api.exposes(path('lib/src/hidden.dart'), 'c')).isFalse;
+      check(api.exposes(path('bin/tool.dart'), 'd')).isFalse;
     });
 
     test('every export on a line makes its library public', () {
@@ -50,8 +51,8 @@ environment:
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      expect(api.exposes(path('lib/src/a.dart'), 'a'), isTrue);
-      expect(api.exposes(path('lib/src/b.dart'), 'b'), isTrue);
+      check(api.exposes(path('lib/src/a.dart'), 'a')).isTrue;
+      check(api.exposes(path('lib/src/b.dart'), 'b')).isTrue;
     });
 
     test('exports are followed transitively through show and hide', () {
@@ -68,16 +69,16 @@ export 'src/stub.dart' if (dart.library.io) 'src/io.dart';
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      expect(api.exposes(path('lib/src/commented.dart'), 'X'), isFalse);
-      expect(api.exposes(path('lib/src/shown.dart'), 'A'), isTrue);
-      expect(api.exposes(path('lib/src/shown.dart'), 'B'), isTrue);
-      expect(api.exposes(path('lib/src/shown.dart'), 'C'), isFalse);
-      expect(api.exposes(path('lib/src/hidden.dart'), 'H'), isFalse);
-      expect(api.exposes(path('lib/src/hidden.dart'), 'G'), isTrue);
-      expect(api.exposes(path('lib/src/deep.dart'), 'D'), isTrue);
-      expect(api.exposes(path('lib/src/deep.dart'), 'E'), isFalse);
-      expect(api.exposes(path('lib/src/deep.dart'), 'G'), isFalse);
-      expect(api.exposes(path('lib/src/io.dart'), 'f'), isTrue);
+      check(api.exposes(path('lib/src/commented.dart'), 'X')).isFalse;
+      check(api.exposes(path('lib/src/shown.dart'), 'A')).isTrue;
+      check(api.exposes(path('lib/src/shown.dart'), 'B')).isTrue;
+      check(api.exposes(path('lib/src/shown.dart'), 'C')).isFalse;
+      check(api.exposes(path('lib/src/hidden.dart'), 'H')).isFalse;
+      check(api.exposes(path('lib/src/hidden.dart'), 'G')).isTrue;
+      check(api.exposes(path('lib/src/deep.dart'), 'D')).isTrue;
+      check(api.exposes(path('lib/src/deep.dart'), 'E')).isFalse;
+      check(api.exposes(path('lib/src/deep.dart'), 'G')).isFalse;
+      check(api.exposes(path('lib/src/io.dart'), 'f')).isTrue;
     });
 
     test('a part shares its library visibility', () {
@@ -86,7 +87,7 @@ export 'src/stub.dart' if (dart.library.io) 'src/io.dart';
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      expect(api.exposes(path('lib/src/part.dart'), 'A'), isTrue);
+      check(api.exposes(path('lib/src/part.dart'), 'A')).isTrue;
     });
 
     test('a part of a part shares its library visibility', () {
@@ -96,7 +97,7 @@ export 'src/stub.dart' if (dart.library.io) 'src/io.dart';
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      expect(api.exposes(path('lib/src/b.dart'), 'B'), isTrue);
+      check(api.exposes(path('lib/src/b.dart'), 'B')).isTrue;
     });
 
     test('a part outside lib/src/ of a private library is private', () {
@@ -105,7 +106,7 @@ export 'src/stub.dart' if (dart.library.io) 'src/io.dart';
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      expect(api.exposes(path('lib/gen/impl.g.dart'), 'A'), isFalse);
+      check(api.exposes(path('lib/gen/impl.g.dart'), 'A')).isFalse;
     });
 
     test('a nested package has its own public libraries', () {
@@ -123,10 +124,10 @@ export 'src/stub.dart' if (dart.library.io) 'src/io.dart';
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      expect(api.exposes(path('example/lib/main.dart'), 'plugin'), isTrue);
-      expect(api.exposes(path('example/lib/src/a.dart'), 'A'), isTrue);
-      expect(api.exposes(path('example/lib/src/b.dart'), 'b'), isFalse);
-      expect(api.exposes(path('example/bin/run.dart'), 'run'), isFalse);
+      check(api.exposes(path('example/lib/main.dart'), 'plugin')).isTrue;
+      check(api.exposes(path('example/lib/src/a.dart'), 'A')).isTrue;
+      check(api.exposes(path('example/lib/src/b.dart'), 'b')).isFalse;
+      check(api.exposes(path('example/bin/run.dart'), 'run')).isFalse;
     });
 
     test('packages sharing a name all have public libraries', () {
@@ -137,8 +138,8 @@ export 'src/stub.dart' if (dart.library.io) 'src/io.dart';
 
       final api = PublicApi.scan(root.path, exportedPackages: ['**']);
 
-      expect(api.exposes(path('a/lib/a.dart'), 'a'), isTrue);
-      expect(api.exposes(path('b/lib/b.dart'), 'b'), isTrue);
+      check(api.exposes(path('a/lib/a.dart'), 'a')).isTrue;
+      check(api.exposes(path('b/lib/b.dart'), 'b')).isTrue;
     });
   });
 }

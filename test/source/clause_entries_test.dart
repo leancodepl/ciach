@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
@@ -10,7 +11,7 @@ import 'package:ciach/src/source/clause_entries.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Range;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/removal.dart';
 import '../support/temp_dir.dart';
@@ -66,7 +67,7 @@ void main() {
     final clauseStart = source.indexOf(clause);
     int nameAt(String name) {
       final start = source.indexOf(RegExp('\\b$name\\b'), clauseStart);
-      expect(start, isNot(-1), reason: '$name after $clause');
+      check(start, because: '$name after $clause').not(.it()..equals(-1));
       return start;
     }
 
@@ -103,7 +104,7 @@ void main() {
       clause,
       cut,
     );
-    expect(entries, everyElement(isNotNull));
+    check(entries).every(.it()..isNotNull());
     await fetch.fetchSelectionRanges(client, {
       path: {
         for (final entry in entries.nonNulls)
@@ -134,78 +135,70 @@ mixin E {}
 ''';
 
   test('keeps a line comment out of the code when the clause goes', () async {
-    expect(
+    check(
       await cutFrom(
         '${types}class A extends B // note\n    with C {}\n',
         'with C',
         ['C'],
       ),
-      '${types}class A extends B // note\n {}\n',
-    );
+    ).equals('${types}class A extends B // note\n {}\n');
   });
 
   test('removes the space before the clause after a block comment', () async {
-    expect(
+    check(
       await cutFrom(
         '${types}class A extends B /* note */ with C {}\n',
         'with C',
         ['C'],
       ),
-      '${types}class A extends B /* note */ {}\n',
-    );
+    ).equals('${types}class A extends B /* note */ {}\n');
   });
 
   test('removes the only entry together with the keyword', () async {
-    expect(
+    check(
       await cutFrom('${types}class A extends B with C {}\n', 'with C', ['C']),
-      '${types}class A extends B {}\n',
-    );
+    ).equals('${types}class A extends B {}\n');
   });
 
   test('removes entries together with the comma after them', () async {
-    expect(
+    check(
       await cutFrom('${types}class A with C, D, E {}\n', 'with C', ['C', 'D']),
-      '${types}class A with E {}\n',
-    );
+    ).equals('${types}class A with E {}\n');
   });
 
   test(
     'removes entries at the end together with the comma before them',
     () async {
-      expect(
+      check(
         await cutFrom(
           '${types}abstract class A implements Comparable<A>, C, D {}\n',
           'implements',
           ['C', 'D'],
         ),
-        '${types}abstract class A implements Comparable<A> {}\n',
-      );
+      ).equals('${types}abstract class A implements Comparable<A> {}\n');
     },
   );
 
   test('removes the whole clause when every entry goes', () async {
-    expect(
+    check(
       await cutFrom('${types}class A with C, D implements E {}\n', 'with C', [
         'C',
         'D',
       ]),
-      '${types}class A implements E {}\n',
-    );
+    ).equals('${types}class A implements E {}\n');
   });
 
   test('keeps at least one mixin of a mixin application class', () async {
-    expect(
+    check(
       await cutFrom('${types}class A = B with C, D;\n', 'with C', ['C']),
-      '${types}class A = B with D;\n',
-    );
-    expect(
+    ).equals('${types}class A = B with D;\n');
+    check(
       await cutFrom('${types}class A = B with C, D;\n', 'with C', ['C', 'D']),
-      '${types}class A = B with C, D;\n',
-    );
+    ).equals('${types}class A = B with C, D;\n');
   });
 
   test('removes entries separated by a comment and line breaks', () async {
-    expect(
+    check(
       await cutFrom(
         '''
 ${types}abstract class A
@@ -217,12 +210,11 @@ ${types}abstract class A
         'implements',
         ['C', 'E'],
       ),
-      '''
+    ).equals('''
 ${types}abstract class A
     implements
         D {}
-''',
-    );
+''');
   });
 
   test(
@@ -236,20 +228,19 @@ class F extends B with C {}
       final aliased = (await entriesIn(source, 'with C;', ['C'])).entries;
       final extended = (await entriesIn(source, 'with C {', ['C'])).entries;
 
-      expect(aliased.single?.keepsOne, isTrue);
-      expect(extended.single?.keepsOne, isFalse);
+      check(aliased.single?.keepsOne).equals(true);
+      check(extended.single?.keepsOne).equals(false);
     },
   );
 
   test('removes a generic entry together with its type arguments', () async {
-    expect(
+    check(
       await cutFrom(
         '${types}mixin G<T> {}\nclass A with C, G<List<int>> {}\n',
         'with C',
         ['G'],
       ),
-      '${types}mixin G<T> {}\nclass A with C {}\n',
-    );
+    ).equals('${types}mixin G<T> {}\nclass A with C {}\n');
   });
 
   test('returns no entry for a type argument of a clause entry', () async {
@@ -259,7 +250,7 @@ class F extends B with C {}
       ['C'],
     )).entries;
 
-    expect(entries.single, isNull);
+    check(entries.single).isNull;
   });
 
   test(
@@ -271,7 +262,7 @@ class F extends B with C {}
         ['B'],
       )).entries;
 
-      expect(entries.single, isNull);
+      check(entries.single).isNull;
     },
   );
 }

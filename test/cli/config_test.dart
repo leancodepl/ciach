@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/ci.dart';
@@ -7,9 +8,9 @@ import 'package:ciach/src/cli/config.dart';
 import 'package:ciach/src/cli/options.dart';
 import 'package:config/config.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
-import '../support/format_exception.dart';
+import '../support/checks.dart';
 import '../support/temp_dir.dart';
 
 void main() {
@@ -77,40 +78,40 @@ concurrency: 4
 dart: /sdk/bin/dart
 ''');
 
-      expect(resolved.rootPath, 'packages/app');
-      expect(resolved.analysisRootPath, '.');
-      expect(resolved.includePublic, isFalse);
-      expect(resolved.exportedPackages, ['packages/shared']);
-      expect(resolved.includeGenerated, isTrue);
-      expect(resolved.projectConfig, isFalse);
-      expect(resolved.unusedTranslations, isFalse);
-      expect(resolved.overrides, isTrue);
-      expect(resolved.unusedUnionMembers, isTrue);
-      expect(resolved.reportToJson, isTrue);
-      expect(resolved.transitive, isFalse);
-      expect(resolved.setExitIfChanged, isTrue);
-      expect(resolved.remove, isTrue);
-      expect(resolved.force, isTrue);
-      expect(resolved.excludeGlobs, ['test/**', 'tool/**']);
-      expect(resolved.includeGlobs, ['lib/**']);
-      expect(resolved.entryPoints.map((e) => '$e'), [
+      check(resolved.rootPath).equals('packages/app');
+      check(resolved.analysisRootPath).equals('.');
+      check(resolved.includePublic).isFalse;
+      check(resolved.exportedPackages).deepEquals(['packages/shared']);
+      check(resolved.includeGenerated).isTrue;
+      check(resolved.projectConfig).isFalse;
+      check(resolved.unusedTranslations).isFalse;
+      check(resolved.overrides).isTrue;
+      check(resolved.unusedUnionMembers).isTrue;
+      check(resolved.reportToJson).isTrue;
+      check(resolved.transitive).isFalse;
+      check(resolved.setExitIfChanged).isTrue;
+      check(resolved.remove).isTrue;
+      check(resolved.force).isTrue;
+      check(resolved.excludeGlobs).deepEquals(['test/**', 'tool/**']);
+      check(resolved.includeGlobs).deepEquals(['lib/**']);
+      check(resolved.entryPoints.map((e) => '$e')).deepEquals([
         'registerWith in lib/**_plugin.dart',
         'bootstrap',
         'Harness.start in test/a.dart or test/b.dart',
         'declarations annotated with `@Story` from `package:stories` or a subtype of it in lib/stories/**',
       ]);
-      expect(resolved.rangeComments.map((pair) => (pair.start, pair.end)), [
-        ('my-tool:off', 'my-tool:on'),
-      ]);
-      expect(resolved.additionalGeneratedGlobs, ['lib/l10n/**']);
-      expect(resolved.kinds, <SymbolKind>{.class$, .function});
-      expect(resolved.format, 'github');
-      expect(resolved.color, isTrue);
-      expect(resolved.showProgress, isTrue);
-      expect(resolved.concurrency, 4);
-      expect(resolved.dartExecutable, '/sdk/bin/dart');
+      check(
+        resolved.rangeComments.map((pair) => (pair.start, pair.end)),
+      ).deepEquals([('my-tool:off', 'my-tool:on')]);
+      check(resolved.additionalGeneratedGlobs).deepEquals(['lib/l10n/**']);
+      check(resolved.kinds).deepEquals(<SymbolKind>{.class$, .function});
+      check(resolved.format).equals('github');
+      check(resolved.color).equals(true);
+      check(resolved.showProgress).isTrue;
+      check(resolved.concurrency).equals(4);
+      check(resolved.dartExecutable).equals('/sdk/bin/dart');
       // On its own, since it forces `progress` off.
-      expect(resolveFile('verbose: true').verbose, isTrue);
+      check(resolveFile('verbose: true').verbose).isTrue;
     });
 
     test('covers every command-line option', () {
@@ -122,10 +123,9 @@ dart: /sdk/bin/dart
         for (final option in CiachOption.values) ?option.option.argName,
       }.difference(cliOnly);
 
-      expect(
+      check(
         configKeys.difference({'path', 'entry-points', 'range-comments'}),
-        optionNames,
-      );
+      ).deepEquals(optionNames);
     });
 
     test('settings lists what the file sets, and only that', () {
@@ -135,207 +135,160 @@ exclude: ['test/**']
 concurrency: 4
 ''', origin: 'ciach.yaml');
 
-      expect(config.settings, {
+      check(config.settings).deepEquals({
         'public': false,
         'exclude': ['test/**'],
         'concurrency': 4,
       });
-      expect(config.path, 'ciach.yaml');
-      expect(config.ignored, isFalse);
+      check(config.path).equals('ciach.yaml');
+      check(config.ignored).isFalse;
     });
 
     test('treats an empty or comment-only file as no settings', () {
       for (final source in ['', '\n', '# nothing here\n']) {
-        expect(
+        check(
           ConfigFile.parse(source, origin: 'ciach.yaml').settings,
-          isEmpty,
-          reason: 'for ${source.trim()}',
-        );
+          because: 'for ${source.trim()}',
+        ).isEmpty;
       }
     });
 
     test('treats a valueless key as unset', () {
       final config = ConfigFile.parse('public:\n', origin: 'ciach.yaml');
 
-      expect(config.settings, isEmpty);
-      expect(resolve(const [], config).includePublic, isTrue);
+      check(config.settings).isEmpty;
+      check(resolve(const [], config).includePublic).isTrue;
     });
 
     test('accepts a bare string where a list is expected', () {
-      expect(resolveFile("exclude: 'test/**'").excludeGlobs, ['test/**']);
+      check(
+        resolveFile("exclude: 'test/**'").excludeGlobs,
+      ).deepEquals(['test/**']);
     });
 
     test('accepts comma-separated kinds in one string', () {
-      expect(resolveFile('kinds: class,method').kinds, <SymbolKind>{
-        .class$,
-        .method,
-      });
+      check(
+        resolveFile('kinds: class,method').kinds,
+      ).deepEquals(<SymbolKind>{.class$, .method});
     });
 
     test('rejects an unknown option, naming the file and valid keys', () {
-      expect(
-        () => ConfigFile.parse('publik: false', origin: 'ciach.yaml'),
-        throwsA(
-          isFormatException('ciach.yaml', contains("unknown option 'publik'")),
-        ),
-      );
+      check(
+          () => ConfigFile.parse('publik: false', origin: 'ciach.yaml'),
+        ).throws<FormatException>().message
+        ..startsWith('ciach.yaml:')
+        ..contains("unknown option 'publik'");
     });
 
     test('names what replaced a removed option', () {
-      Matcher removed(String message) =>
-          throwsA(formatExceptionWith(equals(message)));
+      void checkRemoved(String config, String message) => check(
+        () => ConfigFile.parse(config, origin: 'ciach.yaml'),
+      ).throws<FormatException>().message.equals(message);
 
-      expect(
-        () => ConfigFile.parse('overrides: true', origin: 'ciach.yaml'),
-        removed(
-          'ciach.yaml: `overrides` was removed: use `also: [overrides]`.',
-        ),
+      checkRemoved(
+        'overrides: true',
+        'ciach.yaml: `overrides` was removed: use `also: [overrides]`.',
       );
-      expect(
-        () => ConfigFile.parse('exported: false', origin: 'ciach.yaml'),
-        removed(
-          "ciach.yaml: `exported` was removed: use `exported-packages: ['**']`.",
-        ),
+      checkRemoved(
+        'exported: false',
+        "ciach.yaml: `exported` was removed: use `exported-packages: ['**']`.",
       );
-      expect(
-        () => ConfigFile.parse(
-          'generated-suffix: [.gc.dart]',
-          origin: 'ciach.yaml',
-        ),
-        removed(
-          "ciach.yaml: `generated-suffix` was removed: use `generated-glob: ['**/*.gc.dart']`.",
-        ),
+      checkRemoved(
+        'generated-suffix: [.gc.dart]',
+        "ciach.yaml: `generated-suffix` was removed: use `generated-glob: ['**/*.gc.dart']`.",
       );
-      expect(
-        () => ConfigFile.parse('fail-public: false', origin: 'ciach.yaml'),
-        throwsA(
-          formatExceptionWith(
-            startsWith('ciach.yaml: `fail-public` was removed: '),
-          ),
-        ),
-      );
+      check(() => ConfigFile.parse('fail-public: false', origin: 'ciach.yaml'))
+          .throws<FormatException>()
+          .message
+          .startsWith('ciach.yaml: `fail-public` was removed: ');
     });
 
     test('says to drop a removed option set to what is the default now', () {
-      expect(
+      check(
         () => ConfigFile.parse('overrides: false', origin: 'ciach.yaml'),
-        throwsA(
-          formatExceptionWith(
-            equals(
-              'ciach.yaml: `overrides` was removed: that is the default now, so drop it.',
-            ),
-          ),
-        ),
+      ).throws<FormatException>().message.equals(
+        'ciach.yaml: `overrides` was removed: that is the default now, so drop it.',
       );
     });
 
     test('says that operators are reported now for `operators: false`', () {
-      expect(
+      check(
         () => ConfigFile.parse('operators: false', origin: 'ciach.yaml'),
-        throwsA(
-          formatExceptionWith(
-            equals(
-              'ciach.yaml: `operators` was removed: operators are reported by default now; to keep one, mark it with `// ciach:ignore`.',
-            ),
-          ),
-        ),
+      ).throws<FormatException>().message.equals(
+        'ciach.yaml: `operators` was removed: operators are reported by default now; to keep one, mark it with `// ciach:ignore`.',
       );
     });
 
     test('rejects `operators` under also, which is the default now', () {
-      expect(
+      check(
         () => resolve(
           const [],
           .parse('also: [overrides, operators]', origin: 'ciach.yaml'),
         ),
-        throwsA(
-          isA<UsageException>().having(
-            (e) => e.message,
-            'message',
-            contains(
-              '`operators` under `also` was removed: operators are reported by default now, so drop it.',
-            ),
-          ),
-        ),
+      ).throws<UsageException>().message.contains(
+        '`operators` under `also` was removed: operators are reported by default now, so drop it.',
       );
     });
 
     test('rejects an unknown value under also', () {
-      expect(
+      check(
         () =>
             resolve(const [], .parse('also: [override]', origin: 'ciach.yaml')),
-        throwsA(
-          isA<UsageException>().having(
-            (e) => e.message,
-            'message',
-            contains("Unknown value 'override' for `also`."),
-          ),
-        ),
+      ).throws<UsageException>().message.contains(
+        "Unknown value 'override' for `also`.",
       );
     });
 
     test('--exported-packages lists the packages whose API is left out', () {
-      expect(resolve(['--exported-packages', 'packages/*']).exportedPackages, [
-        'packages/*',
-      ]);
+      check(
+        resolve(['--exported-packages', 'packages/*']).exportedPackages,
+      ).deepEquals(['packages/*']);
     });
 
     test('rejects a top-level document that is not a map', () {
-      expect(
-        () => ConfigFile.parse('- public', origin: 'ciach.yaml'),
-        throwsA(
-          isFormatException('ciach.yaml', contains('must be a map of options')),
-        ),
-      );
+      check(
+          () => ConfigFile.parse('- public', origin: 'ciach.yaml'),
+        ).throws<FormatException>().message
+        ..startsWith('ciach.yaml:')
+        ..contains('must be a map of options');
     });
 
     test('rejects malformed YAML', () {
-      expect(
-        () => ConfigFile.parse('public: [unclosed', origin: 'ciach.yaml'),
-        throwsA(isFormatException('ciach.yaml', contains('not valid YAML'))),
-      );
+      check(
+          () => ConfigFile.parse('public: [unclosed', origin: 'ciach.yaml'),
+        ).throws<FormatException>().message
+        ..startsWith('ciach.yaml:')
+        ..contains('not valid YAML');
     });
 
     test('rejects a non-boolean flag', () {
-      expect(
-        () => resolveFile('public: sometimes'),
-        throwsA(
-          isFormatException(
-            'ciach.yaml',
-            contains("'public' must be true or false, got a string"),
-          ),
-        ),
-      );
+      check(
+          () => resolveFile('public: sometimes'),
+        ).throws<FormatException>().message
+        ..startsWith('ciach.yaml:')
+        ..contains("'public' must be true or false, got a string");
     });
 
     test('rejects a non-string in a list', () {
-      expect(
-        () => resolveFile('exclude: [1]'),
-        throwsA(isFormatException('ciach.yaml', contains('a list of strings'))),
-      );
+      check(() => resolveFile('exclude: [1]')).throws<FormatException>().message
+        ..startsWith('ciach.yaml:')
+        ..contains('a list of strings');
     });
 
     test('rejects an unknown format', () {
-      expect(
-        () => resolveFile('format: xml'),
-        throwsA(
-          isFormatException(
-            'ciach.yaml',
-            contains(
-              'text, json, github, azure, teamcity, sarif, checkstyle, gitlab',
-            ),
-          ),
-        ),
-      );
+      check(() => resolveFile('format: xml')).throws<FormatException>().message
+        ..startsWith('ciach.yaml:')
+        ..contains(
+          'text, json, github, azure, teamcity, sarif, checkstyle, gitlab',
+        );
     });
 
     test('rejects an unknown kind', () {
-      expect(
-        () => resolveFile('kinds: [klass]'),
-        throwsA(
-          isFormatException('ciach.yaml', contains("Unknown kind 'klass'")),
-        ),
-      );
+      check(
+          () => resolveFile('kinds: [klass]'),
+        ).throws<FormatException>().message
+        ..startsWith('ciach.yaml:')
+        ..contains("Unknown kind 'klass'");
     });
 
     test('rejects a malformed entry point, naming the key', () {
@@ -385,23 +338,23 @@ concurrency: 4
             "'range-comments[0]': '// a' is not the text of a comment",
       };
       for (final MapEntry(key: source, value: message) in cases.entries) {
-        expect(
-          () => resolveFile(source),
-          throwsA(isFormatException('ciach.yaml', contains(message))),
-          reason: 'for $source',
-        );
+        check(
+            () => resolveFile(source),
+            because: 'for $source',
+          ).throws<FormatException>().message
+          ..startsWith('ciach.yaml:')
+          ..contains(message);
       }
     });
 
     test('rejects a non-positive concurrency', () {
       for (final value in ['0', '-2', 'many', '1.5']) {
-        expect(
-          () => resolveFile('concurrency: $value'),
-          throwsA(
-            isFormatException('ciach.yaml', contains('positive integer')),
-          ),
-          reason: 'for concurrency: $value',
-        );
+        check(
+            () => resolveFile('concurrency: $value'),
+            because: 'for concurrency: $value',
+          ).throws<FormatException>().message
+          ..startsWith('ciach.yaml:')
+          ..contains('positive integer');
       }
     });
 
@@ -440,14 +393,15 @@ concurrency: 4
       ];
 
       for (final key in configKeys) {
-        expect(
-          () => resolve(
-            everyOption,
-            .parse('$key: {a: b}', origin: 'ciach.yaml'),
-          ),
-          throwsA(isFormatException('ciach.yaml', contains("'$key'"))),
-          reason: 'for a wrong value under $key',
-        );
+        check(
+            () => resolve(
+              everyOption,
+              .parse('$key: {a: b}', origin: 'ciach.yaml'),
+            ),
+            because: 'for a wrong value under $key',
+          ).throws<FormatException>().message
+          ..startsWith('ciach.yaml:')
+          ..contains("'$key'");
       }
     });
   });
@@ -465,36 +419,35 @@ concurrency: 4
 
       final config = ConfigFile.load(projectDir: tempDir.path);
 
-      expect(config.path, p.join(tempDir.path, 'ciach.yaml'));
-      expect(config.settings['public'], isFalse);
+      check(config.path).equals(p.join(tempDir.path, 'ciach.yaml'));
+      check(config.settings['public']).equals(false);
     });
 
     test('discovers ciach.yaml only, not other spellings', () {
       write('ciach.yml', 'format: json');
       write('.ciach.yaml', 'format: json');
 
-      expect(ConfigFile.load(projectDir: tempDir.path).path, isNull);
+      check(ConfigFile.load(projectDir: tempDir.path).path).isNull;
 
       write('ciach.yaml', 'format: github');
 
-      expect(
+      check(
         ConfigFile.load(projectDir: tempDir.path).settings['format'],
-        'github',
-      );
+      ).equals('github');
     });
 
     test('returns an empty config when the directory has none', () {
       final config = ConfigFile.load(projectDir: tempDir.path);
 
-      expect(config.path, isNull);
-      expect(config.settings, isEmpty);
+      check(config.path).isNull;
+      check(config.settings).isEmpty;
     });
 
     test('does not look outside the project directory', () {
       write('ciach.yaml', 'public: false');
       final nested = Directory(p.join(tempDir.path, 'nested'))..createSync();
 
-      expect(ConfigFile.load(projectDir: nested.path).path, isNull);
+      check(ConfigFile.load(projectDir: nested.path).path).isNull;
     });
 
     test('loads an explicit path from outside the project directory', () {
@@ -506,7 +459,7 @@ concurrency: 4
         explicitPath: p.join(tempDir.path, 'elsewhere.yaml'),
       );
 
-      expect(config.settings['format'], 'json');
+      check(config.settings['format']).equals('json');
     });
 
     test('an explicit path wins over a discoverable file', () {
@@ -518,16 +471,17 @@ concurrency: 4
         explicitPath: p.join(tempDir.path, 'other.yaml'),
       );
 
-      expect(config.settings['format'], 'json');
+      check(config.settings['format']).equals('json');
     });
 
     test('reports a missing explicit path', () {
-      expect(
+      check(
         () => ConfigFile.load(
           projectDir: tempDir.path,
           explicitPath: p.join(tempDir.path, 'nope.yaml'),
         ),
-        throwsA(formatExceptionWith(contains('Config file does not exist'))),
+      ).throws<FormatException>().message.contains(
+        'Config file does not exist',
       );
     });
 
@@ -537,16 +491,16 @@ concurrency: 4
 
       final config = ConfigFile.load(projectDir: tempDir.path, ignore: true);
 
-      expect(config.ignored, isTrue);
-      expect(config.path, p.join(tempDir.path, 'ciach.yaml'));
-      expect(config.settings, isEmpty);
+      check(config.ignored).isTrue;
+      check(config.path).equals(p.join(tempDir.path, 'ciach.yaml'));
+      check(config.settings).isEmpty;
     });
 
     test('ignore reports no path when there was no config anyway', () {
       final config = ConfigFile.load(projectDir: tempDir.path, ignore: true);
 
-      expect(config.ignored, isTrue);
-      expect(config.path, isNull);
+      check(config.ignored).isTrue;
+      check(config.path).isNull;
     });
 
     test('ignore skips an explicit path, and its would-be errors', () {
@@ -556,7 +510,7 @@ concurrency: 4
         ignore: true,
       );
 
-      expect(config.path, isNull);
+      check(config.path).isNull;
     });
   });
 
@@ -564,27 +518,27 @@ concurrency: 4
     test('falls back to the built-in defaults with no config and no args', () {
       final resolved = resolve(const []);
 
-      expect(resolved.rootPath, '.');
-      expect(resolved.includePublic, isTrue);
-      expect(resolved.exportedPackages, isEmpty);
-      expect(resolved.includeGenerated, isFalse);
-      expect(resolved.projectConfig, isTrue);
-      expect(resolved.unusedTranslations, isTrue);
-      expect(resolved.overrides, isFalse);
-      expect(resolved.unusedUnionMembers, isFalse);
-      expect(resolved.reportToJson, isFalse);
-      expect(resolved.transitive, isTrue);
-      expect(resolved.setExitIfChanged, isFalse);
-      expect(resolved.remove, isFalse);
-      expect(resolved.force, isFalse);
-      expect(resolved.includeGlobs, isEmpty);
-      expect(resolved.excludeGlobs, isEmpty);
-      expect(resolved.additionalGeneratedGlobs, isEmpty);
-      expect(resolved.kinds, FinderOptions.defaultKinds);
-      expect(resolved.format, 'text');
-      expect(resolved.verbose, isFalse);
-      expect(resolved.concurrency, 16);
-      expect(resolved.dartExecutable, isNull);
+      check(resolved.rootPath).equals('.');
+      check(resolved.includePublic).isTrue;
+      check(resolved.exportedPackages).isEmpty;
+      check(resolved.includeGenerated).isFalse;
+      check(resolved.projectConfig).isTrue;
+      check(resolved.unusedTranslations).isTrue;
+      check(resolved.overrides).isFalse;
+      check(resolved.unusedUnionMembers).isFalse;
+      check(resolved.reportToJson).isFalse;
+      check(resolved.transitive).isTrue;
+      check(resolved.setExitIfChanged).isFalse;
+      check(resolved.remove).isFalse;
+      check(resolved.force).isFalse;
+      check(resolved.includeGlobs).isEmpty;
+      check(resolved.excludeGlobs).isEmpty;
+      check(resolved.additionalGeneratedGlobs).isEmpty;
+      check(resolved.kinds).deepEquals(FinderOptions.defaultKinds);
+      check(resolved.format).equals('text');
+      check(resolved.verbose).isFalse;
+      check(resolved.concurrency).equals(16);
+      check(resolved.dartExecutable).isNull;
     });
 
     test('command-line flags override the config', () {
@@ -613,14 +567,14 @@ dart: /sdk/bin/dart
         'packages/other',
       ], config);
 
-      expect(resolved.rootPath, 'packages/other');
-      expect(resolved.includePublic, isTrue);
-      expect(resolved.includeGenerated, isFalse);
-      expect(resolved.format, 'github');
-      expect(resolved.color, isTrue);
-      expect(resolved.showProgress, isTrue);
-      expect(resolved.concurrency, 2);
-      expect(resolved.dartExecutable, '/other/dart');
+      check(resolved.rootPath).equals('packages/other');
+      check(resolved.includePublic).isTrue;
+      check(resolved.includeGenerated).isFalse;
+      check(resolved.format).equals('github');
+      check(resolved.color).equals(true);
+      check(resolved.showProgress).isTrue;
+      check(resolved.concurrency).equals(2);
+      check(resolved.dartExecutable).equals('/other/dart');
     });
 
     test('a command-line list replaces the config list, not appends', () {
@@ -631,8 +585,8 @@ dart: /sdk/bin/dart
 
       final resolved = resolve(const ['-e', 'tool/**', '-k', 'method'], config);
 
-      expect(resolved.excludeGlobs, ['tool/**']);
-      expect(resolved.kinds, <SymbolKind>{.method});
+      check(resolved.excludeGlobs).deepEquals(['tool/**']);
+      check(resolved.kinds).deepEquals(<SymbolKind>{.method});
     });
 
     test('repeated command-line values all survive', () {
@@ -647,11 +601,10 @@ dart: /sdk/bin/dart
         'third_party/**',
       ]);
 
-      expect(resolved.excludeGlobs, ['test/**', 'tool/**']);
-      expect(resolved.additionalGeneratedGlobs, [
-        'lib/l10n/**',
-        'third_party/**',
-      ]);
+      check(resolved.excludeGlobs).deepEquals(['test/**', 'tool/**']);
+      check(
+        resolved.additionalGeneratedGlobs,
+      ).deepEquals(['lib/l10n/**', 'third_party/**']);
     });
 
     test('explicitly passing a flag at its default value still wins', () {
@@ -661,30 +614,30 @@ dart: /sdk/bin/dart
         '--public',
       ], .parse('public: false', origin: 'ciach.yaml'));
 
-      expect(resolved.includePublic, isTrue);
+      check(resolved.includePublic).isTrue;
     });
 
     test('auto-detected color and progress are the last resort', () {
       final auto = resolveWith(const [], const .empty(), progressDefault: true);
       // Each stream decides for itself.
-      expect(auto.color, isNull);
-      expect(auto.showProgress, isTrue);
+      check(auto.color).isNull;
+      check(auto.showProgress).isTrue;
 
       final fromConfig = resolveWith(
         const [],
         .parse('color: false\nprogress: false', origin: 'c.yaml'),
         progressDefault: true,
       );
-      expect(fromConfig.color, isFalse);
-      expect(fromConfig.showProgress, isFalse);
+      check(fromConfig.color).equals(false);
+      check(fromConfig.showProgress).isFalse;
 
       final fromArgs = resolveWith(
         const ['--no-color', '--no-progress'],
         .parse('color: true\nprogress: true', origin: 'c.yaml'),
         progressDefault: true,
       );
-      expect(fromArgs.color, isFalse);
-      expect(fromArgs.showProgress, isFalse);
+      check(fromArgs.color).equals(false);
+      check(fromArgs.showProgress).isFalse;
     });
 
     group('CI', () {
@@ -694,11 +647,11 @@ dart: /sdk/bin/dart
           const .empty(),
           progressDefault: true,
         );
-        expect(local.ci, isNull);
-        expect(local.setExitIfChanged, isFalse);
-        expect(local.verbose, isFalse);
-        expect(local.showProgress, isTrue);
-        expect(local.format, 'text');
+        check(local.ci).isNull;
+        check(local.setExitIfChanged).isFalse;
+        check(local.verbose).isFalse;
+        check(local.showProgress).isTrue;
+        check(local.format).equals('text');
 
         final onCi = resolveWith(
           const [],
@@ -706,12 +659,12 @@ dart: /sdk/bin/dart
           progressDefault: true,
           detectedCi: .gitlab,
         );
-        expect(onCi.ci, CiRunner.gitlab);
-        expect(onCi.setExitIfChanged, isTrue);
-        expect(onCi.verbose, isTrue);
-        expect(onCi.showProgress, isFalse);
+        check(onCi.ci).equals(.gitlab);
+        check(onCi.setExitIfChanged).isTrue;
+        check(onCi.verbose).isTrue;
+        check(onCi.showProgress).isFalse;
         // GitLab has no annotation format.
-        expect(onCi.format, 'text');
+        check(onCi.format).equals('text');
       });
 
       test('on GitHub Actions, the format defaults to github', () {
@@ -721,7 +674,7 @@ dart: /sdk/bin/dart
           progressDefault: false,
           detectedCi: .githubActions,
         );
-        expect(resolved.format, 'github');
+        check(resolved.format).equals('github');
       });
 
       test('an explicit value beats the CI default', () {
@@ -737,11 +690,11 @@ dart: /sdk/bin/dart
           progressDefault: false,
           detectedCi: .githubActions,
         );
-        expect(fromArgs.ci, CiRunner.githubActions);
-        expect(fromArgs.setExitIfChanged, isFalse);
-        expect(fromArgs.verbose, isFalse);
-        expect(fromArgs.showProgress, isTrue);
-        expect(fromArgs.format, 'json');
+        check(fromArgs.ci).equals(.githubActions);
+        check(fromArgs.setExitIfChanged).isFalse;
+        check(fromArgs.verbose).isFalse;
+        check(fromArgs.showProgress).isTrue;
+        check(fromArgs.format).equals('json');
 
         final fromConfig = resolveWith(
           const [],
@@ -753,10 +706,10 @@ format: text''', origin: 'c.yaml'),
           progressDefault: false,
           detectedCi: .githubActions,
         );
-        expect(fromConfig.setExitIfChanged, isFalse);
-        expect(fromConfig.verbose, isFalse);
-        expect(fromConfig.showProgress, isTrue);
-        expect(fromConfig.format, 'text');
+        check(fromConfig.setExitIfChanged).isFalse;
+        check(fromConfig.verbose).isFalse;
+        check(fromConfig.showProgress).isTrue;
+        check(fromConfig.format).equals('text');
       });
 
       test('--no-ci keeps the local defaults on a runner', () {
@@ -774,11 +727,11 @@ format: text''', origin: 'c.yaml'),
             detectedCi: .githubActions,
           ),
         ]) {
-          expect(resolved.ci, isNull);
-          expect(resolved.setExitIfChanged, isFalse);
-          expect(resolved.verbose, isFalse);
-          expect(resolved.showProgress, isTrue);
-          expect(resolved.format, 'text');
+          check(resolved.ci).isNull;
+          check(resolved.setExitIfChanged).isFalse;
+          check(resolved.verbose).isFalse;
+          check(resolved.showProgress).isTrue;
+          check(resolved.format).equals('text');
         }
       });
 
@@ -788,11 +741,11 @@ format: text''', origin: 'c.yaml'),
           const .empty(),
           progressDefault: true,
         );
-        expect(forced.ci, CiRunner.other);
-        expect(forced.setExitIfChanged, isTrue);
-        expect(forced.verbose, isTrue);
-        expect(forced.showProgress, isFalse);
-        expect(forced.format, 'text');
+        check(forced.ci).equals(.other);
+        check(forced.setExitIfChanged).isTrue;
+        check(forced.verbose).isTrue;
+        check(forced.showProgress).isFalse;
+        check(forced.format).equals('text');
 
         // On a known service, --ci only confirms it.
         final confirmed = resolveWith(
@@ -801,98 +754,84 @@ format: text''', origin: 'c.yaml'),
           progressDefault: false,
           detectedCi: .githubActions,
         );
-        expect(confirmed.ci, CiRunner.githubActions);
-        expect(confirmed.format, 'github');
+        check(confirmed.ci).equals(.githubActions);
+        check(confirmed.format).equals('github');
 
         // The command line beats a config file's opt-out.
-        expect(
+        check(
           resolveWith(
             const ['--ci'],
             .parse('ci: false', origin: 'c.yaml'),
             progressDefault: false,
             detectedCi: .githubActions,
           ).ci,
-          CiRunner.githubActions,
-        );
+        ).equals(.githubActions);
       });
     });
 
     test('verbose comes from the command line or the config', () {
-      expect(resolve(const ['--verbose']).verbose, isTrue);
-      expect(resolve(const ['-v']).verbose, isTrue);
-      expect(resolveFile('verbose: true').verbose, isTrue);
-      expect(
+      check(resolve(const ['--verbose']).verbose).isTrue;
+      check(resolve(const ['-v']).verbose).isTrue;
+      check(resolveFile('verbose: true').verbose).isTrue;
+      check(
         resolve(const [
           '--no-verbose',
         ], .parse('verbose: true', origin: 'c.yaml')).verbose,
-        isFalse,
-      );
+      ).isFalse;
     });
 
     test('verbose supersedes the progress line', () {
       // Both write to stderr, so verbose wins however progress was asked for.
-      expect(
+      check(
         resolveWith(
           const ['--verbose', '--progress'],
           const .empty(),
           progressDefault: true,
         ).showProgress,
-        isFalse,
-      );
-      expect(
+      ).isFalse;
+      check(
         resolveWith(
           const [],
           .parse('verbose: true\nprogress: true', origin: 'c.yaml'),
           progressDefault: true,
         ).showProgress,
-        isFalse,
-      );
-      expect(
+      ).isFalse;
+      check(
         resolveWith(
           const ['--progress'],
           .parse('verbose: true', origin: 'c.yaml'),
           progressDefault: false,
         ).showProgress,
-        isFalse,
-      );
+      ).isFalse;
       // …but progress still works when verbose is off.
-      expect(resolve(const ['--progress']).showProgress, isTrue);
+      check(resolve(const ['--progress']).showProgress).isTrue;
     });
 
     test('rejects a non-positive --concurrency', () {
       for (final value in ['0', '-1']) {
-        expect(
+        check(
           () => resolve(['--concurrency', value]),
-          throwsA(isUsageException(contains('below the minimum (1)'))),
-          reason: 'for --concurrency $value',
-        );
+          because: 'for --concurrency $value',
+        ).throws<UsageException>().message.contains('below the minimum (1)');
       }
-      expect(
+      check(
         () => resolve(const ['--concurrency', 'lots']),
-        throwsA(isUsageException(contains('lots'))),
-      );
+      ).throws<UsageException>().message.contains('lots');
     });
 
     test('rejects an unknown --kinds value', () {
-      expect(
+      check(
         () => resolve(const ['-k', 'klass']),
-        throwsA(isUsageException(contains("Unknown kind 'klass'"))),
-      );
+      ).throws<UsageException>().message.contains("Unknown kind 'klass'");
     });
 
     test('reports every problem at once, not just the first', () {
-      expect(
-        () => resolve(const ['-k', 'klass', '-j', '0', '-f', 'nope']),
-        throwsA(
-          isUsageException(
-            allOf(
-              contains("Unknown kind 'klass'"),
-              contains('below the minimum (1)'),
-              contains('`nope` is not an allowed value'),
-            ),
-          ),
-        ),
-      );
+      check(
+          () => resolve(const ['-k', 'klass', '-j', '0', '-f', 'nope']),
+        ).throws<UsageException>().message
+        ..contains("Unknown kind 'klass'")
+        ..contains('below the minimum (1)')
+        ..contains('`nope` is not an allowed value');
     });
 
     test('hands the finder its share of the settings', () {
@@ -908,13 +847,13 @@ format: text''', origin: 'c.yaml'),
       ], .parse('entry-points: [{name: bootstrap}]', origin: 'ciach.yaml'));
       final options = resolved.finderOptions();
 
-      expect(options.rootPath, p.normalize(p.absolute('.')));
-      expect(options.includePublic, isFalse);
+      check(options.rootPath).equals(p.normalize(p.absolute('.')));
+      check(options.includePublic).isFalse;
       // Inverted for the finder.
-      expect(options.skipOverrides, isFalse);
-      expect(options.excludeGlobs, ['test/**']);
-      expect(options.entryPoints.map((e) => '$e'), ['bootstrap']);
-      expect(options.concurrency, 4);
+      check(options.skipOverrides).isFalse;
+      check(options.excludeGlobs).deepEquals(['test/**']);
+      check(options.entryPoints.map((e) => '$e')).deepEquals(['bootstrap']);
+      check(options.concurrency).equals(4);
     });
   });
 
@@ -938,15 +877,13 @@ dependencies:
         .parse('entry-points: [{name: bootstrap}]', origin: 'ciach.yaml'),
       ).finderOptions();
 
-      expect(
+      check(
         options.entryPoints.map((e) => e.label),
-        containsAllInOrder(['bootstrap', 'onRequest']),
-      );
+      ).containsEqualInOrder(['bootstrap', 'onRequest']);
       // The template is scanned for unused messages, so it isn't generated.
-      expect(options.additionalGeneratedGlobs, [
-        'gen/**',
-        'lib/l10n/app_localizations_*.dart',
-      ]);
+      check(
+        options.additionalGeneratedGlobs,
+      ).deepEquals(['gen/**', 'lib/l10n/app_localizations_*.dart']);
     });
 
     test('--no-project-config reads none of it', () {
@@ -955,16 +892,8 @@ dependencies:
         '--no-project-config',
       ]).finderOptions();
 
-      expect(options.entryPoints, isEmpty);
-      expect(options.additionalGeneratedGlobs, isEmpty);
+      check(options.entryPoints).isEmpty;
+      check(options.additionalGeneratedGlobs).isEmpty;
     });
   });
 }
-
-/// A [UsageException] whose message matches [message].
-Matcher isUsageException(Matcher message) =>
-    isA<UsageException>().having((e) => e.message, 'message', message);
-
-/// A [FormatException] whose message names [origin] and matches [message].
-Matcher isFormatException(String origin, Matcher message) =>
-    formatExceptionWith(allOf(startsWith('$origin:'), message));

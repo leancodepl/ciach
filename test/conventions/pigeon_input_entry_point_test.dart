@@ -4,12 +4,13 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/declarations.dart';
 
@@ -48,52 +49,45 @@ void main() {
       {'sealed', 'class'},
       {'final', 'class'},
     ]) {
-      expect(
+      check(
         rule.matches(declaration(.class$, keywords: keywords)),
-        isTrue,
-        reason: 'for $keywords',
-      );
+        because: 'for $keywords',
+      ).isTrue;
     }
   });
 
   test('selects an abstract class only with a Pigeon API annotation', () {
-    expect(
-      {
-        for (final annotation in [
-          'HostApi',
-          'FlutterApi',
-          'EventChannelApi',
-          'ProxyApi',
-          'Deprecated',
-          null,
-        ])
-          annotation: rule.matches(
-            declaration(
-              .class$,
-              keywords: const {'abstract', 'class'},
-              annotations: [?annotation],
-            ),
+    check({
+      for (final annotation in [
+        'HostApi',
+        'FlutterApi',
+        'EventChannelApi',
+        'ProxyApi',
+        'Deprecated',
+        null,
+      ])
+        annotation: rule.matches(
+          declaration(
+            .class$,
+            keywords: const {'abstract', 'class'},
+            annotations: [?annotation],
           ),
-      },
-      {
-        'HostApi': true,
-        'FlutterApi': true,
-        'EventChannelApi': true,
-        'ProxyApi': true,
-        'Deprecated': false,
-        null: false,
-      },
-    );
+        ),
+    }).deepEquals({
+      'HostApi': true,
+      'FlutterApi': true,
+      'EventChannelApi': true,
+      'ProxyApi': true,
+      'Deprecated': false,
+      null: false,
+    });
   });
 
   test('selects an enum and a `const` top-level variable', () {
-    expect(
-      (
-        rule.matches(declaration(.enum$, keywords: const {'enum'})),
-        rule.matches(declaration(.topLevelVariable, keywords: const {'const'})),
-      ),
-      (true, true),
-    );
+    check((
+      rule.matches(declaration(.enum$, keywords: const {'enum'})),
+      rule.matches(declaration(.topLevelVariable, keywords: const {'const'})),
+    )).equals((true, true));
   });
 
   test('leaves out what Pigeon skips', () {
@@ -108,17 +102,16 @@ void main() {
       (.extension, {'extension'}),
       (.extensionType, {'extension', 'type'}),
     ]) {
-      expect(
+      check(
         rule.matches(declaration(kind, keywords: keywords)),
-        isFalse,
-        reason: 'for $kind with $keywords',
-      );
+        because: 'for $kind with $keywords',
+      ).isFalse;
     }
   });
 
   test('selects a declaration that `@ConfigurePigeon` annotates', () {
     for (final kind in [OutlineKind.function, OutlineKind.class$]) {
-      expect(
+      check(
         rule.matches(
           declaration(
             kind,
@@ -126,41 +119,36 @@ void main() {
             annotations: const ['ConfigurePigeon'],
           ),
         ),
-        isTrue,
-        reason: 'for $kind',
-      );
+        because: 'for $kind',
+      ).isTrue;
     }
   });
 
   test('selects nothing outside the input files', () {
-    expect(
+    check(
       rule.matches(
         declaration(.class$, keywords: const {'class'}, path: 'lib/a.dart'),
       ),
-      isFalse,
-    );
+    ).isFalse;
   });
 
   test('keeps every member of a type that it selects, private ones too', () {
     final members = EntryPoints([
       rule,
     ]).keptMembersOf(declaration(.class$, keywords: const {'class'}));
-    expect(
-      [
-        for (final (name, kind) in [
-          ('text', SymbolKind.field),
-          ('_cache', SymbolKind.field),
-          ('send', SymbolKind.method),
-          ('Message', SymbolKind.constructor),
-        ])
-          members.any((kept) => kept.selection.includes(member(name, kind))),
-      ],
-      [true, true, true, true],
-    );
+    check([
+      for (final (name, kind) in [
+        ('text', SymbolKind.field),
+        ('_cache', SymbolKind.field),
+        ('send', SymbolKind.method),
+        ('Message', SymbolKind.constructor),
+      ])
+        members.any((kept) => kept.selection.includes(member(name, kind))),
+    ]).deepEquals([true, true, true, true]);
   });
 
   test('selects no member by itself', () {
-    expect(
+    check(
       rule.matches(
         declarationAt(
           'pigeons/messages.dart',
@@ -168,7 +156,6 @@ void main() {
           'Message',
         ),
       ),
-      isFalse,
-    );
+    ).isFalse;
   });
 }

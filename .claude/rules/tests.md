@@ -7,6 +7,12 @@ paths:
 
 # Tests
 
+- The tests of ciach itself use `package:checks`, and import
+  `package:test/scaffolding.dart`, which leaves out `expect`. An expectation
+  that `checks` lacks goes in `test/support/checks.dart`. The tests of the lint
+  plugin use `expect`.
+- Compare collections with `deepEquals`: `equals` compares them with `==`. Pass
+  a `RegExp` to `matchesPattern`, which matches a string literally.
 - A test name states the scenario and the result in full words, with code in
   backticks.
 - Cover the boundaries and every equivalent form: the first, last and only
@@ -24,11 +30,11 @@ paths:
 - To check a function on several inputs, write a map literal from each input
   to its expected result, and compare it with a map that the function builds
   from the same keys. A failure then names the input, as in
-  `at location ['(1, 1)'] is <5> instead of <4>`. A list of results names
-  only an index, and a loop of `expect`s stops at the first failure.
+  `at ['(1, 1)'] is <5> which does not equal <4>`. A list of results names
+  only an index, and a loop of `check`s stops at the first failure.
 - One test pins what each default does to a run; other tests and group names
   don't restate it. Don't add a test that only reads back a default or a
-  constant, such as `expect(options.reportToJson, isFalse)` or the full list
+  constant, such as `check(options.reportToJson).isFalse` or the full list
   of `--kinds` names: it restates the declaration.
 - Put each case under the test that names it.
 - Keep a mechanism's fixtures together under `example/lib/scenarios/`, named

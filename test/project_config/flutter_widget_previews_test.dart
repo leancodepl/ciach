@@ -4,10 +4,11 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/project_config/flutter_widget_previews.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/declarations.dart';
 
@@ -49,33 +50,30 @@ void main() {
           object,
         }),
       ]) {
-        expect(
+        check(
           reasonFor(annotationClass),
-          'shown by `flutter widget-preview`',
-          reason: 'for $annotationClass',
-        );
+          because: 'for $annotationClass',
+        ).equals('shown by `flutter widget-preview`');
       }
     },
   );
 
   test('a `Preview` from another package is not a widget preview', () {
     for (final package in ['app', null]) {
-      expect(
+      check(
         reasonFor(.new(.new('Preview', package), {object})),
-        isNull,
-        reason: 'for $package',
-      );
+        because: 'for $package',
+      ).isNull;
     }
   });
 
   test('a package that does not depend on Flutter has no preview rules', () {
-    expect(
+    check(
       flutterWidgetPreviewEntryPoints((
         name: 'app',
         dependencies: {'meta'},
         yaml: null,
       )),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 }

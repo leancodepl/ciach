@@ -7,10 +7,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -42,7 +43,7 @@ void main() {
     };
 
     test('exempts a declaration by file and name only', () async {
-      expect(located(await runEntryPoints()), {
+      check(located(await runEntryPoints())).deepEquals({
         // Wrong file.
         'lib/scenarios/entry_points.dart:testExecutable',
         'lib/scenarios/entry_points.dart:integrationMain',
@@ -73,7 +74,7 @@ void main() {
           ],
         );
 
-        expect(located(result), {
+        check(located(result)).deepEquals({
           'lib/scenarios/entry_points.dart:testExecutable',
           // The member rule keeps the type it lives in — the generated call
           // names it too — but not the type's other members.
@@ -96,12 +97,12 @@ void main() {
               .toSet();
 
       // Like any member rule, a constructor rule also keeps its class.
-      expect(await parked('Parked.new'), {
-        'lib/scenarios/entry_points.dart:Parked.make',
-      });
-      expect(await parked('Parked.make'), {
-        'lib/scenarios/entry_points.dart:Parked.new',
-      });
+      check(
+        await parked('Parked.new'),
+      ).deepEquals({'lib/scenarios/entry_points.dart:Parked.make'});
+      check(
+        await parked('Parked.make'),
+      ).deepEquals({'lib/scenarios/entry_points.dart:Parked.new'});
     });
 
     test(
@@ -111,15 +112,14 @@ void main() {
           entryPoints: [.fromConfig('ParkedCard'), .fromConfig('ParkedSlot')],
         );
 
-        expect(
+        check(
           located(result).where((d) => d.contains(':Parked')),
-          unorderedEquals([
-            // No rule names `Parked`.
-            'lib/scenarios/entry_points.dart:Parked',
-            'lib/scenarios/entry_points.dart:ParkedCard.blank',
-            'lib/scenarios/entry_points.dart:ParkedCard.flip',
-          ]),
-        );
+        ).unorderedEquals([
+          // No rule names `Parked`.
+          'lib/scenarios/entry_points.dart:Parked',
+          'lib/scenarios/entry_points.dart:ParkedCard.blank',
+          'lib/scenarios/entry_points.dart:ParkedCard.flip',
+        ]);
       },
     );
 
@@ -133,7 +133,7 @@ void main() {
           entryPoints: [.fromConfig('ParkedCard'), .fromConfig('ParkedSlot')],
         );
 
-        expect(located(result), {
+        check(located(result)).deepEquals({
           // No rule names `Parked`.
           'lib/scenarios/entry_points.dart:Parked.new',
           'lib/scenarios/entry_points.dart:Parked.make',
@@ -150,10 +150,9 @@ void main() {
             .fromConfig('bootstrap', files: ['bin/**']),
           ],
         );
-        expect(
+        check(
           located(result),
-          contains('lib/scenarios/entry_points.dart:bootstrap'),
-        );
+        ).contains('lib/scenarios/entry_points.dart:bootstrap');
       },
     );
 
@@ -190,7 +189,7 @@ void main() {
           'testExecutable: called by the `flutter test` bootstrap.';
       const real =
           'Skipped test/flutter_test_config.dart:6 testExecutable: called by the `flutter test` bootstrap.';
-      expect(skipped, [
+      check(skipped).deepEquals([
         plugin,
         registerWith,
         bootstrap,
@@ -199,7 +198,7 @@ void main() {
         byShape,
         real,
       ]);
-      expect(lines, isNot(contains(contains(' main:'))));
+      check(lines).not(.it()..any(.it()..contains(' main:')));
     });
   });
 }

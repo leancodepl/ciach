@@ -13,6 +13,7 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/list_entries.dart';
@@ -20,7 +21,7 @@ import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Range;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/removal.dart';
 import '../support/temp_dir.dart';
@@ -105,60 +106,56 @@ void main() {
     const source = 'void f(int a, int b, int c) {}\n';
 
     test('loses its first, a middle or its last parameter', () async {
-      expect(
+      check(
         await removeEntries(source, 'f(', {0}),
-        'void f(int b, int c) {}\n',
-      );
-      expect(
+      ).equals('void f(int b, int c) {}\n');
+      check(
         await removeEntries(source, 'f(', {1}),
-        'void f(int a, int c) {}\n',
-      );
-      expect(
+      ).equals('void f(int a, int c) {}\n');
+      check(
         await removeEntries(source, 'f(', {2}),
-        'void f(int a, int b) {}\n',
-      );
+      ).equals('void f(int a, int b) {}\n');
     });
 
     test('loses two neighboring parameters, or all of them', () async {
-      expect(await removeEntries(source, 'f(', {1, 2}), 'void f(int a) {}\n');
-      expect(await removeEntries(source, 'f(', {0, 1, 2}), 'void f() {}\n');
+      check(
+        await removeEntries(source, 'f(', {1, 2}),
+      ).equals('void f(int a) {}\n');
+      check(
+        await removeEntries(source, 'f(', {0, 1, 2}),
+      ).equals('void f() {}\n');
     });
 
     test('keeps the brackets of a group that keeps a parameter', () async {
       const optional = 'void f(int a, [int b = 0, int c = 0]) {}\n';
-      expect(
+      check(
         await removeEntries(optional, 'f(', {1}),
-        'void f(int a, [int c = 0]) {}\n',
-      );
-      expect(
+      ).equals('void f(int a, [int c = 0]) {}\n');
+      check(
         await removeEntries(optional, 'f(', {2}),
-        'void f(int a, [int b = 0]) {}\n',
-      );
-      expect(
+      ).equals('void f(int a, [int b = 0]) {}\n');
+      check(
         await removeEntries(optional, 'f(', {0}),
-        'void f([int b = 0, int c = 0]) {}\n',
-      );
+      ).equals('void f([int b = 0, int c = 0]) {}\n');
     });
 
     test(
       'loses a group with its brackets when all of its parameters go',
       () async {
-        expect(
+        check(
           await removeEntries(
             'void f(int a, [int b = 0, int c = 0]) {}\n',
             'f(',
             {1, 2},
           ),
-          'void f(int a) {}\n',
-        );
-        expect(
+        ).equals('void f(int a) {}\n');
+        check(
           await removeEntries(
             'void f({required int a, int b = 0}) {}\n',
             'f(',
             {0, 1},
           ),
-          'void f() {}\n',
-        );
+        ).equals('void f() {}\n');
       },
     );
 
@@ -169,24 +166,25 @@ void f(
   int b,
 ) {}
 ''';
-      expect(await removeEntries(multiLine, 'f(', {0}), '''
+      check(await removeEntries(multiLine, 'f(', {0})).equals('''
 void f(
   int b,
 ) {}
 ''');
-      expect(await removeEntries(multiLine, 'f(', {1}), '''
+      check(await removeEntries(multiLine, 'f(', {1})).equals('''
 void f(
   int a,
 ) {}
 ''');
-      expect(await removeEntries(multiLine, 'f(', {0, 1}), 'void f() {}\n');
+      check(
+        await removeEntries(multiLine, 'f(', {0, 1}),
+      ).equals('void f() {}\n');
     });
 
     test('with a comment between two parameters, has no entries', () {
-      return expectLater(
+      return check(
         removeEntries('void f(int a, /* b */ int b) {}\n', 'f(', {0}),
-        completion(isNull),
-      );
+      ).completes(.it()..isNull);
     });
   });
 
@@ -197,44 +195,40 @@ void use() => f(1, 'b', c: 2);
 ''';
 
     test('loses a positional or a named argument', () async {
-      expect(
+      check(
         await removeEntries(source, '=> f(', {1}, isParameterList: false),
-        '''
+      ).equals('''
 void f(int a, String b, {int c = 0}) {}
 void use() => f(1, c: 2);
-''',
-      );
-      expect(
+''');
+      check(
         await removeEntries(source, '=> f(', {2}, isParameterList: false),
-        '''
+      ).equals('''
 void f(int a, String b, {int c = 0}) {}
 void use() => f(1, 'b');
-''',
-      );
+''');
     });
 
     test('with an argument that has no token, has no entries', () {
-      return expectLater(
+      return check(
         removeEntries(
           'void f(int a, List<int> b, int c) {}\nvoid use() => f(1, [], 2);\n',
           '=> f(',
           {0},
           isParameterList: false,
         ),
-        completion(isNull),
-      );
+      ).completes(.it()..isNull);
     });
 
     test('with brackets, as of a parameter group, has no entries', () {
-      return expectLater(
+      return check(
         removeEntries(
           'void f(int a, Set<int> b) {}\nvoid use() => f(1, {});\n',
           '=> f(',
           {0},
           isParameterList: false,
         ),
-        completion(isNull),
-      );
+      ).completes(.it()..isNull);
     });
   });
 }

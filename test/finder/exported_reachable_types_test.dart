@@ -9,9 +9,11 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
@@ -71,10 +73,9 @@ Foo get foo => Foo();
         root.write(path, contents);
       }
 
-      expect(
+      check(
         await findUnused(root, exportedPackages: const ['b']),
-        isNot(contains('Foo.bar')),
-      );
+      ).doesNotContain('Foo.bar');
     },
   );
 
@@ -96,7 +97,7 @@ _Made makeMade() => _Made();
 ''',
       });
 
-      expect(await findUnused(root), isNot(contains('_Made.bar')));
+      check(await findUnused(root)).doesNotContain('_Made.bar');
     },
   );
 
@@ -118,7 +119,7 @@ Made makeMade() => Made();
 ''',
       });
 
-      expect(await findUnused(root), isNot(contains('Made.bar')));
+      check(await findUnused(root)).doesNotContain('Made.bar');
     },
   );
 
@@ -152,7 +153,7 @@ class Inner {
 ''',
       });
 
-      expect(await findUnused(root), isNot(contains('Inner.run')));
+      check(await findUnused(root)).doesNotContain('Inner.run');
     },
   );
 }

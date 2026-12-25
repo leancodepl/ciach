@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -69,22 +71,22 @@ export 'user.dart';
 
       final result = removeDeclarations([gone('lib/dead.dart')], tempDir.path);
 
-      expect(exists('lib/dead.dart'), isFalse);
-      expect(result.filesChanged, 1);
+      check(exists('lib/dead.dart')).isFalse;
+      check(result.filesChanged).equals(1);
       final deleted = result.deletedFiles.single;
-      expect(deleted.filePath, 'lib/dead.dart');
-      expect(deleted.unlinkedFrom, [
+      check(deleted.filePath).equals('lib/dead.dart');
+      check(deleted.unlinkedFrom).deepEquals([
         'lib/barrel.dart',
         'lib/sub/relative.dart',
         'lib/user.dart',
       ]);
-      expect(read('lib/user.dart'), '''
+      check(read('lib/user.dart')).equals('''
 import 'dart:io';
 
 void kept() {}
 ''');
-      expect(read('lib/sub/relative.dart'), '\nvoid alsoKept() {}\n');
-      expect(read('lib/barrel.dart'), "export 'user.dart';\n");
+      check(read('lib/sub/relative.dart')).equals('\nvoid alsoKept() {}\n');
+      check(read('lib/barrel.dart')).equals("export 'user.dart';\n");
     });
 
     test(
@@ -110,11 +112,10 @@ void kept() {}
           gone('lib/dead.dart'),
         ], tempDir.path);
 
-        expect(result.deletedFiles.map((d) => d.filePath), [
-          'lib/dead.dart',
-          'lib/mid.dart',
-        ]);
-        expect(read('lib/user.dart'), '''
+        check(
+          result.deletedFiles.map((d) => d.filePath),
+        ).deepEquals(['lib/dead.dart', 'lib/mid.dart']);
+        check(read('lib/user.dart')).equals('''
 import 'dart:io';
 
 void kept() {}
@@ -133,7 +134,7 @@ void kept() {}
 
       removeDeclarations([gone('lib/dead.dart', line: 0)], tempDir.path);
 
-      expect(read('lib/user.dart'), '''
+      check(read('lib/user.dart')).equals('''
 import 'dart:io';
 
 void kept() {}
@@ -154,7 +155,7 @@ import 'dart:async';
 void gone() {}
 ''');
       removeDeclarations([gone('lib/dead.dart', line: 9)], tempDir.path);
-      expect(exists('lib/dead.dart'), isFalse);
+      check(exists('lib/dead.dart')).isFalse;
     });
 
     test(
@@ -169,9 +170,9 @@ void gone() {}
         final result = removeDeclarations([
           gone('lib/dead.dart'),
         ], tempDir.path);
-        expect(exists('lib/dead.dart'), isTrue);
-        expect(read('lib/dead.dart'), "export 'other.dart';\n\n");
-        expect(result.deletedFiles, isEmpty);
+        check(exists('lib/dead.dart')).isTrue;
+        check(read('lib/dead.dart')).equals("export 'other.dart';\n\n");
+        check(result.deletedFiles).isEmpty;
       },
     );
 
@@ -197,13 +198,10 @@ class DeadClass {}
         ),
       ], tempDir.path);
 
-      expect(exists('lib/dead.dart'), isTrue);
-      expect(result.deletedFiles, isEmpty);
-      expect(
-        read('lib/dead.dart'),
-        contains("export 'package:pkg/other.dart'"),
-      );
-      expect(read('lib/dead.dart'), isNot(contains('DeadClass')));
+      check(exists('lib/dead.dart')).isTrue;
+      check(result.deletedFiles).isEmpty;
+      check(read('lib/dead.dart')).contains("export 'package:pkg/other.dart'");
+      check(read('lib/dead.dart')).doesNotContain('DeadClass');
     });
 
     test('a file that still owns a part stays', () {
@@ -214,8 +212,8 @@ void gone() {}
 ''');
       write('lib/dead.g.dart', "part of 'dead.dart';\n");
       removeDeclarations([gone('lib/dead.dart')], tempDir.path);
-      expect(exists('lib/dead.dart'), isTrue);
-      expect(exists('lib/dead.g.dart'), isTrue);
+      check(exists('lib/dead.dart')).isTrue;
+      check(exists('lib/dead.g.dart')).isTrue;
     });
 
     test('an emptied part file is deleted with its `part` line, and the '
@@ -238,13 +236,12 @@ void main() {}
 
       final result = removeDeclarations([gone('lib/piece.dart')], tempDir.path);
 
-      expect(exists('lib/piece.dart'), isFalse);
-      expect(exists('lib/owner.dart'), isFalse);
-      expect(result.deletedFiles.map((d) => d.filePath), [
-        'lib/piece.dart',
-        'lib/owner.dart',
-      ]);
-      expect(read('bin/main.dart'), '\nvoid main() {}\n');
+      check(exists('lib/piece.dart')).isFalse;
+      check(exists('lib/owner.dart')).isFalse;
+      check(
+        result.deletedFiles.map((d) => d.filePath),
+      ).deepEquals(['lib/piece.dart', 'lib/owner.dart']);
+      check(read('bin/main.dart')).equals('\nvoid main() {}\n');
     });
 
     test(
@@ -266,13 +263,12 @@ void main() {}
           gone('lib/dead.dart'),
         ], tempDir.path);
 
-        expect(exists('lib/dead.dart'), isFalse);
-        expect(exists('lib/barrel.dart'), isFalse);
-        expect(result.deletedFiles.map((d) => d.filePath), [
-          'lib/dead.dart',
-          'lib/barrel.dart',
-        ]);
-        expect(read('bin/main.dart'), '\nvoid main() {}\n');
+        check(exists('lib/dead.dart')).isFalse;
+        check(exists('lib/barrel.dart')).isFalse;
+        check(
+          result.deletedFiles.map((d) => d.filePath),
+        ).deepEquals(['lib/dead.dart', 'lib/barrel.dart']);
+        check(read('bin/main.dart')).equals('\nvoid main() {}\n');
       },
     );
 
@@ -289,9 +285,9 @@ void kept() {}
 ''');
       write('lib/stub.dart', 'void stub() {}\n');
       final result = removeDeclarations([gone('lib/dead.dart')], tempDir.path);
-      expect(exists('lib/dead.dart'), isTrue);
-      expect(result.deletedFiles, isEmpty);
-      expect(read('lib/switch.dart'), contains("'dead.dart'"));
+      check(exists('lib/dead.dart')).isTrue;
+      check(result.deletedFiles).isEmpty;
+      check(read('lib/switch.dart')).contains("'dead.dart'");
     });
 
     test(
@@ -326,9 +322,9 @@ void gone() {}
         const two = {'lib/a.dart', 'lib/b.dart'};
         const five = {...two, 'lib/c.dart', 'lib/d.dart', 'lib/e.dart'};
         const expected = {'ab': two, 'ba': two, 'abcde': five, 'edcba': five};
-        expect({
+        check({
           for (final chain in expected.keys) chain: deletedFrom(chain),
-        }, expected);
+        }).deepEquals(expected);
       },
     );
 
@@ -353,7 +349,9 @@ export 'user.dart';
           gone('lib/unnamed.dart', line: 0),
         ], tempDir.path);
 
-        expect(messages.where((message) => message.startsWith('Deleted')), [
+        check(
+          messages.where((message) => message.startsWith('Deleted')),
+        ).deepEquals([
           'Deleted lib/dead.dart: nothing left but library/import/part-of directives. Dropped the directives naming it from lib/barrel.dart, lib/user.dart.',
           'Deleted lib/unnamed.dart: nothing left but library/import/part-of directives.',
         ]);
@@ -374,7 +372,7 @@ void kept() {}
 
         removeDeclarations([gone('lib/dead.dart', line: 0)], tempDir.path);
 
-        expect(read('lib/user.dart'), '''
+        check(read('lib/user.dart')).equals('''
 import 'dart:io';
 
 void kept() {}
@@ -396,8 +394,8 @@ import 'package:mystery/dead.dart';
 void kept() {}
 ''');
         removeDeclarations([gone('lib/dead.dart')], tempDir.path);
-        expect(exists('lib/dead.dart'), isTrue);
-        expect(read('lib/user.dart'), contains('package:mystery/dead.dart'));
+        check(exists('lib/dead.dart')).isTrue;
+        check(read('lib/user.dart')).contains('package:mystery/dead.dart');
       },
     );
 
@@ -421,11 +419,10 @@ import 'package:sample/dead.dart';
 void main() {}
 ''');
         removeDeclarations([gone('lib/dead.dart')], tempDir.path);
-        expect(exists('lib/dead.dart'), isFalse);
-        expect(
+        check(exists('lib/dead.dart')).isFalse;
+        check(
           read('example/bin/main.dart'),
-          contains('package:sample/dead.dart'),
-        );
+        ).contains('package:sample/dead.dart');
       },
     );
 
@@ -452,8 +449,8 @@ void kept() {}
         removeDeclarations([
           gone('lib/dead.dart'),
         ], p.join(tempDir.path, 'app'));
-        expect(exists('app/lib/dead.dart'), isFalse);
-        expect(read('app/lib/user.dart'), contains('package:core/dead.dart'));
+        check(exists('app/lib/dead.dart')).isFalse;
+        check(read('app/lib/user.dart')).contains('package:core/dead.dart');
       },
     );
 
@@ -465,8 +462,8 @@ import 'placeholder.dart';
 void gone() {}
 ''');
       removeDeclarations([gone('lib/dead.dart')], tempDir.path);
-      expect(exists('lib/dead.dart'), isFalse);
-      expect(exists('lib/placeholder.dart'), isTrue);
+      check(exists('lib/dead.dart')).isFalse;
+      check(exists('lib/placeholder.dart')).isTrue;
     });
 
     test('a file with a declaration left is not deleted, and its import of '
@@ -481,8 +478,8 @@ import 'dead.dart'
 void kept() {}
 ''');
       removeDeclarations([gone('lib/dead.dart', line: 0)], tempDir.path);
-      expect(exists('lib/dead.dart'), isFalse);
-      expect(read('lib/user.dart'), '''
+      check(exists('lib/dead.dart')).isFalse;
+      check(read('lib/user.dart')).equals('''
 
 /// Still here.
 void kept() {}
@@ -502,9 +499,9 @@ void kept() {}
         removalBlocked: true,
       );
       final result = removeDeclarations([blocked], tempDir.path);
-      expect(exists('lib/dead.dart'), isTrue);
-      expect(result.filesChanged, 0);
-      expect(result.deletedFiles, isEmpty);
+      check(exists('lib/dead.dart')).isTrue;
+      check(result.filesChanged).equals(0);
+      check(result.deletedFiles).isEmpty;
     });
 
     test(
@@ -516,19 +513,17 @@ void kept() {}
         Process.runSync('chmod', ['555', lib]);
         addTearDown(() => Process.runSync('chmod', ['755', lib]));
 
-        expect(
-          () => removeDeclarations([
-            gone('lib/dead.dart', line: 0),
-          ], tempDir.path),
-          throwsA(
-            isA<RemovalException>()
-                .having((e) => e.filePath, 'filePath', 'lib/dead.dart')
-                .having((e) => e.cause, 'cause', 'Permission denied')
-                .having((e) => e.changedFiles, 'changedFiles', [
-                  'lib/dead.dart',
-                ]),
-          ),
-        );
+        check(
+            () => removeDeclarations([
+              gone('lib/dead.dart', line: 0),
+            ], tempDir.path),
+          ).throws<RemovalException>()
+          ..has('filePath', (e) => e.filePath).equals('lib/dead.dart')
+          ..has('cause', (e) => e.cause).equals('Permission denied')
+          ..has(
+            'changedFiles',
+            (e) => e.changedFiles,
+          ).deepEquals(['lib/dead.dart']);
       },
       testOn: '!windows',
     );

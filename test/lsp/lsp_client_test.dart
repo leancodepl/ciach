@@ -4,12 +4,14 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Position;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/failing_references_server.dart';
 import '../support/recording_server.dart';
 import '../support/sdk_version.dart';
@@ -45,19 +47,16 @@ exit $exitCode
       );
       addTearDown(client.dispose);
 
-      await expectLater(
+      await check(
         client.initialize(tmp.uri),
-        throwsA(
-          isA<AnalysisServerExitedException>().having(
-            (e) => e.message,
-            'message',
-            allOf(
-              contains('exited unexpectedly with code 2'),
-              contains('Could not find an option named --protocol.'),
-              contains(client.dartExecutable),
-            ),
+      ).throws<AnalysisServerExitedException>(
+        .it()
+          ..has('message', (e) => e.message).which(
+            .it()
+              ..contains('exited unexpectedly with code 2')
+              ..contains('Could not find an option named --protocol.')
+              ..contains(client.dartExecutable),
           ),
-        ),
       );
     },
   );
@@ -66,15 +65,15 @@ exit $exitCode
     final client = await LspClient.start(dartExecutable: fakeDart('', 1));
     addTearDown(client.dispose);
 
-    await expectLater(
+    await check(
       client.initialize(tmp.uri),
-      throwsA(
-        isA<AnalysisServerExitedException>().having(
-          (e) => e.message,
-          'message',
-          allOf(contains('code 1'), contains('wrote nothing to stderr')),
+    ).throws<AnalysisServerExitedException>(
+      .it()
+        ..has('message', (e) => e.message).which(
+          .it()
+            ..contains('code 1')
+            ..contains('wrote nothing to stderr'),
         ),
-      ),
     );
   });
 
@@ -87,25 +86,22 @@ exit $exitCode
       addTearDown(client.dispose);
       await client.initialize(tmp.uri);
 
-      await expectLater(
+      await check(
         client.references(
           tmp.uri.resolve('a.dart'),
           const .new(line: 0, character: 0),
         ),
-        throwsA(
-          isA<LspRequestException>()
-              .having((e) => e.method, 'method', 'textDocument/references')
-              .having(
-                (e) => e.message,
-                'message',
-                'Null check operator used on a null value',
-              )
-              .having(
-                (e) => e.detail,
-                'detail',
-                '#0      ElementReferencesComputer.compute',
-              ),
-        ),
+      ).throws<LspRequestException>(
+        .it()
+          ..has('method', (e) => e.method).equals('textDocument/references')
+          ..has(
+            'message',
+            (e) => e.message,
+          ).equals('Null check operator used on a null value')
+          ..has(
+            'detail',
+            (e) => e.detail,
+          ).equals('#0      ElementReferencesComputer.compute'),
       );
     },
   );
@@ -126,12 +122,11 @@ exit $exitCode
       client.ensureOpen(File(dependency).uri, '');
       final waited = Stopwatch()..start();
       await client.waitForAnalysisComplete();
-      expect(
+      check(
         waited.elapsedMilliseconds,
-        greaterThan(400),
-        reason: 'an idle report about the start folder must not end the wait',
-      );
-      expect(client.diagnostics.keys, ['file:///other.dart']);
+        because: 'an idle report about the start folder must not end the wait',
+      ).isGreaterThan(400);
+      check(client.diagnostics.keys).deepEquals(['file:///other.dart']);
       await client.dispose();
 
       final received = [
@@ -144,43 +139,39 @@ exit $exitCode
       final methods = [for (final message in received) message['method']];
       final opened = methods.indexOf('textDocument/didOpen');
       final added = methods.indexOf('workspace/didChangeWorkspaceFolders');
-      expect(opened, greaterThan(methods.indexOf('initialized')));
-      expect(added, greaterThan(opened));
+      check(opened).isGreaterThan(methods.indexOf('initialized'));
+      check(added).isGreaterThan(opened);
 
       final startRoot = paramsOf('initialize')['rootUri']! as String;
-      expect(startRoot, isNot(tmp.uri.toString()));
-      expect(Directory.fromUri(.parse(startRoot)).existsSync(), isFalse);
-      expect(
-        [
-          for (final message in received)
-            if (message case {
-              'method': 'textDocument/didOpen',
-              'params': {'textDocument': final document},
-            })
-              document,
-        ],
-        [
-          {
-            'uri': File(options).uri.toString(),
-            'languageId': 'yaml',
-            'version': 1,
-            'text': '{}',
-          },
-          {
-            'uri': File(dependency).uri.toString(),
-            'languageId': 'dart',
-            'version': 1,
-            'text': '// edited',
-          },
-        ],
-      );
-      expect(
+      check(startRoot).not(.it()..equals(tmp.uri.toString()));
+      check(Directory.fromUri(.parse(startRoot)).existsSync()).isFalse;
+      check([
+        for (final message in received)
+          if (message case {
+            'method': 'textDocument/didOpen',
+            'params': {'textDocument': final document},
+          })
+            document,
+      ]).deepEquals([
+        {
+          'uri': File(options).uri.toString(),
+          'languageId': 'yaml',
+          'version': 1,
+          'text': '{}',
+        },
+        {
+          'uri': File(dependency).uri.toString(),
+          'languageId': 'dart',
+          'version': 1,
+          'text': '// edited',
+        },
+      ]);
+      check(
         (paramsOf('workspace/didChangeWorkspaceFolders')['event']!
             as Map<String, Object?>)['added'],
-        [
-          {'uri': tmp.uri.toString(), 'name': 'root'},
-        ],
-      );
+      ).isA<Iterable<Object?>>().deepEquals([
+        {'uri': tmp.uri.toString(), 'name': 'root'},
+      ]);
     },
   );
 
@@ -201,7 +192,7 @@ exit $exitCode
       client.ensureOpen(a, 'a');
       await client.dispose();
 
-      expect(closed, [a, b]);
+      check(closed).deepEquals([a, b]);
       final documentMessages = [
         for (final line in log.readAsLinesSync())
           if (jsonDecode(line) case {
@@ -210,7 +201,7 @@ exit $exitCode
           } when method.startsWith('textDocument/'))
             (method, uri),
       ];
-      expect(documentMessages, [
+      check(documentMessages).deepEquals([
         ('textDocument/didOpen', a.toString()),
         ('textDocument/didOpen', b.toString()),
         ('textDocument/didClose', a.toString()),
@@ -243,7 +234,7 @@ exit $exitCode
           } when method.startsWith('textDocument/'))
             method,
       ];
-      expect(methods, [
+      check(methods).deepEquals([
         'textDocument/didOpen',
         'textDocument/documentSymbol',
         'textDocument/didChange',
@@ -260,10 +251,7 @@ exit $exitCode
     await client.initialize(tmp.uri);
     final failing = tmp.uri.resolve('fail.dart');
     for (var i = 0; i < 2; i++) {
-      await expectLater(
-        client.documentSymbol(failing),
-        throwsA(isA<LspRequestException>()),
-      );
+      await check(client.documentSymbol(failing)).throws<LspRequestException>();
     }
     await client.dispose();
 
@@ -272,7 +260,7 @@ exit $exitCode
         if (jsonDecode(line) case {'method': 'textDocument/documentSymbol'})
           line,
     ];
-    expect(requests, hasLength(2));
+    check(requests).length.equals(2);
   });
 
   test(
@@ -283,18 +271,13 @@ exit $exitCode
       );
       addTearDown(client.dispose);
 
-      await expectLater(
+      await check(
         client.outline(
           tmp.uri.resolve('a.dart'),
           timeout: const .new(seconds: 30),
         ),
-        throwsA(
-          isA<AnalysisServerExitedException>().having(
-            (e) => e.message,
-            'message',
-            contains('code 3'),
-          ),
-        ),
+      ).throws<AnalysisServerExitedException>(
+        .it()..has('message', (e) => e.message).contains('code 3'),
       );
     },
   );
@@ -322,7 +305,7 @@ exit $exitCode
           })
             version,
       ];
-      expect(versions, [1, 2, 3]);
+      check(versions).deepEquals([1, 2, 3]);
     },
   );
 
@@ -343,7 +326,7 @@ exit $exitCode
       client.didChange(a, 'after');
 
       final outline = await client.outline(a);
-      expect(outline.children.single.element.name, 'after');
+      check(outline.children.single.element.name).equals('after');
     },
   );
 
@@ -369,14 +352,15 @@ class C extends A {}
         ))
           type.name,
       };
-      expect(await supertypesOfC(), contains('A'));
+      check(await supertypesOfC()).contains('A');
 
       client.didChange(uri, before.replaceFirst('extends A', 'extends B'));
       await client.waitForChangesAnalyzed();
 
       final supertypes = await supertypesOfC();
-      expect(supertypes, contains('B'));
-      expect(supertypes, isNot(contains('A')));
+      check(supertypes)
+        ..contains('B')
+        ..doesNotContain('A');
     },
   );
 
@@ -408,18 +392,14 @@ class C extends A {}
       );
       addTearDown(client.dispose);
 
-      await expectLater(
+      await check(
         client.outline(
           tmp.uri.resolve('a.dart'),
           timeout: const .new(milliseconds: 100),
         ),
-        throwsA(
-          isA<LspRequestException>().having(
-            (e) => '$e',
-            'message',
-            contains('no outline arrived within '),
-          ),
-        ),
+      ).throws<LspRequestException>(
+        .it()
+          ..has('message', (e) => '$e').contains('no outline arrived within '),
       );
     },
   );
@@ -431,7 +411,7 @@ class C extends A {}
       addTearDown(client.dispose);
       await client.initialize(tmp.uri);
 
-      expect(client.serverVersion, sdkVersion);
+      check(client.serverVersion).equals(sdkVersion);
     },
   );
 
@@ -444,7 +424,7 @@ class C extends A {}
       addTearDown(client.dispose);
       await client.initialize(tmp.uri);
 
-      expect(client.serverVersion, isNull);
+      check(client.serverVersion).isNull;
     },
   );
 
@@ -457,7 +437,7 @@ class C extends A {}
       addTearDown(client.dispose);
       await client.initialize(tmp.uri);
 
-      expect(client.serverVersion, isNull);
+      check(client.serverVersion).isNull;
     },
   );
 }

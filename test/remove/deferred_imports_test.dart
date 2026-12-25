@@ -6,9 +6,10 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_package.dart';
 
@@ -55,17 +56,14 @@ void kept() {}
     };
     final (:package, :result) = removeGone(const ['lib/dead.dart'], files);
 
-    expect(
-      {
-        for (final path in files.keys)
-          path: File(p.join(package.path, path)).readAsStringSync(),
-      },
-      {...files, 'lib/dead.dart': ''},
-    );
-    expect(result.deletedFiles, isEmpty);
-    expect(result.keptFiles, isEmpty);
-    expect(result.deferredFiles.single.filePath, 'lib/dead.dart');
-    expect(result.deferredFiles.single.namedIn, ['bin/main.dart']);
+    check({
+      for (final path in files.keys)
+        path: File(p.join(package.path, path)).readAsStringSync(),
+    }).deepEquals({...files, 'lib/dead.dart': ''});
+    check(result.deletedFiles).isEmpty;
+    check(result.keptFiles).isEmpty;
+    check(result.deferredFiles.single.filePath).equals('lib/dead.dart');
+    check(result.deferredFiles.single.namedIn).deepEquals(['bin/main.dart']);
   });
 
   test(
@@ -80,12 +78,11 @@ void kept() {}
         },
       );
 
-      expect(result.deletedFiles.single.filePath, 'lib/dead.dart');
-      expect(result.deferredFiles.single.filePath, 'lib/barrel.dart');
-      expect(
+      check(result.deletedFiles.single.filePath).equals('lib/dead.dart');
+      check(result.deferredFiles.single.filePath).equals('lib/barrel.dart');
+      check(
         File(p.join(package.path, 'bin/main.dart')).readAsStringSync(),
-        main('barrel'),
-      );
+      ).equals(main('barrel'));
     },
   );
 
@@ -101,11 +98,10 @@ void kept() {}
         package.path,
         emptyFiles: const ['lib/a.dart', 'lib/b.dart'],
       );
-      expect(result.deletedFiles.map((file) => file.filePath), [
-        'lib/b.dart',
-        'lib/a.dart',
-      ]);
-      expect(result.deferredFiles, isEmpty);
+      check(
+        result.deletedFiles.map((file) => file.filePath),
+      ).deepEquals(['lib/b.dart', 'lib/a.dart']);
+      check(result.deferredFiles).isEmpty;
     },
   );
 }

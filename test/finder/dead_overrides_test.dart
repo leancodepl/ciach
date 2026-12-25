@@ -7,10 +7,12 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/source/clause_entries.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/finder_log.dart';
@@ -41,31 +43,32 @@ void main() {
     test('couples every override of a dead member to its removal', () async {
       final result = await runOverrides();
       final prime = finding(result, 'Pump.prime');
-      expect(prime.removalBlocked, isFalse);
+      check(prime.removalBlocked).isFalse;
       // `Piston.prime`, and `Turbine.prime` two levels down.
-      expect(prime.coupledRemovals, hasLength(2));
+      check(prime.coupledRemovals).length.equals(2);
       final names = result.unused.map((d) => d.qualifiedName).toSet();
-      expect(names, isNot(contains('Piston.prime')));
-      expect(names, isNot(contains('Turbine.prime')));
+      check(names)
+        ..doesNotContain('Piston.prime')
+        ..doesNotContain('Turbine.prime');
     });
 
     test('a call to an override keeps the member it overrides', () async {
       // Why an override needs no reference check of its own: the server
       // answers every member of an override family with the same references.
       final names = (await runOverrides()).unused.map((d) => d.qualifiedName);
-      expect(names, isNot(contains('Faucet.drip')));
-      expect(names, isNot(contains('Tap.drip')));
+      check(names)
+        ..doesNotContain('Faucet.drip')
+        ..doesNotContain('Tap.drip');
     });
 
     test('couples an override that lives in another file', () async {
       final result = await runOverrides();
       final valve = finding(result, 'Valve');
-      expect(valve.removalBlocked, isFalse);
-      expect(
+      check(valve.removalBlocked).isFalse;
+      check(
         overridesOf(valve).single.filePath,
-        'lib/scenarios/overrides_impl.dart',
-      );
-      expect(findByQualified(result, 'Valve.close'), isNull);
+      ).equals('lib/scenarios/overrides_impl.dart');
+      check(findByQualified(result, 'Valve.close')).isNull;
     });
 
     test('keeps a member whose override is in an unscanned file', () async {
@@ -73,21 +76,21 @@ void main() {
         await runOverrides(withImplFile: false),
         'Valve.close',
       );
-      expect(close.removalBlocked, isTrue);
-      expect(close.coupledRemovals, isEmpty);
-      expect(close.hint, contains('overridden'));
+      check(close.removalBlocked).isTrue;
+      check(close.coupledRemovals).isEmpty;
+      check(close.hint).isNotNull().contains('overridden');
     });
 
     test('couples an override declared as a plain field', () async {
       final gauge = finding(await runOverrides(), 'Gauge');
-      expect(gauge.removalBlocked, isFalse);
-      expect(overridesOf(gauge).single.kind, SymbolKind.field);
+      check(gauge.removalBlocked).isFalse;
+      check(overridesOf(gauge).single.kind).equals(.field);
     });
 
     test('keeps a member whose override is a declaring parameter', () async {
       final rating = finding(await runOverrides(), 'Rated.rating');
-      expect(rating.removalBlocked, isTrue);
-      expect(rating.coupledRemovals, isEmpty);
+      check(rating.removalBlocked).isTrue;
+      check(rating.coupledRemovals).isEmpty;
     });
 
     test('couples an override sharing a field statement', () async {
@@ -95,15 +98,15 @@ void main() {
       // and since both go, the cut is the whole statement.
       final result = await runOverrides();
       final paired = finding(result, 'Paired');
-      expect(paired.removalBlocked, isFalse);
-      expect(overridesOf(paired).map((r) => r.kind), [
-        SymbolKind.field,
-        SymbolKind.field,
-      ]);
+      check(paired.removalBlocked).isFalse;
+      check(
+        overridesOf(paired).map((r) => r.kind),
+      ).deepEquals([SymbolKind.field, SymbolKind.field]);
       // Both are overrides, including the one with no annotation of its own.
       final names = result.unused.map((d) => d.qualifiedName).toSet();
-      expect(names, isNot(contains('Pair.left')));
-      expect(names, isNot(contains('Pair.right')));
+      check(names)
+        ..doesNotContain('Pair.left')
+        ..doesNotContain('Pair.right');
     });
 
     test(
@@ -112,11 +115,12 @@ void main() {
         // Only `dead` implements a dead member, so the statement survives.
         final result = await runOverrides();
         final dead = finding(result, 'Halved.dead');
-        expect(dead.removalBlocked, isFalse);
-        expect(dead.coupledRemovals.single.kind, SymbolKind.field);
+        check(dead.removalBlocked).isFalse;
+        check(dead.coupledRemovals.single.kind).equals(.field);
         final names = result.unused.map((d) => d.qualifiedName).toSet();
-        expect(names, isNot(contains('Halved.live')));
-        expect(names, isNot(contains('Mixed.live')));
+        check(names)
+          ..doesNotContain('Halved.live')
+          ..doesNotContain('Mixed.live');
       },
     );
 
@@ -124,8 +128,9 @@ void main() {
       final names = (await runOverrides()).unused
           .map((d) => d.qualifiedName)
           .toSet();
-      expect(names, isNot(contains('Pump.start')));
-      expect(names, isNot(contains('Piston.start')));
+      check(names)
+        ..doesNotContain('Pump.start')
+        ..doesNotContain('Piston.start');
     });
 
     test(
@@ -135,36 +140,33 @@ void main() {
           include: ['lib/scenarios/overrides_static.dart'],
           exclude: const [],
         );
-        expect(
-          {
-            for (final d in result.unused)
-              (
-                name: d.qualifiedName,
-                blocked: d.removalBlocked,
-                coupled: d.coupledRemovals.length,
-              ),
-          },
-          {
-            for (final name in const [
-              'StaticBase.field',
-              'StaticBase.constant',
-              'StaticBase.method',
-              'StaticBase.getter',
-              'StaticBase.setter',
-              'StaticSubclass.unusedInBoth',
-              'StaticBase.unusedInBoth',
-            ])
-              (name: name, blocked: false, coupled: 0),
-          },
-        );
+        check({
+          for (final d in result.unused)
+            (
+              name: d.qualifiedName,
+              blocked: d.removalBlocked,
+              coupled: d.coupledRemovals.length,
+            ),
+        }).deepEquals({
+          for (final name in const [
+            'StaticBase.field',
+            'StaticBase.constant',
+            'StaticBase.method',
+            'StaticBase.getter',
+            'StaticBase.setter',
+            'StaticSubclass.unusedInBoth',
+            'StaticBase.unusedInBoth',
+          ])
+            (name: name, blocked: false, coupled: 0),
+        });
       },
     );
 
     test('couples the override of a dead method in the default run', () async {
       // `Dog.sound` overrides the dead `Animal.sound`; `--remove` takes both.
       final sound = finding(await runFinder(), 'Animal.sound');
-      expect(sound.removalBlocked, isFalse);
-      expect(sound.coupledRemovals, hasLength(1));
+      check(sound.removalBlocked).isFalse;
+      check(sound.coupledRemovals).length.equals(1);
     });
 
     test(
@@ -183,13 +185,11 @@ void main() {
         ).run();
 
         // `Rated.rating` is the blocked member.
-        expect(
-          lines,
-          containsAll(const [
+        check(lines)
+          ..contains(
             '1 dead member is overridden where --remove cannot follow; left in place.',
-            'Settled after 2 rounds.',
-          ]),
-        );
+          )
+          ..contains('Settled after 2 rounds.');
       },
     );
   });

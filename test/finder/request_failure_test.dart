@@ -4,11 +4,13 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/ciach_kernel.dart';
 import '../support/temp_dir.dart';
 
@@ -161,14 +163,10 @@ class Unused {}
         ),
       ).run();
 
-      expect(result.unused.map((d) => d.name), ['Unused']);
-      expect(
-        result.problems.map((problem) => (problem.name, problem.location)),
-        containsAll([
-          ('Circle', 'lib/a.dart:3:21'),
-          ('Tile', 'lib/a.dart:4:35'),
-        ]),
-      );
+      check(result.unused.map((d) => d.name)).deepEquals(['Unused']);
+      check(result.problems.map((problem) => (problem.name, problem.location)))
+        ..contains(('Circle', 'lib/a.dart:3:21'))
+        ..contains(('Tile', 'lib/a.dart:4:35'));
     },
   );
 
@@ -203,11 +201,10 @@ void main() => print(Mix(1));
         ),
       ).run();
 
-      expect(result.unused.map((d) => d.name), ['Unused']);
-      expect(
+      check(result.unused.map((d) => d.name)).deepEquals(['Unused']);
+      check(
         result.problems.map((problem) => (problem.name, problem.location)),
-        [('Mix', 'lib/a.dart:2:7')],
-      );
+      ).deepEquals([('Mix', 'lib/a.dart:2:7')]);
     },
   );
 
@@ -230,11 +227,10 @@ void main() => print(A());
         ),
       ).run();
 
-      expect(result.unused.map((d) => d.name), ['Unused']);
-      expect(
+      check(result.unused.map((d) => d.name)).deepEquals(['Unused']);
+      check(
         result.problems.map((problem) => (problem.name, problem.location)),
-        [('Mid', 'lib/a.dart:1:7')],
-      );
+      ).deepEquals([('Mid', 'lib/a.dart:1:7')]);
     },
   );
 
@@ -260,11 +256,10 @@ void main() => print(sizeOf<Point>());
         ),
       ).run();
 
-      expect(result.unused, isEmpty);
-      expect(
+      check(result.unused).isEmpty;
+      check(
         result.problems.map((problem) => (problem.name, problem.location)),
-        [(null, 'lib/a.dart:2:13')],
-      );
+      ).deepEquals([(null, 'lib/a.dart:2:13')]);
     },
   );
 
@@ -275,14 +270,14 @@ void main() => print(sizeOf<Point>());
         .new(rootPath: packagePath, dartExecutable: proxyDart()),
       ).run();
 
-      expect(result.unused.map((d) => d.name), ['reallyUnused']);
-      expect(result.declarationsChecked, 1);
+      check(result.unused.map((d) => d.name)).deepEquals(['reallyUnused']);
+      check(result.declarationsChecked).equals(1);
       final problem = result.problems.single;
-      expect(problem.name, 'brokenLookup');
-      expect(problem.location, 'lib/a.dart:1:6');
-      expect(problem.summary, 'Could not find references; kept.');
-      expect(problem.cause, 'Injected failure');
-      expect(problem.detail, '#0      injected');
+      check(problem.name).equals('brokenLookup');
+      check(problem.location).equals('lib/a.dart:1:6');
+      check(problem.summary).equals('Could not find references; kept.');
+      check(problem.cause).equals('Injected failure');
+      check(problem.detail).equals('#0      injected');
     },
   );
 
@@ -329,11 +324,10 @@ void main() => Helper()
         ),
       ).run();
 
-      expect(result.testOnly, isEmpty);
-      expect(
-        result.problems.map((problem) => problem.name),
-        containsAll(['Helper.run', 'Helper.close']),
-      );
+      check(result.testOnly).isEmpty;
+      check(result.problems.map((problem) => problem.name))
+        ..contains('Helper.run')
+        ..contains('Helper.close');
     },
   );
 
@@ -360,8 +354,8 @@ void main() => print(_Helper());
         ),
       ).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), ['_dead']);
-      expect(result.problems.single.name, '_Helper.run');
+      check(result.unused.map((d) => d.qualifiedName)).deepEquals(['_dead']);
+      check(result.problems.single.name).equals('_Helper.run');
     },
   );
 
@@ -403,13 +397,12 @@ void main() => Shade();
           ),
         ).run();
 
-        expect(
+        check(
           result.unused.map((d) => (d.qualifiedName, d.removalBlocked, d.hint)),
-          [
-            ('reallyUnused', false, null),
-            ('Shade.tint', true, Verdict.overriddenHint),
-          ],
-        );
+        ).deepEquals([
+          ('reallyUnused', false, null),
+          ('Shade.tint', true, Verdict.overriddenHint),
+        ]);
       },
     );
   }
@@ -439,21 +432,22 @@ void main() => Counter();
         ),
       ).run();
 
-      expect(result.problems.single.name, 'Counter.new');
-      expect(result.unused.map((d) => d.qualifiedName), ['Counter.reset']);
+      check(result.problems.single.name).equals('Counter.new');
+      check(
+        result.unused.map((d) => d.qualifiedName),
+      ).deepEquals(['Counter.reset']);
     },
   );
 
   test('a server that dies stops the run with its exit', () async {
-    await expectLater(
+    await check(
       Ciach(
         .new(rootPath: packagePath, dartExecutable: proxyDart(die: true)),
       ).run(),
-      throwsA(
-        isA<AnalysisServerExitedException>()
-            .having((e) => e.exitCode, 'exitCode', 3)
-            .having((e) => e.stderr, 'stderr', contains('Injected crash')),
-      ),
+    ).throws<AnalysisServerExitedException>(
+      .it()
+        ..has('exitCode', (e) => e.exitCode).equals(3)
+        ..has('stderr', (e) => e.stderr).contains('Injected crash'),
     );
   });
 
@@ -480,60 +474,57 @@ void main() => Counter();
       'reports the declaration as not analyzed and exits as usual',
       () async {
         final result = await runCli(proxyDart(), ['--set-exit-if-changed']);
-        expect(
+        check(
           result.exitCode,
-          1,
-          reason: '${result.stdout}\n${result.stderr}',
-        );
+          because: '${result.stdout}\n${result.stderr}',
+        ).equals(1);
         final stdout = result.stdout as String;
         final notAnalyzed = stdout.indexOf('Not analyzed (1)');
-        expect(notAnalyzed, isNonNegative, reason: stdout);
+        check(notAnalyzed, because: stdout).isNotNegative;
         final findings = stdout.substring(0, notAnalyzed);
-        expect(findings, contains('reallyUnused'));
-        expect(findings, isNot(contains('brokenLookup')));
-        expect(
-          stdout.substring(notAnalyzed),
-          allOf(
-            contains('''
+        check(findings)
+          ..contains('reallyUnused')
+          ..doesNotContain('brokenLookup');
+        check(stdout.substring(notAnalyzed))
+          ..contains('''
   Could not find references; kept.
     Injected failure
     lib/a.dart
       1:6  brokenLookup
-'''),
-            contains('-v shows the stack traces'),
-            contains('· 1 not analyzed'),
-            isNot(contains('#0')),
-          ),
-        );
+''')
+          ..contains('-v shows the stack traces')
+          ..contains('· 1 not analyzed')
+          ..doesNotContain('#0');
         // Problems are results, so stderr stays clean.
-        expect(result.stderr, isNot(contains('brokenLookup')));
+        check(result.stderr).isA<String>().doesNotContain('brokenLookup');
       },
     );
 
     test('with -v, narrates the problem once as it happens', () async {
       final result = await runCli(proxyDart(), ['-v']);
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      check(
+        result.exitCode,
+        because: '${result.stdout}\n${result.stderr}',
+      ).equals(0);
       final stderr = result.stderr as String;
-      expect(
+      check(
         '[finder]  lib/a.dart:1:6 (brokenLookup): '.allMatches(stderr),
-        hasLength(1),
-        reason: stderr,
-      );
-      expect(result.stdout, contains('      #0      injected'));
+        because: stderr,
+      ).length.equals(1);
+      check(result.stdout).isA<String>().contains('      #0      injected');
     });
 
     test('says the server died, without a stack trace', () async {
       final result = await runCli(proxyDart(die: true));
-      expect(result.exitCode, 2, reason: '${result.stdout}\n${result.stderr}');
-      expect(
-        result.stderr,
-        allOf(
-          contains('error: The Dart analysis server'),
-          contains('exited unexpectedly with code 3'),
-          contains('Injected crash'),
-          isNot(contains('#0')),
-        ),
-      );
+      check(
+        result.exitCode,
+        because: '${result.stdout}\n${result.stderr}',
+      ).equals(2);
+      check(result.stderr).isA<String>()
+        ..contains('error: The Dart analysis server')
+        ..contains('exited unexpectedly with code 3')
+        ..contains('Injected crash')
+        ..doesNotContain('#0');
     });
   });
 }

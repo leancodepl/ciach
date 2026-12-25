@@ -9,10 +9,11 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -76,18 +77,18 @@ void help() => print(shout(Greeter().greet()));
   test(
     'the code of a package that another package uses is still used after the package moves',
     () async {
-      expect(await unusedIn('root/first'), isEmpty);
+      check(await unusedIn('root/first')).isEmpty;
       move('root/first', 'root/second');
-      expect(await unusedIn('root/second'), isEmpty);
+      check(await unusedIn('root/second')).isEmpty;
     },
   );
 
   test(
     'the code of a package that another package uses is still used after the package moves within the analysis root',
     () async {
-      expect(await unusedIn('root/first', analysisRoot: 'root'), isEmpty);
+      check(await unusedIn('root/first', analysisRoot: 'root')).isEmpty;
       move('root/first', 'root/second');
-      expect(await unusedIn('root/second', analysisRoot: 'root'), isEmpty);
+      check(await unusedIn('root/second', analysisRoot: 'root')).isEmpty;
     },
   );
 }

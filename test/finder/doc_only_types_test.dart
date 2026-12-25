@@ -9,12 +9,13 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/copy_tree.dart';
 import '../support/example_package.dart';
@@ -45,11 +46,10 @@ void main() {
             exclude: const [],
             transitive: transitive,
           );
-          expect(result.docOnly.map((d) => d.qualifiedName).toSet(), {
-            'Bare',
-            'Tinted',
-          });
-          expect(findings(result), {
+          check(
+            result.docOnly.map((d) => d.qualifiedName).toSet(),
+          ).deepEquals({'Bare', 'Tinted'});
+          check(findings(result)).deepEquals({
             (
               name: 'SafeInset',
               removalBlocked: true,
@@ -80,10 +80,10 @@ void main() {
       final result = await Ciach(
         .new(rootPath: copy.path, includeGlobs: fixture),
       ).run();
-      expect(result.unused, isNotEmpty);
+      check(result.unused).isNotEmpty;
       removeDeclarations(result.unused, copy.path);
 
-      expect(file.readAsStringSync(), before);
+      check(file.readAsStringSync()).equals(before);
     });
   });
 }

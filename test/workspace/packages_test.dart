@@ -1,8 +1,9 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -37,10 +38,9 @@ void main() {
       Process.runSync('chmod', ['000', path('data')]);
       addTearDown(() => Process.runSync('chmod', ['755', path('data')]));
 
-      expect(
+      check(
         dartFilesUnder(rootPath: path('pkgs/app'), analysisRoot: root.path),
-        contains(path('pkgs/app/lib/app.dart')),
-      );
+      ).contains(path('pkgs/app/lib/app.dart'));
     },
   );
 
@@ -48,38 +48,34 @@ void main() {
     const from = 'pkgs/app/lib/app.dart';
 
     test('resolves a package: URI through the nearest config above', () {
-      expect(
+      check(
         PackageResolver().resolve('package:core/src/a.dart', path(from)),
-        path('pkgs/core/lib/src/a.dart'),
-      );
+      ).equals(path('pkgs/core/lib/src/a.dart'));
     });
 
     test('prefers a nested package own config', () {
-      expect(
+      check(
         PackageResolver().resolve(
           'package:example/e.dart',
           path('pkgs/app/example/bin/main.dart'),
         ),
-        path('pkgs/app/example/lib/e.dart'),
-      );
+      ).equals(path('pkgs/app/example/lib/e.dart'));
     });
 
     test('a package the config does not list is unknown', () {
-      expect(
+      check(
         PackageResolver().resolve('package:mystery/a.dart', path(from)),
-        unknownPackage,
-      );
+      ).equals(unknownPackage);
     });
 
     test('without any config, every package is unknown', () {
       final outside = createTempDir();
-      expect(
+      check(
         PackageResolver().resolve(
           'package:app/app.dart',
           p.join(outside.path, 'lib', 'a.dart'),
         ),
-        unknownPackage,
-      );
+      ).equals(unknownPackage);
     });
   });
 
@@ -125,13 +121,13 @@ workspace: [inner]
         'pkgs/core': 'pkgs/core',
       };
 
-      expect({
+      check({
         for (final scanned in expected.keys)
           scanned: p.relative(
             defaultAnalysisRoot(path(scanned)),
             from: root.path,
           ),
-      }, expected);
+      }).deepEquals(expected);
     });
 
     test(
@@ -142,7 +138,7 @@ workspace: [inner]
           p.join(outside.path, 'pubspec.yaml'),
         ).writeAsStringSync('name: lost\nresolution: workspace\n');
 
-        expect(defaultAnalysisRoot(outside.path), outside.path);
+        check(defaultAnalysisRoot(outside.path)).equals(outside.path);
       },
     );
   });

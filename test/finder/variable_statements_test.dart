@@ -7,8 +7,9 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -40,10 +41,9 @@ void main() => print(Holder());
 
       final result = await Ciach(.new(rootPath: root.path)).run();
 
-      expect(result.unused.map((d) => d.qualifiedName), {
-        'reported',
-        'alsoReported',
-      });
+      check(
+        result.unused.map((d) => d.qualifiedName),
+      ).unorderedEquals({'reported', 'alsoReported'});
     },
   );
 }

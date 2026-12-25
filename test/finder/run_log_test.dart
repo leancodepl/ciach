@@ -9,9 +9,10 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/finder_log.dart';
 import '../support/package_config.dart';
@@ -57,15 +58,11 @@ dependencies:
     final notCounting =
         'Not counting uses in ${p.relative(p.join(pkgs, 'app'))}, which depend on this package by `path:`: '
         '`--analysis-root ${p.relative(pkgs)}` counts them, `--analysis-root ${p.relative(core)}` silences this.';
-    expect(
-      lines,
-      containsAll([
-        notCounting,
-        'Analyzing without lint rules and analyzer plugins.',
-        'Found 1 empty file: lib/empty.dart.',
-      ]),
-    );
-    expect(lines, isNot(contains(startsWith('Analyzing within '))));
+    check(lines)
+      ..contains(notCounting)
+      ..contains('Analyzing without lint rules and analyzer plugins.')
+      ..contains('Found 1 empty file: lib/empty.dart.')
+      ..not(.it()..any(.it()..startsWith('Analyzing within ')));
   });
 
   test(
@@ -92,12 +89,11 @@ void second() {}
             ),
       ];
       // `lib/empty.dart` declares nothing, so it is done from the start.
-      expect(progress.map((line) => line.done), ['2', '3']);
-      expect(progress.map((line) => line.total), ['3', '3']);
-      expect(progress.map((line) => line.path).toSet(), {
-        'lib/core.dart',
-        'lib/two.dart',
-      });
+      check(progress.map((line) => line.done)).deepEquals(['2', '3']);
+      check(progress.map((line) => line.total)).deepEquals(['3', '3']);
+      check(
+        progress.map((line) => line.path).toSet(),
+      ).deepEquals({'lib/core.dart', 'lib/two.dart'});
     },
   );
 
@@ -109,13 +105,11 @@ void second() {}
 
       await Ciach(.new(rootPath: core, analysisRootPath: pkgs)).run();
 
-      expect(
-        lines,
-        contains(
+      check(lines)
+        ..contains(
           'Analyzing within $pkgs: references outside the scanned package count.',
-        ),
-      );
-      expect(lines, isNot(contains(startsWith('Not counting uses in '))));
+        )
+        ..not(.it()..any(.it()..startsWith('Not counting uses in ')));
     },
   );
 }

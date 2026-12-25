@@ -1,6 +1,7 @@
+import 'package:checks/checks.dart';
 import 'package:ciach/src/cli/console.dart';
 import 'package:ciach/src/util/log.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   late StringBuffer out;
@@ -40,42 +41,44 @@ void main() {
       ..output('findings')
       ..log(record('broken', .SEVERE))
       ..log(record('odd', .WARNING));
-    expect(out.toString(), 'findings\n');
-    expect(err.toString(), 'error: broken\nwarning: odd\n');
+    check(out.toString()).equals('findings\n');
+    check(err.toString()).equals('error: broken\nwarning: odd\n');
   });
 
   test('shows warnings and errors only, until configured otherwise', () {
     final c = console()
       ..log(record('Opening'))
       ..log(record('detail', .FINE));
-    expect(err.toString(), isEmpty);
-    expect(c.level, Level.WARNING);
-    expect(Logger.root.level, Level.WARNING);
+    check(err.toString()).isEmpty;
+    check(c.level).equals(.WARNING);
+    check(Logger.root.level).equals(.WARNING);
   });
 
   test('configure sets the level the root logs at', () {
     final c = console()..configure(progress: true);
-    expect(c.level, Level.INFO);
-    expect(Logger.root.level, Level.INFO);
+    check(c.level).equals(.INFO);
+    check(Logger.root.level).equals(.INFO);
     c.configure(verbose: true);
-    expect(c.level, Level.ALL);
-    expect(Logger.root.level, Level.ALL);
+    check(c.level).equals(.ALL);
+    check(Logger.root.level).equals(.ALL);
   });
 
   test('styles each stream as configured', () {
     final c = console(ansi: true);
-    expect(c.outStyle.enabled, isTrue);
+    check(c.outStyle.enabled).isTrue;
     c.configure(color: false);
-    expect(c.outStyle.enabled, isFalse);
-    expect(c.errStyle.enabled, isFalse);
+    check(c.outStyle.enabled).isFalse;
+    check(c.errStyle.enabled).isFalse;
   });
 
   test('a console built with no options has plain styles and no terminal', () {
     final c = Console(out: out, err: err);
-    expect(
-      (c.outStyle.enabled, c.errStyle.enabled, c.interactive, c.errIsTerminal),
-      (false, false, false, false),
-    );
+    check((
+      c.outStyle.enabled,
+      c.errStyle.enabled,
+      c.interactive,
+      c.errIsTerminal,
+    )).equals((false, false, false, false));
   });
 
   test('attach sets the level the root logs at', () {
@@ -83,7 +86,7 @@ void main() {
     Logger.root.level = .OFF;
     final subscription = c.attach();
     addTearDown(subscription.cancel);
-    expect(Logger.root.level, Level.INFO);
+    check(Logger.root.level).equals(.INFO);
   });
 
   test('attach routes every record the root lets through', () async {
@@ -92,7 +95,7 @@ void main() {
     addTearDown(subscription.cancel);
     Logger('ciach.lsp').finest('deep');
     await pumpEventQueue();
-    expect(err.toString(), contains('deep'));
+    check(err.toString()).contains('deep');
   });
 
   group('progress', () {
@@ -105,12 +108,11 @@ void main() {
         ..log(record('detail', .FINE))
         ..log(record(second))
         ..output('findings');
-      expect(
-        err.toString(),
-        // Padding blanks the rest of the longer first line.
+      // Padding blanks the rest of the longer first line.
+      check(err.toString()).equals(
         '\r$first\r$second${' ' * (first.length - second.length)}\r${' ' * second.length}\r',
       );
-      expect(out.toString(), 'findings\n');
+      check(out.toString()).equals('findings\n');
     });
 
     test('is cleared before a warning, and only once', () {
@@ -119,7 +121,7 @@ void main() {
         ..log(record('Opening'))
         ..log(record('odd', .WARNING))
         ..clearProgress();
-      expect(err.toString(), '\rOpening\r       \rwarning: odd\n');
+      check(err.toString()).equals('\rOpening\r       \rwarning: odd\n');
     });
 
     test('is cleared before a question', () {
@@ -127,7 +129,7 @@ void main() {
         ..configure(progress: true)
         ..log(record('Opening'))
         ..confirm('Remove?');
-      expect(err.toString(), '\rOpening\r       \rRemove? [y/N] ');
+      check(err.toString()).equals('\rOpening\r       \rRemove? [y/N] ');
     });
 
     test('clears with an escape where styling is on', () {
@@ -135,47 +137,46 @@ void main() {
         ..configure(progress: true)
         ..log(record('Opening'))
         ..clearProgress();
-      expect(err.toString(), endsWith('\r\x1b[2K'));
+      check(err.toString()).endsWith('\r\x1b[2K');
     });
 
     test('is cut to the terminal width', () {
       console(width: 10)
         ..configure(progress: true)
         ..log(record('0123456789abc'));
-      expect(err.toString(), '\r01234567…');
+      check(err.toString()).equals('\r01234567…');
     });
 
     test('is cut when it is exactly as wide as the terminal', () {
       console(width: 10)
         ..configure(progress: true)
         ..log(record('0123456789'));
-      expect(err.toString(), '\r01234567…');
+      check(err.toString()).equals('\r01234567…');
     });
 
     test('gives way to verbose', () {
       console()
         ..configure(progress: true, verbose: true)
         ..log(record('Opening'));
-      expect(
+      check(
         err.toString(),
-        matches(RegExp(r'^\[ +\d+\.\ds\] \[finder\]  Opening\n$')),
-      );
+      ).matchesPattern(RegExp(r'^\[ +\d+\.\ds\] \[finder\]  Opening\n$'));
     });
   });
 
   group('confirm', () {
     test('asks on stderr, after the preamble, and reads the answer', () {
       final c = console(answers: ['y']);
-      expect(c.confirm('Remove 2?', preamble: 'findings'), isTrue);
-      expect(err.toString(), 'findings\nRemove 2? [y/N] ');
-      expect(out.toString(), isEmpty);
+      check(c.confirm('Remove 2?', preamble: 'findings')).isTrue;
+      check(err.toString()).equals('findings\nRemove 2? [y/N] ');
+      check(out.toString()).isEmpty;
     });
 
     test('anything but yes is a no', () {
       final c = console(answers: ['', 'nope']);
-      expect(c.confirm('Remove?'), isFalse);
-      expect(c.confirm('Remove?'), isFalse);
-      expect(c.confirm('Remove?'), isFalse);
+      check(c.confirm('Remove?')).isFalse;
+      check(c.confirm('Remove?')).isFalse;
+      check(c.confirm('Remove?')).isFalse;
     });
   });
 }

@@ -13,11 +13,13 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/dart_analyze.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -51,7 +53,7 @@ void main() {
   test(
     'reports the parameters that only calls use and that the bodies never read',
     () async {
-      expect(parameters(await run()), {
+      check(parameters(await run())).deepEquals({
         'log.level',
         '_sum.unused',
         'parse.strict',
@@ -89,18 +91,15 @@ void main() {
       (finding) => finding.qualifiedName == 'log.level',
     );
 
-    expect(
-      (
-        log.kind.label,
-        log.filePath,
-        log.line,
-        log.column,
-        log.isPrivate,
-        log.removalBlocked,
-        log.hint,
-      ),
-      ('parameter', fixture, 23, 30, false, false, null),
-    );
+    check((
+      log.kind.label,
+      log.filePath,
+      log.line,
+      log.column,
+      log.isPrivate,
+      log.removalBlocked,
+      log.hint,
+    )).equals(('parameter', fixture, 23, 30, false, false, null));
   });
 
   test(
@@ -110,28 +109,24 @@ void main() {
         (finding) => finding.kind == parameterKind && finding.removalBlocked,
       );
 
-      expect(
-        {
-          for (final finding in reportOnly)
-            (finding.qualifiedName, finding.hint),
-        },
-        {
-          for (final name in [
-            'Printer.write.prefix',
-            '_Ledger._post.memo',
-            'notify.code',
-            'record.level',
-            'send.priority',
-            'greet.suffix',
-            'enroll.sample',
-            'wait.delay',
-            'tick.time',
-            'Box.new.unused',
-            'ping.unused',
-          ])
-            (name, UnusedParameters.hint),
-        },
-      );
+      check({
+        for (final finding in reportOnly) (finding.qualifiedName, finding.hint),
+      }).deepEquals({
+        for (final name in [
+          'Printer.write.prefix',
+          '_Ledger._post.memo',
+          'notify.code',
+          'record.level',
+          'send.priority',
+          'greet.suffix',
+          'enroll.sample',
+          'wait.delay',
+          'tick.time',
+          'Box.new.unused',
+          'ping.unused',
+        ])
+          (name, UnusedParameters.hint),
+      });
     },
   );
 
@@ -140,8 +135,9 @@ void main() {
     () async {
       final names = (await run()).unused.map((f) => f.qualifiedName);
 
-      expect(names, contains('deadFunction'));
-      expect(names, isNot(contains('deadFunction.unused')));
+      check(names)
+        ..contains('deadFunction')
+        ..doesNotContain('deadFunction.unused');
     },
   );
 
@@ -150,21 +146,23 @@ void main() {
     () async {
       final result = await run(kinds: const {parameterKind});
 
-      expect(result.unused.map((f) => f.kind).toSet(), {parameterKind});
-      expect(parameters(result), contains('deadFunction.unused'));
+      check(
+        result.unused.map((f) => f.kind).toSet(),
+      ).deepEquals({parameterKind});
+      check(parameters(result)).contains('deadFunction.unused');
     },
   );
 
   test('reports no parameter when `--kinds` leaves out `parameter`', () async {
     final result = await run(kinds: const {.function, .method});
 
-    expect(parameters(result), isEmpty);
+    check(parameters(result)).isEmpty;
   });
 
   test(
     'with `--no-public`, reports only the parameters of private functions',
     () async {
-      expect(parameters(await run(includePublic: false)), {
+      check(parameters(await run(includePublic: false))).deepEquals({
         '_sum.unused',
         '_Cache._store.stamp',
         '_Ledger._post.memo',
@@ -200,14 +198,13 @@ void main() {
       removeDeclarations((await runOnCopy()).unused, copy.path);
 
       final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
-      expect(
+      check(
         analysis.exitCode,
-        0,
-        reason: '${analysis.stdout}\n${analysis.stderr}',
-      );
+        because: '${analysis.stdout}\n${analysis.stderr}',
+      ).equals(0);
       // `relay` passed its `value` to `log`, whose `level` went with that
       // argument.
-      expect(parameters(await runOnCopy()), {
+      check(parameters(await runOnCopy())).deepEquals({
         'Printer.write.prefix',
         '_Ledger._post.memo',
         'notify.code',
@@ -235,13 +232,10 @@ void main() {
         kinds: const {parameterKind},
       );
 
-      expect(
-        {
-          for (final finding in result.unused)
-            (finding.qualifiedName, finding.removalBlocked),
-        },
-        {('_Tally._add.step', true)},
-      );
+      check({
+        for (final finding in result.unused)
+          (finding.qualifiedName, finding.removalBlocked),
+      }).deepEquals({('_Tally._add.step', true)});
     },
   );
 }

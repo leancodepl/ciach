@@ -6,9 +6,10 @@
 
 import 'dart:convert';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/report/gitlab_report.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/findings.dart';
 
@@ -21,17 +22,17 @@ void main() {
       final [unused, docOnly] = issues(
         resultWith([decl()], docOnly: [decl(name: 'docOnlyThing', line: 9)]),
       );
-      expect(unused, {
+      check(unused).isA<Map<Object?, Object?>>().deepEquals({
         'description': "Unused function 'foo'",
         'check_name': 'unused-declaration',
-        'fingerprint': isA<String>(),
+        'fingerprint': Condition.it<Object?>()..isA<String>(),
         'severity': 'minor',
         'location': {
           'path': 'app/lib/a.dart',
           'lines': {'begin': 3},
         },
       });
-      expect(docOnly, containsPair('severity', 'info'));
+      check(docOnly).isA<Map<Object?, Object?>>()['severity'].equals('info');
     });
 
     test('keeps a fingerprint when only the line changes', () {
@@ -39,8 +40,8 @@ void main() {
           (issues(resultWith([decl(line: line)])).single!
                   as Map<String, Object?>)['fingerprint']!
               as String;
-      expect(fingerprintAt(3), fingerprintAt(30));
-      expect(fingerprintAt(3), matches(RegExp(r'^[0-9a-f]{16}$')));
+      check(fingerprintAt(3)).equals(fingerprintAt(30));
+      check(fingerprintAt(3)).matchesPattern(RegExp(r'^[0-9a-f]{16}$'));
     });
 
     test('tells identical findings in one file apart', () {
@@ -48,7 +49,7 @@ void main() {
         for (final issue in issues(resultWith([decl(), decl(line: 8)])))
           (issue! as Map<String, Object?>)['fingerprint'],
       };
-      expect(fingerprints, hasLength(2));
+      check(fingerprints).length.equals(2);
     });
 
     test(
@@ -60,7 +61,9 @@ void main() {
           for (final issue in issues(resultWith([decl(), decl(line: 8)])))
             (issue! as Map<String, Object?>)['fingerprint'],
         ];
-        expect(fingerprints, ['e9950029aa4ba6ac', 'e9950129aa4ba85f']);
+        check(
+          fingerprints,
+        ).deepEquals(['e9950029aa4ba6ac', 'e9950129aa4ba85f']);
       },
     );
 
@@ -68,14 +71,14 @@ void main() {
       final [issue as Map<String, Object?>] = issues(
         resultWith(const [], problems: [problem(line: null, column: null)]),
       );
-      expect(issue['location'], {
+      check(issue['location']).isA<Map<Object?, Object?>>().deepEquals({
         'path': 'app/lib/a.dart',
         'lines': {'begin': 1},
       });
     });
 
     test('is an empty list when nothing is found', () {
-      expect(issues(resultWith(const [])), isEmpty);
+      check(issues(resultWith(const []))).isEmpty;
     });
   });
 }

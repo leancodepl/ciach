@@ -13,8 +13,9 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/version.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import 'support/ciach_kernel.dart';
 
@@ -28,8 +29,11 @@ void main() {
       ciachKernel,
       '--version',
     ]);
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stdout, 'ciach $ciachVersion\n');
+    check(
+      result.exitCode,
+      because: '${result.stdout}\n${result.stderr}',
+    ).equals(0);
+    check(result.stdout).equals('ciach $ciachVersion\n');
   });
 
   test('--help leads with the version', () async {
@@ -37,7 +41,10 @@ void main() {
       ciachKernel,
       '--help',
     ]);
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stdout, startsWith('ciach $ciachVersion\n'));
+    check(
+      result.exitCode,
+      because: '${result.stdout}\n${result.stderr}',
+    ).equals(0);
+    check(result.stdout).isA<String>().startsWith('ciach $ciachVersion\n');
   });
 }

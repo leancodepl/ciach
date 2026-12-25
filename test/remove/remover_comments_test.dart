@@ -6,9 +6,10 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/removal.dart';
 import '../support/temp_dir.dart';
@@ -37,10 +38,10 @@ void main() {
       tempDir.path,
       rangeComments: rangeComments,
     );
-    expect(file.readAsStringSync(), leaves);
-    expect([
+    check(file.readAsStringSync()).equals(leaves);
+    check([
       for (final left in result.leftComments) left.line,
-    ], keptCommentLines);
+    ]).deepEquals(keptCommentLines);
   }
 
   UnusedDeclaration function(int line) =>

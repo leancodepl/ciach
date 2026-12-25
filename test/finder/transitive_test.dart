@@ -7,13 +7,13 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/copy_tree.dart';
 import '../support/example_package.dart';
@@ -46,23 +46,19 @@ void main() {
 
     test('flag OFF: only what nothing references is reported', () async {
       final result = await runTransitive(transitive: false);
-      expect(names(result.unused), {
-        '_deadRoot',
-        '_secondDeadRoot',
-        'Lone',
-        'Token.fromJson',
-      });
-      expect(names(result.docOnly), {'_docLinkedFromDead'});
-      expect(
+      check(
+        names(result.unused),
+      ).deepEquals({'_deadRoot', '_secondDeadRoot', 'Lone', 'Token.fromJson'});
+      check(names(result.docOnly)).deepEquals({'_docLinkedFromDead'});
+      check(
         result.unused.map((d) => d.onlyReferencedFrom),
-        everyElement(isEmpty),
-      );
+      ).every(.it()..isEmpty);
     });
 
     test('flag ON: what only dead code referenced is reported too, each '
         'naming the finding it hangs on, and so are dead cycles', () async {
       final result = await runTransitive();
-      expect(names(result.unused), {
+      check(names(result.unused)).deepEquals({
         '_ping',
         '_pong',
         '_Chicken',
@@ -80,23 +76,29 @@ void main() {
         'Token.fromJson',
         'Token.new',
       });
-      expect(names(result.docOnly), isEmpty);
+      check(names(result.docOnly)).isEmpty;
 
       List<DeadReferrer> via(String name) =>
           findByQualified(result, name)!.onlyReferencedFrom;
-      expect(via('_deadRoot'), isEmpty, reason: 'dead in its own right');
-      expect(via('Lone'), isEmpty);
-      expect(via('_onlyFromDeadRoot'), [asOwner(result, '_deadRoot')]);
-      expect(via('_deeper'), [asOwner(result, '_onlyFromDeadRoot')]);
-      expect(via('_docLinkedFromDead'), [asOwner(result, '_deadRoot')]);
-      expect(via('_DeadHolder'), [asOwner(result, '_deadRoot')]);
-      expect(via('Odometer._deadReading'), [asOwner(result, '_deadRoot')]);
-      expect(via('Odometer._scale'), [
-        asOwner(result, 'Odometer._deadReading'),
-      ]);
+      check(via('_deadRoot'), because: 'dead in its own right').isEmpty;
+      check(via('Lone')).isEmpty;
+      check(
+        via('_onlyFromDeadRoot'),
+      ).deepEquals([asOwner(result, '_deadRoot')]);
+      check(via('_deeper')).deepEquals([asOwner(result, '_onlyFromDeadRoot')]);
+      check(
+        via('_docLinkedFromDead'),
+      ).deepEquals([asOwner(result, '_deadRoot')]);
+      check(via('_DeadHolder')).deepEquals([asOwner(result, '_deadRoot')]);
+      check(
+        via('Odometer._deadReading'),
+      ).deepEquals([asOwner(result, '_deadRoot')]);
+      check(
+        via('Odometer._scale'),
+      ).deepEquals([asOwner(result, 'Odometer._deadReading')]);
       // Referenced from two dead declarations: both are named, in source
       // order, not just whichever reference the server reported first.
-      expect(via('_sharedByDeadRoots'), [
+      check(via('_sharedByDeadRoots')).deepEquals([
         asOwner(result, '_deadRoot'),
         asOwner(result, '_secondDeadRoot'),
       ]);
@@ -110,33 +112,34 @@ void main() {
         final result = await Ciach(
           .new(rootPath: fixturePath, includeGlobs: fixture),
         ).run();
-        expect(messages, isNot(contains(startsWith('Stopping after'))));
-        expect(messages, contains('Settled after 3 rounds.'));
+        check(messages)
+          ..not(.it()..any(.it()..startsWith('Stopping after')))
+          ..contains('Settled after 3 rounds.');
         // Removable in round one, while `Token.new` was still used.
-        expect(
+        check(
           findByQualified(result, 'Token.fromJson')!.removalBlocked,
-          isFalse,
-        );
+        ).isFalse;
         // Dead once `fromJson` is, but the last constructor of a live class with
         // a final field, so it stays.
         final ctor = findByQualified(result, 'Token.new')!;
-        expect(ctor.removalBlocked, isTrue);
-        expect(ctor.onlyReferencedFrom, [asOwner(result, 'Token.fromJson')]);
+        check(ctor.removalBlocked).isTrue;
+        check(
+          ctor.onlyReferencedFrom,
+        ).deepEquals([asOwner(result, 'Token.fromJson')]);
       },
     );
 
     test("flag ON: a dead class's members go with it, unreported", () async {
       final result = await runTransitive();
       final holder = findByQualified(result, '_DeadHolder');
-      expect(holder, isNotNull);
-      expect(holder!.kind, SymbolKind.class$);
-      expect(holder.removalBlocked, isFalse);
+      check(holder).isNotNull();
+      check(holder!.kind).equals(.class$);
+      check(holder.removalBlocked).isFalse;
       for (final member in ['_', 'make', 'value', '_seed']) {
-        expect(
+        check(
           findByQualified(result, '_DeadHolder.$member'),
-          isNull,
-          reason: '$member is removed with the class',
-        );
+          because: '$member is removed with the class',
+        ).isNull;
       }
     });
 
@@ -145,14 +148,10 @@ void main() {
       () async {
         final result = await runTransitive();
         final lone = findByQualified(result, 'Lone');
-        expect(lone, isNotNull);
-        expect(
-          lone!.removalBlocked,
-          isTrue,
-          reason: 'its only value is unused',
-        );
-        expect(findByQualified(result, 'Lone.only'), isNull);
-        expect(findByQualified(result, '_loneArg'), isNull);
+        check(lone).isNotNull();
+        check(lone!.removalBlocked, because: 'its only value is unused').isTrue;
+        check(findByQualified(result, 'Lone.only')).isNull;
+        check(findByQualified(result, '_loneArg')).isNull;
       },
     );
 
@@ -164,18 +163,15 @@ void main() {
           exclude: const [],
           transitive: true,
         );
-        expect(
-          {
-            for (final d in result.unused)
-              (name: d.qualifiedName, blocked: d.removalBlocked),
-          },
-          {
-            (name: 'KeptConstructor.new', blocked: true),
-            (name: 'PlainEnum', blocked: true),
-            (name: 'EnhancedEnum', blocked: true),
-            (name: 'PartlyUsedEnum.unused', blocked: false),
-          },
-        );
+        check({
+          for (final d in result.unused)
+            (name: d.qualifiedName, blocked: d.removalBlocked),
+        }).deepEquals({
+          (name: 'KeptConstructor.new', blocked: true),
+          (name: 'PlainEnum', blocked: true),
+          (name: 'EnhancedEnum', blocked: true),
+          (name: 'PartlyUsedEnum.unused', blocked: false),
+        });
       },
     );
 
@@ -183,12 +179,12 @@ void main() {
       final result = await runTransitive();
       List<DeadReferrer> via(String name) =>
           findByQualified(result, name)!.onlyReferencedFrom;
-      expect(via('_ping'), [asOwner(result, '_pong')]);
-      expect(via('_pong'), [asOwner(result, '_ping')]);
-      expect(via('_Chicken'), [asOwner(result, '_Egg')]);
-      expect(via('_Egg'), [asOwner(result, '_Chicken')]);
-      expect(findByQualified(result, '_Chicken.lay'), isNull);
-      expect(findByQualified(result, '_Egg.hatch'), isNull);
+      check(via('_ping')).deepEquals([asOwner(result, '_pong')]);
+      check(via('_pong')).deepEquals([asOwner(result, '_ping')]);
+      check(via('_Chicken')).deepEquals([asOwner(result, '_Egg')]);
+      check(via('_Egg')).deepEquals([asOwner(result, '_Chicken')]);
+      check(findByQualified(result, '_Chicken.lay')).isNull;
+      check(findByQualified(result, '_Egg.hatch')).isNull;
     });
 
     test(
@@ -201,7 +197,7 @@ void main() {
           '_liveCycle',
           '_liveCycleBack',
         ]) {
-          expect(findByQualified(result, name), isNull, reason: name);
+          check(findByQualified(result, name), because: name).isNull;
         }
       },
     );
@@ -215,12 +211,14 @@ void main() {
             Ciach(.new(rootPath: copy.path, includeGlobs: fixture)).run();
 
         final first = await run();
-        expect(names(first.unused), containsAll(['_ping', '_Chicken']));
+        check(names(first.unused))
+          ..contains('_ping')
+          ..contains('_Chicken');
         removeDeclarations(first.unused, copy.path);
 
         final second = await run();
-        expect(names(second.unused.whereNot((d) => d.removalBlocked)), isEmpty);
-        expect(names(second.docOnly), isEmpty);
+        check(names(second.unused.whereNot((d) => d.removalBlocked))).isEmpty;
+        check(names(second.docOnly)).isEmpty;
       },
     );
   });

@@ -7,8 +7,9 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_package.dart';
 
@@ -70,31 +71,29 @@ class _Kept {
   test(
     'with either option, reports the instance members of a private type that only the `on` type of a public extension names',
     () async {
-      expect(await findUnused('extension Doubling on _Kept {}'), {
-        '--no-public': both,
-        'exported-packages': both,
-      });
+      check(
+        await findUnused('extension Doubling on _Kept {}'),
+      ).deepEquals({'--no-public': both, 'exported-packages': both});
     },
   );
 
   test(
     'with either option, reports the instance members of a private type that only a private function returns',
     () async {
-      expect(
+      check(
         await findUnused('''
 _Kept _make() => _Kept();
 
 void use() => print(_make());
 '''),
-        {'--no-public': both, 'exported-packages': both},
-      );
+      ).deepEquals({'--no-public': both, 'exported-packages': both});
     },
   );
 
   test(
     'with either option, keeps the instance members of a private type that a public function without a return type returns',
     () async {
-      expect(await findUnused('make() => _Kept();'), {
+      check(await findUnused('make() => _Kept();')).deepEquals({
         '--no-public': staticOnly,
         'exported-packages': staticOnly,
       });
@@ -104,7 +103,7 @@ void use() => print(_make());
   test(
     'with either option, keeps the instance members of a private type that a public function returns through a type parameter',
     () async {
-      expect(await findUnused('T make<T>() => _Kept() as T;'), {
+      check(await findUnused('T make<T>() => _Kept() as T;')).deepEquals({
         '--no-public': staticOnly,
         'exported-packages': staticOnly,
       });
@@ -126,7 +125,7 @@ _Kept makeUnexported() => _Kept();
 ''',
         },
       );
-      expect(unused['exported-packages'], {
+      check(unused['exported-packages']).isNotNull().deepEquals({
         ...staticOnly,
         'makeUnexported',
         '_Kept.unexportedDead',

@@ -1,12 +1,13 @@
+import 'package:checks/checks.dart';
 import 'package:ciach/src/util/reachability.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   Use use(int target, [List<int> containers = const []]) =>
       (target: target, containers: containers);
 
   test('a use from live code marks its target, and the chain behind it', () {
-    expect(
+    check(
       unreached(
         {0, 1, 2},
         [
@@ -15,12 +16,11 @@ void main() {
           use(2, [1]),
         ],
       ),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('nothing marks a cycle no live code enters', () {
-    expect(
+    check(
       unreached(
         {0, 1},
         [
@@ -28,12 +28,11 @@ void main() {
           use(1, [0]),
         ],
       ),
-      {0, 1},
-    );
+    ).deepEquals({0, 1});
   });
 
   test('a cycle entered from live code is marked', () {
-    expect(
+    check(
       unreached(
         {0, 1},
         [
@@ -42,13 +41,12 @@ void main() {
           use(1),
         ],
       ),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('a use inside nested nodes needs every container live', () {
     // 2 is used from inside 1, which sits inside 0; only 1 is reached.
-    expect(
+    check(
       unreached(
         {0, 1, 2},
         [
@@ -56,9 +54,8 @@ void main() {
           use(2, [0, 1]),
         ],
       ),
-      {0, 2},
-    );
-    expect(
+    ).deepEquals({0, 2});
+    check(
       unreached(
         {0, 1, 2},
         [
@@ -67,24 +64,22 @@ void main() {
           use(2, [0, 1]),
         ],
       ),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('containers outside the dead set are live', () {
-    expect(
+    check(
       unreached(
         {0},
         [
           use(0, [7]),
         ],
       ),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('uses of nodes outside the dead set are ignored', () {
-    expect(
+    check(
       unreached(
         {0},
         [
@@ -92,8 +87,7 @@ void main() {
           use(0, [0]),
         ],
       ),
-      {0},
-    );
+    ).deepEquals({0});
   });
 
   test('the order of the uses does not matter', () {
@@ -103,7 +97,7 @@ void main() {
       use(1, [0]),
       use(0),
     ];
-    expect(unreached({0, 1, 2, 3}, uses), isEmpty);
-    expect(unreached({0, 1, 2, 3}, uses.reversed), isEmpty);
+    check(unreached({0, 1, 2, 3}, uses)).isEmpty;
+    check(unreached({0, 1, 2, 3}, uses.reversed)).isEmpty;
   });
 }

@@ -9,8 +9,9 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -70,11 +71,10 @@ void main() => make().close();
       final result = await Ciach(
         .new(rootPath: root.path, exportedPackages: const ['**']),
       ).run();
-      expect(result.unused.map((d) => d.qualifiedName), [
-        '_dead',
-        'Helper.stop',
-      ]);
-      expect(result.recoveredReferences, isEmpty);
+      check(
+        result.unused.map((d) => d.qualifiedName),
+      ).deepEquals(['_dead', 'Helper.stop']);
+      check(result.recoveredReferences).isEmpty;
     },
   );
 
@@ -88,10 +88,9 @@ void main() => make().close();
           excludeGlobs: const ['bin/**'],
         ),
       ).run();
-      expect(result.unused.map((d) => d.qualifiedName), [
-        '_dead',
-        'Helper.stop',
-      ]);
+      check(
+        result.unused.map((d) => d.qualifiedName),
+      ).deepEquals(['_dead', 'Helper.stop']);
     },
   );
 }

@@ -7,8 +7,9 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/dart_analyze.dart';
 import '../support/temp_package.dart';
@@ -28,11 +29,10 @@ void main() {
     removeDeclarations(unused, root);
 
     final analysis = await dartAnalyze(root);
-    expect(
+    check(
       analysis.exitCode,
-      0,
-      reason: '${analysis.stdout}\n${analysis.stderr}',
-    );
+      because: '${analysis.stdout}\n${analysis.stderr}',
+    ).equals(0);
     return {
       for (final finding in unused)
         finding.qualifiedName: finding.removalBlocked,
@@ -40,7 +40,7 @@ void main() {
   }
 
   test('keeps a parameter that a subclass passes on as `super.x`', () async {
-    expect(
+    check(
       await remove({
         'lib/a.dart': '''
 class Named {
@@ -87,20 +87,19 @@ void main() {
 }
 ''',
       }),
-      {
-        'Named.of.passed': true,
-        'Named.of.unused': false,
-        'Unnamed.new.unused': false,
-        'Positional.new.passed': true,
-        'Positional.new.unused': false,
-      },
-    );
+    ).deepEquals({
+      'Named.of.passed': true,
+      'Named.of.unused': false,
+      'Unnamed.new.unused': false,
+      'Positional.new.passed': true,
+      'Positional.new.unused': false,
+    });
   });
 
   test(
     'keeps the parameters that the variants of a conditional import share',
     () async {
-      expect(
+      check(
         await remove({
           'lib/stub.dart': '''
 part 'stub_part.dart';
@@ -147,15 +146,14 @@ void main() {
 }
 ''',
         }),
-        {
-          'open.mode': true,
-          'open.unused': true,
-          'close.code': true,
-          '_log.level': false,
-          'Handle.new.id': true,
-          'Handle._.secret': false,
-        },
-      );
+      ).deepEquals({
+        'open.mode': true,
+        'open.unused': true,
+        'close.code': true,
+        '_log.level': false,
+        'Handle.new.id': true,
+        'Handle._.secret': false,
+      });
     },
   );
 }

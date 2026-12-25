@@ -6,7 +6,8 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -25,7 +26,7 @@ void main() {
           exclude: const [],
           transitive: transitive,
         );
-        expect(result.unused.map((d) => d.qualifiedName), [
+        check(result.unused.map((d) => d.qualifiedName)).deepEquals([
           'Labeled.unusedInLabel',
           'Labeled.stale',
           'unusedInInitials',
@@ -36,7 +37,7 @@ void main() {
           'Side.unusedInIsPort',
           'Knots.unusedInDoubled',
         ]);
-        expect(result.emptiedContainers, isEmpty);
+        check(result.emptiedContainers).isEmpty;
       },
     );
   }

@@ -6,10 +6,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/package_config.dart';
@@ -53,34 +54,31 @@ void main() {
       ),
     ).run();
 
-    expect(
-      {
-        for (final finding in result.unused)
-          if (finding.kind == .field)
-            (finding.qualifiedName, finding.hint, finding.removalBlocked),
-      },
-      {
-        for (final name in [
-          'Person.middleName',
-          'Person.suffix',
-          'Counter.initial',
-          'Counter.copied',
-          'Counter.assigned',
-          'Counter.added',
-          'Counter.incremented',
-          'Counter.cascaded',
-          'Counter.self',
-          'Counter.shared',
-          'Shape.kind',
-          'Page.title',
-          'Panel.theme',
-          'Message.level',
-          'Documented.linked',
-          'Client.retries',
-        ])
-          (name, NeverReadFields.hint, true),
-      },
-    );
+    check({
+      for (final finding in result.unused)
+        if (finding.kind == .field)
+          (finding.qualifiedName, finding.hint, finding.removalBlocked),
+    }).deepEquals({
+      for (final name in [
+        'Person.middleName',
+        'Person.suffix',
+        'Counter.initial',
+        'Counter.copied',
+        'Counter.assigned',
+        'Counter.added',
+        'Counter.incremented',
+        'Counter.cascaded',
+        'Counter.self',
+        'Counter.shared',
+        'Shape.kind',
+        'Page.title',
+        'Panel.theme',
+        'Message.level',
+        'Documented.linked',
+        'Client.retries',
+      ])
+        (name, NeverReadFields.hint, true),
+    });
   });
 
   test('reports the field, not its parameter that no call passes', () async {
@@ -97,20 +95,17 @@ void main() => print(Client().timeout);
 ''',
     });
 
-    expect(
-      {
-        for (final finding in result.unused)
-          (finding.qualifiedName, finding.hint),
-      },
-      {
-        ('Client.retries', NeverReadFields.hint),
-        ('Client.new.timeout', UnusedParameters.unsuppliedHint),
-      },
-    );
+    check({
+      for (final finding in result.unused)
+        (finding.qualifiedName, finding.hint),
+    }).deepEquals({
+      ('Client.retries', NeverReadFields.hint),
+      ('Client.new.timeout', UnusedParameters.unsuppliedHint),
+    });
   });
 
   test('counts the reads in tests, generated and other files', () async {
-    expect(
+    check(
       neverRead(
         await runOn({
           'lib/a.dart': '''
@@ -147,8 +142,7 @@ void main() => print(Config(1, 2, 3, 4).tested);
 ''',
         }),
       ),
-      {'Config.never'},
-    );
+    ).deepEquals({'Config.never'});
   });
 
   test(
@@ -179,7 +173,7 @@ void main() => print(make().read);
         excludeGlobs: const ['bin/**'],
       );
 
-      expect(neverRead(result), {'Counter.unread'});
+      check(neverRead(result)).deepEquals({'Counter.unread'});
     },
   );
 
@@ -192,7 +186,7 @@ class User {
 }
 ''';
 
-    expect(
+    check(
       neverRead(
         await runOn({
           'lib/generated.dart': "part 'generated.g.dart';\n$model",
@@ -214,8 +208,7 @@ void main() => print([User('a'), InPart('a'), Plain('a')]);
 ''',
         }),
       ),
-      {'Plain.name'},
-    );
+    ).deepEquals({'Plain.name'});
   });
 
   test(
@@ -241,12 +234,12 @@ void main() => show(Player(1));
         .new(rootPath: '$root/build', analysisRootPath: root),
       ).run();
 
-      expect(neverRead(result), isEmpty);
+      check(neverRead(result)).isEmpty;
     },
   );
 
   test('counts a read through `dynamic` in another file', () async {
-    expect(
+    check(
       neverRead(
         await runOn({
           'lib/player.dart': '''
@@ -267,8 +260,7 @@ void main() {
 ''',
         }),
       ),
-      {'Player.volume'},
-    );
+    ).deepEquals({'Player.volume'});
   });
 
   test('leaves out the variants of a conditional import', () async {
@@ -280,7 +272,7 @@ class Socket {
 }
 ''';
 
-    expect(
+    check(
       neverRead(
         await runOn({
           'lib/stub.dart': variant,
@@ -293,14 +285,13 @@ void main() => print(Socket(1));
 ''',
         }),
       ),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test(
     'leaves out the fields of each object that an annotation holds',
     () async {
-      expect(
+      check(
         neverRead(
           await runOn({
             'lib/a.dart': '''
@@ -430,8 +421,7 @@ void main() => print([value, const Unannotated()]);
 ''',
           }),
         ),
-        {'Value.amount', 'InUnannotated.three', 'Unannotated.part'},
-      );
+      ).deepEquals({'Value.amount', 'InUnannotated.three', 'Unannotated.part'});
     },
   );
 
@@ -450,11 +440,11 @@ void main() => print(Point(1));
   };
 
   test('leaves out the reads in dead code', () async {
-    expect(neverRead(await runOn(readByDeadCode)), {'Point.x'});
+    check(neverRead(await runOn(readByDeadCode))).deepEquals({'Point.x'});
   });
 
   test('with `--no-transitive`, counts the reads in dead code', () async {
-    expect(neverRead(await runOn(readByDeadCode, transitive: false)), isEmpty);
+    check(neverRead(await runOn(readByDeadCode, transitive: false))).isEmpty;
   });
 
   const api = {
@@ -471,18 +461,18 @@ void main() => print(Exported(1, 2));
   };
 
   test('with `--no-public`, reports only the private fields', () async {
-    expect(neverRead(await runOn(api, includePublic: false)), {
-      'Exported._private',
-    });
+    check(
+      neverRead(await runOn(api, includePublic: false)),
+    ).deepEquals({'Exported._private'});
   });
 
   test('leaves out what an exported package exports', () async {
-    expect(neverRead(await runOn(api, exportedPackages: const ['.'])), {
-      'Exported._private',
-    });
+    check(
+      neverRead(await runOn(api, exportedPackages: const ['.'])),
+    ).deepEquals({'Exported._private'});
   });
 
   test('reports nothing without the kind `field`', () async {
-    expect(neverRead(await runOn(api, kinds: const {.class$})), isEmpty);
+    check(neverRead(await runOn(api, kinds: const {.class$}))).isEmpty;
   });
 }

@@ -7,9 +7,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/model/finder_result.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -30,11 +32,12 @@ void main() {
             .map((d) => d.qualifiedName)
             .toSet();
         // All three values are reachable through `IterableColor.values`.
-        expect(names, isNot(contains('IterableColor.red')));
-        expect(names, isNot(contains('IterableColor.green')));
-        expect(names, isNot(contains('IterableColor.blue')));
+        check(names)
+          ..doesNotContain('IterableColor.red')
+          ..doesNotContain('IterableColor.green')
+          ..doesNotContain('IterableColor.blue');
         // The enum type itself is used (via `.values`) and never flagged.
-        expect(names, isNot(contains('IterableColor')));
+        check(names).doesNotContain('IterableColor');
       },
     );
 
@@ -43,13 +46,14 @@ void main() {
       () async {
         final result = await runEnumValues();
         final names = result.unused.map((d) => d.qualifiedName).toSet();
-        expect(names, isNot(contains('SelfIteratingUnit.first')));
-        expect(names, isNot(contains('SelfIteratingUnit.second')));
+        check(names)
+          ..doesNotContain('SelfIteratingUnit.first')
+          ..doesNotContain('SelfIteratingUnit.second');
         // The values are genuinely absent from the report, not merely present.
         final ofEnum = result.unused
             .where((d) => d.container == 'SelfIteratingUnit' && d.isEnumValue)
             .toList();
-        expect(ofEnum, isEmpty);
+        check(ofEnum).isEmpty;
       },
     );
   });

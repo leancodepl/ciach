@@ -4,8 +4,9 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/cli/options.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   ResolvedOptions resolve(List<String> arguments) => resolveOptions(
@@ -15,22 +16,20 @@ void main() {
   );
 
   test('`finderOptions` takes the Dart executable that `--dart` names', () {
-    expect(
+    check(
       resolve(const ['--dart', '/sdk/bin/dart']).finderOptions().dartExecutable,
-      '/sdk/bin/dart',
-    );
+    ).equals('/sdk/bin/dart');
   });
 
   test(
     '`finderOptions` prefers the Dart executable that its caller passes',
     () {
-      expect(
+      check(
         resolve(const [
           '--dart',
           '/sdk/bin/dart',
         ]).finderOptions(dartExecutable: '/other/dart').dartExecutable,
-        '/other/dart',
-      );
+      ).equals('/other/dart');
     },
   );
 }

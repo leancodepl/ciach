@@ -7,10 +7,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -32,7 +33,7 @@ void main() {
         exclude: const [],
       );
 
-      expect(unusedIn(result), {
+      check(unusedIn(result)).deepEquals({
         'platform_io.dart:conditionalDeadOnBoth',
         'platform_web.dart:conditionalDeadOnBoth',
         'platform_web.dart:conditionalWebOnly',
@@ -52,7 +53,7 @@ void main() {
         exclude: const [],
       );
 
-      expect(unusedIn(result), {
+      check(unusedIn(result)).deepEquals({
         'platform_web.dart:ConditionalPlatform._unusedWebOnly',
         'platform_web.dart:extension on String',
         'web_label.dart:deadWebLabel',
@@ -69,12 +70,9 @@ void main() {
         ),
       ).run();
 
-      expect(
-        lines,
-        contains(
-          'Skipped lib/scenarios/conditional/platform_web.dart:10 conditionalDeadOnBoth: '
-          'its namesake in another conditional-import variant is not checked.',
-        ),
+      check(lines).contains(
+        'Skipped lib/scenarios/conditional/platform_web.dart:10 conditionalDeadOnBoth: '
+        'its namesake in another conditional-import variant is not checked.',
       );
     });
   });

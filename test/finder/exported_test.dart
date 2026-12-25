@@ -3,8 +3,9 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 
@@ -282,7 +283,7 @@ void main() => Helper().used();
   };
 
   test('everything under test is dead', () async {
-    expect(await dead(leaveOutApi: false), {
+    check(await dead(leaveOutApi: false)).deepEquals({
       ...internal,
       'publicTopLevel',
       'createClient',
@@ -326,6 +327,6 @@ void main() => Helper().used();
   });
 
   test('what another package can reach is kept', () async {
-    expect(await dead(leaveOutApi: true), internal);
+    check(await dead(leaveOutApi: true)).deepEquals(internal);
   });
 }

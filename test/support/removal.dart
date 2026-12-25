@@ -1,8 +1,8 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
 
 /// Writes [content] to `<dir>/lib.dart`, removes [decls] from it, and returns
 /// the resulting content, or `''` if the file was deleted.
@@ -63,7 +63,7 @@ void expectBalanced(String source) {
     if (ch == '}') {
       depth--;
     }
-    expect(depth, greaterThanOrEqualTo(0), reason: 'unbalanced braces');
+    check(depth, because: 'unbalanced braces').isGreaterOrEqual(0);
   }
-  expect(depth, 0, reason: 'unbalanced braces');
+  check(depth, because: 'unbalanced braces').equals(0);
 }

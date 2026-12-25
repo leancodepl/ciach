@@ -10,9 +10,10 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
@@ -83,7 +84,7 @@ void main() => used();
         .new(rootPath: package.path, dartExecutable: slowDart()),
       ).run();
 
-      expect(result.unused.map((d) => d.name), ['unused']);
+      check(result.unused.map((d) => d.name)).deepEquals(['unused']);
     },
   );
 }

@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/workspace/analysis_options.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
@@ -42,17 +43,16 @@ plugins:
     path: packages/app_lint
 ''');
 
-    expect(
+    check(
       decoded(analysisOptionsWithoutLints(root.path), 'analysis_options.yaml'),
-      {
-        'include': 'package:lints/recommended.yaml',
-        'analyzer': {
-          'exclude': ['**.g.dart'],
-          'enable-experiment': ['macros'],
-          'errors': {'todo': 'ignore'},
-        },
+    ).deepEquals({
+      'include': 'package:lints/recommended.yaml',
+      'analyzer': {
+        'exclude': ['**.g.dart'],
+        'enable-experiment': ['macros'],
+        'errors': {'todo': 'ignore'},
       },
-    );
+    });
   });
 
   test('does not follow a link to a directory', () {
@@ -60,7 +60,7 @@ plugins:
     Directory(p.join(root.path, 'app')).createSync();
     Link(p.join(root.path, 'app', 'shared')).createSync(path('outside'));
 
-    expect(analysisOptionsWithoutLints(path('app')), isEmpty);
+    check(analysisOptionsWithoutLints(path('app'))).isEmpty;
   });
 
   test('leaves out a file with nothing to drop', () {
@@ -70,7 +70,7 @@ analyzer:
     - "**.g.dart"
 ''');
 
-    expect(analysisOptionsWithoutLints(root.path), isEmpty);
+    check(analysisOptionsWithoutLints(root.path)).isEmpty;
   });
 
   test('rewrites the files a relative include names', () {
@@ -92,12 +92,13 @@ linter:
 
     final rewritten = analysisOptionsWithoutLints(root.path);
 
-    expect(rewritten.keys, {
-      path('shared/base.yaml'),
-      path('shared/strict.yaml'),
-    });
-    expect(decoded(rewritten, 'shared/base.yaml'), {'include': 'strict.yaml'});
-    expect(decoded(rewritten, 'shared/strict.yaml'), {
+    check(
+      rewritten.keys,
+    ).unorderedEquals({path('shared/base.yaml'), path('shared/strict.yaml')});
+    check(
+      decoded(rewritten, 'shared/base.yaml'),
+    ).deepEquals({'include': 'strict.yaml'});
+    check(decoded(rewritten, 'shared/strict.yaml')).deepEquals({
       'analyzer': {
         'language': {'strict-casts': true},
       },
@@ -125,7 +126,7 @@ linter:
     - prefer_final_locals
 ''');
 
-    expect(analysisOptionsWithoutLints(path('app')).keys, {
+    check(analysisOptionsWithoutLints(path('app')).keys).unorderedEquals({
       path('lints/lib/recommended.yaml'),
       path('lints/lib/core.yaml'),
     });
@@ -144,7 +145,7 @@ linter:
       write('build/analysis_options.yaml', options);
       write('.dart_tool/analysis_options.yaml', options);
 
-      expect(analysisOptionsWithoutLints(root.path).keys, {
+      check(analysisOptionsWithoutLints(root.path).keys).unorderedEquals({
         path('analysis_options.yaml'),
         path('packages/core/analysis_options.yaml'),
       });
@@ -160,8 +161,8 @@ plugins:
     path: ../app_lint
 ''');
 
-    expect(analysisOptionsWithoutLints(root.path).keys, {
-      path('packages/core/analysis_options.yaml'),
-    });
+    check(
+      analysisOptionsWithoutLints(root.path).keys,
+    ).unorderedEquals({path('packages/core/analysis_options.yaml')});
   });
 }

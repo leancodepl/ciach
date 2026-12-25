@@ -11,9 +11,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -21,7 +23,7 @@ void main() {
   setUpAll(resolveExample);
 
   test('reports exactly the expected unused declarations by default', () async {
-    expect(await findUnused(), {
+    check(await findUnused()).deepEquals({
       'danglingFunction',
       '_danglingPrivate',
       'unusedConstant',
@@ -56,28 +58,31 @@ void main() {
 
   test('does not report a `call` method that an invoked object uses', () async {
     final unused = await findUnused();
-    expect(unused, isNot(contains('Multiplier.call')));
+    check(unused).doesNotContain('Multiplier.call');
     // The rest of the fixture is genuinely used.
-    expect(unused, isNot(contains('Multiplier')));
-    expect(unused, isNot(contains('Multiplier.new')));
-    expect(unused, isNot(contains('Multiplier.factor')));
+    check(unused)
+      ..doesNotContain('Multiplier')
+      ..doesNotContain('Multiplier.new')
+      ..doesNotContain('Multiplier.factor');
   });
 
   test('reports unused private constructors like any other dead code', () async {
     final unused = await findUnused();
     // A sole, zero-parameter `Foo._()` is no longer special-cased away -> it is
     // reported as unused.
-    expect(unused, contains('SoleMarker._'));
+    check(unused).contains('SoleMarker._');
     // One of two private constructors -> genuinely dead, reported (`_used` is
     // referenced by `describe`).
-    expect(unused, contains('MultiCtor._unused'));
-    expect(unused, isNot(contains('MultiCtor._used')));
+    check(unused)
+      ..contains('MultiCtor._unused')
+      ..doesNotContain('MultiCtor._used');
     // Sole private constructor that takes parameters -> also reported.
-    expect(unused, contains('ParamCtor._'));
+    check(unused).contains('ParamCtor._');
     // The classes themselves are kept alive by their static references.
-    expect(unused, isNot(contains('SoleMarker')));
-    expect(unused, isNot(contains('MultiCtor')));
-    expect(unused, isNot(contains('ParamCtor')));
+    check(unused)
+      ..doesNotContain('SoleMarker')
+      ..doesNotContain('MultiCtor')
+      ..doesNotContain('ParamCtor');
   });
 
   test(
@@ -89,15 +94,15 @@ void main() {
       // The prevent-instantiation shape (sole, zero-parameter `Foo._()`) carries
       // the hint.
       final marker = byQualified('SoleMarker._');
-      expect(marker.hint, isNotNull);
-      expect(marker.hint, contains('abstract final class'));
+      check(marker.hint).isNotNull();
+      check(marker.hint).isNotNull().contains('abstract final class');
       // Removal is not blocked (no final instance fields), so it stays a normal,
       // removable finding.
-      expect(marker.removalBlocked, isFalse);
+      check(marker.removalBlocked).isFalse;
       // A private constructor that is not the sole zero-parameter shape carries
       // no hint.
-      expect(byQualified('MultiCtor._unused').hint, isNull);
-      expect(byQualified('ParamCtor._').hint, isNull);
+      check(byQualified('MultiCtor._unused').hint).isNull;
+      check(byQualified('ParamCtor._').hint).isNull;
     },
   );
 
@@ -105,15 +110,15 @@ void main() {
     'reports a declaration only mentioned in a doc comment link as doc-only, not unused',
     () async {
       final docOnly = await findDocOnly();
-      expect(docOnly, contains('_docOnlyMentioned'));
+      check(docOnly).contains('_docOnlyMentioned');
       final unused = await findUnused();
-      expect(unused, isNot(contains('_docOnlyMentioned')));
+      check(unused).doesNotContain('_docOnlyMentioned');
     },
   );
 
   test('spans multiple files, one group per file in the report', () async {
     final result = await runFinder();
-    expect(result.unused.map((d) => d.filePath).toSet(), {
+    check(result.unused.map((d) => d.filePath).toSet()).deepEquals({
       'lib/extensions.dart',
       'lib/greeting.dart',
       'lib/orphans.dart',
@@ -126,10 +131,11 @@ void main() {
   test('reports constructors without repeating the class name', () async {
     final unused = await findUnused();
     // Named constructor: `Class.ctor`, not `Class.Class.ctor`.
-    expect(unused, contains('UsedClass.named'));
-    expect(unused, isNot(contains('UsedClass.UsedClass.named')));
+    check(unused)
+      ..contains('UsedClass.named')
+      ..doesNotContain('UsedClass.UsedClass.named');
     // Unnamed constructor of a still-live class: `Class.new`.
-    expect(unused, contains('ReferencedAsTypeOnly.new'));
+    check(unused).contains('ReferencedAsTypeOnly.new');
   });
 
   test(
@@ -137,48 +143,50 @@ void main() {
     () async {
       final unused = await findUnused();
       // The whole class is dead: report it once, as the class.
-      expect(unused, contains('FullyDeadClass'));
+      check(unused).contains('FullyDeadClass');
       // Its unnamed constructor is not reported separately — the class removal
       // takes the constructor with it, so a stray `FullyDeadClass.new` finding
       // would be a redundant (and, on removal, build-breaking) double report.
-      expect(unused, isNot(contains('FullyDeadClass.new')));
+      check(unused).doesNotContain('FullyDeadClass.new');
     },
   );
 
   test('does not flag used, entry-point, or override declarations', () async {
     final unused = await findUnused();
     // Referenced within the package, so not unused.
-    expect(unused, isNot(contains('registerHandlers')));
-    expect(unused, isNot(contains('_internalHelper')));
-    expect(unused, isNot(contains('usedConstant')));
-    expect(unused, isNot(contains('visitCount')));
-    expect(unused, isNot(contains('UsedClass')));
-    expect(unused, isNot(contains('UsedClass.greet')));
-    expect(unused, isNot(contains('UsedClass._format')));
-    expect(unused, isNot(contains('UsedClass.name')));
-    expect(unused, isNot(contains('UsedClass.nickname')));
-    expect(unused, isNot(contains('IntExtras.doubled')));
-    expect(unused, isNot(contains('IntExtras')));
-    expect(unused, isNot(contains('Loud')));
-    expect(unused, isNot(contains('Loud.emphasize')));
-    expect(unused, isNot(contains('Direction')));
-    expect(unused, isNot(contains('Direction.north')));
-    expect(unused, isNot(contains('Direction.east')));
+    check(unused)
+      ..doesNotContain('registerHandlers')
+      ..doesNotContain('_internalHelper')
+      ..doesNotContain('usedConstant')
+      ..doesNotContain('visitCount')
+      ..doesNotContain('UsedClass')
+      ..doesNotContain('UsedClass.greet')
+      ..doesNotContain('UsedClass._format')
+      ..doesNotContain('UsedClass.name')
+      ..doesNotContain('UsedClass.nickname')
+      ..doesNotContain('IntExtras.doubled')
+      ..doesNotContain('IntExtras')
+      ..doesNotContain('Loud')
+      ..doesNotContain('Loud.emphasize')
+      ..doesNotContain('Direction')
+      ..doesNotContain('Direction.north')
+      ..doesNotContain('Direction.east');
     // Cross-file references from bin/app.dart keep these alive.
-    expect(unused, isNot(contains('Animal')));
-    expect(unused, isNot(contains('Dog')));
-    expect(unused, isNot(contains('Dog.pace')));
-    expect(unused, isNot(contains('Vector2')));
+    check(unused)
+      ..doesNotContain('Animal')
+      ..doesNotContain('Dog')
+      ..doesNotContain('Dog.pace')
+      ..doesNotContain('Vector2');
     // `main` is an entry point and is always skipped.
-    expect(unused, isNot(contains('main')));
+    check(unused).doesNotContain('main');
     // So is `testExecutable` in test/flutter_test_config.dart.
-    expect(unused, isNot(contains('testExecutable')));
+    check(unused).doesNotContain('testExecutable');
     // Skipped because it is annotated with @override.
-    expect(unused, isNot(contains('Dog.sound')));
+    check(unused).doesNotContain('Dog.sound');
   });
 
   test('--no-public reports only private declarations', () async {
-    expect(await findUnused(includePublic: false), {
+    check(await findUnused(includePublic: false)).deepEquals({
       '_danglingPrivate',
       '_referencesOnlyInDocs',
       'UsedClass._unusedField',
@@ -192,15 +200,15 @@ void main() {
 
   test('including overrides also reports the @override method', () async {
     final unused = await findUnused(skipOverrides: false);
-    expect(unused, contains('Dog.sound'));
-    expect(unused, contains('Animal.sound'));
+    check(unused)
+      ..contains('Dog.sound')
+      ..contains('Animal.sound');
   });
 
   test('kind filter narrows results to the requested kinds', () async {
-    expect(await findUnused(kinds: {.class$}), {
-      'UnusedClass',
-      'FullyDeadClass',
-    });
+    check(
+      await findUnused(kinds: {.class$}),
+    ).deepEquals({'UnusedClass', 'FullyDeadClass'});
   });
 
   test(
@@ -211,32 +219,32 @@ void main() {
         for (final d in result.unused)
           if (d.kind == .enumMember) d.qualifiedName,
       };
-      expect(enumValues, {'Direction.south', 'Direction.west'});
+      check(enumValues).deepEquals({'Direction.south', 'Direction.west'});
       final enumTypes = {
         for (final d in result.unused)
           if (d.kind == .enum$) d.qualifiedName,
       };
-      expect(enumTypes, isNot(contains('Direction.south')));
-      expect(enumTypes, isNot(contains('Direction.west')));
+      check(enumTypes)
+        ..doesNotContain('Direction.south')
+        ..doesNotContain('Direction.west');
     },
   );
 
   test(
     'enum-value kind filter selects unused enum values, enum does not',
     () async {
-      expect(await findUnused(kinds: {.enumMember}), {
-        'Direction.south',
-        'Direction.west',
-      });
+      check(
+        await findUnused(kinds: {.enumMember}),
+      ).deepEquals({'Direction.south', 'Direction.west'});
       // `-k enum` no longer picks them up; the fixture has no unused enum type.
-      expect(await findUnused(kinds: {.enum$}), isEmpty);
+      check(await findUnused(kinds: {.enum$})).isEmpty;
     },
   );
 
   test('exclude globs remove files from the scan', () async {
     // Excluding lib leaves only bin/app.dart, whose only declaration is the
     // skipped `main`, so nothing is reported.
-    expect(await findUnused(exclude: ['lib/**']), isEmpty);
+    check(await findUnused(exclude: ['lib/**'])).isEmpty;
   });
 
   test('a reference from inside its own span keeps nothing alive', () async {
@@ -244,13 +252,12 @@ void main() {
     // named only by its own field, which is removed with it. `factorial` and
     // `Walker._step` call themselves as well, but something else calls them,
     // so they stay.
-    expect(
+    check(
       await findUnused(
         include: ['lib/scenarios/self_references.dart'],
         exclude: const [],
       ),
-      {'_countdown', 'Walker._depth', 'Chain'},
-    );
+    ).deepEquals({'_countdown', 'Walker._depth', 'Chain'});
   });
 
   test('test and test-group calls are not declarations', () async {
@@ -258,10 +265,9 @@ void main() {
       include: const ['lib/scenarios/test_calls.dart'],
       exclude: const [],
     );
-    expect(result.unused.map((d) => d.qualifiedName), [
-      'deadLocalHelper',
-      'deadNextToTests',
-    ]);
-    expect(result.docOnly, isEmpty);
+    check(
+      result.unused.map((d) => d.qualifiedName),
+    ).deepEquals(['deadLocalHelper', 'deadNextToTests']);
+    check(result.docOnly).isEmpty;
   });
 }

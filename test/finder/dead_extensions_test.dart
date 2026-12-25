@@ -7,11 +7,13 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -35,10 +37,9 @@ void main() {
 
     test('are reported as private', () async {
       final result = await runFinder(include: fixture, exclude: const []);
-      expect(
-        [for (final d in result.unused) (d.qualifiedName, d.isPrivate)],
-        [for (final name in unused) (name, true)],
-      );
+      check([
+        for (final d in result.unused) (d.qualifiedName, d.isPrivate),
+      ]).deepEquals([for (final name in unused) (name, true)]);
     });
 
     test('are reported with `--no-public`', () async {
@@ -47,25 +48,22 @@ void main() {
         include: fixture,
         exclude: const [],
       );
-      expect(result.unused.map((d) => d.qualifiedName), unused);
+      check(result.unused.map((d) => d.qualifiedName)).deepEquals(unused);
     });
 
     test(
       'unnamed extensions on one type are reported whole only when every member of each is dead',
       () async {
         final result = await runFinder(include: fixture, exclude: const []);
-        expect(
-          [
-            for (final d in result.unused)
-              if (d.line >= 50) (d.qualifiedName, d.line),
-          ],
-          [
-            ('extension on Duration', 50),
-            ('extension on Duration', 55),
-            ('hasNoQuery', 64),
-            ('hasNoFragment', 71),
-          ],
-        );
+        check([
+          for (final d in result.unused)
+            if (d.line >= 50) (d.qualifiedName, d.line),
+        ]).deepEquals([
+          ('extension on Duration', 50),
+          ('extension on Duration', 55),
+          ('hasNoQuery', 64),
+          ('hasNoFragment', 71),
+        ]);
       },
     );
 
@@ -75,7 +73,7 @@ void main() {
         include: fixture,
         exclude: const [],
       );
-      expect(result.unused.map((d) => d.qualifiedName), unused);
+      check(result.unused.map((d) => d.qualifiedName)).deepEquals(unused);
     });
   });
 
@@ -87,14 +85,14 @@ void main() {
         exclude: const [],
       );
 
-      expect(result.docOnly.map((d) => d.qualifiedName), [
+      check(result.docOnly.map((d) => d.qualifiedName)).deepEquals([
         'LinkedWithDeadMembers',
         'LinkedWithLinkedMember',
         'LinkedWithLinkedMember.linked',
         'LinkedEmpty',
         'LinkedNamesake.LinkedWithUse',
       ]);
-      expect(result.unused.map((d) => d.qualifiedName), [
+      check(result.unused.map((d) => d.qualifiedName)).deepEquals([
         'LinkedWithUse.stale',
         'LinkedWithDeadMembers.first',
         'LinkedWithDeadMembers.second',
@@ -120,7 +118,7 @@ void main() {
 
     test("reports exactly the fixture's dead declarations", () async {
       final result = await runExtensions();
-      expect(result.unused.map((d) => d.qualifiedName).toSet(), {
+      check(result.unused.map((d) => d.qualifiedName).toSet()).deepEquals({
         'DeadHelpers',
         'LiveHelpers.stale',
         'extension on String',
@@ -139,12 +137,12 @@ void main() {
       () async {
         final result = await runExtensions();
         final decl = findByQualified(result, 'DeadHelpers');
-        expect(decl, isNotNull, reason: 'nothing calls either member');
-        expect(decl!.kind, SymbolKind.namespace);
-        expect(decl.kind.label, 'extension');
-        expect(decl.removalBlocked, isFalse);
-        expect(findByQualified(result, 'DeadHelpers.first'), isNull);
-        expect(findByQualified(result, 'DeadHelpers.second'), isNull);
+        check(decl, because: 'nothing calls either member').isNotNull();
+        check(decl!.kind).equals(.namespace);
+        check(decl.kind.label).equals('extension');
+        check(decl.removalBlocked).isFalse;
+        check(findByQualified(result, 'DeadHelpers.first')).isNull;
+        check(findByQualified(result, 'DeadHelpers.second')).isNull;
       },
     );
 
@@ -152,10 +150,10 @@ void main() {
       'an extension with a live member is never reported, even though nothing names it',
       () async {
         final result = await runExtensions();
-        expect(findByQualified(result, 'LiveHelpers'), isNull);
+        check(findByQualified(result, 'LiveHelpers')).isNull;
         final stale = findByQualified(result, 'LiveHelpers.stale');
-        expect(stale, isNotNull);
-        expect(stale!.kind, SymbolKind.method);
+        check(stale).isNotNull();
+        check(stale!.kind).equals(.method);
       },
     );
 
@@ -164,14 +162,13 @@ void main() {
       () async {
         final result = await runExtensions();
         final decl = findByQualified(result, 'extension on String');
-        expect(decl, isNotNull);
-        expect(decl!.kind, SymbolKind.namespace);
-        expect(decl.column, 1);
-        expect(findByQualified(result, 'shoutedOnce'), isNull);
-        expect(
+        check(decl).isNotNull();
+        check(decl!.kind).equals(.namespace);
+        check(decl.column).equals(1);
+        check(findByQualified(result, 'shoutedOnce')).isNull;
+        check(
           findByQualified(result, 'extension on String.shoutedOnce'),
-          isNull,
-        );
+        ).isNull;
       },
     );
 
@@ -179,17 +176,16 @@ void main() {
       'an extension named in a `show` stays; only its dead member is reported',
       () async {
         final result = await runExtensions();
-        expect(findByQualified(result, 'ShownHelpers'), isNull);
-        expect(
+        check(findByQualified(result, 'ShownHelpers')).isNull;
+        check(
           findByQualified(result, 'ShownHelpers.shownButUnused'),
-          isNotNull,
-        );
+        ).isNotNull();
       },
     );
 
     test('an extension with no members and no references is dead', () async {
       final result = await runExtensions();
-      expect(findByQualified(result, 'Hollow'), isNotNull);
+      check(findByQualified(result, 'Hollow')).isNotNull();
     });
 
     test(
@@ -201,13 +197,13 @@ void main() {
           'extension on T',
         ]) {
           final decl = findByQualified(result, qualified);
-          expect(decl, isNotNull, reason: '$qualified is dead');
-          expect(decl!.kind, SymbolKind.namespace);
-          expect(decl.column, 1);
+          check(decl, because: '$qualified is dead').isNotNull();
+          check(decl!.kind).equals(.namespace);
+          check(decl.column).equals(1);
         }
         // Reported whole, so the members are not findings of their own.
-        expect(findByQualified(result, 'firstOrNothing'), isNull);
-        expect(findByQualified(result, 'deadNested'), isNull);
+        check(findByQualified(result, 'firstOrNothing')).isNull;
+        check(findByQualified(result, 'deadNested')).isNull;
       },
     );
 
@@ -216,11 +212,11 @@ void main() {
       () async {
         final result = await runExtensions();
         final decl = findByQualified(result, 'DeadMeters');
-        expect(decl, isNotNull);
-        expect(decl!.kind, SymbolKind.struct);
-        expect(decl.kind.label, 'extension type');
-        expect(decl.removalBlocked, isFalse);
-        expect(findByQualified(result, 'DeadMeters.scaled'), isNull);
+        check(decl).isNotNull();
+        check(decl!.kind).equals(.struct);
+        check(decl.kind.label).equals('extension type');
+        check(decl.removalBlocked).isFalse;
+        check(findByQualified(result, 'DeadMeters.scaled')).isNull;
       },
     );
 
@@ -228,23 +224,22 @@ void main() {
       'an extension type referenced only from its own body is dead',
       () async {
         final result = await runExtensions();
-        expect(findByQualified(result, 'SelfMeters'), isNotNull);
+        check(findByQualified(result, 'SelfMeters')).isNotNull();
       },
     );
 
     test('an extension type named as a type is never reported', () async {
       final result = await runExtensions();
-      expect(findByQualified(result, 'Meters'), isNull);
+      check(findByQualified(result, 'Meters')).isNull;
     });
 
     test(
       '`-k extension-type` selects the extension types on their own, which `-k extension` does not',
       () async {
-        expect(await byKind(.struct), {'DeadMeters', 'SelfMeters'});
-        expect(
-          await byKind(.namespace),
-          isNot(contains(anyOf('DeadMeters', 'SelfMeters'))),
-        );
+        check(await byKind(.struct)).deepEquals({'DeadMeters', 'SelfMeters'});
+        check(await byKind(.namespace))
+          ..doesNotContain('DeadMeters')
+          ..doesNotContain('SelfMeters');
       },
     );
 
@@ -252,7 +247,7 @@ void main() {
       '`-k extension` alone keeps an extension whose members were never checked, reporting only a member-less one',
       () async {
         // Unchecked members can't be proven dead; `Hollow` has none.
-        expect(await byKind(.namespace), {'Hollow'});
+        check(await byKind(.namespace)).deepEquals({'Hollow'});
       },
     );
 
@@ -264,7 +259,7 @@ void main() {
           exclude: const [],
           kinds: const {.method},
         );
-        expect(result.unused.map((d) => d.qualifiedName).toSet(), {
+        check(result.unused.map((d) => d.qualifiedName).toSet()).deepEquals({
           'DeadHelpers.first',
           'DeadHelpers.second',
           'LiveHelpers.stale',

@@ -9,10 +9,11 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_package.dart';
 
@@ -38,51 +39,46 @@ void main() {
           ),
         ).run();
 
-        expect(result.unused.map((d) => d.qualifiedName), [
-          'deadCaller',
-          'markedButUnused',
-        ]);
+        check(
+          result.unused.map((d) => d.qualifiedName),
+        ).deepEquals(['deadCaller', 'markedButUnused']);
         // Each finding names at most one referrer, so `singleOrNull` shows
         // them all.
-        expect(result.testOnly.map((d) => d.onlyReferencedFrom.length), [
-          for (final _ in result.testOnly) lessThanOrEqualTo(1),
-        ]);
-        expect(
+        check(
+          result.testOnly.map((d) => d.onlyReferencedFrom.length),
+        ).every(.it()..isLessOrEqual(1));
+        check(
           result.testOnly.map(
             (d) => (d.qualifiedName, d.onlyReferencedFrom.singleOrNull),
           ),
-          [
-            ('calledOnlyFromTests', null),
-            ('calledFromIntegrationTest', null),
-            ('calledFromPatrolTest', null),
-            ('mentionedInDocsAndTests', null),
-            // Only dead code calls it outside the tests.
-            if (transitive) ('calledFromTestsAndDeadCode', null),
-            // Reported once, without its member.
-            ('OnlyTestsConstruct', null),
-            ('Mixed.onlyTestsCall', null),
-            ('Channel.tests', null),
-            ('ConstructedInTests.named', null),
-            ('TestOnlyGetter.doubledInTests', null),
-            ('startsChain', null),
-            if (transitive) ...[
-              ('_continuesChain', referrer('startsChain', 88)),
-              ('endsChain', referrer('_continuesChain', 93)),
-              ('cycleStart', null),
-              ('cycleEnd', referrer('cycleStart', 107)),
-              (
-                '_Local',
-                referrer('visibleForTesting', 20, localAnnotationFile),
-              ),
-              (
-                'visibleForTesting',
-                referrer('markedByLocalAnnotation', 23, localAnnotationFile),
-              ),
-            ],
-            // Its `visibleForTesting` is not the one from `package:meta`.
-            ('markedByLocalAnnotation', null),
+        ).deepEquals([
+          ('calledOnlyFromTests', null),
+          ('calledFromIntegrationTest', null),
+          ('calledFromPatrolTest', null),
+          ('mentionedInDocsAndTests', null),
+          // Only dead code calls it outside the tests.
+          if (transitive) ('calledFromTestsAndDeadCode', null),
+          // Reported once, without its member.
+          ('OnlyTestsConstruct', null),
+          ('Mixed.onlyTestsCall', null),
+          ('Channel.tests', null),
+          ('ConstructedInTests.named', null),
+          ('TestOnlyGetter.doubledInTests', null),
+          ('startsChain', null),
+          if (transitive) ...[
+            ('_continuesChain', referrer('startsChain', 88)),
+            ('endsChain', referrer('_continuesChain', 93)),
+            ('cycleStart', null),
+            ('cycleEnd', referrer('cycleStart', 107)),
+            ('_Local', referrer('visibleForTesting', 20, localAnnotationFile)),
+            (
+              'visibleForTesting',
+              referrer('markedByLocalAnnotation', 23, localAnnotationFile),
+            ),
           ],
-        );
+          // Its `visibleForTesting` is not the one from `package:meta`.
+          ('markedByLocalAnnotation', null),
+        ]);
       },
     );
   }
@@ -126,7 +122,9 @@ void main() => Helper()
         .new(rootPath: root.path, exportedPackages: const ['**']),
       ).run();
 
-      expect(result.testOnly.map((d) => d.qualifiedName), ['Helper.run']);
+      check(
+        result.testOnly.map((d) => d.qualifiedName),
+      ).deepEquals(['Helper.run']);
     },
   );
 }
