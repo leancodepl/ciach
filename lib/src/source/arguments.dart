@@ -63,7 +63,8 @@ extension CallArguments on SourceIndex {
     final path = SourceIndex.pathOf(call.uri);
     final list = argumentListOf(call);
     final tokens = semanticTokens(path);
-    if (list == null || tokens == null) {
+    // No tokens at all means that the server failed to send them.
+    if (list == null || tokens == null || tokens.isEmpty) {
       return null;
     }
     final labels = tokens
