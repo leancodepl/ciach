@@ -1,114 +1,118 @@
 @TestOn('!windows')
 library;
 
-import 'dart:convert';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Position;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
+import '../support/dart_executable.dart';
 import '../support/failing_references_server.dart';
 import '../support/recording_server.dart';
 import '../support/sdk_version.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
 
-  setUp(() {
-    tmp = .systemTemp.createTempSync('ciach_lsp_test');
-  });
-
-  tearDown(() => tmp.deleteSync(recursive: true));
+  setUp(() => tmp = createTempDir());
 
   // A `dart` that complains and dies after [seconds], like a compiled ciach
   // spawned as its own server did (#42).
-  String fakeDart(String stderrText, int exitCode, {int seconds = 0}) {
-    final script = File(p.join(tmp.path, 'dart'))
-      ..writeAsStringSync('''
-#!/bin/sh
-sleep $seconds
-echo "$stderrText" >&2
-exit $exitCode
-''');
-    Process.runSync('chmod', ['+x', script.path]);
-    return script.path;
+  String fakeDart(String stderrText, int exitCode, {int seconds = 0}) =>
+      writeDartExecutable(
+        tmp,
+        'sleep $seconds; echo "$stderrText" >&2; exit $exitCode',
+      );
+
+  /// Starts a client of the server that [dartExecutable] runs, or else of the
+  /// server of the SDK, and stops it after the test.
+  Future<LspClient> start([String? dartExecutable]) async {
+    final client = await LspClient.start(dartExecutable: dartExecutable);
+    addTearDown(client.dispose);
+    return client;
   }
+
+  /// Starts a client as [start] does, and initializes it in the temporary
+  /// directory.
+  Future<LspClient> startInitialized([String? dartExecutable]) async {
+    final client = await start(dartExecutable);
+    await client.initialize(tmp.uri);
+    return client;
+  }
+
+  /// Returns the messages about a document that the [recordingServer] got.
+  List<({String method, Uri document})> documentMessages() => [
+    for (final message in messagesReceivedIn(tmp))
+      if (message case {
+        'method': final String method,
+        'params': {'textDocument': {'uri': final String uri}},
+      } when method.startsWith('textDocument/'))
+        (method: method, document: .parse(uri)),
+  ];
 
   test(
     'a server that dies during initialize reports its exit and stderr',
     () async {
-      final client = await LspClient.start(
-        dartExecutable: fakeDart(
-          'Could not find an option named --protocol.',
-          2,
-        ),
+      final client = await start(
+        fakeDart('Could not find an option named --protocol.', 2),
       );
-      addTearDown(client.dispose);
 
-      await expectLater(
+      await check(
         client.initialize(tmp.uri),
-        throwsA(
-          isA<AnalysisServerExitedException>().having(
-            (e) => e.message,
-            'message',
-            allOf(
-              contains('exited unexpectedly with code 2'),
-              contains('Could not find an option named --protocol.'),
-              contains(client.dartExecutable),
-            ),
+      ).throws<AnalysisServerExitedException>(
+        .it()
+          ..has('message', (e) => e.message).which(
+            .it()
+              ..contains('exited unexpectedly with code 2')
+              ..contains('Could not find an option named --protocol.')
+              ..contains(client.dartExecutable),
           ),
-        ),
       );
     },
   );
 
   test('a silent death says so instead of showing empty stderr', () async {
-    final client = await LspClient.start(dartExecutable: fakeDart('', 1));
-    addTearDown(client.dispose);
+    final client = await start(fakeDart('', 1));
 
-    await expectLater(
+    await check(
       client.initialize(tmp.uri),
-      throwsA(
-        isA<AnalysisServerExitedException>().having(
-          (e) => e.message,
-          'message',
-          allOf(contains('code 1'), contains('wrote nothing to stderr')),
+    ).throws<AnalysisServerExitedException>(
+      .it()
+        ..has('message', (e) => e.message).which(
+          .it()
+            ..contains('code 1')
+            ..contains('wrote nothing to stderr'),
         ),
-      ),
     );
   });
 
   test(
     'a request the server threw on carries the exception it logged',
     () async {
-      final client = await LspClient.start(
-        dartExecutable: failingReferencesServer(tmp),
-      );
-      addTearDown(client.dispose);
-      await client.initialize(tmp.uri);
+      final client = await startInitialized(failingReferencesServer(tmp));
 
-      await expectLater(
+      await check(
         client.references(
           tmp.uri.resolve('a.dart'),
           const .new(line: 0, character: 0),
         ),
-        throwsA(
-          isA<LspRequestException>()
-              .having((e) => e.method, 'method', 'textDocument/references')
-              .having(
-                (e) => e.message,
-                'message',
-                'Null check operator used on a null value',
-              )
-              .having(
-                (e) => e.detail,
-                'detail',
-                '#0      ElementReferencesComputer.compute',
-              ),
-        ),
+      ).throws<LspRequestException>(
+        .it()
+          ..has('method', (e) => e.method).equals('textDocument/references')
+          ..has(
+            'message',
+            (e) => e.message,
+          ).equals('Null check operator used on a null value')
+          ..has(
+            'detail',
+            (e) => e.detail,
+          ).equals('#0      ElementReferencesComputer.compute'),
       );
     },
   );
@@ -116,11 +120,8 @@ exit $exitCode
   test(
     'unsaved edits reach the server before the workspace does, and `ensureOpen` keeps them',
     () async {
-      final log = File(p.join(tmp.path, 'received.jsonl'));
       final options = p.join(tmp.path, 'analysis_options.yaml');
-      final client = await LspClient.start(
-        dartExecutable: recordingServer(tmp, log),
-      );
+      final client = await start(recordingServer(tmp));
       final dependency = p.join(tmp.path, 'dependency.dart');
       await client.initialize(
         tmp.uri,
@@ -129,72 +130,65 @@ exit $exitCode
       client.ensureOpen(File(dependency).uri, '');
       final waited = Stopwatch()..start();
       await client.waitForAnalysisComplete();
-      expect(
+      check(
         waited.elapsedMilliseconds,
-        greaterThan(400),
-        reason: 'an idle report about the start folder must not end the wait',
-      );
-      expect(client.diagnostics.keys, ['file:///other.dart']);
+        because: 'an idle report about the start folder must not end the wait',
+      ).isGreaterThan(400);
+      check(client.diagnostics.keys).deepEquals(['file:///other.dart']);
       await client.dispose();
 
-      final received = [
-        for (final line in log.readAsLinesSync())
-          jsonDecode(line) as Map<String, Object?>,
-      ];
+      final received = messagesReceivedIn(tmp);
       Map<String, Object?> paramsOf(String method) =>
           received.firstWhere((m) => m['method'] == method)['params']!
               as Map<String, Object?>;
       final methods = [for (final message in received) message['method']];
-      final opened = methods.indexOf('textDocument/didOpen');
-      final added = methods.indexOf('workspace/didChangeWorkspaceFolders');
-      expect(opened, greaterThan(methods.indexOf('initialized')));
-      expect(added, greaterThan(opened));
+      check(methods).deepEquals([
+        'initialize',
+        'initialized',
+        'textDocument/didOpen',
+        'textDocument/didOpen',
+        'workspace/didChangeWorkspaceFolders',
+        'shutdown',
+        'exit',
+      ]);
 
       final startRoot = paramsOf('initialize')['rootUri']! as String;
-      expect(startRoot, isNot(tmp.uri.toString()));
-      expect(Directory.fromUri(.parse(startRoot)).existsSync(), isFalse);
-      expect(
-        [
-          for (final message in received)
-            if (message case {
-              'method': 'textDocument/didOpen',
-              'params': {'textDocument': final document},
-            })
-              document,
-        ],
-        [
-          {
-            'uri': File(options).uri.toString(),
-            'languageId': 'yaml',
-            'version': 1,
-            'text': '{}',
-          },
-          {
-            'uri': File(dependency).uri.toString(),
-            'languageId': 'dart',
-            'version': 1,
-            'text': '// edited',
-          },
-        ],
-      );
-      expect(
+      check(startRoot).not(.it()..equals(tmp.uri.toString()));
+      check(Directory.fromUri(.parse(startRoot)).existsSync()).isFalse;
+      check([
+        for (final message in received)
+          if (message case {
+            'method': 'textDocument/didOpen',
+            'params': {'textDocument': final document},
+          })
+            document,
+      ]).deepEquals([
+        {
+          'uri': File(options).uri.toString(),
+          'languageId': 'yaml',
+          'version': 1,
+          'text': '{}',
+        },
+        {
+          'uri': File(dependency).uri.toString(),
+          'languageId': 'dart',
+          'version': 1,
+          'text': '// edited',
+        },
+      ]);
+      check(
         (paramsOf('workspace/didChangeWorkspaceFolders')['event']!
             as Map<String, Object?>)['added'],
-        [
-          {'uri': tmp.uri.toString(), 'name': 'root'},
-        ],
-      );
+      ).isA<Iterable<Object?>>().deepEquals([
+        {'uri': tmp.uri.toString(), 'name': 'root'},
+      ]);
     },
   );
 
   test(
     '`closeAll` closes every open document and returns its URI, and `ensureOpen` opens a closed one again',
     () async {
-      final log = File(p.join(tmp.path, 'received.jsonl'));
-      final client = await LspClient.start(
-        dartExecutable: recordingServer(tmp, log),
-      );
-      await client.initialize(tmp.uri);
+      final client = await startInitialized(recordingServer(tmp));
       final a = tmp.uri.resolve('a.dart');
       final b = tmp.uri.resolve('b.dart');
       client
@@ -204,21 +198,13 @@ exit $exitCode
       client.ensureOpen(a, 'a');
       await client.dispose();
 
-      expect(closed, [a, b]);
-      final documentMessages = [
-        for (final line in log.readAsLinesSync())
-          if (jsonDecode(line) case {
-            'method': final String method,
-            'params': {'textDocument': {'uri': final String uri}},
-          } when method.startsWith('textDocument/'))
-            (method, uri),
-      ];
-      expect(documentMessages, [
-        ('textDocument/didOpen', a.toString()),
-        ('textDocument/didOpen', b.toString()),
-        ('textDocument/didClose', a.toString()),
-        ('textDocument/didClose', b.toString()),
-        ('textDocument/didOpen', a.toString()),
+      check(closed).deepEquals([a, b]);
+      check(documentMessages()).deepEquals([
+        (method: 'textDocument/didOpen', document: a),
+        (method: 'textDocument/didOpen', document: b),
+        (method: 'textDocument/didClose', document: a),
+        (method: 'textDocument/didClose', document: b),
+        (method: 'textDocument/didOpen', document: a),
       ]);
     },
   );
@@ -226,11 +212,7 @@ exit $exitCode
   test(
     '`documentSymbol` sends one request for a document until `didChange` changes it',
     () async {
-      final log = File(p.join(tmp.path, 'received.jsonl'));
-      final client = await LspClient.start(
-        dartExecutable: recordingServer(tmp, log),
-      );
-      await client.initialize(tmp.uri);
+      final client = await startInitialized(recordingServer(tmp));
       final a = tmp.uri.resolve('a.dart');
       client.didOpen(a, 'a');
       await client.documentSymbol(a);
@@ -239,65 +221,41 @@ exit $exitCode
       await client.documentSymbol(a);
       await client.dispose();
 
-      final methods = [
-        for (final line in log.readAsLinesSync())
-          if (jsonDecode(line) case {
-            'method': final String method,
-          } when method.startsWith('textDocument/'))
-            method,
-      ];
-      expect(methods, [
-        'textDocument/didOpen',
-        'textDocument/documentSymbol',
-        'textDocument/didChange',
-        'textDocument/documentSymbol',
+      check(documentMessages()).deepEquals([
+        (method: 'textDocument/didOpen', document: a),
+        (method: 'textDocument/documentSymbol', document: a),
+        (method: 'textDocument/didChange', document: a),
+        (method: 'textDocument/documentSymbol', document: a),
       ]);
     },
   );
 
   test('`documentSymbol` sends a failed request again the next time', () async {
-    final log = File(p.join(tmp.path, 'received.jsonl'));
-    final client = await LspClient.start(
-      dartExecutable: recordingServer(tmp, log),
-    );
-    await client.initialize(tmp.uri);
+    final client = await startInitialized(recordingServer(tmp));
     final failing = tmp.uri.resolve('fail.dart');
     for (var i = 0; i < 2; i++) {
-      await expectLater(
-        client.documentSymbol(failing),
-        throwsA(isA<LspRequestException>()),
-      );
+      await check(client.documentSymbol(failing)).throws<LspRequestException>();
     }
     await client.dispose();
 
-    final requests = [
-      for (final line in log.readAsLinesSync())
-        if (jsonDecode(line) case {'method': 'textDocument/documentSymbol'})
-          line,
-    ];
-    expect(requests, hasLength(2));
+    check(documentMessages()).deepEquals([
+      (method: 'textDocument/documentSymbol', document: failing),
+      (method: 'textDocument/documentSymbol', document: failing),
+    ]);
   });
 
   test(
     'an `outline` that is waiting throws the exit of a server that dies',
     () async {
-      final client = await LspClient.start(
-        dartExecutable: fakeDart('', 3, seconds: 1),
-      );
-      addTearDown(client.dispose);
+      final client = await start(fakeDart('', 3, seconds: 1));
 
-      await expectLater(
+      await check(
         client.outline(
           tmp.uri.resolve('a.dart'),
           timeout: const .new(seconds: 30),
         ),
-        throwsA(
-          isA<AnalysisServerExitedException>().having(
-            (e) => e.message,
-            'message',
-            contains('code 3'),
-          ),
-        ),
+      ).throws<AnalysisServerExitedException>(
+        .it()..has('message', (e) => e.message).contains('code 3'),
       );
     },
   );
@@ -305,11 +263,7 @@ exit $exitCode
   test(
     '`didChange` sends the next version of the document each time',
     () async {
-      final log = File(p.join(tmp.path, 'received.jsonl'));
-      final client = await LspClient.start(
-        dartExecutable: recordingServer(tmp, log),
-      );
-      await client.initialize(tmp.uri);
+      final client = await startInitialized(recordingServer(tmp));
       final a = tmp.uri.resolve('a.dart');
       client
         ..didOpen(a, 'a')
@@ -318,44 +272,35 @@ exit $exitCode
       await client.dispose();
 
       final versions = [
-        for (final line in log.readAsLinesSync())
-          if (jsonDecode(line) case {
+        for (final message in messagesReceivedIn(tmp))
+          if (message case {
             'method': 'textDocument/didOpen' || 'textDocument/didChange',
             'params': {'textDocument': {'version': final int version}},
           })
             version,
       ];
-      expect(versions, [1, 2, 3]);
+      check(versions).deepEquals([1, 2, 3]);
     },
   );
 
   test(
     'after `didChange`, `outline` waits for the outline of the new content',
     () async {
-      final client = await LspClient.start(
-        dartExecutable: recordingServer(
-          tmp,
-          .new(p.join(tmp.path, 'received.jsonl')),
-        ),
-      );
-      addTearDown(client.dispose);
-      await client.initialize(tmp.uri);
+      final client = await startInitialized(recordingServer(tmp));
       final a = tmp.uri.resolve('a.dart');
       client.didOpen(a, 'before');
       await client.outline(a);
       client.didChange(a, 'after');
 
       final outline = await client.outline(a);
-      expect(outline.children.single.element.name, 'after');
+      check(outline.children.single.element.name).equals('after');
     },
   );
 
   test(
     'after `didChange`, `allSupertypes` answers for the new content',
     () async {
-      final client = await LspClient.start();
-      addTearDown(client.dispose);
-      await client.initialize(tmp.uri);
+      final client = await startInitialized();
       await client.waitForAnalysisComplete();
       final uri = tmp.uri.resolve('a.dart');
       const before = '''
@@ -372,27 +317,22 @@ class C extends A {}
         ))
           type.name,
       };
-      expect(await supertypesOfC(), contains('A'));
+      check(await supertypesOfC()).contains('A');
 
       client.didChange(uri, before.replaceFirst('extends A', 'extends B'));
       await client.waitForChangesAnalyzed();
 
       final supertypes = await supertypesOfC();
-      expect(supertypes, contains('B'));
-      expect(supertypes, isNot(contains('A')));
+      check(supertypes)
+        ..contains('B')
+        ..doesNotContain('A');
     },
   );
 
   test(
     '`waitForAnalysisComplete` returns after its timeout when the server never reports idle',
     () async {
-      final client = await LspClient.start(
-        dartExecutable: recordingServer(
-          tmp,
-          .new(p.join(tmp.path, 'received.jsonl')),
-        ),
-      );
-      addTearDown(client.dispose);
+      final client = await start(recordingServer(tmp));
 
       await client.waitForAnalysisComplete(
         timeout: const .new(milliseconds: 100),
@@ -403,26 +343,16 @@ class C extends A {}
   test(
     '`outline` throws after its timeout when the server sends no outline',
     () async {
-      final client = await LspClient.start(
-        dartExecutable: recordingServer(
-          tmp,
-          .new(p.join(tmp.path, 'received.jsonl')),
-        ),
-      );
-      addTearDown(client.dispose);
+      final client = await start(recordingServer(tmp));
 
-      await expectLater(
+      await check(
         client.outline(
           tmp.uri.resolve('a.dart'),
           timeout: const .new(milliseconds: 100),
         ),
-        throwsA(
-          isA<LspRequestException>().having(
-            (e) => '$e',
-            'message',
-            contains('no outline arrived within '),
-          ),
-        ),
+      ).throws<LspRequestException>(
+        .it()
+          ..has('message', (e) => '$e').contains('no outline arrived within '),
       );
     },
   );
@@ -430,37 +360,29 @@ class C extends A {}
   test(
     '`serverVersion` is the SDK version that the server reports in `initialize`',
     () async {
-      final client = await LspClient.start();
-      addTearDown(client.dispose);
-      await client.initialize(tmp.uri);
+      final client = await startInitialized();
 
-      expect(client.serverVersion, sdkVersion);
+      check(client.serverVersion).equals(sdkVersion);
     },
   );
 
   test(
     '`serverVersion` is `null` when the server reports a version that is not a semantic version',
     () async {
-      final client = await LspClient.start(
-        dartExecutable: failingReferencesServer(tmp, version: '3.14'),
+      final client = await startInitialized(
+        failingReferencesServer(tmp, version: '3.14'),
       );
-      addTearDown(client.dispose);
-      await client.initialize(tmp.uri);
 
-      expect(client.serverVersion, isNull);
+      check(client.serverVersion).isNull;
     },
   );
 
   test(
     '`serverVersion` is `null` when the server reports no version',
     () async {
-      final client = await LspClient.start(
-        dartExecutable: failingReferencesServer(tmp),
-      );
-      addTearDown(client.dispose);
-      await client.initialize(tmp.uri);
+      final client = await startInitialized(failingReferencesServer(tmp));
 
-      expect(client.serverVersion, isNull);
+      check(client.serverVersion).isNull;
     },
   );
 }

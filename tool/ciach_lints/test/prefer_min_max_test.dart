@@ -7,9 +7,7 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/prefer_min_max.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -27,128 +25,85 @@ const _import = "import 'dart:math';\n\n";
 const _imported = '${_import}final tau = 2 * pi;\n';
 
 @reflectiveTest
-class PreferMinMaxTest() extends AnalysisRuleTest {
+class PreferMinMaxTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferMinMax();
     super.setUp();
   }
 
-  /// Checks that [flagged] in [code] is flagged with [replacement] as the
-  /// suggestion, and that the fix replaces it, adding the import of
-  /// `dart:math` when [addsImport]. The fixed code must compile with no
-  /// diagnostics.
-  Future<void> assertReplaces(
-    String code,
-    String flagged,
-    String replacement, {
-    bool addsImport = false,
-  }) async {
-    await assertDiagnostics(code, [
-      lint(
-        code.indexOf(flagged),
-        flagged.length,
-        messageContainsAll: ["'$replacement'"],
-      ),
-    ]);
-    final fixed =
-        '${addsImport ? _import : ''}${code.replaceFirst(flagged, replacement)}';
-    expect(
-      await applyFixes(code, PreferMinMax.code, ReplaceWithMinMax.new),
-      fixed,
-    );
-    final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
-  }
+  @override
+  FixProducer get fix => ReplaceWithMinMax.new;
 
-  /// Checks that [flagged] in [code] is flagged with [replacement] as the
-  /// suggestion and a message that says when it differs, and that no fix is
-  /// offered.
-  Future<void> assertFlagsWithoutFix(
-    String code,
+  /// Checks that [flagged], returned by a function with [signature] after
+  /// [_imported], is replaced with [replacement] by the rule and its fix.
+  Future<void> assertBecomes(
+    String signature,
     String flagged,
     String replacement,
-  ) async {
-    await assertDiagnostics(code, [
-      lint(
-        code.indexOf(flagged),
-        flagged.length,
-        messageContainsAll: ["'$replacement'", "'NaN'"],
-      ),
-    ]);
-    expect(
-      await applyFixes(code, PreferMinMax.code, ReplaceWithMinMax.new),
-      isNull,
-    );
-  }
+  ) => assertReplaces('$_imported$signature => [!$flagged!];\n', replacement);
+
+  /// Checks that [flagged], returned by a function with [signature], is
+  /// flagged with [replacement] as the suggestion and a message that says when
+  /// it differs, and that no fix is offered.
+  Future<void> assertFlagsWithoutFix(
+    String signature,
+    String flagged,
+    String replacement,
+  ) => assertFixes(
+    '$signature => [!$flagged!];\n',
+    messageContainsAll: [
+      ["'$replacement'", "'NaN'"],
+    ],
+    fixed: null,
+  );
 
   Future<void> test_smallerOfTwoNamesBecomesMinAndImportsDartMath() async {
     await assertReplaces(
-      'int f(int a, int b) => a < b ? a : b;\n',
-      'a < b ? a : b',
+      'int f(int a, int b) => [!a < b ? a : b!];\n',
       'min(a, b)',
-      addsImport: true,
+      addedImport: _import,
     );
   }
 
   Future<void> test_lessOrEqualBecomesMin() async {
-    await assertReplaces(
-      '${_imported}int f(int a, int b) => a <= b ? a : b;\n',
-      'a <= b ? a : b',
-      'min(a, b)',
-    );
+    await assertBecomes('int f(int a, int b)', 'a <= b ? a : b', 'min(a, b)');
   }
 
   Future<void> test_greaterThatPicksTheRightOperandBecomesMin() async {
-    await assertReplaces(
-      '${_imported}int f(int a, int b) => a > b ? b : a;\n',
-      'a > b ? b : a',
-      'min(a, b)',
-    );
+    await assertBecomes('int f(int a, int b)', 'a > b ? b : a', 'min(a, b)');
   }
 
   Future<void> test_largerOfTwoNamesBecomesMax() async {
-    await assertReplaces(
-      '${_imported}int f(int a, int b) => a >= b ? a : b;\n',
-      'a >= b ? a : b',
-      'max(a, b)',
-    );
+    await assertBecomes('int f(int a, int b)', 'a >= b ? a : b', 'max(a, b)');
   }
 
   Future<void> test_lessThatPicksTheRightOperandBecomesMax() async {
-    await assertReplaces(
-      '${_imported}int f(int a, int b) => a < b ? b : a;\n',
-      'a < b ? b : a',
-      'max(a, b)',
-    );
+    await assertBecomes('int f(int a, int b)', 'a < b ? b : a', 'max(a, b)');
   }
 
   Future<void> test_nameChainAndLiteralBecomeArguments() async {
-    await assertReplaces(
-      '${_imported}int f(List<int> xs) => xs.length > 3 ? 3 : xs.length;\n',
+    await assertBecomes(
+      'int f(List<int> xs)',
       'xs.length > 3 ? 3 : xs.length',
       'min(xs.length, 3)',
     );
   }
 
   Future<void> test_prefixedImportGivesThePrefix() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 import 'dart:math' as math;
 
 final tau = 2 * math.pi;
-int f(int a, int b) => a > b ? a : b;
-''',
-      'a > b ? a : b',
-      'math.max(a, b)',
-    );
+int f(int a, int b) => [!a > b ? a : b!];
+''', 'math.max(a, b)');
   }
 
   /// For `a = double.nan` and `b = 1.0`, `a < b ? a : b` is `1.0`, but
   /// `min(a, b)` is `NaN`.
   Future<void> test_doubleOperandsAreFlaggedWithoutFix() async {
     await assertFlagsWithoutFix(
-      'double f(double a, double b) => a < b ? a : b;\n',
+      'double f(double a, double b)',
       'a < b ? a : b',
       'min(a, b)',
     );
@@ -158,7 +113,7 @@ int f(int a, int b) => a > b ? a : b;
   /// `min(a, b)` is `NaN`.
   Future<void> test_doubleOperandsOfAGreaterCheckAreFlaggedWithoutFix() async {
     await assertFlagsWithoutFix(
-      'double f(double a, double b) => a > b ? b : a;\n',
+      'double f(double a, double b)',
       'a > b ? b : a',
       'min(a, b)',
     );
@@ -166,7 +121,7 @@ int f(int a, int b) => a > b ? a : b;
 
   Future<void> test_doubleLiteralIsFlaggedWithoutFix() async {
     await assertFlagsWithoutFix(
-      'double f(double a) => a > 1.5 ? a : 1.5;\n',
+      'double f(double a)',
       'a > 1.5 ? a : 1.5',
       'max(a, 1.5)',
     );
@@ -174,7 +129,7 @@ int f(int a, int b) => a > b ? a : b;
 
   Future<void> test_negativeDoubleLiteralIsFlaggedWithoutFix() async {
     await assertFlagsWithoutFix(
-      'double f(double a) => a > -1.5 ? a : -1.5;\n',
+      'double f(double a)',
       'a > -1.5 ? a : -1.5',
       'max(a, -1.5)',
     );

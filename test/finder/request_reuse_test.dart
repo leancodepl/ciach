@@ -11,84 +11,55 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
+import '../support/dart_executable.dart';
+import '../support/server_messages.dart';
 import '../support/temp_package.dart';
 
 void main() {
-  /// The unused declarations in a package with [files], and every request that
-  /// the scan sent for them, by its method and parameters.
-  Future<
-    ({Set<String> unused, List<({String method, String params})> requests})
-  >
-  scan(Map<String, String> files) async {
-    final root = writeTempPackage('reuse', files).path;
-    final log = File(p.join(root, 'requests.log'));
-    final dart = File(p.join(root, 'dart'))
-      ..writeAsStringSync(
-        '#!/bin/sh\ntee "${log.path}" | "${Platform.resolvedExecutable}" "\$@"\n',
-      );
-    Process.runSync('chmod', ['+x', dart.path]);
-    final result = await Ciach(
-      .new(rootPath: root, dartExecutable: dart.path),
-    ).run();
-    return (
-      unused: {for (final finding in result.unused) finding.qualifiedName},
-      requests: _requestsIn(log.readAsBytesSync()).toList(),
-    );
-  }
-
-  /// A package that declares [count] functions with an optional parameter that
-  /// no call passes, and calls each of them in `bin/main.dart`.
-  Map<String, String> functions(int count) => {
-    'lib/a.dart': [
-      for (var i = 0; i < count; i++) 'void f$i({int x = 1}) => print(x);\n',
-    ].join(),
-    'bin/main.dart':
-        '''
+  test('requests the references of each function once', () async {
+    // The functions have an optional parameter that no call passes.
+    final root = writeTempPackage('reuse', {
+      'lib/a.dart': '''
+void f0({int x = 1}) => print(x);
+void f1({int x = 1}) => print(x);
+void f2({int x = 1}) => print(x);
+''',
+      'bin/main.dart': '''
 import 'package:reuse/a.dart';
 
 void main() {
-${[for (var i = 0; i < count; i++) '  f$i();\n'].join()}}
-''',
-  };
-
-  test('requests the references of each function once', () async {
-    final (:unused, :requests) = await scan(functions(3));
-
-    expect(unused, {'f0.x', 'f1.x', 'f2.x'});
-    final references = [
-      for (final request in requests)
-        if (request.method == 'textDocument/references') request.params,
-    ];
-    expect(references, isNotEmpty);
-    expect(references.toSet(), hasLength(references.length));
-  });
+  f0();
+  f1();
+  f2();
 }
-
-/// The method and the parameters of each message in [log], which holds what a
-/// client wrote to the server.
-Iterable<({String method, String params})> _requestsIn(List<int> log) sync* {
-  const separator = '\r\n\r\n';
-  final text = latin1.decode(log);
-  var start = 0;
-  while (true) {
-    final headerEnd = text.indexOf(separator, start);
-    if (headerEnd < 0) {
-      return;
-    }
-    final length = int.parse(
-      text.substring(start, headerEnd).split('Content-Length: ').last.trim(),
+''',
+    }).path;
+    final log = File(p.join(root, 'requests.log'));
+    final dart = writeDartExecutable(
+      .new(root),
+      'tee "${log.path}" | "${Platform.resolvedExecutable}" "\$@"',
     );
-    final bodyStart = headerEnd + separator.length;
-    start = bodyStart + length;
-    final message =
-        jsonDecode(utf8.decode(log.sublist(bodyStart, start)))
-            as Map<String, Object?>;
-    if (message['method'] case final String method) {
-      yield (method: method, params: jsonEncode(message['params']));
-    }
-  }
+
+    final result = await Ciach(
+      .new(rootPath: root, dartExecutable: dart),
+    ).run();
+
+    check(
+      result.unused,
+    ).qualifiedNames.unorderedEquals(['f0.x', 'f1.x', 'f2.x']);
+    final requests = [
+      await for (final message in messagesIn(log.openRead()))
+        if (message['method'] == 'textDocument/references')
+          jsonEncode(message['params']),
+    ];
+    check(requests)
+      ..isNotEmpty
+      ..deepEquals(requests.toSet().toList());
+  });
 }

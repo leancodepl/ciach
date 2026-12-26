@@ -8,12 +8,13 @@
 // ignore_for_file: non_constant_identifier_names
 
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
+
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -32,10 +33,6 @@ class Box<T> {
 class Plain {
   Plain([int? value]);
 }
-class Child extends Plain {
-  Child() : super(1);
-  Child.empty() : this();
-}
 class A {
   const A(int value);
 }
@@ -51,109 +48,45 @@ class TypeArgumentsTest() extends AnalysisRuleTest {
     super.setUp();
   }
 
-  /// Returns whether [infersTypeArguments] holds for the first node whose
-  /// source is [node] in [_declarations] followed by [code], after checking
-  /// that the code compiles.
-  Future<bool> infers(String code, String node) async {
-    final source = '$_declarations$code';
-    final file = newFile(testFile.path, source);
-    final unit = await resolveFile(file.path);
-    expect(unit.diagnostics, isEmpty);
-    final finder = _NodeFinder(source.indexOf(node), node.length);
-    unit.unit.accept(finder);
-    expect(finder.found, isNotNull);
-    return infersTypeArguments(finder.found);
-  }
-
-  /// Returns the [parameterTypeOf] the first `1` in [code], as source.
-  Future<String?> parameterType(String code) async {
-    final source = '$_declarations$code';
-    final file = newFile(testFile.path, source);
-    final unit = await resolveFile(file.path);
-    expect(unit.diagnostics, isEmpty);
-    final finder = _NodeFinder(source.lastIndexOf('1'), 1);
-    unit.unit.accept(finder);
-    return parameterTypeOf(finder.found! as Expression)?.getDisplayString();
-  }
-
-  Future<void> test_parameterTypeOfPositionalAndNamedArguments() async {
+  Future<void> test_parameterTypeOfArgumentsAndOtherNodes() async {
     const expected = {
-      'final x = Plain(1);': 'int?',
-      'void show({Object? value}) {} void f() => show(value: 1);': 'Object?',
-      'final x = pick<num>(1);': 'num',
+      'final x = Plain([!1!]);': 'int?',
+      'void show({Object? value}) {} void f() => show(value: [!1!]);':
+          'Object?',
+      'final x = pick<num>([!1!]);': 'num',
+      // The argument of a call that infers its type arguments, and a node that
+      // isn't an argument, have no parameter type.
+      'final x = pick([!1!]);': null,
+      'void show<T>({T? value}) {} void f() => show(value: [!1!]);': null,
+      'final x = [!1!];': null,
     };
-    expect({
-      for (final code in expected.keys) code: await parameterType(code),
-    }, expected);
-  }
-
-  Future<void> test_inferredCallAndOtherNodesHaveNoParameterType() async {
-    const expected = {
-      'final x = pick(1);': null,
-      'void show<T>({T? value}) {} void f() => show(value: 1);': null,
-      'final x = 1;': null,
-    };
-    expect({
-      for (final code in expected.keys) code: await parameterType(code),
-    }, expected);
-  }
-
-  Future<void> test_genericCallWithoutTypeArgumentsInfersThem() async {
-    expect(await infers('final int x = pick(1);', 'pick(1)'), isTrue);
-  }
-
-  Future<void> test_genericCallWithTypeArgumentsDoesNotInferThem() async {
-    expect(await infers('final x = pick<int>(1);', 'pick<int>(1)'), isFalse);
-  }
-
-  Future<void> test_callOfNonGenericFunctionInfersNone() async {
-    expect(await infers("final x = length('a');", "length('a')"), isFalse);
-  }
-
-  Future<void> test_genericConstructorWithoutTypeArgumentsInfersThem() async {
-    expect(await infers('final x = Box(1);', 'Box(1)'), isTrue);
+    check({
+      for (final code in expected.keys)
+        code: parameterTypeOf(
+          await markedNode('$_declarations$code') as Expression,
+        )?.getDisplayString(),
+    }).deepEquals(expected);
   }
 
   Future<void>
-  test_genericConstructorWithTypeArgumentsDoesNotInferThem() async {
-    expect(await infers('final x = Box<int>(1);', 'Box<int>(1)'), isFalse);
-  }
-
-  Future<void> test_constructorOfNonGenericClassInfersNone() async {
-    expect(await infers('final x = Plain();', 'Plain()'), isFalse);
-  }
-
-  Future<void> test_dotShorthandConstructorOfGenericClassInfersThem() async {
-    expect(await infers('final Box<int> x = .new(1);', '.new(1)'), isTrue);
-  }
-
-  Future<void> test_dotShorthandConstructorOfNonGenericClassInfersNone() async {
-    expect(await infers('final Plain x = .new();', '.new()'), isFalse);
-  }
-
-  Future<void> test_superConstructorCallInfersNone() async {
-    expect(await infers('', 'super(1)'), isFalse);
-  }
-
-  Future<void> test_redirectingConstructorCallInfersNone() async {
-    expect(await infers('', 'this()'), isFalse);
-  }
-
-  Future<void> test_annotationIsTakenToInferThem() async {
-    expect(await infers('@A(1)\nvoid f() {}', '@A(1)'), isTrue);
-  }
-}
-
-/// Finds the outermost node that starts at [offset] and has [length].
-class _NodeFinder(final int offset, final int length)
-    extends GeneralizingAstVisitor<void> {
-  AstNode? found;
-
-  @override
-  void visitNode(AstNode node) {
-    if (node.offset == offset && node.length == length) {
-      found ??= node;
-    }
-    super.visitNode(node);
+  test_genericCallsWithoutTypeArgumentsAndAnnotationsInferThem() async {
+    const expected = {
+      'final int x = [!pick(1)!];': true,
+      'final x = [!pick<int>(1)!];': false,
+      "final x = [!length('a')!];": false,
+      'final x = [!Box(1)!];': true,
+      'final x = [!Box<int>(1)!];': false,
+      'final x = [!Plain()!];': false,
+      'final Box<int> x = [!.new(1)!];': true,
+      'final Plain x = [!.new()!];': false,
+      'class Child extends Plain { Child() : [!super(1)!]; }': false,
+      'class C { C(); C.empty() : [!this()!]; }': false,
+      // An annotation is taken to infer them.
+      '[!@A(1)!]\nvoid f() {}': true,
+    };
+    check({
+      for (final code in expected.keys)
+        code: infersTypeArguments(await markedNode('$_declarations$code')),
+    }).deepEquals(expected);
   }
 }

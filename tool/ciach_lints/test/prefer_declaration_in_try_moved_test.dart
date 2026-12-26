@@ -22,10 +22,10 @@ void main() {
 @reflectiveTest
 class PreferDeclarationInTryMovedTest() extends DeclarationInTryTest {
   Future<void> test_assignmentInsideIfMovesDeclaration() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(bool ready, int Function() read) {
-  int? value;
+  int? [!value!];
   try {
     if (ready) {
       value = read();
@@ -36,8 +36,7 @@ void f(bool ready, int Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['int? value;'],
+      ['int? value;'],
       fixed: '''
 void f(bool ready, int Function() read) {
   try {
@@ -55,10 +54,10 @@ void f(bool ready, int Function() read) {
   }
 
   Future<void> test_readInTheFirstAssignmentMovesDeclaration() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int? Function(int?) read) {
-  int? value;
+  int? [!value!];
   try {
     value = read(value);
     print(value);
@@ -67,8 +66,7 @@ void f(int? Function(int?) read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['int? value;'],
+      ['int? value;'],
       fixed: '''
 void f(int? Function(int?) read) {
   try {
@@ -84,10 +82,10 @@ void f(int? Function(int?) read) {
   }
 
   Future<void> test_declarationOfTwoVariablesMoves() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int Function() read) {
-  int first, second;
+  int /*[0*/first/*0]*/, /*[1*/second/*1]*/;
   print('reading');
   try {
     print('started');
@@ -99,8 +97,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['first', 'second'],
-      replacements: ['int first, second;', 'int first, second;'],
+      ['int first, second;', 'int first, second;'],
       fixed: '''
 void f(int Function() read) {
   print('reading');
@@ -119,12 +116,12 @@ void f(int Function() read) {
   }
 
   Future<void> test_constantReadInTheTryMovesWithTheDeclaration() async {
-    await assertFlags(
+    await assertMoves(
       '''
 const start = 0;
 
 void f(int Function() read) {
-  var count = start;
+  var [!count!] = start;
   try {
     count += read();
     print(count);
@@ -133,8 +130,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      names: ['count'],
-      replacements: ['var count = start;'],
+      ['var count = start;'],
       fixed: '''
 const start = 0;
 

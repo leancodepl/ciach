@@ -7,9 +7,7 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/prefer_if_null_map_assignment.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -21,162 +19,98 @@ void main() {
 }
 
 @reflectiveTest
-class PreferIfNullMapAssignmentTest() extends AnalysisRuleTest {
+class PreferIfNullMapAssignmentTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferIfNullMapAssignment();
     super.setUp();
   }
 
-  /// Checks that [flagged] in [code] is flagged with [replacement] as the
-  /// suggestion, and that the fix replaces it. The fixed code must compile
-  /// with no diagnostics.
-  Future<void> assertReplaces(
-    String code,
-    String flagged,
-    String replacement,
-  ) async {
-    await assertDiagnostics(code, [
-      lint(
-        code.indexOf(flagged),
-        flagged.length,
-        messageContainsAll: ["'$replacement'"],
-      ),
-    ]);
-    final fixed = code.replaceFirst(flagged, replacement);
-    expect(
-      await applyFixes(
-        code,
-        PreferIfNullMapAssignment.code,
-        ReplaceWithIfNullAssignment.new,
-      ),
-      fixed,
-    );
-    final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
-  }
+  @override
+  FixProducer get fix => ReplaceWithIfNullAssignment.new;
 
   Future<void> test_assignmentInBracesBecomesIfNullAssignment() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 void f(Map<String, int> counts, String key) {
-  if (!counts.containsKey(key)) {
+  [!if (!counts.containsKey(key)) {
     counts[key] = 0;
-  }
+  }!]
 }
-''',
-      '''
-if (!counts.containsKey(key)) {
-    counts[key] = 0;
-  }''',
-      'counts[key] ??= 0;',
-    );
+''', 'counts[key] ??= 0;');
   }
 
   Future<void> test_assignmentWithoutBracesBecomesIfNullAssignment() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 void f(Map<String, List<int>> groups, String key) {
-  if (!groups.containsKey(key)) groups[key] = [];
+  [!if (!groups.containsKey(key)) groups[key] = [];!]
 }
-''',
-      'if (!groups.containsKey(key)) groups[key] = [];',
-      'groups[key] ??= [];',
-    );
+''', 'groups[key] ??= [];');
   }
 
   Future<void> test_fieldOfThisAndLiteralKeyAreFlagged() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 class C {
   final cache = <int, String>{};
 
   void f(String Function() compute) {
-    if (!this.cache.containsKey(1)) this.cache[1] = compute();
+    [!if (!this.cache.containsKey(1)) this.cache[1] = compute();!]
   }
 }
-''',
-      'if (!this.cache.containsKey(1)) this.cache[1] = compute();',
-      'this.cache[1] ??= compute();',
-    );
+''', 'this.cache[1] ??= compute();');
   }
 
   Future<void> test_doubleKeyIsFlagged() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 void f(Map<double, int> counts) {
-  if (!counts.containsKey(1.5)) counts[1.5] = 0;
+  [!if (!counts.containsKey(1.5)) counts[1.5] = 0;!]
 }
-''',
-      'if (!counts.containsKey(1.5)) counts[1.5] = 0;',
-      'counts[1.5] ??= 0;',
-    );
+''', 'counts[1.5] ??= 0;');
   }
 
   Future<void> test_nullKeyIsFlagged() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 void f(Map<int?, int> counts) {
-  if (!counts.containsKey(null)) counts[null] = 0;
+  [!if (!counts.containsKey(null)) counts[null] = 0;!]
 }
-''',
-      'if (!counts.containsKey(null)) counts[null] = 0;',
-      'counts[null] ??= 0;',
-    );
+''', 'counts[null] ??= 0;');
   }
 
   Future<void> test_constCollectionKeyIsFlagged() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 void f(Map<List<int>, int> counts) {
-  if (!counts.containsKey(const [1])) counts[const [1]] = 0;
+  [!if (!counts.containsKey(const [1])) counts[const [1]] = 0;!]
 }
-''',
-      'if (!counts.containsKey(const [1])) counts[const [1]] = 0;',
-      'counts[const [1]] ??= 0;',
-    );
+''', 'counts[const [1]] ??= 0;');
   }
 
   Future<void> test_recordOfConstantsKeyIsFlagged() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 void f(Map<(int, String), int> counts) {
-  if (!counts.containsKey((1, "a"))) counts[(1, "a")] = 0;
+  [!if (!counts.containsKey((1, "a"))) counts[(1, "a")] = 0;!]
 }
-''',
-      'if (!counts.containsKey((1, "a"))) counts[(1, "a")] = 0;',
-      'counts[(1, "a")] ??= 0;',
-    );
+''', 'counts[(1, "a")] ??= 0;');
   }
 
   Future<void> test_constConstructorCallKeyIsFlagged() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 class Point {
   const Point();
 }
 
 void f(Map<Point, int> counts) {
-  if (!counts.containsKey(const Point())) counts[const Point()] = 0;
+  [!if (!counts.containsKey(const Point())) counts[const Point()] = 0;!]
 }
-''',
-      'if (!counts.containsKey(const Point())) counts[const Point()] = 0;',
-      'counts[const Point()] ??= 0;',
-    );
+''', 'counts[const Point()] ??= 0;');
   }
 
   Future<void> test_constantExpressionKeyIsFlagged() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 const limit = 1;
 
 void f(Map<int, int> counts) {
-  if (!counts.containsKey(limit + 1)) counts[limit + 1] = 0;
+  [!if (!counts.containsKey(limit + 1)) counts[limit + 1] = 0;!]
 }
-''',
-      'if (!counts.containsKey(limit + 1)) counts[limit + 1] = 0;',
-      'counts[limit + 1] ??= 0;',
-    );
+''', 'counts[limit + 1] ??= 0;');
   }
 
   Future<void> test_collectionKeyThatIsNotConstIsKept() async {

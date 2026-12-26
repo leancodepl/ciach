@@ -7,13 +7,12 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
-import '../support/package_config.dart';
+import '../support/checks.dart';
+import '../support/temp_package.dart';
 
 /// An exported package whose `lib/src/helper.dart` type no other package can
 /// reach, so the uses of its members are looked up where the type is named.
@@ -21,20 +20,8 @@ import '../support/package_config.dart';
 /// use of `Helper.stop` is in dead code. `Helper.close` is used in dead code
 /// and live in `bin/main.dart`, which doesn't name `Helper`.
 void main() {
-  late Directory root;
-
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
-
-  setUpAll(() {
-    root = .systemTemp.createTempSync('ciach_probed_members_');
-    write('.dart_tool/package_config.json', packageConfig({'demo': '.'}));
-    write('pubspec.yaml', '''
-name: demo
-environment: {sdk: ^3.10.0}
-''');
-    write('lib/demo.dart', '''
+  const files = {
+    'lib/demo.dart': '''
 import 'src/helper.dart';
 
 void _dead() => Helper()
@@ -43,8 +30,8 @@ void _dead() => Helper()
   ..close();
 
 void live() => Helper().run();
-''');
-    write('lib/src/helper.dart', '''
+''',
+    'lib/src/helper.dart': '''
 class Helper {
   void run() {}
 
@@ -52,33 +39,32 @@ class Helper {
 
   void close() {}
 }
-''');
-    write('bin/make.dart', '''
+''',
+    'bin/make.dart': '''
 import 'package:demo/src/helper.dart';
 
 Helper make() => Helper();
-''');
-    write('bin/main.dart', '''
+''',
+    'bin/main.dart': '''
 import 'make.dart';
 
 void main() => make().close();
-''');
-  });
-
-  tearDownAll(() => root.deleteSync(recursive: true));
+''',
+  };
 
   test(
     'members used in dead code and live elsewhere are used, with no '
     'recovered reference, and a member used only in dead code is unused',
     () async {
       final result = await Ciach(
-        .new(rootPath: root.path, exportedPackages: const ['**']),
+        .new(
+          rootPath: writeTempPackage('demo', files).path,
+          exportedPackages: const ['**'],
+        ),
       ).run();
-      expect(result.unused.map((d) => d.qualifiedName), [
-        '_dead',
-        'Helper.stop',
-      ]);
-      expect(result.recoveredReferences, isEmpty);
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['_dead', 'Helper.stop'])
+        ..has('recoveredReferences', (f) => f.recoveredReferences).isEmpty;
     },
   );
 
@@ -87,15 +73,12 @@ void main() => make().close();
     () async {
       final result = await Ciach(
         .new(
-          rootPath: root.path,
+          rootPath: writeTempPackage('demo', files).path,
           exportedPackages: const ['**'],
           excludeGlobs: const ['bin/**'],
         ),
       ).run();
-      expect(result.unused.map((d) => d.qualifiedName), [
-        '_dead',
-        'Helper.stop',
-      ]);
+      check(result.unused).qualifiedNames.deepEquals(['_dead', 'Helper.stop']);
     },
   );
 }

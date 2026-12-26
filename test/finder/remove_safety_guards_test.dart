@@ -7,9 +7,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:ciach/src/model/finder_result.dart';
-import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:ciach/ciach.dart';
+import 'package:ciach/src/settle/never_read_fields.dart';
+import 'package:ciach/src/settle/verdict.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -17,118 +19,58 @@ import '../support/example_scans.dart';
 void main() {
   setUpAll(resolveExample);
 
-  group('remove-safety guards', () {
-    // Scan only the guard fixture; its declarations are self-contained (kept
-    // alive by in-file type references), so no cross-file setup is needed.
-    Future<FinderResult> runGuards() =>
-        runFinder(include: ['lib/scenarios/guards.dart'], exclude: const []);
+  test(
+    'reports the dead members of live types, and blocks the removals that would break the code',
+    () async {
+      final result = await runFinder(
+        include: const ['lib/scenarios/guards.dart'],
+      );
 
-    test(
-      'a used enum whose values are all unused is reported once, as report-only',
-      () async {
-        final result = await runGuards();
+      check([
+        for (final d in result.unused)
+          // The functions that use the types, which nothing calls.
+          if (d.kind != .function)
+            (d.qualifiedName, d.kind.label, d.removalBlocked, d.hint),
+      ]).deepEquals([
         // No value is named and `.values` is never read, but the enum itself is
         // used, so removing the values would leave `enum EmptyableStatus {}`.
-        // An enum whose `.values` is read counts as used instead; the group
-        // about `.values` below tests that.
-        expect(
-          [
-            for (final d in result.unused)
-              if (d.qualifiedName.startsWith('EmptyableStatus'))
-                (d.qualifiedName, d.kind, d.removalBlocked, d.hint),
-          ],
-          [
-            (
-              'EmptyableStatus',
-              SymbolKind.enum$,
-              true,
-              'none of its values are used, and an enum needs at least one value',
-            ),
-          ],
-        );
-      },
-    );
+        ('EmptyableStatus', 'enum', true, Verdict.emptiedEnumHint),
+        // Without it, nothing would set the `final label` field.
+        ('LabeledBox.new', 'constructor', true, null),
+        ('LabeledBox.label', 'field', true, NeverReadFields.hint),
+        ('RequiresArg.value', 'field', true, NeverReadFields.hint),
+        // Without it, the implicit default constructor would call a `super()`
+        // without arguments, which doesn't exist.
+        ('ForwardingChild.new', 'constructor', true, null),
+        // The class has no final field and the constructor passes nothing on.
+        ('MutableBag.new', 'constructor', false, null),
+        ('MutableBag.count', 'field', false, null),
+        // A sole constructor stays when the implicit `super()` that replaces it
+        // would not compile.
+        ('ChildOfConstructorlessBase.new', 'constructor', false, null),
+        ('ChildOfNamedConstructorBase.new', 'constructor', true, null),
+        ('RequiredNamedBase.size', 'field', true, NeverReadFields.hint),
+        ('ChildOfRequiredNamedBase.new', 'constructor', true, null),
+        ('OptionalNamedBase.required', 'field', true, NeverReadFields.hint),
+        ('ChildOfOptionalNamedBase.new', 'constructor', false, null),
+      ]);
+    },
+  );
 
-    test(
-      'with `--kinds enum-value`, the dead values of an enum that stays are reported but removal-blocked',
-      () async {
-        final result = await runFinder(
-          include: const ['lib/scenarios/guards.dart'],
-          exclude: const [],
-          kinds: const {.enumMember},
-        );
-        expect(
-          [for (final d in result.unused) (d.qualifiedName, d.removalBlocked)],
-          [
-            ('EmptyableStatus.pending', true),
-            ('EmptyableStatus.settled', true),
-          ],
-        );
-      },
-    );
+  test(
+    'with `--kinds enum-value`, the dead values of an enum that stays are reported but removal-blocked',
+    () async {
+      final result = await runFinder(
+        include: const ['lib/scenarios/guards.dart'],
+        kinds: const {.enumMember},
+      );
 
-    test(
-      'the sole constructor of a live class with final fields is reported but removal-blocked',
-      () async {
-        final result = await runGuards();
-        final decl = findByQualified(result, 'LabeledBox.new');
-        expect(decl, isNotNull, reason: 'the dead constructor is still a find');
-        expect(decl!.kind, SymbolKind.constructor);
-        // Removing it would strand the `final label` field, so block removal.
-        expect(decl.removalBlocked, isTrue);
-      },
-    );
-
-    test(
-      'a super-forwarding sole constructor is reported but removal-blocked',
-      () async {
-        final result = await runGuards();
-        final decl = findByQualified(result, 'ForwardingChild.new');
-        expect(decl, isNotNull);
-        expect(decl!.kind, SymbolKind.constructor);
-        // Removing it would leave an implicit default constructor calling a
-        // non-existent zero-arg `super()`, so block removal.
-        expect(decl.removalBlocked, isTrue);
-      },
-    );
-
-    test(
-      'a safe sole-constructor removal (no final fields, no super forwarding) is reported and NOT blocked',
-      () async {
-        final result = await runGuards();
-        final decl = findByQualified(result, 'MutableBag.new');
-        expect(decl, isNotNull, reason: 'still a real unused finding');
-        // Nothing to strand and no super to break: safe to auto-remove.
-        expect(
-          decl!.removalBlocked,
-          isFalse,
-          reason: 'no final fields and no super forwarding',
-        );
-      },
-    );
-
-    test(
-      'a sole constructor is removal-blocked exactly when the implicit `super()` would not compile',
-      () async {
-        final result = await runGuards();
-        expect(
-          [
-            for (final name in [
-              'ChildOfConstructorlessBase.new',
-              'ChildOfNamedConstructorBase.new',
-              'ChildOfRequiredNamedBase.new',
-              'ChildOfOptionalNamedBase.new',
-            ])
-              (name, findByQualified(result, name)?.removalBlocked),
-          ],
-          [
-            ('ChildOfConstructorlessBase.new', false),
-            ('ChildOfNamedConstructorBase.new', true),
-            ('ChildOfRequiredNamedBase.new', true),
-            ('ChildOfOptionalNamedBase.new', false),
-          ],
-        );
-      },
-    );
-  });
+      check([
+        for (final d in result.unused) (d.qualifiedName, d.removalBlocked),
+      ]).deepEquals([
+        ('EmptyableStatus.pending', true),
+        ('EmptyableStatus.settled', true),
+      ]);
+    },
+  );
 }

@@ -3,9 +3,11 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
-import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/temp_package.dart';
 
 /// Leaving out the exported API depends on the package layout, so this builds
 /// a package:
@@ -21,35 +23,18 @@ import 'package:test/test.dart';
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
-
   setUpAll(() {
-    root = .systemTemp.createTempSync('ciach_exported_');
-    write('pubspec.yaml', '''
-name: exported_pkg
-environment:
-  sdk: ^3.10.0
-''');
-    write('.dart_tool/package_config.json', '''
-{
-  "configVersion": 2,
-  "packages": [
-    { "name": "exported_pkg", "rootUri": "../", "packageUri": "lib/", "languageVersion": "3.10" }
-  ]
-}
-''');
-    write('lib/exported_pkg.dart', '''
+    root = writeTempPackage('exported_pkg', const {
+      'lib/exported_pkg.dart': '''
 export 'src/api.dart';
 
 void publicTopLevel() {}
-''');
-    write('bin/main.dart', '''
+''',
+      'bin/main.dart': '''
 void main() {}
 
-void cliHelper() {}''');
-    write('lib/src/api.dart', '''
+void cliHelper() {}''',
+      'lib/src/api.dart': '''
 import 'types.dart';
 
 // Each hands out the type it names: as a return type, a callback parameter,
@@ -104,10 +89,10 @@ void work() {
   final Named n = .named();
   WithPrivateMember()._member();
 }
-''');
-    // Every `…Dead` member is dead. Leaving out the exported API, only those of
-    // types api.dart doesn't hand out are reported.
-    write('lib/src/types.dart', '''
+''',
+      // Every `…Dead` member is dead. Leaving out the exported API, only those of
+      // types api.dart doesn't hand out are reported.
+      'lib/src/types.dart': '''
 class Client {
   Config get config => Config();
   void clientDead() {}
@@ -235,18 +220,17 @@ extension InternalExtension on int {
   void used() {}
   void extensionDead() {}
 }
-''');
-    write('test/helper_test.dart', '''
+''',
+      'test/helper_test.dart': '''
 class Helper {
   void used() {}
   void helperDead() {}
 }
 
 void main() => Helper().used();
-''');
+''',
+    });
   });
-
-  tearDownAll(() => root.deleteSync(recursive: true));
 
   Future<Set<String>> dead({required bool leaveOutApi}) async {
     final result = await Ciach(
@@ -285,7 +269,7 @@ void main() => Helper().used();
   };
 
   test('everything under test is dead', () async {
-    expect(await dead(leaveOutApi: false), {
+    check(await dead(leaveOutApi: false)).deepEquals({
       ...internal,
       'publicTopLevel',
       'createClient',
@@ -329,6 +313,6 @@ void main() => Helper().used();
   });
 
   test('what another package can reach is kept', () async {
-    expect(await dead(leaveOutApi: true), internal);
+    check(await dead(leaveOutApi: true)).deepEquals(internal);
   });
 }

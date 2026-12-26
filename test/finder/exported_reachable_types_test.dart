@@ -9,11 +9,13 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
-import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
 /// Checks which members of a type that no exported library exports
@@ -40,44 +42,36 @@ void main() {
   test(
     'keeps the members of a type from a package that is not exported when an exported package returns it',
     () async {
-      final root = Directory.systemTemp.createTempSync('ciach_reachable_');
-      addTearDown(() => root.deleteSync(recursive: true));
-      for (final MapEntry(key: path, value: contents) in {
-        'pubspec.yaml': 'name: _',
-        'a/pubspec.yaml': '''
+      final root = createTempDir()
+        ..write('pubspec.yaml', 'name: _')
+        ..write('a/pubspec.yaml', '''
 name: a
 environment: {sdk: ^3.10.0}
-''',
-        'a/.dart_tool/package_config.json': packageConfig({'a': '.'}),
-        'a/lib/src/foo.dart': '''
+''')
+        ..write('a/.dart_tool/package_config.json', packageConfig({'a': '.'}))
+        ..write('a/lib/src/foo.dart', '''
 class Foo {
   void bar() {}
 }
-''',
-        'b/pubspec.yaml': '''
+''')
+        ..write('b/pubspec.yaml', '''
 name: b
 environment: {sdk: ^3.10.0}
 dependencies: {a: {path: ../a}}
-''',
-        'b/.dart_tool/package_config.json': packageConfig({
-          'a': '../a',
-          'b': '.',
-        }),
-        'b/lib/b.dart': '''
+''')
+        ..write(
+          'b/.dart_tool/package_config.json',
+          packageConfig({'a': '../a', 'b': '.'}),
+        )
+        ..write('b/lib/b.dart', '''
 import 'package:a/src/foo.dart';
 
 Foo get foo => Foo();
-''',
-      }.entries) {
-        File(p.join(root.path, path))
-          ..createSync(recursive: true)
-          ..writeAsStringSync(contents);
-      }
+''');
 
-      expect(
+      check(
         await findUnused(root, exportedPackages: const ['b']),
-        isNot(contains('Foo.bar')),
-      );
+      ).doesNotContain('Foo.bar');
     },
   );
 
@@ -99,7 +93,7 @@ _Made makeMade() => _Made();
 ''',
       });
 
-      expect(await findUnused(root), isNot(contains('_Made.bar')));
+      check(await findUnused(root)).doesNotContain('_Made.bar');
     },
   );
 
@@ -121,7 +115,7 @@ Made makeMade() => Made();
 ''',
       });
 
-      expect(await findUnused(root), isNot(contains('Made.bar')));
+      check(await findUnused(root)).doesNotContain('Made.bar');
     },
   );
 
@@ -155,7 +149,7 @@ class Inner {
 ''',
       });
 
-      expect(await findUnused(root), isNot(contains('Inner.run')));
+      check(await findUnused(root)).doesNotContain('Inner.run');
     },
   );
 }

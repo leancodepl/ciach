@@ -7,11 +7,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/workspace/server_cache.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/package_config.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
@@ -21,16 +23,12 @@ void main() {
   String uri(String relative) =>
       Uri.directory(tmp.path).resolve(relative).toString();
 
-  void write(String relative, String contents) => File(path(relative))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) => tmp.write(path, contents);
 
   Map<String, String> editsIn(String scanned) =>
       editsWithPath(rootPath: path(scanned), analysisRoot: path(scanned));
 
-  setUp(() => tmp = .systemTemp.createTempSync('ciach_server_cache_'));
-
-  tearDown(() => tmp.deleteSync(recursive: true));
+  setUp(() => tmp = createTempDir());
 
   // ciach can't tell where the pub cache is, so it edits the package config.
   String unclearConfig(String package, String root) => jsonEncode({
@@ -100,21 +98,20 @@ void main() {
       write('ws/other/.dart_tool/package_config.json', nested);
       write('ws/other/lib/a.dart', '');
 
-      expect(
+      check(
         editsIn(
           'ws/app',
         ).map((path, content) => .new(path, jsonDecode(content))),
-        {
-          path(inWorkspace): {
-            ...jsonDecode(workspace) as Map<String, Object?>,
-            'ciachPath': path(inWorkspace),
-          },
-          path(inNested): {
-            ...jsonDecode(nested) as Map<String, Object?>,
-            'ciachPath': path(inNested),
-          },
+      ).deepEquals({
+        path(inWorkspace): {
+          ...jsonDecode(workspace) as Map<String, Object?>,
+          'ciachPath': path(inWorkspace),
         },
-      );
+        path(inNested): {
+          ...jsonDecode(nested) as Map<String, Object?>,
+          'ciachPath': path(inNested),
+        },
+      });
     },
   );
 
@@ -141,13 +138,12 @@ void main() {
       // A link to a parent directory must not repeat the search.
       Link(path('ws/build/loop')).createSync(path('ws'));
 
-      expect(
+      check(
         editsWithPath(
           rootPath: path('ws/build/scanned'),
           analysisRoot: path('ws'),
         ).keys,
-        unorderedEquals(configs.map(path)),
-      );
+      ).unorderedEquals(configs.map(path));
     },
     testOn: '!windows',
   );
@@ -164,7 +160,7 @@ void main() {
       }
       write(inWorkspace, unclearConfig('ws', '.'));
 
-      expect(editsIn('ws').keys, [path(inWorkspace)]);
+      check(editsIn('ws').keys).deepEquals([path(inWorkspace)]);
     },
     testOn: '!windows',
     timeout: const .new(.new(seconds: 30)),
@@ -176,14 +172,14 @@ void main() {
       packageConfig({'ws': '.'}).replaceAll('../', 'http://[x'),
     );
 
-    expect(editsIn('ws').keys, [path(inWorkspace)]);
+    check(editsIn('ws').keys).deepEquals([path(inWorkspace)]);
   });
 
   test('leaves out a package config above the one that applies', () {
     write(inWorkspace, unclearConfig('ws', '.'));
     write(inNested, unclearConfig('nested', '.'));
 
-    expect(editsIn('ws/app/nested').keys, [path(inNested)]);
+    check(editsIn('ws/app/nested').keys).deepEquals([path(inNested)]);
   });
 
   test('leaves out a package config that is not a JSON map', () {
@@ -191,7 +187,7 @@ void main() {
     write(inNested, '[]');
     write('ws/app/nested/lib/a.dart', '');
 
-    expect(editsIn('ws'), isEmpty);
+    check(editsIn('ws')).isEmpty;
   });
 
   group('a package outside the directory of the package config', () {
@@ -204,40 +200,37 @@ void main() {
     };
 
     test('is not edited when it does not depend on a package inside', () {
-      expect(editsWith(), isEmpty);
-      expect(editsWith(depRoot: 'dep'), isEmpty);
-      expect(editsWith(depRoot: 'cache/git/dep'), isEmpty);
-      expect(editsWith(depRoot: 'ws/packages/dep', mid: importsApp), isEmpty);
+      check(editsWith()).isEmpty;
+      check(editsWith(depRoot: 'dep')).isEmpty;
+      check(editsWith(depRoot: 'cache/git/dep')).isEmpty;
+      check(editsWith(depRoot: 'ws/packages/dep', mid: importsApp)).isEmpty;
     });
 
     test('is edited when it depends on a package inside, also indirectly', () {
-      expect(
+      check(
         editsWith(midDependencies: const ['app']),
-        editsOfFiles(hosted, ''),
-      );
+      ).deepEquals(editsOfFiles(hosted, ''));
       const inFlutter = 'flutter/packages/dep';
-      expect(
+      check(
         editsWith(
           depRoot: inFlutter,
           flutterRoot: 'flutter',
           midDependencies: const ['app'],
         ),
-        editsOfFiles(inFlutter, ''),
-      );
+      ).deepEquals(editsOfFiles(inFlutter, ''));
     });
 
     test(
       'is edited when it imports a package inside that it may not declare',
       () {
         for (final depRoot in const ['dep', 'cache/git/dep']) {
-          expect(
+          check(
             editsWith(depRoot: depRoot, mid: importsApp),
-            editsOfFiles(depRoot, importsApp),
-          );
+          ).deepEquals(editsOfFiles(depRoot, importsApp));
         }
         final edits = editsOfFiles(hosted, importsApp);
-        expect(editsWith(mid: importsApp, inGraph: false), edits);
-        expect(editsWith(mid: importsApp, pubCache: null), edits);
+        check(editsWith(mid: importsApp, inGraph: false)).deepEquals(edits);
+        check(editsWith(mid: importsApp, pubCache: null)).deepEquals(edits);
       },
     );
 
@@ -264,9 +257,11 @@ void main() {
           return editsIn('ws').keys;
         }
 
-        expect(editsWithUser(uri('user')), [path('user/lib/user.dart')]);
+        check(
+          editsWithUser(uri('user')),
+        ).deepEquals([path('user/lib/user.dart')]);
         // `user` is in every directory that has both `ws` and `sibling`.
-        expect(editsWithUser('../../user'), isEmpty);
+        check(editsWithUser('../../user')).isEmpty;
       },
     );
 
@@ -279,23 +274,25 @@ void main() {
         );
       }
       final edits = editsIn('ws');
-      expect(edits.keys, [path('helper/lib/helper.dart')]);
-      expect(
-        edits.values.single,
-        allOf([
-          startsWith('$importsApp\n// ciach '),
-          for (final dir in const ['a', 'b'])
-            contains(jsonEncode(path('ws/$dir'))),
-        ]),
-      );
+      check(edits)
+        ..has(
+          'keys',
+          (m) => m.keys,
+        ).deepEquals([path('helper/lib/helper.dart')])
+        ..has('values.single', (m) => m.values.single).which(
+          .it()
+            ..startsWith('$importsApp\n// ciach ')
+            ..contains(jsonEncode(path('ws/a')))
+            ..contains(jsonEncode(path('ws/b'))),
+        );
     });
   });
 
   group('the package config is edited', () {
     test('when a file inside may import a file outside', () {
       final directives = {
-        "// '/../../..'\nimport '../lib/a.dart';": isEmpty,
-        "import 'dart:io';\nimport 'package:dep/dep.dart';": isEmpty,
+        "// '/../../..'\nimport '../lib/a.dart';": <String>[],
+        "import 'dart:io';\nimport 'package:dep/dep.dart';": <String>[],
         for (final outside in [
           "import '../../shared/a.dart';",
           "import '../' '../shared/a.dart';",
@@ -310,13 +307,13 @@ void main() {
         ])
           outside: [path(inWorkspace)],
       };
-      expect({
+      check({
         for (final directive in directives.keys)
           directive: () {
             write('ws/tool/a.dart', directive);
             return editsWith().keys;
           }(),
-      }, directives);
+      }).deepEquals(directives);
     });
 
     test(
@@ -326,8 +323,10 @@ void main() {
           'ws/build/member/.github/a.dart',
           "import '../../../../shared/a.dart';",
         );
-        expect(editsWith(), isEmpty);
-        expect(editsWith(scanned: 'ws/build/member').keys, [path(inWorkspace)]);
+        check(editsWith()).isEmpty;
+        check(
+          editsWith(scanned: 'ws/build/member').keys,
+        ).deepEquals([path(inWorkspace)]);
       },
     );
 
@@ -335,15 +334,15 @@ void main() {
       'when a package outside may import a file by an absolute path or one that is not a Dart file',
       () {
         final directives = {
-          "import '/src/a.dart';": isEmpty,
-          "import '../../../a.dart';": isEmpty,
+          "import '/src/a.dart';": <String>[],
+          "import '../../../a.dart';": <String>[],
           "import 'file:///a.dart';": [path(inWorkspace)],
           "part 'a.txt';": [path(inWorkspace)],
         };
-        expect({
+        check({
           for (final directive in directives.keys)
             directive: editsWith(depRoot: 'dep', mid: directive).keys,
-        }, directives);
+        }).deepEquals(directives);
       },
     );
 
@@ -352,14 +351,15 @@ void main() {
       write('ws/app/lib/app.dart', '');
       write('ws/helper/lib/helper.dart', importsApp);
       write(config, packageConfig({'app': '.', 'helper': '../helper'}));
-      expect(
+      check(
         editsWithPath(rootPath: path('ws/app'), analysisRoot: path('ws')).keys,
-        [path(config)],
-      );
+      ).deepEquals([path(config)]);
     });
 
     test('when it does not name the pub cache by a path', () {
-      expect(editsWith(pubCache: 'https://pub.dev').keys, [path(inWorkspace)]);
+      check(
+        editsWith(pubCache: 'https://pub.dev').keys,
+      ).deepEquals([path(inWorkspace)]);
     });
   });
 }

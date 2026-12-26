@@ -9,15 +9,16 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
-import '../support/copy_tree.dart';
+import '../support/checks.dart';
 import '../support/dart_analyze.dart';
+import '../support/example_package.dart';
 
 void main() {
-  final fixturePath = p.join(Directory.current.path, 'example');
   const fixture = [
     'lib/scenarios/type_aliases.dart',
     'lib/scenarios/type_aliases_uses.dart',
@@ -33,28 +34,27 @@ void main() {
   test(
     'reports each unused type alias as a `typedef`, and a mixin application class as a `class`',
     () async {
-      final result = await run(fixturePath);
+      final result = await run(examplePath);
 
-      expect(
-        [for (final d in result.unused) (d.qualifiedName, d.kind.label)],
-        [
-          ('OnlyAliased', 'class'),
-          ('DeadAlias', 'typedef'),
-          ('DeadCallback', 'typedef'),
-          ('DeadCompare', 'typedef'),
-          ('DeadPair', 'typedef'),
-          ('_DeadPrivate', 'typedef'),
-          ('Trait', 'mixin'),
-          ('DeadMixed', 'class'),
-        ],
-      );
+      check([
+        for (final d in result.unused) (d.qualifiedName, d.kind.label),
+      ]).deepEquals([
+        ('OnlyAliased', 'class'),
+        ('DeadAlias', 'typedef'),
+        ('DeadCallback', 'typedef'),
+        ('DeadCompare', 'typedef'),
+        ('DeadPair', 'typedef'),
+        ('_DeadPrivate', 'typedef'),
+        ('Trait', 'mixin'),
+        ('DeadMixed', 'class'),
+      ]);
     },
   );
 
   test('`--kinds=typedef` reports only the type aliases', () async {
-    final result = await run(fixturePath, kinds: {.object});
+    final result = await run(examplePath, kinds: {.object});
 
-    expect(result.unused.map((d) => d.qualifiedName), [
+    check(result.unused).qualifiedNames.deepEquals([
       'DeadAlias',
       'DeadCallback',
       'DeadCompare',
@@ -66,19 +66,15 @@ void main() {
   test(
     '`--remove` deletes the unused type aliases and leaves code that compiles',
     () async {
-      final copy = Directory.systemTemp.createTempSync('ciach_type_aliases_');
-      addTearDown(() => copy.deleteSync(recursive: true));
-      copyTree(.new(fixturePath), copy);
+      final copy = copyExample();
 
       removeDeclarations((await run(copy.path)).unused, copy.path);
 
-      expect(
+      check(
         File(p.join(copy.path, fixture.first)).readAsStringSync(),
-        isNot(contains('Dead')),
-      );
-      final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
-      expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
-      expect((await run(copy.path)).unused, isEmpty);
+      ).doesNotContain('Dead');
+      await checkAnalyzes(p.join(copy.path, 'lib', 'scenarios'));
+      check((await run(copy.path)).unused).isEmpty;
     },
   );
 }

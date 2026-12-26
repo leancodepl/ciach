@@ -10,22 +10,21 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/dart_executable.dart';
+import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
 void main() {
-  late Directory tmp;
-
-  setUp(() => tmp = Directory.systemTemp.createTempSync('ciach_slow_start_'));
-  tearDown(() => tmp.deleteSync(recursive: true));
-
   /// Returns the path of a `dart` executable that runs the real analysis
   /// server, but passes the change of the workspace folders on a second late.
   String slowDart() {
-    final proxy = File(p.join(tmp.path, 'proxy.dart'))
+    final directory = createTempDir();
+    final proxy = File(p.join(directory.path, 'proxy.dart'))
       ..writeAsStringSync('''
 import 'dart:convert';
 import 'dart:io';
@@ -51,12 +50,7 @@ Future<void> main(List<String> args) async {
   }
 }
 ''');
-    final script = File(p.join(tmp.path, 'dart'))
-      ..writeAsStringSync(
-        '#!/bin/sh\nexec "${Platform.resolvedExecutable}" "${proxy.path}" "\$@"\n',
-      );
-    Process.runSync('chmod', ['+x', script.path]);
-    return script.path;
+    return writeDartProxy(directory, proxy.path);
   }
 
   test(
@@ -83,7 +77,7 @@ void main() => used();
         .new(rootPath: package.path, dartExecutable: slowDart()),
       ).run();
 
-      expect(result.unused.map((d) => d.name), ['unused']);
+      check(result.unused.map((d) => d.name)).deepEquals(['unused']);
     },
   );
 }

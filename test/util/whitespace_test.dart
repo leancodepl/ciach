@@ -1,17 +1,18 @@
+import 'package:checks/checks.dart';
 import 'package:ciach/src/util/whitespace.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   group('previousNonWhitespace and nextNonWhitespace', () {
     test('find the first character of the content', () {
-      expect(previousNonWhitespace('a \t\n', 4), 0);
-      expect(previousNonWhitespace('ab', 2), 1);
-      expect(nextNonWhitespace(' \r a', 0), 3);
+      check(previousNonWhitespace('a \t\n', 4)).equals(0);
+      check(previousNonWhitespace('ab', 2)).equals(1);
+      check(nextNonWhitespace(' \r a', 0)).equals(3);
     });
 
     test('are `null` when only whitespace is left', () {
-      expect(previousNonWhitespace(' a', 1), isNull);
-      expect(nextNonWhitespace('a  ', 1), isNull);
+      check(previousNonWhitespace(' a', 1)).isNull;
+      check(nextNonWhitespace('a  ', 1)).isNull;
     });
   });
 }

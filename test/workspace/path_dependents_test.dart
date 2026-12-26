@@ -1,22 +1,22 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/path_dependents.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/temp_dir.dart';
 
 void main() {
   late String repository;
   late String core;
 
-  void write(String path, String contents) => File(p.join(repository, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
+  void write(String path, String contents) =>
+      Directory(repository).write(path, contents);
 
   setUp(() {
-    repository = p.normalize(
-      Directory.systemTemp.createTempSync('ciach_path_dependents_').path,
-    );
+    repository = p.normalize(createTempDir().path);
     core = p.join(repository, 'pkgs', 'core');
     Directory(p.join(repository, '.git')).createSync();
     write('pkgs/core/pubspec.yaml', 'name: core');
@@ -32,12 +32,10 @@ dependencies:
 ''');
   });
 
-  tearDown(() => Directory(repository).deleteSync(recursive: true));
-
   test('names the packages outside the analysis root', () {
-    expect(pathDependentsOutside(core, core), [
-      p.join(repository, 'pkgs', 'app'),
-    ]);
+    check(
+      pathDependentsOutside(core, core),
+    ).deepEquals([p.join(repository, 'pkgs', 'app')]);
   });
 
   test('names a dependent above the scanned package', () {
@@ -47,18 +45,20 @@ dependencies:
   core: {path: pkgs/core}
 ''');
     final dependents = pathDependentsOutside(core, core);
-    expect(dependents, [repository, p.join(repository, 'pkgs', 'app')]);
+    check(
+      dependents,
+    ).deepEquals([repository, p.join(repository, 'pkgs', 'app')]);
     // The analysis root to suggest is the repository, not its parent.
-    expect(commonAncestor([core, ...dependents]), repository);
+    check(commonAncestor([core, ...dependents])).equals(repository);
   });
 
   test('is empty for a package at the repository root', () {
     write('pubspec.yaml', 'name: root_app');
-    expect(pathDependentsOutside(repository, repository), isEmpty);
+    check(pathDependentsOutside(repository, repository)).isEmpty;
   });
 
   test('is empty when the analysis root covers them', () {
-    expect(pathDependentsOutside(core, p.join(repository, 'pkgs')), isEmpty);
+    check(pathDependentsOutside(core, p.join(repository, 'pkgs'))).isEmpty;
   });
 
   test(
@@ -77,14 +77,14 @@ dependencies:
 ''');
       final workspace = p.join(repository, 'ws');
 
-      expect(pathDependentsOutside(p.join(workspace, 'core'), workspace), [
-        p.join(repository, 'outside'),
-      ]);
+      check(
+        pathDependentsOutside(p.join(workspace, 'core'), workspace),
+      ).deepEquals([p.join(repository, 'outside')]);
     },
   );
 
   test('is empty outside a git repository', () {
     Directory(p.join(repository, '.git')).deleteSync();
-    expect(pathDependentsOutside(core, core), isEmpty);
+    check(pathDependentsOutside(core, core)).isEmpty;
   });
 }

@@ -6,7 +6,8 @@
 
 import 'dart:io';
 
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
 /// A `uses:` line whose ref is a major or minor version only, such as
 /// `actions/checkout@v7` or `@v7.0`, rather than a full release tag.
@@ -21,6 +22,6 @@ void main() {
             if (_shortTag.hasMatch(line)) '${file.path}:${i + 1}: $line',
     ];
 
-    expect(short, isEmpty);
+    check(short).isEmpty;
   });
 }

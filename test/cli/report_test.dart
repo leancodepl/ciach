@@ -9,9 +9,11 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/cli/report.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/ciach_kernel.dart';
 import '../support/temp_package.dart';
 
@@ -32,9 +34,9 @@ void main() {
         'checkstyle': stderrOnly,
       };
 
-      expect({
+      check({
         for (final format in expected.keys) format: _written(format),
-      }, expected);
+      }).deepEquals(expected);
     },
   );
 
@@ -52,12 +54,15 @@ void main() {
         ...const ['--no-ci', '-f', 'json', '--remove', '--force'],
       ]);
 
-      expect(result.exitCode, 0, reason: '${result.stderr}');
-      expect(
-        jsonDecode(result.stdout as String),
-        containsPair('unused', hasLength(1)),
-      );
-      expect(result.stderr, contains('Removed 1 unused declaration'));
+      check(result, because: '${result.stderr}')
+        ..exitCode.equals(0)
+        ..stdout
+            .has('JSON', jsonDecode)
+            .isA<Map<String, Object?>>()['unused']
+            .isA<List<Object?>>()
+            .length
+            .equals(1)
+        ..stderr.contains('Removed 1 unused declaration');
     },
   );
 }

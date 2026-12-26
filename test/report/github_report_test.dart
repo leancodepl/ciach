@@ -4,8 +4,9 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/report/github_report.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/findings.dart';
 
@@ -25,47 +26,46 @@ void main() {
           ),
         ]),
       );
-      final lines = out.trimRight().split('\n');
-      expect(lines, hasLength(2));
-      expect(
-        lines[0],
-        "::warning file=lib/a.dart,line=3,col=5,title=Unused declaration::Unused function 'foo'",
-      );
-      expect(lines[1], contains("Unused private field 'A._bar'"));
+      check(out).equals('''
+::warning file=lib/a.dart,line=3,col=5,title=Unused declaration::Unused function 'foo'
+::warning file=lib/a.dart,line=8,col=2,title=Unused declaration::Unused private field 'A._bar'
+''');
     });
 
     test('prepends pathPrefix for sub-directory scans', () {
       final out = githubReport(resultWith([decl()]), pathPrefix: 'app');
-      expect(out, contains('file=app/lib/a.dart,'));
+      check(out).contains('file=app/lib/a.dart,');
     });
 
     test('prepends nothing for an empty pathPrefix', () {
       final out = githubReport(resultWith([decl()]), pathPrefix: '');
-      expect(out, contains('file=lib/a.dart,'));
+      check(out).contains('file=lib/a.dart,');
     });
 
     test('escapes commas in properties and percent signs in the message', () {
       final out = githubReport(
         resultWith([decl(name: '50%', filePath: 'lib/a,b.dart')]),
       );
-      expect(out, contains('file=lib/a%2Cb.dart,'));
-      expect(out, contains("Unused function '50%25'"));
+      check(out)
+        ..contains('file=lib/a%2Cb.dart,')
+        ..contains("Unused function '50%25'");
     });
 
     test('produces no output when nothing is unused', () {
-      expect(githubReport(resultWith(const [])), isEmpty);
+      check(githubReport(resultWith(const []))).isEmpty;
     });
 
     test('emits a lower-severity ::notice for doc-only findings', () {
       final out = githubReport(
         resultWith(const [], docOnly: [decl(name: 'docOnlyThing')]),
       );
-      expect(out, startsWith('::notice '));
-      expect(out, contains("docOnlyThing' has no code references"));
+      check(out).equals('''
+::notice file=lib/a.dart,line=3,col=5,title=Referenced only from a doc comment::function 'docOnlyThing' has no code references, only a dartdoc link
+''');
     });
 
     test('emits a lower-severity ::notice for test-only findings', () {
-      expect(
+      check(
         githubReport(
           resultWith(
             const [],
@@ -85,11 +85,10 @@ void main() {
             ],
           ),
         ),
-        '''
+      ).equals('''
 ::notice file=lib/a.dart,line=3,col=5,title=Used only in tests::function 'testOnlyThing' is used only in tests
 ::notice file=lib/a.dart,line=9,col=5,title=Used only in tests::function 'helper' is used only in tests — only referenced from test-only testOnlyThing (lib/a.dart:3)
-''',
-      );
+''');
     });
 
     test(
@@ -103,7 +102,7 @@ void main() {
           ),
           pathPrefix: 'app',
         );
-        expect(out, '''
+        check(out).equals('''
 ::warning file=app/lib/blank.dart,line=1,col=1,title=Empty file::Has nothing but comments and library, import or part-of directives
 ::warning file=app/lib/web.dart,line=1,col=1,title=Empty file::Has nothing but comments and library, import or part-of directives — a conditional-import variant: remove its `if` clause and the file by hand
 ''');
@@ -114,13 +113,34 @@ void main() {
       final out = githubReport(
         resultWith(const [], recoveredReferences: [warning()]),
       );
-      final lines = out.trimRight().split('\n');
-      expect(lines, hasLength(1));
-      expect(
-        lines.single,
-        startsWith('::warning file=lib/a.dart,line=4,col=7,'),
+      check(out).equals('''
+::warning file=lib/a.dart,line=4,col=7,title=Recovered reference (possible analyzer bug)::'A.baz' used at lib/b.dart:9:2, but the Dart analyzer did not report this reference (find-references returned none); recovered via definition — likely a Dart SDK find-references bug
+''');
+    });
+
+    test('joins the hint and the dead referrer with dashes', () {
+      final out = githubReport(
+        resultWith([
+          decl(hint: 'a hint', onlyReferencedFrom: [root]),
+        ]),
       );
-      expect(lines.single, contains("::'A.baz' used at lib/b.dart:9:2"));
+      check(out).contains(
+        "::Unused function 'foo' — a hint — only referenced from dead _root (lib/a.dart:1)",
+      );
+    });
+
+    test('annotates each problem with the position that is known', () {
+      final out = githubReport(
+        resultWith(
+          const [],
+          problems: [problem(), problem(line: null, column: null, name: null)],
+        ),
+        pathPrefix: 'pkg',
+      );
+      check(out).equals('''
+::warning file=pkg/lib/a.dart,line=3,col=5,title=Could not analyze::'A.foo': Could not find the references; kept. Cause: Null check operator used on a null value
+::warning file=pkg/lib/a.dart,title=Could not analyze::Could not find the references; kept. Cause: Null check operator used on a null value
+''');
     });
   });
 }

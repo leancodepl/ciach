@@ -1,347 +1,326 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
+import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tempDir;
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_discovery_test_');
-  });
+  setUp(() => tempDir = createTempDir());
 
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
-
-  void write(String relativePath, String content) {
-    File(p.join(tempDir.path, p.joinAll(p.posix.split(relativePath))))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(content);
+  /// Returns the files that a scan of [root] finds, by their POSIX paths
+  /// relative to [tempDir].
+  DiscoveredDartFiles discover({
+    String root = '.',
+    List<String> include = const [],
+    List<String> exclude = const [],
+    List<String> additionalGenerated = const [],
+    bool includeGenerated = false,
+    String? globRoot,
+  }) {
+    final result = discoverDartFilesSplit(
+      .new(
+        rootPath: p.join(tempDir.path, root),
+        globRootPath: globRoot?.let((root) => p.join(tempDir.path, root)),
+        includeGlobs: include,
+        excludeGlobs: exclude,
+        additionalGeneratedGlobs: additionalGenerated,
+        includeGenerated: includeGenerated,
+      ),
+    );
+    List<String> relative(List<String> paths) => [
+      for (final path in paths) relativePosix(path, tempDir.path),
+    ];
+    return (
+      candidates: relative(result.candidates),
+      warmOnly: relative(result.warmOnly),
+      ignored: relative(result.ignored),
+      inDotDirs: relative(result.inDotDirs),
+    );
   }
 
-  /// Relative POSIX paths of [absolutePaths], for order-independent asserts.
-  Set<String> rel(List<String> absolutePaths) => {
-    for (final path in absolutePaths)
-      p.split(p.relative(path, from: tempDir.path)).join('/'),
-  };
-
-  test(
-    'excludes generated files from candidates but keeps them for warming',
-    () {
-      write('lib/model.dart', 'class Model {}');
-      write('lib/model.g.dart', '// generated\nclass ModelGen {}');
-      write(
+  test('opens a generated file but does not scan it', () {
+    tempDir
+      ..write('lib/model.dart', 'class Model {}')
+      ..write('lib/model.g.dart', '// generated\nclass ModelGen {}')
+      ..write(
         'lib/mapper.dart',
         '// GENERATED CODE - DO NOT MODIFY BY HAND\nclass Mapper {}',
       );
 
-      final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
-
-      // The `.g.dart` and banner-marked files are excluded from candidates…
-      expect(rel(result.candidates), {'lib/model.dart'});
-      // …but still returned for warming.
-      expect(rel(result.warmOnly), {'lib/model.g.dart', 'lib/mapper.dart'});
-    },
-  );
+    check(discover())
+      ..candidates.deepEquals(['lib/model.dart'])
+      ..warmOnly.deepEquals(['lib/mapper.dart', 'lib/model.g.dart']);
+  });
 
   test('lists each set of files in path order', () {
     for (final name in ['c', 'a', 'b']) {
-      write('lib/$name.dart', 'class C {}');
-      write('lib/$name.g.dart', 'class G {}');
-      write('lib/${name}_ignored.dart', '// ciach:ignore-file\n');
+      tempDir
+        ..write('lib/$name.dart', 'class C {}')
+        ..write('lib/$name.g.dart', 'class G {}')
+        ..write('lib/${name}_ignored.dart', '// ciach:ignore-file\n');
     }
 
-    final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
+    final result = discover();
 
     for (final files in [result.candidates, result.warmOnly, result.ignored]) {
-      expect(files, files.sorted());
+      check(files).deepEquals(files.sorted());
     }
   });
 
   test('does not follow a link to a directory', () {
-    write('outside/lib/linked.dart', 'class Linked {}');
-    write('lib/model.dart', 'class Model {}');
+    tempDir
+      ..write('outside/lib/linked.dart', 'class Linked {}')
+      ..write('lib/model.dart', 'class Model {}');
     Link(
       p.join(tempDir.path, 'lib', 'shared'),
     ).createSync(p.join(tempDir.path, 'outside', 'lib'));
 
-    final result = discoverDartFilesSplit(
-      .new(rootPath: tempDir.path, includeGlobs: const ['lib/**']),
-    );
-
-    expect(rel(result.candidates), {'lib/model.dart'});
+    check(
+      discover(include: ['lib/**']),
+    ).candidates.deepEquals(['lib/model.dart']);
   });
 
   test('a file marked ciach:ignore-file is opened but not scanned', () {
-    write('lib/model.dart', 'class Model {}');
-    write('lib/catalog.dart', '''
-// ciach:ignore-file
-class Catalog {}
-''');
-    write('lib/excluded.dart', '''
-// ciach:ignore-file
-class Excluded {}
-''');
+    tempDir
+      ..write('lib/model.dart', 'class Model {}')
+      ..write('lib/catalog.dart', '// ciach:ignore-file\nclass Catalog {}\n')
+      ..write('lib/excluded.dart', '// ciach:ignore-file\nclass Excluded {}\n');
 
-    final result = discoverDartFilesSplit(
-      .new(rootPath: tempDir.path, excludeGlobs: const ['lib/excluded.dart']),
-    );
-
-    expect(rel(result.candidates), {'lib/model.dart'});
-    expect(rel(result.warmOnly), {'lib/catalog.dart'});
-    expect(rel(result.ignored), {'lib/catalog.dart'});
+    check(discover(exclude: ['lib/excluded.dart']))
+      ..candidates.deepEquals(['lib/model.dart'])
+      ..warmOnly.deepEquals(['lib/catalog.dart'])
+      ..ignored.deepEquals(['lib/catalog.dart']);
   });
 
-  test(
-    'warm set ignores include/exclude globs (references can live anywhere)',
-    () {
-      write('lib/model.dart', 'class Model {}');
-      write('lib/other.dart', 'class Other {}');
-      write('lib/model.g.dart', '// generated\nclass ModelGen {}');
+  test('opens a generated file that no include glob matches', () {
+    tempDir
+      ..write('lib/model.dart', 'class Model {}')
+      ..write('lib/other.dart', 'class Other {}')
+      ..write('lib/model.g.dart', '// generated\nclass ModelGen {}');
 
-      final result = discoverDartFilesSplit(
-        .new(rootPath: tempDir.path, includeGlobs: const ['lib/model.dart']),
-      );
+    check(discover(include: ['lib/model.dart']))
+      ..candidates.deepEquals(['lib/model.dart'])
+      ..warmOnly.deepEquals(['lib/model.g.dart']);
+  });
 
-      expect(rel(result.candidates), {'lib/model.dart'});
-      // Warmed even though it doesn't match the include glob.
-      expect(rel(result.warmOnly), {'lib/model.g.dart'});
-    },
-  );
+  test('scans a generated file with `includeGenerated`', () {
+    tempDir
+      ..write('lib/model.dart', 'class Model {}')
+      ..write('lib/model.g.dart', '// generated\nclass ModelGen {}');
 
-  test(
-    'with includeGenerated, generated files are candidates and the warm set is empty',
-    () {
-      write('lib/model.dart', 'class Model {}');
-      write('lib/model.g.dart', '// generated\nclass ModelGen {}');
-
-      final result = discoverDartFilesSplit(
-        .new(rootPath: tempDir.path, includeGenerated: true),
-      );
-
-      expect(rel(result.candidates), {'lib/model.dart', 'lib/model.g.dart'});
-      expect(result.warmOnly, isEmpty);
-    },
-  );
+    check(discover(includeGenerated: true))
+      ..candidates.deepEquals(['lib/model.dart', 'lib/model.g.dart'])
+      ..warmOnly.isEmpty;
+  });
 
   test('a file that `flutterfire configure` wrote is generated', () {
-    write('lib/model.dart', 'class Model {}');
-    write('lib/firebase_options_prod.dart', '''
+    tempDir
+      ..write('lib/model.dart', 'class Model {}')
+      ..write('lib/firebase_options_prod.dart', '''
 // File generated by FlutterFire CLI.
 // ignore_for_file: type=lint
 class DefaultFirebaseOptions {}
 ''');
 
-    final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
-
-    expect(rel(result.candidates), {'lib/model.dart'});
-    expect(rel(result.warmOnly), {'lib/firebase_options_prod.dart'});
+    check(discover())
+      ..candidates.deepEquals(['lib/model.dart'])
+      ..warmOnly.deepEquals(['lib/firebase_options_prod.dart']);
   });
 
   test(
-    'a file matching additionalGeneratedGlobs is warmed, not scanned, and unlike an excluded one still opened',
+    'a file that `additionalGeneratedGlobs` matches is opened but not scanned, unlike an excluded one',
     () {
-      write('lib/model.dart', 'class Model {}');
-      write('lib/l10n/l10n.dart', 'abstract class AppLocalizations {}');
-      write('lib/l10n/l10n_pl.dart', 'class AppLocalizationsPl {}');
-      // Its name ends like a gen-l10n file's, but it is hand-written.
-      write('lib/src/status_l10n.dart', 'String status() => "";');
+      tempDir
+        ..write('lib/model.dart', 'class Model {}')
+        ..write('lib/l10n/l10n.dart', 'abstract class AppLocalizations {}')
+        ..write('lib/l10n/l10n_pl.dart', 'class AppLocalizationsPl {}')
+        // Its name ends like a gen-l10n file's, but it is hand-written.
+        ..write('lib/src/status_l10n.dart', 'String status() => "";');
+      const handWritten = ['lib/model.dart', 'lib/src/status_l10n.dart'];
+      const localizations = ['lib/l10n/l10n.dart', 'lib/l10n/l10n_pl.dart'];
 
-      final result = discoverDartFilesSplit(
-        .new(
-          rootPath: tempDir.path,
-          additionalGeneratedGlobs: const ['lib/l10n/**'],
-        ),
-      );
-      expect(rel(result.candidates), {
-        'lib/model.dart',
-        'lib/src/status_l10n.dart',
-      });
-      expect(rel(result.warmOnly), {
-        'lib/l10n/l10n.dart',
-        'lib/l10n/l10n_pl.dart',
-      });
-
-      final excluded = discoverDartFilesSplit(
-        .new(rootPath: tempDir.path, excludeGlobs: const ['lib/l10n/**']),
-      );
-      expect(rel(excluded.candidates), {
-        'lib/model.dart',
-        'lib/src/status_l10n.dart',
-      });
-      expect(excluded.warmOnly, isEmpty);
-
-      // --generated scans them like any other file.
-      final scanned = discoverDartFilesSplit(
-        .new(
-          rootPath: tempDir.path,
-          includeGenerated: true,
-          additionalGeneratedGlobs: const ['lib/l10n/**'],
-        ),
-      );
-      expect(scanned.candidates, hasLength(4));
-      expect(scanned.warmOnly, isEmpty);
+      check(discover(additionalGenerated: ['lib/l10n/**']))
+        ..candidates.deepEquals(handWritten)
+        ..warmOnly.deepEquals(localizations);
+      check(discover(exclude: ['lib/l10n/**']))
+        ..candidates.deepEquals(handWritten)
+        ..warmOnly.isEmpty;
+      check(
+          discover(
+            additionalGenerated: ['lib/l10n/**'],
+            includeGenerated: true,
+          ),
+        )
+        ..candidates.deepEquals([...localizations, ...handWritten])
+        ..warmOnly.isEmpty;
     },
   );
 
-  test('generated files inside skipped dirs are excluded from both sets', () {
-    write('lib/model.dart', 'class Model {}');
-    write('build/gen.g.dart', '// generated\nclass Gen {}');
-    write('.dart_tool/tool.g.dart', '// generated\nclass Tool {}');
+  test('files in skipped directories are neither scanned nor opened', () {
+    tempDir
+      ..write('lib/model.dart', 'class Model {}')
+      ..write('build/gen.g.dart', '// generated\nclass Gen {}')
+      ..write('.dart_tool/tool.g.dart', '// generated\nclass Tool {}')
+      ..write('.widget_preview/lib/main.dart', 'void main() {}');
 
-    final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
-
-    expect(rel(result.candidates), {'lib/model.dart'});
-    expect(result.warmOnly, isEmpty);
-  });
-
-  test('files in `.widget_preview` are neither scanned nor opened', () {
-    write('lib/button.dart', 'class Button {}');
-    write('.widget_preview/lib/main.dart', 'void main() {}');
-
-    final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
-
-    expect(rel(result.candidates), {'lib/button.dart'});
-    expect(result.warmOnly, isEmpty);
+    check(discover())
+      ..candidates.deepEquals(['lib/model.dart'])
+      ..warmOnly.isEmpty;
   });
 
   group('in a directory whose name starts with a dot', () {
     const worktree = '.claude/worktrees/fix';
 
-    setUp(() {
-      write('lib/a.dart', 'class A {}');
-      write('.github/scripts/check.dart', 'void main() {}');
-      write('$worktree/.git', 'gitdir: ../../../.git/worktrees/fix');
-      write('$worktree/lib/a.dart', 'class A {}');
-    });
+    setUp(
+      () => tempDir
+        ..write('lib/a.dart', 'class A {}')
+        ..write('.github/scripts/check.dart', 'void main() {}')
+        ..write('$worktree/.git', 'gitdir: ../../../.git/worktrees/fix')
+        ..write('$worktree/lib/a.dart', 'class A {}'),
+    );
 
     test('a file is opened but not scanned, and a worktree is skipped', () {
-      final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
-
-      expect(rel(result.candidates), {'lib/a.dart'});
-      expect(rel(result.warmOnly), {'.github/scripts/check.dart'});
-      expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
+      check(discover())
+        ..candidates.deepEquals(['lib/a.dart'])
+        ..warmOnly.deepEquals(['.github/scripts/check.dart'])
+        ..inDotDirs.deepEquals(['.github/scripts/check.dart']);
     });
 
     test('a generated file is opened when an include glob names it', () {
-      write('.github/scripts/check.g.dart', '');
+      tempDir.write('.github/scripts/check.g.dart', '');
 
-      final result = discoverDartFilesSplit(
-        .new(rootPath: tempDir.path, includeGlobs: ['.github/**']),
-      );
-
-      expect(rel(result.inDotDirs), {'.github/scripts/check.g.dart'});
+      check(
+        discover(include: ['.github/**']),
+      ).inDotDirs.deepEquals(['.github/scripts/check.g.dart']);
     });
 
     test('a submodule is opened', () {
-      write(
-        '.github/worktrees/sub/.git',
-        'gitdir: ../../../.git/modules/.github/worktrees/sub',
-      );
-      write('.github/worktrees/sub/tool.dart', 'void main() {}');
+      tempDir
+        ..write(
+          '.github/worktrees/sub/.git',
+          'gitdir: ../../../.git/modules/.github/worktrees/sub',
+        )
+        ..write('.github/worktrees/sub/tool.dart', 'void main() {}');
 
-      final result = discoverDartFilesSplit(.new(rootPath: tempDir.path));
-
-      expect(
-        rel(result.inDotDirs),
-        contains('.github/worktrees/sub/tool.dart'),
-      );
+      check(discover()).inDotDirs.contains('.github/worktrees/sub/tool.dart');
     });
 
-    for (final pattern in [
-      '.github/**',
-      '{lib,.github}/**',
-      '{lib/**,.github/**}',
-    ]) {
-      test('the include glob `$pattern` scans a file', () {
-        final result = discoverDartFilesSplit(
-          .new(rootPath: tempDir.path, includeGlobs: [pattern]),
-        );
-
-        expect(rel(result.candidates), contains('.github/scripts/check.dart'));
-        expect(result.inDotDirs, isEmpty);
-      });
-    }
-
-    for (final pattern in ['**', '**/*{.g,.dart}', '**/scripts/**']) {
-      test('the include glob `$pattern` does not scan a file', () {
-        final result = discoverDartFilesSplit(
-          .new(rootPath: tempDir.path, includeGlobs: [pattern]),
-        );
-
-        expect(rel(result.inDotDirs), {'.github/scripts/check.dart'});
-      });
-    }
+    test('a file is scanned when an include glob names the directory', () {
+      const script = '.github/scripts/check.dart';
+      // Whether the script is scanned, and the files that are only opened.
+      const scanned = [true, <String>[]];
+      const onlyOpened = [
+        false,
+        [script],
+      ];
+      const expected = {
+        '.github/**': scanned,
+        '{lib,.github}/**': scanned,
+        '{lib/**,.github/**}': scanned,
+        '**': onlyOpened,
+        '**/*{.g,.dart}': onlyOpened,
+        '**/scripts/**': onlyOpened,
+      };
+      check({
+        for (final glob in expected.keys)
+          glob: discover(include: [glob]).let(
+            (files) => [files.candidates.contains(script), files.inDotDirs],
+          ),
+      }).deepEquals(expected);
+    });
 
     test('an excluded file is not opened', () {
-      final result = discoverDartFilesSplit(
-        .new(rootPath: tempDir.path, excludeGlobs: ['.github/**']),
-      );
-
-      expect(result.warmOnly, isEmpty);
+      check(discover(exclude: ['.github/**'])).warmOnly.isEmpty;
     });
 
     test('a worktree is scanned when it is the root', () {
-      final result = discoverDartFilesSplit(
-        .new(rootPath: p.join(tempDir.path, worktree)),
-      );
-
-      expect(rel(result.candidates), {'$worktree/lib/a.dart'});
+      check(
+        discover(root: worktree),
+      ).candidates.deepEquals(['$worktree/lib/a.dart']);
     });
   });
 
-  group('isGeneratedBanner', () {
-    test('recognizes how each generator words it', () {
-      for (final banner in [
-        '// GENERATED CODE - DO NOT MODIFY BY HAND\n',
-        '''
+  test('`isGeneratedBanner` recognizes how each generator words it', () {
+    const banners = [
+      '// GENERATED CODE - DO NOT MODIFY BY HAND\n',
+      '''
 // dart format width=80
 // coverage:ignore-file
 // GENERATED CODE - DO NOT MODIFY BY HAND
 ''',
-        '''
+      '''
 //
 //  Generated code. Do not modify.
 //  source: a.proto
 ''',
-        '// This is a generated file - do not edit.\n',
-        '/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */\n/*   To generate run: "serverpod generate"    */\n',
-        '// Autogenerated from Pigeon (v22.4.0), do not edit directly.\n',
-        '// AUTO GENERATED FILE, DO NOT EDIT.\n',
-        '''
+      '// This is a generated file - do not edit.\n',
+      '/* AUTOMATICALLY GENERATED CODE DO NOT MODIFY */\n/*   To generate run: "serverpod generate"    */\n',
+      '// Autogenerated from Pigeon (v22.4.0), do not edit directly.\n',
+      '// AUTO GENERATED FILE, DO NOT EDIT.\n',
+      '''
 // Mocks generated by Mockito 5.4.4 from annotations
 // in app/test/a_test.dart.
 // Do not manually edit this file.
 ''',
-        '''
+      '''
 /*
  * This file is automatically generated,
  * so please do not edit it.
  */
 ''',
-        '// Code generated by tool. DO NOT EDIT.\n',
-      ]) {
-        expect(
-          isGeneratedBanner('${banner}class A {}\n'),
-          isTrue,
-          reason: banner,
-        );
-      }
-    });
-
-    test('reads only the leading non-doc comments', () {
-      for (final source in [
-        'class A {}\n// GENERATED CODE. DO NOT EDIT.\n',
-        '/// Do not edit the generated files under lib/gen.\nlibrary;\n',
-        '// Copyright 2026. Do not redistribute.\nclass A {}\n',
-        "const s = 'Generated code. Do not modify.';\n",
-        '// Generated files go to lib/gen.\nclass A {}\n',
-      ]) {
-        expect(isGeneratedBanner(source), isFalse, reason: source);
-      }
-    });
+      '// Code generated by tool. DO NOT EDIT.\n',
+    ];
+    check({
+      for (final banner in banners)
+        banner: isGeneratedBanner('${banner}class A {}\n'),
+    }).deepEquals({for (final banner in banners) banner: true});
   });
+
+  test('`isGeneratedBanner` reads only the leading non-doc comments', () {
+    const sources = [
+      'class A {}\n// GENERATED CODE. DO NOT EDIT.\n',
+      '/// Do not edit the generated files under lib/gen.\nlibrary;\n',
+      '// Copyright 2026. Do not redistribute.\nclass A {}\n',
+      "const s = 'Generated code. Do not modify.';\n",
+      '// Generated files go to lib/gen.\nclass A {}\n',
+    ];
+    check({
+      for (final source in sources) source: isGeneratedBanner(source),
+    }).deepEquals({for (final source in sources) source: false});
+  });
+
+  test('`**` in a scan of a dot directory does not name the ones in it', () {
+    tempDir
+      ..write('.github/a.dart', '')
+      ..write('.github/.cache/b.dart', '');
+
+    const expected = {
+      '.github/**': ['.github/a.dart'],
+      '.github/.cache/**': ['.github/.cache/b.dart'],
+    };
+    check({
+      for (final glob in expected.keys)
+        glob: discover(
+          root: '.github',
+          globRoot: '.',
+          include: [glob],
+        ).candidates,
+    }).deepEquals(expected);
+  });
+}
+
+extension on Subject<DiscoveredDartFiles> {
+  Subject<List<String>> get candidates =>
+      has('candidates', (r) => r.candidates);
+  Subject<List<String>> get warmOnly => has('warmOnly', (r) => r.warmOnly);
+  Subject<List<String>> get ignored => has('ignored', (r) => r.ignored);
+  Subject<List<String>> get inDotDirs => has('inDotDirs', (r) => r.inDotDirs);
 }

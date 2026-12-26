@@ -6,7 +6,8 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/find_unused.dart';
 
@@ -14,7 +15,7 @@ void main() {
   test(
     'keeps an operator of an extension whose uses the same operator of a less specific extension would take over',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 extension OnIterable on Iterable<int> {
@@ -67,15 +68,14 @@ void main() {
 }
 ''',
         ),
-        {'OnIterable.*', 'OnSet.*', 'OnSet.-'},
-      );
+      ).deepEquals({'OnIterable.*', 'OnSet.*', 'OnSet.-'});
     },
   );
 
   test(
     'keeps an operator of a class whose uses the same operator of an extension would take over',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 class Amount {
@@ -109,15 +109,14 @@ void main() {
 }
 ''',
         ),
-        {'Amount.-'},
-      );
+      ).deepEquals({'Amount.-'});
     },
   );
 
   test(
     'keeps an operator whose uses an extension in a generated file would take over',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 extension OnSet on Set<int> {
@@ -139,15 +138,14 @@ import 'package:ops/ops.dart';
 void main() => print({1} + 1);
 ''',
         ),
-        {'OnSet.-'},
-      );
+      ).deepEquals({'OnSet.-'});
     },
   );
 
   test(
     'reports an unused operator of a class when an extension type uses the same operator',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 extension type Meters(int value) {
@@ -166,15 +164,14 @@ import 'package:ops/ops.dart';
 void main() => print([Meters(1) + Meters(2), const Label()]);
 ''',
         ),
-        {'Label.+'},
-      );
+      ).deepEquals({'Label.+'});
     },
   );
 
   test(
     'keeps an operator whose uses an extension on a type alias, a record, a function type, a type parameter, `Object?` or a nullable class would take over',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 typedef Numbers = Iterable<int>;
@@ -240,15 +237,14 @@ void main() => print([
 ]);
 ''',
         ),
-        isEmpty,
-      );
+      ).isEmpty;
     },
   );
 
   test(
     'keeps an operator of a class that a subclass inherits when an extension on an interface of the subclass has the same operator',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 abstract class Interface {}
@@ -273,15 +269,14 @@ import 'package:ops/ops.dart';
 void main() => print([const Both() + 1, OnInterface(const Both()) + 1]);
 ''',
         ),
-        isEmpty,
-      );
+      ).isEmpty;
     },
   );
 
   test(
     'reports the unused binary `-` of an extension when code uses the unary `-` of another one',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 extension OnIterable on Iterable<int> {
@@ -299,8 +294,7 @@ import 'package:ops/ops.dart';
 void main() => print([-[1], OnSet({1}).first]);
 ''',
         ),
-        {'OnSet.-'},
-      );
+      ).deepEquals({'OnSet.-'});
     },
   );
 }

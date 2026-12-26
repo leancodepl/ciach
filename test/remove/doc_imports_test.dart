@@ -4,36 +4,19 @@
  *   harness: Claude Code
  */
 
-import 'dart:io';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
-import 'package:ciach/ciach.dart';
-import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
-
-import '../support/temp_package.dart';
+import '../support/package_removal.dart';
 
 /// `--remove` with an empty file that a `@docImport` names.
 void main() {
-  /// Deletes the empty `lib/dead.dart` of a package whose `lib/user.dart` has
-  /// [user], and returns the new content of `lib/user.dart` and the result.
-  ({String user, RemovalResult result}) deleteDead(
-    String user, {
-    String dead = '',
-  }) {
-    final package = writeTempPackage('pkg', {
-      'lib/dead.dart': dead,
-      'lib/user.dart': user,
-    });
-    final result = removeDeclarations(
-      const [],
-      package.path,
-      emptyFiles: const ['lib/dead.dart'],
-    );
-    return (
-      user: File(p.join(package.path, 'lib/user.dart')).readAsStringSync(),
-      result: result,
-    );
-  }
+  /// Deletes the empty `lib/dead.dart`, which holds [dead], of a package
+  /// whose `lib/user.dart` has [user].
+  PackageRemoval deleteDead(String user, {String dead = ''}) => removeGone(
+    {'lib/dead.dart': dead, 'lib/user.dart': user},
+    emptyFiles: const ['lib/dead.dart'],
+  );
 
   const code = '''
 
@@ -165,10 +148,13 @@ part of 'library.dart';
       ),
     ]) {
       test(name, () {
-        final (:user, :result) = deleteDead('$before$code');
-        expect(user, '$after$code');
-        expect(result.deletedFiles.single.filePath, 'lib/dead.dart');
-        expect(result.deletedFiles.single.unlinkedFrom, ['lib/user.dart']);
+        final (:changes, :result) = deleteDead('$before$code');
+        check(
+          changes,
+        ).deepEquals({'lib/dead.dart': null, 'lib/user.dart': '$after$code'});
+        check(
+          result.deletedFiles.single.unlinkedFrom,
+        ).deepEquals(['lib/user.dart']);
       });
     }
 
@@ -183,8 +169,10 @@ library;
 /// Text.
 library;
 ''';
-      final (:user, result: _) = deleteDead(before.replaceAll('\n', '\r\n'));
-      expect(user, after.replaceAll('\n', '\r\n'));
+      check(deleteDead(before.replaceAll('\n', '\r\n')).changes).deepEquals({
+        'lib/dead.dart': null,
+        'lib/user.dart': after.replaceAll('\n', '\r\n'),
+      });
     });
   });
 
@@ -216,10 +204,7 @@ library;
       ),
     ]) {
       test(name, () {
-        final source = '${comment}library;\n$code';
-        final (:user, :result) = deleteDead(source);
-        expect(user, source);
-        expect(result.deletedFiles, isEmpty);
+        check(deleteDead('${comment}library;\n$code').changes).isEmpty;
       });
     }
   });
@@ -230,19 +215,20 @@ const s = """
 /// @docImport 'dead.dart';
 """;
 ''';
-    final (:user, :result) = deleteDead(source);
-    expect(user, source);
-    expect(result.deletedFiles.single.unlinkedFrom, isEmpty);
+    final (:changes, :result) = deleteDead(source);
+    check(changes).deepEquals({'lib/dead.dart': null});
+    check(result.deletedFiles.single.unlinkedFrom).isEmpty;
   });
 
   test('an empty file can have a doc import of itself', () {
-    final (user: _, :result) = deleteDead(
-      code,
-      dead: '''
+    check(
+      deleteDead(
+        code,
+        dead: '''
 /// @docImport 'dead.dart';
 library;
 ''',
-    );
-    expect(result.deletedFiles.single.filePath, 'lib/dead.dart');
+      ).changes,
+    ).deepEquals({'lib/dead.dart': null});
   });
 }

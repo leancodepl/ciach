@@ -4,10 +4,18 @@
  *   harness: Claude Code
  */
 
+/// A proxy of the real analysis server that makes some requests fail, which is
+/// this file run as a program, and the function that a test uses to run it.
+library;
+
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
+
+import 'dart_executable.dart';
+import 'server_messages.dart';
 
 /// Writes a `dart` executable to [directory] and returns its path. It runs the
 /// real language server, except that requests of [method] at the zero-based
@@ -19,84 +27,63 @@ String proxyDart(
   Set<int> failingLines = const {0},
   String? failingFile,
   String method = 'textDocument/references',
-}) {
-  final proxy = File(p.join(directory.path, 'proxy.dart'))
-    ..writeAsStringSync('''
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
-const die = $die;
-
-/// Splits a Content-Length-framed stream into message bodies.
-Stream<String> frames(Stream<List<int>> input) async* {
-  var buffer = <int>[];
-  await for (final chunk in input) {
-    buffer.addAll(chunk);
-    while (true) {
-      final text = latin1.decode(buffer);
-      final headerEnd = text.indexOf('\\r\\n\\r\\n');
-      if (headerEnd < 0) break;
-      final length = int.parse(
-        RegExp(r'Content-Length: (\\d+)').firstMatch(text)!.group(1)!,
-      );
-      final start = headerEnd + 4;
-      if (buffer.length < start + length) break;
-      yield utf8.decode(buffer.sublist(start, start + length));
-      buffer = buffer.sublist(start + length);
-    }
-  }
-}
-
-void send(IOSink sink, String body) {
-  final bytes = utf8.encode(body);
-  sink.add(utf8.encode('Content-Length: \${bytes.length}\\r\\n\\r\\n'));
-  sink.add(bytes);
-}
+}) => writeDartProxy(
+  directory,
+  p.absolute('test', 'support', 'proxy_dart.dart'),
+  arguments: [
+    jsonEncode({
+      'die': die,
+      'failingLines': failingLines.toList(),
+      'failingFile': failingFile,
+      'method': method,
+    }),
+  ],
+);
 
 Future<void> main(List<String> args) async {
-  final server = await Process.start(${_quoted(Platform.resolvedExecutable)}, args);
+  final options = jsonDecode(args.first) as Map<String, Object?>;
+  final method = options['method']! as String;
+  final failingLines = options['failingLines']! as List<Object?>;
+  final failingFile = options['failingFile'] as String?;
+
+  bool fails(Map<String, Object?> message) => switch (message) {
+    _ when message['method'] != method => false,
+    {'params': {'textDocument': {'uri': final String uri}}}
+        when failingFile != null =>
+      uri.endsWith('/$failingFile'),
+    {'params': {'position': {'line': final int line}}} => failingLines.contains(
+      line,
+    ),
+    _ => false,
+  };
+
+  final server = await Process.start(
+    Platform.resolvedExecutable,
+    args.sublist(1),
+  );
   server.stderr.listen(stderr.add);
-  unawaited(frames(server.stdout).forEach((body) => send(stdout, body)));
+  unawaited(messagesIn(server.stdout).forEach(send));
   unawaited(server.exitCode.then(exit));
-  await for (final body in frames(stdin)) {
-    final message = jsonDecode(body) as Map<String, Object?>;
-    final params = message['params'];
-    if (message['method'] == '$method' &&
-        params is Map &&
-        ${failingFile?.let((file) => "((params['textDocument'] as Map)['uri'] as String).endsWith('/$file')") ?? "const $failingLines.contains((params['position'] as Map)['line'])"}) {
-      if (die) {
-        stderr.writeln('Injected crash');
-        exit(3);
-      }
-      const error = 'An error occurred while handling '
-          '$method request';
-      send(stdout, jsonEncode({
-        'jsonrpc': '2.0',
-        'id': message['id'],
-        'error': {'code': -32001, 'message': error},
-      }));
-      send(stdout, jsonEncode({
-        'jsonrpc': '2.0',
-        'method': 'window/logMessage',
-        'params': {
-          'type': 1,
-          'message': '\$error: Injected failure\\n#0      injected',
-        },
-      }));
+  await for (final message in messagesIn(stdin)) {
+    if (!fails(message)) {
+      send(message, receiver: server.stdin);
       continue;
     }
-    send(server.stdin, body);
+    if (options['die']! as bool) {
+      stderr.writeln('Injected crash');
+      exit(3);
+    }
+    final error = 'An error occurred while handling $method request';
+    send({
+      'id': message['id'],
+      'error': {'code': -32001, 'message': error},
+    });
+    send({
+      'method': 'window/logMessage',
+      'params': {
+        'type': 1,
+        'message': '$error: Injected failure\n#0      injected',
+      },
+    });
   }
 }
-''');
-  final script = File(p.join(directory.path, 'dart'))
-    ..writeAsStringSync('''
-#!/bin/sh
-exec ${_quoted(Platform.resolvedExecutable)} ${_quoted(proxy.path)} "\$@"
-''');
-  Process.runSync('chmod', ['+x', script.path]);
-  return script.path;
-}
-
-String _quoted(String path) => "'${path.replaceAll("'", r"'\''")}'";

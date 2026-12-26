@@ -4,8 +4,9 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/logged_errors.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   test('`take` returns the log of the request that failed', () async {
@@ -13,7 +14,7 @@ void main() {
       ..add('hover failed: Bad state')
       ..add('references failed: Null check');
 
-    expect(await errors.take('references failed'), 'Null check');
+    check(await errors.take('references failed')).equals('Null check');
   });
 
   test('`take` waits for a log that arrives after the response', () async {
@@ -21,7 +22,7 @@ void main() {
     final log = errors.take('references failed');
     errors.add('references failed: Null check');
 
-    expect(await log, 'Null check');
+    check(await log).equals('Null check');
   });
 
   test('two requests that fail with the same message get a log each', () async {
@@ -31,23 +32,22 @@ void main() {
       ..add('failed: first')
       ..add('failed: second');
 
-    expect(await logs, ['first', 'second']);
+    check(await logs).deepEquals(['first', 'second']);
   });
 
   test('`take` returns null when the server logs nothing', () async {
     final errors = LoggedErrors()..add('hover failed: Bad state');
 
-    expect(await errors.take('references failed'), isNull);
+    check(await errors.take('references failed')).isNull;
   });
 
   test('a log may contain `: ` and more lines', () async {
     final errors = LoggedErrors()
       ..add('references failed: Bad state: No element\n#0      main');
 
-    expect(
+    check(
       await errors.take('references failed'),
-      'Bad state: No element\n#0      main',
-    );
+    ).equals('Bad state: No element\n#0      main');
   });
 
   test('a log without an exception is ignored', () async {
@@ -55,6 +55,6 @@ void main() {
       ..add('references failed')
       ..add('references failed: Null check');
 
-    expect(await errors.take('references failed'), 'Null check');
+    check(await errors.take('references failed')).equals('Null check');
   });
 }

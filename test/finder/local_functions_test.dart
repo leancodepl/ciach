@@ -6,8 +6,10 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -22,21 +24,21 @@ void main() {
       () async {
         final result = await runFinder(
           include: fixture,
-          exclude: const [],
           transitive: transitive,
         );
-        expect(result.unused.map((d) => d.qualifiedName), [
-          'Labeled.unusedInLabel',
-          'Labeled.stale',
-          'unusedInInitials',
-          'Untouched',
-          'Sailing.unusedInSail',
-          'Rowing.unusedInRow',
-          'Drifting',
-          'Side.unusedInIsPort',
-          'Knots.unusedInDoubled',
-        ]);
-        expect(result.emptiedContainers, isEmpty);
+        check(result)
+          ..unused.qualifiedNames.deepEquals([
+            'Labeled.unusedInLabel',
+            'Labeled.stale',
+            'unusedInInitials',
+            'Untouched',
+            'Sailing.unusedInSail',
+            'Rowing.unusedInRow',
+            'Drifting',
+            'Side.unusedInIsPort',
+            'Knots.unusedInDoubled',
+          ])
+          ..emptiedContainers.isEmpty;
       },
     );
   }

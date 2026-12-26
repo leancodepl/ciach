@@ -6,8 +6,9 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
@@ -19,7 +20,6 @@ void main() {
     Future<Set<String>> unused({Set<SymbolKind>? kinds}) async {
       final result = await runFinder(
         include: const ['lib/scenarios/redirecting_factories*.dart'],
-        exclude: const [],
         kinds: kinds,
         transitive: true,
       );
@@ -27,7 +27,7 @@ void main() {
     }
 
     test('is used, with its constructor and parameters', () async {
-      expect(await unused(), {
+      check(await unused()).deepEquals({
         'RedirectingClass.dead',
         'DeadTarget',
         'NamedTarget.unused',
@@ -36,7 +36,7 @@ void main() {
     });
 
     test('is used when only classes are reported', () async {
-      expect(await unused(kinds: const {.class$}), isEmpty);
+      check(await unused(kinds: const {.class$})).isEmpty;
     });
   });
 }

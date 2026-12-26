@@ -4,8 +4,9 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/dart_tokens.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   group('`lineComments`', () {
@@ -14,17 +15,16 @@ void main() {
 a(); // one
 /* // not */ 'b // not';
 /// two''';
-      expect(DartTokens.of(src).lineComments, [
+      check(DartTokens.of(src).lineComments).deepEquals([
         (offset: 5, text: '// one'),
         (offset: src.indexOf('/// two'), text: '/// two'),
       ]);
     });
 
     test('ends a comment before its line break', () {
-      expect(DartTokens.of('// a\r\n// b\n').lineComments.map((c) => c.text), [
-        '// a',
-        '// b',
-      ]);
+      check(
+        DartTokens.of('// a\r\n// b\n').lineComments.map((c) => c.text),
+      ).deepEquals(['// a', '// b']);
     });
 
     test('finds only the comment after a string that looks like code', () {
@@ -41,17 +41,14 @@ a(); // one
         "'''a' // not'''",
       ];
 
-      expect(
-        {
-          for (final string in strings)
-            string: DartTokens.of(
-              'final s = $string; // c',
-            ).lineComments.map((comment) => comment.text).toList(),
-        },
-        {
-          for (final string in strings) string: ['// c'],
-        },
-      );
+      check({
+        for (final string in strings)
+          string: DartTokens.of(
+            'final s = $string; // c',
+          ).lineComments.map((comment) => comment.text).toList(),
+      }).deepEquals({
+        for (final string in strings) string: ['// c'],
+      });
     });
   });
 
@@ -69,12 +66,12 @@ a(); // one
       'a;': ['a', ';'],
     };
 
-    expect({
+    check({
       for (final source in expected.keys)
         source: [
           for (final token in DartTokens.beforeBrace(source).all) token.lexeme,
         ],
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test(
@@ -93,10 +90,10 @@ a(); // one
         '${'a < (' * 100}b${')' * 100}': true,
         '/* ' * 100: false,
       };
-      expect({
+      check({
         for (final source in expected.keys)
           source: DartTokens.of(source).isBalanced,
-      }, expected);
+      }).deepEquals(expected);
     },
   );
 }

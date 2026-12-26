@@ -7,10 +7,12 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/sdk_version.dart';
@@ -29,7 +31,7 @@ void main() {
   group('cross-library reference recovery', () {
     // The consumer file must be scanned too, or the recovery can't see the
     // usage sites the reference index misses.
-    Future<FinderResult> runXrefResult() => runFinder(
+    Future<FinderResult> runXref() => runFinder(
       include: const [
         'lib/scenarios/xref_shapes.dart',
         'lib/scenarios/xref_event.dart',
@@ -37,92 +39,73 @@ void main() {
         'lib/scenarios/xref_uses.dart',
         'lib/scenarios/xref_surface.dart',
       ],
-      exclude: const [],
     );
 
-    Future<Set<String>> runXref() async =>
-        (await runXrefResult()).unused.map((d) => d.qualifiedName).toSet();
-
-    test(
-      'a getter/field used only by a cross-file object pattern is not flagged',
-      () async {
-        final names = await runXref();
-        expect(names, isNot(contains('XrefLoadedState.hasActive')));
-        expect(names, isNot(contains('XrefLoadedState.ready')));
-      },
-    );
-
-    test(
-      'a same-file object-pattern reference still keeps a getter alive',
-      () async {
-        expect(await runXref(), isNot(contains('XrefLoadedState.localFlag')));
-      },
-    );
-
-    test(
-      'an enum value used only via a cross-library dot-shorthand is not flagged',
-      () async {
-        expect(await runXref(), isNot(contains('XrefEvent.signOut')));
-      },
-    );
-
-    test(
-      'a member used only through an override from a file that does not import it is not flagged',
-      () async {
-        final result = await runXrefResult();
-        final names = result.unused.map((d) => d.qualifiedName).toSet();
-        expect(names, isNot(contains('XrefSurface.glossy')));
-        expect(names, contains('XrefSurface.matte'));
-        expect(
-          result.recoveredReferences
-              .where((w) => w.qualifiedName == 'XrefSurface.glossy')
-              .map((w) => p.basename(w.usageFilePath)),
-          _serverMissesReferences ? ['xref_uses.dart'] : isEmpty,
-        );
-      },
-    );
-
-    test('a normally-referenced enum value is not flagged', () async {
-      expect(await runXref(), isNot(contains('XrefEvent.signIn')));
+    // Not reported, because they are used:
+    //
+    // - `XrefLoadedState.hasActive` and `XrefLoadedState.ready`, only by an
+    //   object pattern in another file;
+    // - `XrefLoadedState.localFlag`, by an object pattern in the same file;
+    // - `XrefEvent.signOut`, only by a dot shorthand in another library;
+    // - `XrefEvent.signIn`, by a normal reference;
+    // - `XrefSurface.glossy`, only through an override, from a file that does
+    //   not import it.
+    test('reports only the dead members', () async {
+      check((await runXref()).unused).qualifiedNames.unorderedEquals([
+        'xrefControl',
+        'XrefEvent.deadEvent',
+        'XrefLoadedState.deadShapeGetter',
+        'XrefSurface.matte',
+        // The functions that hold the uses, which nothing calls.
+        'describeLocal',
+        'describeShape',
+        'describeSurface',
+        'Emitter',
+      ]);
     });
 
     test(
-      'genuinely-dead members are still flagged — the recovery did not blind the detector',
+      'names the file that uses a member only through an override',
       () async {
-        final names = await runXref();
-        expect(names, contains('XrefLoadedState.deadShapeGetter'));
-        expect(names, contains('XrefEvent.deadEvent'));
+        final result = await runXref();
+
+        check(
+          result.recoveredReferences
+              .where((w) => w.qualifiedName == 'XrefSurface.glossy')
+              .map((w) => p.basename(w.usageFilePath)),
+        ).deepEquals([if (_serverMissesReferences) 'xref_uses.dart']);
       },
     );
 
     test(
       'each recovered reference is surfaced as a warning; normal and genuinely-dead declarations are not',
       () async {
-        final result = await runXrefResult();
-        final warned = result.recoveredReferences
-            .map((w) => w.qualifiedName)
-            .toSet();
+        final result = await runXref();
         // Confirmed used by the secondary check.
-        expect(
-          warned,
-          containsAll([
-            'XrefLoadedState.hasActive',
-            'XrefLoadedState.ready',
-            'XrefEvent.signOut',
-          ]),
-        );
-        // Normally referenced -> not recovered, no warning.
-        expect(warned, isNot(contains('XrefEvent.signIn')));
-        expect(warned, isNot(contains('XrefLoadedState.localFlag')));
-        // Genuinely dead -> stays a finding, not a warning.
-        expect(warned, isNot(contains('XrefLoadedState.deadShapeGetter')));
-        expect(warned, isNot(contains('XrefEvent.deadEvent')));
+        check(result.recoveredReferences.map((w) => w.qualifiedName))
+          ..contains('XrefLoadedState.hasActive')
+          ..contains('XrefLoadedState.ready')
+          ..contains('XrefEvent.signOut')
+          // Normally referenced -> not recovered, no warning.
+          ..doesNotContain('XrefEvent.signIn')
+          ..doesNotContain('XrefLoadedState.localFlag')
+          // Genuinely dead -> stays a finding, not a warning.
+          ..doesNotContain('XrefLoadedState.deadShapeGetter')
+          ..doesNotContain('XrefEvent.deadEvent');
         // The warning carries the confirmed usage location and the hedge.
-        final signOut = result.recoveredReferences.firstWhere(
-          (w) => w.qualifiedName == 'XrefEvent.signOut',
-        );
-        expect(signOut.usageFilePath, endsWith('xref_uses.dart'));
-        expect(signOut.message, contains('likely a Dart SDK find-references'));
+        check(
+            result.recoveredReferences.firstWhere(
+              (w) => w.qualifiedName == 'XrefEvent.signOut',
+            ),
+          )
+          ..has(
+            'usageFilePath',
+            (r) => r.usageFilePath,
+          ).endsWith('xref_uses.dart')
+          ..has(
+            'message',
+            (r) => r.message,
+          ).contains('likely a Dart SDK find-references');
       },
       skip: _serverMissesReferences
           ? false
@@ -139,63 +122,45 @@ void main() {
           'lib/scenarios/xref_surface.dart',
           'lib/scenarios/xref_dead_cycles.dart',
         ],
-        exclude: const [],
         transitive: true,
       );
-      final names = result.unused.map((d) => d.qualifiedName).toSet();
-      expect(names, contains('_deadReady'));
-      expect(names, isNot(contains('XrefLoadedState.ready')));
-      expect(names, isNot(contains('liveReady')));
+      check(result.unused).qualifiedNames
+        ..contains('_deadReady')
+        ..doesNotContain('XrefLoadedState.ready')
+        ..doesNotContain('liveReady');
     },
   );
 
   test('a top-level getter named in a show combinator is used', () async {
     final result = await runFinder(
       include: const ['lib/scenarios/show_combinator*.dart'],
-      exclude: const [],
     );
-    final unused = result.unused.map((d) => d.qualifiedName).toSet();
-    final recovered = result.recoveredReferences
-        .map((w) => w.qualifiedName)
-        .toSet();
 
-    expect(unused, contains('deadUnshownGetter'));
-    expect(unused, isNot(contains('liveShownGetter')));
-    expect(
-      recovered,
-      _serverMissesReferences ? contains('liveShownGetter') : isEmpty,
-    );
+    check(result.unused).qualifiedNames.deepEquals(['deadUnshownGetter']);
+    final recovered = result.recoveredReferences.map((w) => w.qualifiedName);
+    if (_serverMissesReferences) {
+      check(recovered).contains('liveShownGetter');
+    } else {
+      check(recovered).isEmpty;
+    }
   });
 
-  group('same-simple-name collision recovery', () {
-    // Two members share the simple name `status`: one used only from another
-    // file (must be recovered) and one never used (must stay flagged). Guards
-    // the definition position-matching that tells them apart.
-    Future<FinderResult> runCollision() => runFinder(
+  // Two members share the simple name `status`. One is used only from another
+  // file, and the other is never used. The recovery tells them apart by the
+  // position of the definition.
+  test('recovers the used one of two members with the same name', () async {
+    final result = await runFinder(
       include: const [
         'lib/scenarios/xref_collision.dart',
         'lib/scenarios/xref_collision_uses.dart',
       ],
-      exclude: const [],
     );
 
-    test(
-      'recovers the used member and still flags the dead namesake',
-      () async {
-        final result = await runCollision();
-        final unused = result.unused.map((d) => d.qualifiedName).toSet();
-        final warned = result.recoveredReferences
-            .map((w) => w.qualifiedName)
-            .toSet();
-        // The genuinely-dead namesake is still reported.
-        expect(unused, contains('DeadState.status'));
-        // The used-only-cross-file namesake is recovered, not reported.
-        expect(unused, isNot(contains('LiveState.status')));
-        expect(
-          warned,
-          _serverMissesReferences ? {'LiveState.status'} : isEmpty,
-        );
-      },
-    );
+    check(
+      result.unused,
+    ).qualifiedNames.unorderedEquals(['DeadState.status', 'describe']);
+    check(
+      result.recoveredReferences.map((w) => w.qualifiedName).toSet(),
+    ).deepEquals({if (_serverMissesReferences) 'LiveState.status'});
   });
 }

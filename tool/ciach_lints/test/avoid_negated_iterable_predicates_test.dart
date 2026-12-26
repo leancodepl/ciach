@@ -7,11 +7,10 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/avoid_negated_iterable_predicates.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/collection.dart';
 import 'support/fixes.dart';
 
 void main() {
@@ -20,85 +19,55 @@ void main() {
   });
 }
 
-const _import = "import 'package:collection/collection.dart';\n\n";
-
-/// Declarations that the snippets of the tests use. The analyzer's mock SDK
-/// has no `Iterable.any` or `Iterable.every`, so an extension stands in for
-/// them.
-const _helpers = '''
-bool odd(int x) => x.isOdd;
-final seen = <int>{};
-
-extension<T> on Iterable<T> {
-  bool any(bool Function(T element) test) => where(test).isNotEmpty;
-  bool every(bool Function(T element) test) => !any((e) => !test(e));
-}
-''';
+/// The `package:collection` import and a use of it, so that the import is used
+/// before and after the fix.
+const _usedImport = '${collectionImport}final noneSeen = seen.none(odd);\n';
 
 @reflectiveTest
-class AvoidNegatedIterablePredicatesTest() extends AnalysisRuleTest {
+class AvoidNegatedIterablePredicatesTest() extends FixTest {
   @override
   void setUp() {
     rule = AvoidNegatedIterablePredicates();
     super.setUp();
-    newPackage('collection').addFile('lib/collection.dart', '''
-extension IterableExtension<T> on Iterable<T> {
-  bool none(bool Function(T element) test) => !any(test);
-  Iterable<T> whereNot(bool Function(T element) test) =>
-      where((element) => !test(element));
-}
-''');
-    writeTestPackageConfig2();
+    addCollectionPackage();
   }
 
-  /// Checks that [flagged] in [snippet], after [_helpers] and, when
-  /// [imported], the `package:collection` import, is flagged with [replacement]
-  /// as the suggestion, and that the fix replaces it, adding the import when
-  /// [replacement] needs it.
-  Future<void> assertReplaces(
-    String snippet,
+  @override
+  FixProducer get fix => RemoveNegation.new;
+
+  /// Checks that [flagged], returned by a function with [signature], is
+  /// replaced with [replacement] by the rule and its fix, which adds the
+  /// `package:collection` import when [replacement] needs it. The function
+  /// follows [predicates] and, when [imported], [_usedImport].
+  Future<void> assertBecomes(
+    String signature,
     String flagged,
     String replacement, {
     bool imported = false,
   }) async {
-    final head = '${imported ? _import : ''}$_helpers';
-    final code = '$head$snippet';
-    await assertDiagnostics(code, [
-      lint(
-        code.indexOf(flagged),
-        flagged.length,
-        messageContainsAll: ["'$replacement'"],
-      ),
-    ]);
     final needsImport =
         replacement.contains('none(') || replacement.contains('whereNot(');
-    expect(
-      await applyFixes(
-        code,
-        AvoidNegatedIterablePredicates.code,
-        RemoveNegation.new,
-      ),
-      '${needsImport || imported ? _import : ''}$_helpers${snippet.replaceFirst(flagged, replacement)}',
+    await assertReplaces(
+      '${imported ? _usedImport : ''}$predicates$signature => [!$flagged!];\n',
+      replacement,
+      addedImport: needsImport && !imported ? collectionImport : '',
     );
   }
 
   Future<void> assertKeeps(String snippet) =>
-      assertNoDiagnostics('$_helpers$snippet');
+      assertNoDiagnostics('$predicates$snippet');
 
   Future<void> test_negatedAny() async {
-    await assertReplaces(
-      'bool f(List<int> xs) => !xs.any((x) => x > 0);\n',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       '!xs.any((x) => x > 0)',
       'xs.none((x) => x > 0)',
     );
   }
 
   Future<void> test_negatedAnyWithImport() async {
-    await assertReplaces(
-      '''
-bool f(List<int> xs) => !xs.any(odd);
-bool g(List<int> xs) => xs.none(odd);
-''',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       '!xs.any(odd)',
       'xs.none(odd)',
       imported: true,
@@ -106,8 +75,8 @@ bool g(List<int> xs) => xs.none(odd);
   }
 
   Future<void> test_negatedNone() async {
-    await assertReplaces(
-      'bool f(List<int> xs) => !xs.none(odd);\n',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       '!xs.none(odd)',
       'xs.any(odd)',
       imported: true,
@@ -115,43 +84,42 @@ bool g(List<int> xs) => xs.none(odd);
   }
 
   Future<void> test_negatedAnyInParentheses() async {
-    await assertReplaces(
-      'bool f(List<int> xs) => !(xs.any(odd));\n',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       '!(xs.any(odd))',
       'xs.none(odd)',
     );
   }
 
   Future<void> test_whereWithNegatedTearOff() async {
-    await assertReplaces(
-      'Iterable<int> f(List<int> xs) => xs.where((x) => !seen.contains(x));\n',
+    await assertBecomes(
+      'Iterable<int> f(List<int> xs)',
       'xs.where((x) => !seen.contains(x))',
       'xs.whereNot(seen.contains)',
     );
   }
 
   Future<void> test_whereWithNegatedProperty() async {
-    await assertReplaces(
-      'Iterable<int> f(List<int> xs) => xs.where((x) => !x.isEven);\n',
+    await assertBecomes(
+      'Iterable<int> f(List<int> xs)',
       'xs.where((x) => !x.isEven)',
       'xs.whereNot((x) => x.isEven)',
     );
   }
 
   Future<void> test_whereWithNegatedCallOnComputedReceiver() async {
-    await assertReplaces(
+    await assertBecomes(
       '''
 Set<int> make() => {};
-Iterable<int> f(List<int> xs) => xs.where((x) => !make().contains(x));
-''',
+Iterable<int> f(List<int> xs)''',
       'xs.where((x) => !make().contains(x))',
       'xs.whereNot((x) => make().contains(x))',
     );
   }
 
   Future<void> test_whereNotWithNegatedPredicate() async {
-    await assertReplaces(
-      'Iterable<int> f(List<int> xs) => xs.whereNot((x) => !odd(x));\n',
+    await assertBecomes(
+      'Iterable<int> f(List<int> xs)',
       'xs.whereNot((x) => !odd(x))',
       'xs.where(odd)',
       imported: true,
@@ -159,24 +127,24 @@ Iterable<int> f(List<int> xs) => xs.where((x) => !make().contains(x));
   }
 
   Future<void> test_anyWithNegatedPredicate() async {
-    await assertReplaces(
-      'bool f(List<int> xs) => xs.any((x) => !seen.contains(x));\n',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       'xs.any((x) => !seen.contains(x))',
       '!xs.every(seen.contains)',
     );
   }
 
   Future<void> test_everyWithNegatedPredicate() async {
-    await assertReplaces(
-      'bool f(List<int> xs) => xs.every((x) => !odd(x));\n',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       'xs.every((x) => !odd(x))',
       'xs.none(odd)',
     );
   }
 
   Future<void> test_noneWithNegatedPredicate() async {
-    await assertReplaces(
-      'bool f(List<int> xs) => xs.none((x) => !odd(x));\n',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       'xs.none((x) => !odd(x))',
       'xs.every(odd)',
       imported: true,
@@ -184,24 +152,24 @@ Iterable<int> f(List<int> xs) => xs.where((x) => !make().contains(x));
   }
 
   Future<void> test_negatedAnyWithNegatedPredicate() async {
-    await assertReplaces(
-      'bool f(List<int> xs) => !xs.any((x) => !odd(x));\n',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       '!xs.any((x) => !odd(x))',
       'xs.every(odd)',
     );
   }
 
   Future<void> test_negatedEveryWithNegatedPredicate() async {
-    await assertReplaces(
-      'bool f(List<int> xs) => !xs.every((x) => !odd(x));\n',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       '!xs.every((x) => !odd(x))',
       'xs.any(odd)',
     );
   }
 
   Future<void> test_negatedNoneWithNegatedPredicate() async {
-    await assertReplaces(
-      'bool f(List<int> xs) => !xs.none((x) => !odd(x));\n',
+    await assertBecomes(
+      'bool f(List<int> xs)',
       '!xs.none((x) => !odd(x))',
       '!xs.every(odd)',
       imported: true,
@@ -210,15 +178,14 @@ Iterable<int> f(List<int> xs) => xs.where((x) => !make().contains(x));
 
   Future<void> test_newNegationBeforeAccessIsParenthesized() async {
     await assertReplaces(
-      'String f(List<int> xs) => xs.any((x) => !odd(x)).toString();\n',
-      'xs.any((x) => !odd(x))',
+      '${predicates}String f(List<int> xs) => [!xs.any((x) => !odd(x))!].toString();\n',
       '(!xs.every(odd))',
     );
   }
 
   Future<void> test_nullAwareCall() async {
-    await assertReplaces(
-      'Iterable<int>? f(List<int>? xs) => xs?.where((x) => !odd(x));\n',
+    await assertBecomes(
+      'Iterable<int>? f(List<int>? xs)',
       'xs?.where((x) => !odd(x))',
       'xs?.whereNot(odd)',
     );

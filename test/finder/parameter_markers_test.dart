@@ -8,20 +8,23 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:ciach/src/util/log.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/finder_log.dart';
 import '../support/temp_package.dart';
 
 void main() {
-  /// Scans a package made of [library] and [main], and returns the names in
-  /// the report and the lines of the markers that ciach warns about.
-  Future<({Set<String> unused, List<String> warnings})> scan(
+  /// Scans a package made of [library] and [main], checks that ciach warns only
+  /// about the markers on [warnedLines] of [library], and returns the names in
+  /// the report.
+  Future<Set<String>> scan(
     String library,
-    String main,
-  ) async {
+    String main, {
+    List<int> warnedLines = const [],
+  }) async {
     final root = writeTempPackage('markers', {
       'lib/markers.dart': library,
       'bin/main.dart': '''
@@ -29,24 +32,19 @@ import 'package:markers/markers.dart';
 
 $main''',
     });
-    final warnings = <String>[];
-    final subscription = Logger.root.onRecord
-        .where((r) => r.level >= .WARNING)
-        .listen((r) => warnings.add(r.message.split(': ').first));
-    addTearDown(subscription.cancel);
+    final warnings = finderLog(.WARNING);
     final result = await Ciach(.new(rootPath: root.path)).run();
-    expect(
+    check(
+      warnings.map((message) => message.split(': ').first),
+    ).deepEquals([for (final line in warnedLines) 'lib/markers.dart:$line']);
+    check(
       File(p.join(root.path, 'lib/markers.dart')).readAsStringSync(),
-      library,
-    );
-    return (
-      unused: result.unused.map((d) => d.qualifiedName).toSet(),
-      warnings: warnings,
-    );
+    ).equals(library);
+    return {for (final finding in result.unused) finding.qualifiedName};
   }
 
   test('a marker keeps the parameter that it stands above or after', () async {
-    final result = await scan(
+    final unused = await scan(
       '''
 int above(
   int a,
@@ -101,18 +99,17 @@ void main() {
 ''',
     );
 
-    expect(result.unused, {
+    check(unused).deepEquals({
       'above.reported',
       'after.reported',
       'range.reported',
       'generic.reported',
       'Box.new.reported',
     });
-    expect(result.warnings, isEmpty);
   });
 
   test('a marker keeps a parameter written on several lines', () async {
-    final result = await scan(
+    final unused = await scan(
       '''
 class Label {
   const Label(this.text);
@@ -142,12 +139,11 @@ void main() {
 ''',
     );
 
-    expect(result.unused, {'several.reported'});
-    expect(result.warnings, isEmpty);
+    check(unused).deepEquals({'several.reported'});
   });
 
   test('a marker keeps an optional parameter that no call passes', () async {
-    final result = await scan('''
+    final unused = await scan('''
 int scale(
   int a, {
   // ciach:ignore
@@ -156,12 +152,11 @@ int scale(
 }) => a * kept * reported;
 ''', 'void main() => print(scale(1));\n');
 
-    expect(result.unused, {'scale.reported'});
-    expect(result.warnings, isEmpty);
+    check(unused).deepEquals({'scale.reported'});
   });
 
   test('a marker keeps an optional `this.x` that no call passes', () async {
-    final result = await scan(
+    final unused = await scan(
       '''
 class Point {
   Point({
@@ -184,12 +179,11 @@ void main() {
 ''',
     );
 
-    expect(result.unused, {'Point.new.z'});
-    expect(result.warnings, isEmpty);
+    check(unused).deepEquals({'Point.new.z'});
   });
 
   test('a marker keeps a parameter after a default value with `<`', () async {
-    final result = await scan(
+    final unused = await scan(
       '''
 int flags(
   int a, {
@@ -208,12 +202,12 @@ void main() => print(
 ''',
     );
 
-    expect(result.unused, {'flags.reported'});
-    expect(result.warnings, isEmpty);
+    check(unused).deepEquals({'flags.reported'});
   });
 
   test('a marker that keeps no parameter gives a warning', () async {
-    final result = await scan('''
+    final unused = await scan(
+      '''
 class Point {
   Point(
     this.x,
@@ -229,9 +223,11 @@ List<int> doubled(List<int> values) => values
     // ciach:ignore
     .map((value) => value * 2)
     .toList();
-''', 'void main() => print([Point(1, 2).x, doubled([1])]);\n');
+''',
+      'void main() => print([Point(1, 2).x, doubled([1])]);\n',
+      warnedLines: [4, 13],
+    );
 
-    expect(result.unused, {'Point.y'});
-    expect(result.warnings, ['lib/markers.dart:4', 'lib/markers.dart:13']);
+    check(unused).deepEquals({'Point.y'});
   });
 }

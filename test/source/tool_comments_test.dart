@@ -8,19 +8,19 @@
  *     - mark-ai-provenance
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/tool_comments.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
-  group('isNextLineDirective', () {
-    test('matches `ignore:` in any case', () {
-      expect(isNextLineDirective('// IGNORE: avoid_print'), isTrue);
-      expect(isNextLineDirective('// a note'), isFalse);
-    });
+  test('`isNextLineDirective` matches `ignore:` in any case', () {
+    check(isNextLineDirective('// IGNORE: avoid_print')).isTrue;
+    check(isNextLineDirective('// a note')).isFalse;
   });
 
-  group('RangeComments', () {
-    test('rejects what is not the text of two different comments', () {
+  test(
+    '`RangeComments` rejects what is not the text of two different comments',
+    () {
       const accepted = {
         ('a', 'b'): true,
         ('#region', '#endregion'): true,
@@ -40,10 +40,10 @@ void main() {
         }
       }
 
-      expect({
+      check({
         for (final (start, end) in accepted.keys)
           (start, end): isAccepted(start, end),
-      }, accepted);
-    });
-  });
+      }).deepEquals(accepted);
+    },
+  );
 }

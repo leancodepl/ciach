@@ -6,26 +6,20 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory root;
 
-  setUp(() {
-    root = .systemTemp.createTempSync('ciach_project_files_test_');
-  });
+  setUp(() => root = createTempDir());
 
-  tearDown(() {
-    root.deleteSync(recursive: true);
-  });
-
-  void write(String relativePath) =>
-      File(p.join(root.path, p.joinAll(p.posix.split(relativePath))))
-        ..createSync(recursive: true)
-        ..writeAsStringSync('');
+  void write(String path) => root.write(path, '');
 
   test('`scanPackageTree` does not follow a link to a directory', () {
     [
@@ -39,8 +33,12 @@ void main() {
 
     final tree = scanPackageTree(p.join(root.path, 'app'));
 
-    expect(tree.dartFiles, {p.join(root.path, 'app', 'lib', 'app.dart')});
-    expect(tree.libDirs, isEmpty);
+    check(tree)
+      ..has(
+        'dartFiles',
+        (r) => r.dartFiles,
+      ).deepEquals({p.join(root.path, 'app', 'lib', 'app.dart')})
+      ..has('libDirs', (r) => r.libDirs).isEmpty;
   });
 
   test(
@@ -59,27 +57,24 @@ void main() {
       final tree = scanPackageTree(root.path);
       final dirs = packageDirs(root.path, tree);
 
-      expect(dirs, [
+      check(dirs).deepEquals([
         '',
         'packages/empty',
         'packages/plugin',
         'packages/plugin/example',
       ]);
-      expect(
-        {
-          for (final MapEntry(key: dir, value: files) in dartFilesByPackage(
-            root.path,
-            dirs,
-            tree,
-          ).entries)
-            dir: {for (final file in files) p.relative(file, from: root.path)},
-        },
-        {
-          '': {'lib/app.dart', 'packages/plugin-tools/bin/tool.dart'},
-          'packages/plugin': {'packages/plugin/lib/plugin.dart'},
-          'packages/plugin/example': {'packages/plugin/example/lib/main.dart'},
-        },
-      );
+      check({
+        for (final MapEntry(key: dir, value: files) in dartFilesByPackage(
+          root.path,
+          dirs,
+          tree,
+        ).entries)
+          dir: {for (final file in files) p.relative(file, from: root.path)},
+      }).deepEquals({
+        '': {'lib/app.dart', 'packages/plugin-tools/bin/tool.dart'},
+        'packages/plugin': {'packages/plugin/lib/plugin.dart'},
+        'packages/plugin/example': {'packages/plugin/example/lib/main.dart'},
+      });
     },
   );
 }

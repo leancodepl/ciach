@@ -3,64 +3,54 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/checks.dart';
+import '../support/ciach_kernel.dart';
+import '../support/example_package.dart';
 
 /// In a compiled binary (`dart compile exe`, `dart install`) the resolved
 /// executable is ciach itself; it used to spawn itself as the server (#42).
 void main() {
-  final fixturePath = p.join(Directory.current.path, 'example');
-  final sdkBin = p.dirname(Platform.resolvedExecutable);
-  late Directory tmp;
   late String binary;
 
   setUpAll(() async {
-    final config = File(
-      p.join(fixturePath, '.dart_tool', 'package_config.json'),
-    );
-    if (!config.existsSync()) {
-      final result = await Process.run(Platform.resolvedExecutable, [
-        'pub',
-        'get',
-      ], workingDirectory: fixturePath);
-      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    }
+    await resolveExample();
 
-    tmp = .systemTemp.createTempSync('ciach_compiled_test');
-    binary = p.join(tmp.path, Platform.isWindows ? 'ciach.exe' : 'ciach');
-    final compile = await Process.run(Platform.resolvedExecutable, [
-      'compile',
+    binary = await compileCiach(
       'exe',
-      p.join('bin', 'ciach.dart'),
-      '-o',
-      binary,
-    ]);
-    expect(compile.exitCode, 0, reason: '${compile.stdout}\n${compile.stderr}');
+      Platform.isWindows ? 'ciach.exe' : 'ciach',
+    );
   });
-
-  tearDownAll(() => tmp.deleteSync(recursive: true));
 
   Future<ProcessResult> run(Map<String, String> environment) => Process.run(
     binary,
-    [fixturePath, '--no-progress', '--include', 'lib/orphans.dart'],
+    [examplePath, '--no-progress', '--include', 'lib/orphans.dart'],
     environment: environment,
     includeParentEnvironment: false,
   );
 
   test('finds the SDK on PATH and analyzes', () async {
-    final result = await run({'PATH': sdkBin});
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    expect(result.stdout, contains('UnusedClass'));
+    final result = await run({'PATH': p.dirname(Platform.resolvedExecutable)});
+    checkProcess(result)
+      ..exitCode.equals(0)
+      ..stdout.contains('UnusedClass');
   });
 
   test(
     'with no SDK on PATH, fails fast with a hint instead of hanging',
     () async {
-      final result = await run({'PATH': tmp.path});
-      expect(result.exitCode, 2);
-      expect(result.stderr, contains('Could not find a Dart SDK'));
-      expect(result.stderr, contains('--dart'));
-      expect(result.stderr, isNot(contains('pending request')));
+      final result = await run({'PATH': p.dirname(binary)});
+      check(result)
+        ..exitCode.equals(2)
+        ..stderr.which(
+          .it()
+            ..contains('Could not find a Dart SDK')
+            ..contains('--dart')
+            ..doesNotContain('pending request'),
+        );
     },
   );
 }

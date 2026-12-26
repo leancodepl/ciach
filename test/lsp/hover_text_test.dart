@@ -4,25 +4,25 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/hover_text.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   group('declaringPackageIn', () {
     test('returns the SDK library that declares a constructor', () {
-      expect(
+      check(
         declaringPackageIn('''
 ```dart
 pragma(String name, [Object? options])
 ```
 Declared in `pragma` in *dart:core*.
 '''),
-        'dart:core',
-      );
+      ).equals('dart:core');
     });
 
     test('returns the SDK library that declares a class', () {
-      expect(
+      check(
         declaringPackageIn('''
 ```dart
 class JSExport
@@ -31,39 +31,35 @@ Declared in *dart:js_interop*.
 ---
 Annotation to allow Dart classes to be wrapped with a JS object.
 '''),
-        'dart:js_interop',
-      );
+      ).equals('dart:js_interop');
     });
 
     test('reads the library that Dart 3.10 writes between underscores', () {
-      expect(
+      check(
         declaringPackageIn('Declared in `JSExport` in _dart:_js_annotations_.'),
-        'dart:_js_annotations',
-      );
+      ).equals('dart:_js_annotations');
     });
 
     test('returns the package of a `package:` library', () {
-      expect(
+      check(
         declaringPackageIn(
           'Declared in *package:test_reflective_loader/test_reflective_loader.dart*.',
         ),
-        'test_reflective_loader',
-      );
+      ).equals('test_reflective_loader');
     });
 
     test('returns `null` for a hover without a "Declared in" line', () {
-      expect(
+      check(
         declaringPackageIn('''
 ```dart
 int x
 ```
 '''),
-        isNull,
-      );
+      ).isNull;
     });
 
     test('returns `null` for a library outside any package', () {
-      expect(declaringPackageIn('Declared in *file:///a/b.dart*.'), isNull);
+      check(declaringPackageIn('Declared in *file:///a/b.dart*.')).isNull;
     });
   });
 }

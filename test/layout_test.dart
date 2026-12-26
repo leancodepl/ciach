@@ -11,8 +11,12 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import 'support/dart_files.dart';
 
 /// The directories of `lib/src/`, from the lowest layer to the highest. A
 /// file may import from its own layer and the layers below it.
@@ -57,78 +61,70 @@ const _rootFiles = {'finder.dart', 'version.dart'};
 /// runs, shared helpers and the tests of `tool/`.
 const _testOnlyDirectories = {'finder', 'support', 'tool'};
 
-final _import = RegExp(r"^import 'package:ciach/src/(?<path>[\w/]+\.dart)'");
-
 void main() {
-  final libSrc = Directory('lib/src');
+  final stages = _directoriesIn('lib/src');
 
   test('`lib/src/` holds no files at its root but the wiring', () {
-    final rootFiles = libSrc.listSync().whereType<File>().map(
-      (file) => p.basename(file.path),
-    );
-
-    expect(rootFiles.toSet(), _rootFiles);
+    check({
+      for (final file in Directory('lib/src').listSync().whereType<File>())
+        p.basename(file.path),
+    }).deepEquals(_rootFiles);
   });
 
   test('`lib/` and `tool/` parse text with petitparser, not with `RegExp`', () {
+    // Only the scripts in `tool/`, not the package below it.
     final sources = [
-      ...Directory('lib').listSync(recursive: true),
-      ...Directory('tool').listSync(),
-    ].whereType<File>().where((file) => file.path.endsWith('.dart'));
+      ...dartFilesUnder('lib'),
+      ...dartFilesUnder('tool').where((file) => p.dirname(file.path) == 'tool'),
+    ];
 
-    expect([
+    check([
       for (final file in sources)
         if (file.readAsStringSync().contains('RegExp')) file.path,
-    ], isEmpty);
+    ]).isEmpty;
   });
 
   test('every directory of `test/` mirrors one of `lib/src/`', () {
-    final stages = libSrc.listSync().whereType<Directory>().map(
-      (directory) => p.basename(directory.path),
-    );
-    final testDirectories = Directory('test')
-        .listSync()
-        .whereType<Directory>()
-        .map((directory) => p.basename(directory.path));
-
-    expect(
-      testDirectories.toSet().difference({...stages, ..._testOnlyDirectories}),
-      isEmpty,
-    );
+    check(
+      _directoriesIn('test').difference({...stages, ..._testOnlyDirectories}),
+    ).isEmpty;
   });
 
   test('every directory of `lib/src/` has a layer', () {
-    final layered = _layers.expand((layer) => layer).toSet();
-    final stages = libSrc.listSync().whereType<Directory>().map(
-      (directory) => p.basename(directory.path),
-    );
-
-    expect(stages.toSet(), layered);
+    check(stages).deepEquals(_layers.flattened.toSet());
   });
 
   test('no file imports from a higher layer', () {
-    final upward = [
-      for (final file in libSrc.listSync(recursive: true).whereType<File>())
-        if (file.path.endsWith('.dart'))
-          for (final imported in _importsOf(file))
-            if (_isUpward(_relative(file.path), imported))
-              '${_relative(file.path)} -> $imported',
-    ];
+    final upward = {
+      for (final file in dartFilesUnder('lib/src'))
+        for (final imported in _importsOf(file))
+          if (_isUpward(_relative(file.path), imported))
+            '${_relative(file.path)} -> $imported',
+    };
 
-    expect(upward.toSet().difference(_allowedUpwardImports), isEmpty);
-    expect(
-      _allowedUpwardImports.difference(upward.toSet()),
-      isEmpty,
-      reason: 'Remove the imports that are gone from `_allowedUpwardImports`.',
-    );
+    check(upward.difference(_allowedUpwardImports)).isEmpty;
+    check(
+      _allowedUpwardImports.difference(upward),
+      because: 'Remove the imports that are gone from `_allowedUpwardImports`.',
+    ).isEmpty;
   });
 }
 
+/// The names of the directories in [directory].
+Set<String> _directoriesIn(String directory) => {
+  for (final child in Directory(directory).listSync().whereType<Directory>())
+    p.basename(child.path),
+};
+
 /// The paths below `lib/src/` that [file] imports.
-Iterable<String> _importsOf(File file) => [
-  for (final line in file.readAsLinesSync())
-    ?_import.firstMatch(line)?.namedGroup('path'),
-];
+Iterable<String> _importsOf(File file) {
+  const prefix = "import 'package:ciach/src/";
+  return [
+    for (final line in file.readAsLinesSync())
+      if (line.startsWith(prefix))
+        line.substring(prefix.length, line.indexOf("'", prefix.length)),
+  ];
+}
 
 /// [path] below `lib/src/`, with `/` separators.
 String _relative(String path) =>

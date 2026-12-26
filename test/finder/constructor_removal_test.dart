@@ -6,9 +6,11 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/dart_analyze.dart';
 import '../support/temp_package.dart';
 
@@ -32,15 +34,17 @@ void main() {
     removeDeclarations(unused, root);
 
     final analysis = await dartAnalyze(root);
-    expect(
-      '${analysis.stdout}\n${analysis.stderr}',
-      isNot(contains('error - ')),
-    );
+    check('${analysis.stdout}\n${analysis.stderr}').doesNotContain('error - ');
     return unused.where((finding) => finding.kind == .constructor).toList();
   }
 
-  Map<String, bool> keptByName(List<UnusedDeclaration> findings) => {
-    for (final finding in findings)
+  /// Runs [remove] on [source], and returns whether each unused constructor
+  /// stays, by its name.
+  Future<Map<String, bool>> kept(
+    String source, {
+    bool transitive = true,
+  }) async => {
+    for (final finding in await remove(source, transitive: transitive))
       finding.qualifiedName: finding.removalBlocked,
   };
 
@@ -60,90 +64,82 @@ void main() {
   ].join('\n');
 
   test('keeps the only constructor that sets a field without a value', () async {
-    expect(
-      keptByName(
-        await remove(
-          classesWith({
-            'Parameter': 'int x; Parameter(this.x);',
-            'InitializerList': 'int x; InitializerList(int y) : x = y;',
-            'Named': 'int x; Named.named(this.x);',
-            'NoParameters': 'int x; NoParameters._() : x = 0;',
-            'KeywordNew': 'int x; new(this.x);',
-            'LastOfStatement':
-                'int a = 1, b = 2, x; LastOfStatement(this.x) { print(a + b); }',
-            'AfterMethod': 'void m() => print(1); int x; AfterMethod(this.x);',
-            'Annotated': '@Deprecated("late") int x; Annotated(this.x);',
-            'Final': 'final int? x; Final(this.x);',
-            'AnnotatedFinal':
-                '@pragma("a", const [1]) final int x; AnnotatedFinal(this.x);',
-            'Alias': 'Whole x; Alias(this.x);',
-            'Callback': 'int? Function() x; Callback(this.x);',
-            'abstract class Abstract': 'int x; Abstract(this.x);',
-            'class Generic<T>': 'T x; Generic(this.x);',
-            'class Inherited extends Base':
-                '@override var x; Inherited(this.x);',
-          }),
-        ),
+    check(
+      await kept(
+        classesWith({
+          'Parameter': 'int x; Parameter(this.x);',
+          'InitializerList': 'int x; InitializerList(int y) : x = y;',
+          'Named': 'int x; Named.named(this.x);',
+          'NoParameters': 'int x; NoParameters._() : x = 0;',
+          'KeywordNew': 'int x; new(this.x);',
+          'LastOfStatement':
+              'int a = 1, b = 2, x; LastOfStatement(this.x) { print(a + b); }',
+          'AfterMethod': 'void m() => print(1); int x; AfterMethod(this.x);',
+          'Annotated': '@Deprecated("late") int x; Annotated(this.x);',
+          'Final': 'final int? x; Final(this.x);',
+          'AnnotatedFinal':
+              '@pragma("a", const [1]) final int x; AnnotatedFinal(this.x);',
+          'Alias': 'Whole x; Alias(this.x);',
+          'Callback': 'int? Function() x; Callback(this.x);',
+          'abstract class Abstract': 'int x; Abstract(this.x);',
+          'class Generic<T>': 'T x; Generic(this.x);',
+          'class Inherited extends Base': '@override var x; Inherited(this.x);',
+        }),
       ),
-      {
-        'Parameter.new': true,
-        'InitializerList.new': true,
-        'Named.named': true,
-        'NoParameters._': true,
-        'KeywordNew.new': true,
-        'LastOfStatement.new': true,
-        'AfterMethod.new': true,
-        'Annotated.new': true,
-        'Final.new': true,
-        'AnnotatedFinal.new': true,
-        'Alias.new': true,
-        'Callback.new': true,
-        'Abstract.new': true,
-        'Generic.new': true,
-        'Inherited.new': true,
-      },
-    );
+    ).deepEquals({
+      'Parameter.new': true,
+      'InitializerList.new': true,
+      'Named.named': true,
+      'NoParameters._': true,
+      'KeywordNew.new': true,
+      'LastOfStatement.new': true,
+      'AfterMethod.new': true,
+      'Annotated.new': true,
+      'Final.new': true,
+      'AnnotatedFinal.new': true,
+      'Alias.new': true,
+      'Callback.new': true,
+      'Abstract.new': true,
+      'Generic.new': true,
+      'Inherited.new': true,
+    });
   });
 
   test('removes a constructor that no field needs', () async {
-    expect(
-      keptByName(
-        await remove(
-          classesWith({
-            'Nullable': 'int? x; Nullable(this.x);',
-            'NullableAlias': 'Maybe x; NullableAlias(this.x);',
-            'NullableCallback': 'int Function()? x; NullableCallback(this.x);',
-            'class NullableGeneric<T>': 'T? x; NullableGeneric(this.x);',
-            'Untyped': 'var x; Untyped(this.x);',
-            'Dynamic': 'dynamic x; Dynamic(this.x);',
-            'Late': 'late int x; Late(this.x);',
-            'External': 'external int x; External();',
-            'Initialized': 'int x = 1; Initialized(this.x);',
-            'abstract class AbstractField': 'abstract int x; AbstractField();',
-          }),
-        ),
+    check(
+      await kept(
+        classesWith({
+          'Nullable': 'int? x; Nullable(this.x);',
+          'NullableAlias': 'Maybe x; NullableAlias(this.x);',
+          'NullableCallback': 'int Function()? x; NullableCallback(this.x);',
+          'class NullableGeneric<T>': 'T? x; NullableGeneric(this.x);',
+          'Untyped': 'var x; Untyped(this.x);',
+          'Dynamic': 'dynamic x; Dynamic(this.x);',
+          'Late': 'late int x; Late(this.x);',
+          'External': 'external int x; External();',
+          'Initialized': 'int x = 1; Initialized(this.x);',
+          'abstract class AbstractField': 'abstract int x; AbstractField();',
+        }),
       ),
-      {
-        'Nullable.new': false,
-        'NullableAlias.new': false,
-        'NullableCallback.new': false,
-        'NullableGeneric.new': false,
-        'Untyped.new': false,
-        'Dynamic.new': false,
-        'Late.new': false,
-        'External.new': false,
-        'Initialized.new': false,
-        'AbstractField.new': false,
-      },
-    );
+    ).deepEquals({
+      'Nullable.new': false,
+      'NullableAlias.new': false,
+      'NullableCallback.new': false,
+      'NullableGeneric.new': false,
+      'Untyped.new': false,
+      'Dynamic.new': false,
+      'Late.new': false,
+      'External.new': false,
+      'Initialized.new': false,
+      'AbstractField.new': false,
+    });
   });
 
   test(
     'removes a constructor when another generative one stays, not when only a `factory` does',
     () async {
-      expect(
-        keptByName(
-          await remove('''
+      check(
+        await kept('''
 class Generative {
   int x;
   Generative(this.x);
@@ -187,15 +183,13 @@ void main() {
   print(KeywordFactory().x);
 }
 '''),
-        ),
-        {
-          'Generative.unused': false,
-          'Primary.unused': false,
-          'Factory._': true,
-          'FinalFactory._': true,
-          'KeywordFactory._': true,
-        },
-      );
+      ).deepEquals({
+        'Generative.unused': false,
+        'Primary.unused': false,
+        'Factory._': true,
+        'FinalFactory._': true,
+        'KeywordFactory._': true,
+      });
     },
   );
 
@@ -229,7 +223,7 @@ void main() {
 ''';
 
   test('removes a constructor together with the fields that it sets', () async {
-    expect(keptByName(await remove(partlyDead)), {
+    check(await kept(partlyDead)).deepEquals({
       'AllDead.new': false,
       'PartlyDead.new': true,
       'Redirecting.zero': true,
@@ -239,7 +233,7 @@ void main() {
   test(
     'keeps a constructor whose fields only it uses when the scan is not transitive',
     () async {
-      expect(keptByName(await remove(partlyDead, transitive: false)), {
+      check(await kept(partlyDead, transitive: false)).deepEquals({
         'AllDead.new': true,
         'PartlyDead.new': true,
         'Redirecting.zero': false,
@@ -250,9 +244,8 @@ void main() {
   test(
     'removes a constructor and its field when only the override of a dead member reads the field',
     () async {
-      expect(
-        keptByName(
-          await remove('''
+      check(
+        await kept('''
 class Base {
   void m() {}
 }
@@ -273,16 +266,13 @@ void main() {
   print(null as C?);
 }
 '''),
-        ),
-        {'C.new': false},
-      );
+      ).deepEquals({'C.new': false});
     },
   );
 
   test('keeps what a kept constructor uses', () async {
-    expect(
-      keptByName(
-        await remove('''
+    check(
+      await kept('''
 enum Mode { a, b }
 
 class Part {
@@ -300,9 +290,7 @@ class C {
 
 void main() => print((null as C?)?.x);
 '''),
-      ),
-      {'C.new': true, 'Part.new': true},
-    );
+    ).deepEquals({'C.new': true, 'Part.new': true});
   });
 
   test('the hint names the fields to change', () async {
@@ -328,10 +316,12 @@ void main() {
     String hint(String fields) =>
         'the class needs a constructor that sets $fields; give each such field '
         'an initializer or make it `late`, and `--remove` deletes this one';
-    expect(
-      {for (final finding in findings) finding.qualifiedName: finding.hint},
-      {'Several.new': hint('`x`, `y`'), 'NoParameters._': hint('`x`')},
-    );
+    check({
+      for (final finding in findings) finding.qualifiedName: finding.hint,
+    }).deepEquals({
+      'Several.new': hint('`x`, `y`'),
+      'NoParameters._': hint('`x`'),
+    });
   });
 }
 

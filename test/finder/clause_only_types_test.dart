@@ -9,29 +9,30 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
-import 'package:ciach/src/model/finder_result.dart';
+import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
-import '../support/copy_tree.dart';
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/finder_log.dart';
 
 void main() {
-  final fixturePath = examplePath;
-
   setUpAll(resolveExample);
 
   group('classes and mixins used only in clauses', () {
     const fixture = ['lib/scenarios/clause_only.dart'];
 
     test("reports exactly the fixture's dead declarations", () async {
-      final result = await runFinder(include: fixture, exclude: const []);
-      expect(result.unused.map((d) => (d.qualifiedName, d.hint)).toSet(), {
+      final result = await runFinder(include: fixture);
+      check(
+        result.unused.map((d) => (d.qualifiedName, d.hint)).toSet(),
+      ).deepEquals({
         ('Painter', Verdict.namedOnlyInClausesHint),
         ('Drawable', Verdict.namedOnlyInClausesHint),
         ('Plain', Verdict.namedOnlyInClausesHint),
@@ -49,9 +50,7 @@ void main() {
     test(
       '--remove removes them and their clause entries and keeps the rest',
       () async {
-        final copy = Directory.systemTemp.createTempSync('ciach_clauses_');
-        addTearDown(() => copy.deleteSync(recursive: true));
-        copyTree(.new(fixturePath), copy);
+        final copy = copyExample();
         final result = await Ciach(
           .new(
             rootPath: copy.path,
@@ -67,26 +66,24 @@ void main() {
         final source = File(
           p.join(copy.path, fixture.single),
         ).readAsStringSync();
-        expect(source, contains('class Canvas {\n}\n'));
-        expect(source, contains('class Easel extends Object with Tidy {}\n'));
-        expect(source, contains('class Checker with Checked {}\n'));
-        expect(source, contains('class Held {}\n'));
-        expect(source, contains('class Brushed with Primed, Brush {}\n'));
-        expect(source, contains('class Sketched(final int size);\n'));
-        expect(source, contains('class Varnished = Object with Varnish;\n'));
-        expect(source, contains('class Lacquered = Object with Lacquer;\n'));
-        expect(source, isNot(contains('Painter')));
-        expect(source, isNot(contains('Drawable')));
-        expect(source, isNot(contains('Plain')));
-        expect(source, isNot(contains('Holder')));
-        expect(source, isNot(contains('Sketch ')));
-        expect(source, isNot(contains('Glazed')));
-        expect(result.emptiedContainers.map((c) => c.name), [
-          'Checked',
-          'Frame',
-          'Lacquer',
-          'Primed',
-        ]);
+        check(source)
+          ..contains('class Canvas {\n}\n')
+          ..contains('class Easel extends Object with Tidy {}\n')
+          ..contains('class Checker with Checked {}\n')
+          ..contains('class Held {}\n')
+          ..contains('class Brushed with Primed, Brush {}\n')
+          ..contains('class Sketched(final int size);\n')
+          ..contains('class Varnished = Object with Varnish;\n')
+          ..contains('class Lacquered = Object with Lacquer;\n')
+          ..doesNotContain('Painter')
+          ..doesNotContain('Drawable')
+          ..doesNotContain('Plain')
+          ..doesNotContain('Holder')
+          ..doesNotContain('Sketch ')
+          ..doesNotContain('Glazed');
+        check(
+          result.emptiedContainers.map((c) => c.name),
+        ).deepEquals(['Checked', 'Frame', 'Lacquer', 'Primed']);
       },
     );
 
@@ -95,70 +92,57 @@ void main() {
       () async {
         const fixture = ['lib/scenarios/clause_only_transitive.dart'];
         final messages = finderLog(.INFO);
-        final copy = Directory.systemTemp.createTempSync('ciach_clauses_');
-        addTearDown(() => copy.deleteSync(recursive: true));
-        copyTree(.new(fixturePath), copy);
-        Future<FinderResult> run({required bool transitive}) => Ciach(
-          .new(
-            rootPath: copy.path,
-            includeGlobs: fixture,
-            transitive: transitive,
-          ),
-        ).run();
-        Set<({String name, String? hint, String onlyReferencedFrom})> findings(
-          FinderResult result,
+        final copy = copyExample();
+        Future<List<UnusedDeclaration>> run({required bool transitive}) async =>
+            (await Ciach(
+              .new(
+                rootPath: copy.path,
+                includeGlobs: fixture,
+                transitive: transitive,
+              ),
+            ).run()).unused;
+        Map<String, ({String? hint, String onlyReferencedFrom})> findings(
+          List<UnusedDeclaration> unused,
         ) => {
-          for (final d in result.unused)
-            (
-              name: d.qualifiedName,
+          for (final d in unused)
+            d.qualifiedName: (
               hint: d.hint,
               onlyReferencedFrom: d.onlyReferencedFrom
                   .map((r) => r.qualifiedName)
                   .join(', '),
             ),
         };
-        const painter = (
-          name: 'Painter',
+        const inClauses = (
           hint: Verdict.namedOnlyInClausesHint,
           onlyReferencedFrom: '',
         );
-        const labeled = (
-          name: 'Labeled',
-          hint: Verdict.namedOnlyInClausesHint,
-          onlyReferencedFrom: '',
-        );
-        const bordered = (
-          name: 'Bordered',
-          hint: Verdict.namedOnlyInClausesHint,
-          onlyReferencedFrom: '',
-        );
+        const clauseOnly = {
+          'Painter': inClauses,
+          'Labeled': inClauses,
+          'Bordered': inClauses,
+        };
 
-        expect(findings(await run(transitive: false)), {
-          painter,
-          labeled,
-          bordered,
+        check(findings(await run(transitive: false))).deepEquals(clauseOnly);
+        final unused = await run(transitive: true);
+        check(findings(unused)).deepEquals({
+          ...clauseOnly,
+          'Shape': (hint: null, onlyReferencedFrom: 'Painter'),
+          'Label': (hint: null, onlyReferencedFrom: 'Labeled'),
+          'Border': (hint: null, onlyReferencedFrom: 'Bordered'),
         });
-        final result = await run(transitive: true);
-        expect(findings(result), {
-          (name: 'Shape', hint: null, onlyReferencedFrom: 'Painter'),
-          painter,
-          (name: 'Label', hint: null, onlyReferencedFrom: 'Labeled'),
-          labeled,
-          (name: 'Border', hint: null, onlyReferencedFrom: 'Bordered'),
-          bordered,
-        });
-        expect(messages, isNot(contains(startsWith('Stopping after'))));
+        check(messages).not(.it()..any(.it()..startsWith('Stopping after')));
 
-        removeDeclarations(result.unused, copy.path);
+        removeDeclarations(unused, copy.path);
 
         final source = File(
           p.join(copy.path, fixture.single),
         ).readAsStringSync();
-        expect(source, contains('class Tile {}\n'));
-        expect(source, isNot(contains('Shape')));
-        expect(source, isNot(contains('Painter')));
-        expect(source, isNot(contains('Label')));
-        expect(source, isNot(contains('Border')));
+        check(source)
+          ..contains('class Tile {}\n')
+          ..doesNotContain('Shape')
+          ..doesNotContain('Painter')
+          ..doesNotContain('Label')
+          ..doesNotContain('Border');
       },
     );
   });

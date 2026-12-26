@@ -7,11 +7,10 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/avoid_search_loops.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/collection.dart';
 import 'support/fixes.dart';
 
 void main() {
@@ -20,72 +19,50 @@ void main() {
   });
 }
 
-const _import = "import 'package:collection/collection.dart';\n\n";
-
-/// Declarations that the snippets of the tests use. The analyzer's mock SDK
-/// has no `Iterable.any` or `Iterable.every`, so an extension stands in for
-/// them.
-const _helpers = '''
-bool odd(int x) => x.isOdd;
-final seen = <int>{};
-
-extension AnyAndEvery<T> on Iterable<T> {
-  bool any(bool Function(T element) test) => where(test).isNotEmpty;
-  bool every(bool Function(T element) test) =>
-      where(test).length == length;
-}
-''';
-
 @reflectiveTest
-class AvoidSearchLoopsTest() extends AnalysisRuleTest {
+class AvoidSearchLoopsTest() extends FixTest {
   @override
   void setUp() {
     rule = AvoidSearchLoops();
     super.setUp();
-    newPackage('collection').addFile('lib/collection.dart', '''
-extension IterableExtension<T> on Iterable<T> {
-  bool none(bool Function(T element) test) => where(test).isEmpty;
-  T? firstWhereOrNull(bool Function(T element) test) =>
-      where(test).isEmpty ? null : where(test).first;
-}
-''');
-    writeTestPackageConfig2();
+    addCollectionPackage();
   }
 
-  /// Checks that the header of the first `for` loop in [snippet], whose
-  /// iterable has no parentheses, is flagged with [replacement] as the
-  /// suggestion, and that the fix turns [snippet] into [fixed], adding the
-  /// `package:collection` import when [addsImport]. Both get [_helpers]
-  /// first. The fixed code must compile with no diagnostics.
+  @override
+  FixProducer get fix => ReplaceSearchLoop.new;
+
+  /// Checks that the header of the `for` loop that is marked in [snippet] is
+  /// flagged with [replacement] as the suggestion. The fix must replace the
+  /// loop and the `return` after it, which end the function, and add
+  /// [addedImport]. The snippet follows [predicates].
   Future<void> assertRewrites(
-    String snippet, {
-    required String replacement,
-    required String fixed,
-    bool addsImport = false,
-  }) async {
-    final code = '$_helpers$snippet';
-    final start = code.indexOf('for (');
-    final end = code.indexOf(')', code.indexOf(' in ', start)) + 1;
-    await assertDiagnostics(code, [
-      lint(start, end - start, messageContainsAll: ["'$replacement'"]),
-    ]);
-    final fixedCode = '${addsImport ? _import : ''}$_helpers$fixed';
-    expect(
-      await applyFixes(code, AvoidSearchLoops.code, ReplaceSearchLoop.new),
-      fixedCode,
+    String snippet,
+    String replacement, {
+    String addedImport = '',
+  }) {
+    final loop = snippet.indexOf('[!');
+    final fixed = snippet.replaceRange(
+      loop,
+      snippet.lastIndexOf('\n}'),
+      replacement,
     );
-    final file = newFile('$testPackageLibPath/fixed.dart', fixedCode);
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
+    return assertFixes(
+      '$predicates$snippet',
+      messageContainsAll: [
+        ["'$replacement'"],
+      ],
+      fixed: '$addedImport$predicates$fixed',
+    );
   }
 
   Future<void> assertKeeps(String snippet) =>
-      assertNoDiagnostics('$_helpers$snippet');
+      assertNoDiagnostics('$predicates$snippet');
 
   Future<void> test_loopThatReturnsTheElementBecomesFirstWhereOrNull() async {
     await assertRewrites(
       '''
 int? f(List<int> xs) {
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (x > 0) {
       return x;
     }
@@ -93,112 +70,68 @@ int? f(List<int> xs) {
   return null;
 }
 ''',
-      replacement: 'return xs.firstWhereOrNull((x) => x > 0);',
-      fixed: '''
-int? f(List<int> xs) {
-  return xs.firstWhereOrNull((x) => x > 0);
-}
-''',
-      addsImport: true,
+      'return xs.firstWhereOrNull((x) => x > 0);',
+      addedImport: collectionImport,
     );
   }
 
   Future<void> test_loopWithoutBracesThatReturnsTrueBecomesAny() async {
-    await assertRewrites(
-      '''
+    await assertRewrites('''
 bool f(List<int> xs) {
   print(xs);
-  for (final x in xs) if (odd(x)) return true;
+  [!for (final x in xs)!] if (odd(x)) return true;
   return false;
 }
-''',
-      replacement: 'return xs.any(odd);',
-      fixed: '''
-bool f(List<int> xs) {
-  print(xs);
-  return xs.any(odd);
-}
-''',
-    );
+''', 'return xs.any(odd);');
   }
 
   Future<void> test_loopThatReturnsTrueOnANegationBecomesNegatedEvery() async {
-    await assertRewrites(
-      '''
+    await assertRewrites('''
 bool f(List<int> xs) {
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (!seen.contains(x)) return true;
   }
   return false;
 }
-''',
-      replacement: 'return !xs.every(seen.contains);',
-      fixed: '''
-bool f(List<int> xs) {
-  return !xs.every(seen.contains);
-}
-''',
-    );
+''', 'return !xs.every(seen.contains);');
   }
 
   Future<void> test_loopThatReturnsFalseBecomesNone() async {
     await assertRewrites(
       '''
 bool f(List<int> xs) {
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (x.isEven) return false;
   }
   return true;
 }
 ''',
-      replacement: 'return xs.none((x) => x.isEven);',
-      fixed: '''
-bool f(List<int> xs) {
-  return xs.none((x) => x.isEven);
-}
-''',
-      addsImport: true,
+      'return xs.none((x) => x.isEven);',
+      addedImport: collectionImport,
     );
   }
 
   Future<void> test_loopThatReturnsFalseOnANegationBecomesEvery() async {
-    await assertRewrites(
-      '''
+    await assertRewrites('''
 bool f(List<int> xs) {
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (!odd(x)) return false;
   }
   return true;
 }
-''',
-      replacement: 'return xs.every(odd);',
-      fixed: '''
-bool f(List<int> xs) {
-  return xs.every(odd);
-}
-''',
-    );
+''', 'return xs.every(odd);');
   }
 
   Future<void> test_loopInAnAsyncFunctionIsFlagged() async {
-    await assertRewrites(
-      '''
+    await assertRewrites('''
 Future<bool> f(List<int> xs) async {
   await Future<void>.value();
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (x > 0) return true;
   }
   return false;
 }
-''',
-      replacement: 'return xs.any((x) => x > 0);',
-      fixed: '''
-Future<bool> f(List<int> xs) async {
-  await Future<void>.value();
-  return xs.any((x) => x > 0);
-}
-''',
-    );
+''', 'return xs.any((x) => x > 0);');
   }
 
   Future<void> test_loopThatReturnsAnotherValueIsKept() async {

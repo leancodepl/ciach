@@ -7,53 +7,33 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/temp_package.dart';
 
 void main() {
-  setUpAll(resolveExample);
+  test(
+    'never reports an enum value that only `EnumName.values`, or a bare `values` in the enum, reaches',
+    () async {
+      await resolveExample();
 
-  group('enum `.values` detection fix', () {
-    // Scan only the enum-`.values` fixture (enums kept alive by in-file refs).
-    Future<FinderResult> runEnumValues() => runFinder(
-      include: ['lib/scenarios/enum_values.dart'],
-      exclude: const [],
-    );
+      final result = await runFinder(
+        include: const ['lib/scenarios/enum_values.dart'],
+      );
 
-    test(
-      'enum values reached only via qualified `EnumName.values` iteration are never flagged',
-      () async {
-        final names = (await runEnumValues()).unused
-            .map((d) => d.qualifiedName)
-            .toSet();
-        // All three values are reachable through `IterableColor.values`.
-        expect(names, isNot(contains('IterableColor.red')));
-        expect(names, isNot(contains('IterableColor.green')));
-        expect(names, isNot(contains('IterableColor.blue')));
-        // The enum type itself is used (via `.values`) and never flagged.
-        expect(names, isNot(contains('IterableColor')));
-      },
-    );
-
-    test(
-      'enum values reached via the implicit (bare) `values` getter inside the enum body are never flagged',
-      () async {
-        final result = await runEnumValues();
-        final names = result.unused.map((d) => d.qualifiedName).toSet();
-        expect(names, isNot(contains('SelfIteratingUnit.first')));
-        expect(names, isNot(contains('SelfIteratingUnit.second')));
-        // The values are genuinely absent from the report, not merely present.
-        final ofEnum = result.unused
-            .where((d) => d.container == 'SelfIteratingUnit' && d.isEnumValue)
-            .toList();
-        expect(ofEnum, isEmpty);
-      },
-    );
-  });
+      check(result.unused)
+        ..has(
+          'enum values',
+          (ds) => ds.where((d) => d.isEnumValue),
+        ).qualifiedNames.isEmpty
+        ..qualifiedNames.doesNotContain('IterableColor');
+    },
+  );
 
   test(
     'reports the dead members of an enum whose values only `values` reaches',
@@ -91,15 +71,14 @@ void main() {
       });
 
       final result = await Ciach(.new(rootPath: root.path)).run();
-      expect(
-        {for (final d in result.unused) d.qualifiedName: d.removalBlocked},
-        {
-          'Qualified.dead': false,
-          'Bare.dead': false,
-          'WithConstructors.dead': false,
-          'OnlyNamed': true,
-        },
-      );
+      check({
+        for (final d in result.unused) d.qualifiedName: d.removalBlocked,
+      }).deepEquals({
+        'Qualified.dead': false,
+        'Bare.dead': false,
+        'WithConstructors.dead': false,
+        'OnlyNamed': true,
+      });
     },
   );
 }

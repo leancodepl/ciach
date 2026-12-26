@@ -21,7 +21,7 @@ void main() {
 @reflectiveTest
 class PreferDeclarationInTryTypesTest() extends DeclarationInTryTest {
   Future<void> test_typeMovesWhenTheValueTakesItFromTheDeclaration() async {
-    await assertFlags(
+    await assertMoves(
       '''
 T identity<T>(T value) => value;
 
@@ -36,14 +36,14 @@ class D implements A, B {}
 class Wrapper<T>(final T value);
 
 void f(bool ready, String text, C? c, D d, T Function<T>() read) {
-  final double ratio;
-  final List<num> numbers;
-  final int count;
-  final int Function(int) same;
-  final Iterable<int> values;
-  final num length;
-  final A either;
-  final Wrapper<num> wrapped;
+  final double /*[0*/ratio/*0]*/;
+  final List<num> /*[1*/numbers/*1]*/;
+  final int /*[2*/count/*2]*/;
+  final int Function(int) /*[3*/same/*3]*/;
+  final Iterable<int> /*[4*/values/*4]*/;
+  final num /*[5*/length/*5]*/;
+  final A /*[6*/either/*6]*/;
+  final Wrapper<num> /*[7*/wrapped/*7]*/;
   try {
     ratio = 1;
     numbers = [1];
@@ -60,17 +60,7 @@ void f(bool ready, String text, C? c, D d, T Function<T>() read) {
   }
 }
 ''',
-      names: [
-        'ratio',
-        'numbers',
-        'count',
-        'same',
-        'values',
-        'length',
-        'either',
-        'wrapped',
-      ],
-      replacements: [
+      [
         'final double ratio = …',
         'final List<num> numbers = …',
         'final int count = …',
@@ -114,7 +104,7 @@ void f(bool ready, String text, C? c, D d, T Function<T>() read) {
   }
 
   Future<void> test_typeIsDroppedWhenTheValueHasItsOwnType() async {
-    await assertFlags(
+    await assertMoves(
       '''
 class Box {}
 
@@ -129,19 +119,19 @@ Future<void> f(
   Pair<String> pair,
   T Function<T>() read,
 ) async {
-  final bool flag;
-  final int one;
-  final double half;
-  final String name;
-  final int sum;
-  final int forced;
-  final bool negated;
-  final int awaited;
-  final int cast;
-  final bool checked;
-  final int size;
-  final Box box;
-  final Pair<int> typed;
+  final bool /*[0*/flag/*0]*/;
+  final int /*[1*/one/*1]*/;
+  final double /*[2*/half/*2]*/;
+  final String /*[3*/name/*3]*/;
+  final int /*[4*/sum/*4]*/;
+  final int /*[5*/forced/*5]*/;
+  final bool /*[6*/negated/*6]*/;
+  final int /*[7*/awaited/*7]*/;
+  final int /*[8*/cast/*8]*/;
+  final bool /*[9*/checked/*9]*/;
+  final int /*[10*/size/*10]*/;
+  final Box /*[11*/box/*11]*/;
+  final Pair<int> /*[12*/typed/*12]*/;
   try {
     flag = true;
     one = 1;
@@ -162,22 +152,7 @@ Future<void> f(
   }
 }
 ''',
-      names: [
-        'flag',
-        'one',
-        'half',
-        'name',
-        'sum',
-        'forced',
-        'negated',
-        'awaited',
-        'cast',
-        'checked',
-        'size',
-        'box',
-        'typed',
-      ],
-      replacements: [
+      [
         'final flag = …',
         'final one = …',
         'final half = …',
@@ -230,7 +205,7 @@ Future<void> f(
   }
 
   Future<void> test_dotShorthandNamesTheTypeThatTheDeclarationDrops() async {
-    await assertFlags(
+    await assertMoves(
       '''
 import 'dart:async' as async;
 
@@ -241,14 +216,14 @@ class Wrapper<T>(final T value) {
 }
 
 void f(String text) {
-  final int parsed;
-  final int? maybe;
-  final Box box;
-  final Duration none;
-  final List<int> zeros;
-  final Duration delay;
-  final async.Completer<int> done;
-  final Wrapper<num> chosen;
+  final int /*[0*/parsed/*0]*/;
+  final int? /*[1*/maybe/*1]*/;
+  final Box /*[2*/box/*2]*/;
+  final Duration /*[3*/none/*3]*/;
+  final List<int> /*[4*/zeros/*4]*/;
+  final Duration /*[5*/delay/*5]*/;
+  final async.Completer<int> /*[6*/done/*6]*/;
+  final Wrapper<num> /*[7*/chosen/*7]*/;
   try {
     parsed = .parse(text);
     maybe = .tryParse(text);
@@ -264,17 +239,7 @@ void f(String text) {
   }
 }
 ''',
-      names: [
-        'parsed',
-        'maybe',
-        'box',
-        'none',
-        'zeros',
-        'delay',
-        'done',
-        'chosen',
-      ],
-      replacements: [
+      [
         'final parsed = …',
         'final maybe = …',
         'final box = …',
@@ -313,15 +278,15 @@ void f(String text) {
   }
 
   Future<void> test_dotShorthandThatInfersTypeArgumentsKeepsTheType() async {
-    await assertFlags(
+    await assertMoves(
       '''
 class Wrapper<T>(final T value) {
   static Wrapper<T> of<T>(T value) => Wrapper(value);
 }
 
 void f() {
-  final List raw;
-  final Wrapper<num> wrapped;
+  final List /*[0*/raw/*0]*/;
+  final Wrapper<num> /*[1*/wrapped/*1]*/;
   try {
     raw = .filled(2, 0);
     wrapped = .of(1);
@@ -331,8 +296,7 @@ void f() {
   }
 }
 ''',
-      names: ['raw', 'wrapped'],
-      replacements: ['final List raw = …', 'final Wrapper<num> wrapped = …'],
+      ['final List raw = …', 'final Wrapper<num> wrapped = …'],
       fixed: '''
 class Wrapper<T>(final T value) {
   static Wrapper<T> of<T>(T value) => Wrapper(value);
@@ -356,20 +320,20 @@ void f() {
   /// doesn't.
   Future<void>
   test_nullableTypeLosesItsQuestionMarkForNonNullableValue() async {
-    await assertFlags(
+    await assertMoves(
       '''
 class Box(final int value);
 
 typedef MaybeInt = int?;
 
 void f(String text) {
-  int? parsed;
-  num? length = null;
-  final double? ratio;
-  int Function(int)? same;
-  Box? box;
-  MaybeInt count;
-  dynamic any;
+  int? /*[0*/parsed/*0]*/;
+  num? /*[1*/length/*1]*/ = null;
+  final double? /*[2*/ratio/*2]*/;
+  int Function(int)? /*[3*/same/*3]*/;
+  Box? /*[4*/box/*4]*/;
+  MaybeInt /*[5*/count/*5]*/;
+  dynamic /*[6*/any/*6]*/;
   try {
     parsed = int.parse(text);
     length = text.length;
@@ -385,8 +349,7 @@ void f(String text) {
   }
 }
 ''',
-      names: ['parsed', 'length', 'ratio', 'same', 'box', 'count', 'any'],
-      replacements: [
+      [
         'final parsed = …',
         'final num length = …',
         'final double ratio = …',
@@ -420,10 +383,10 @@ void f(String text) {
   }
 
   Future<void> test_nullableTypeKeepsItsQuestionMarkForNullableValue() async {
-    await assertFlags(
+    await assertMoves(
       '''
 void f(int? Function() read) {
-  num? value;
+  num? [!value!];
   try {
     value = read();
     print(value?.round());
@@ -432,8 +395,7 @@ void f(int? Function() read) {
   }
 }
 ''',
-      names: ['value'],
-      replacements: ['final num? value = …'],
+      ['final num? value = …'],
       fixed: '''
 void f(int? Function() read) {
   try {
@@ -451,12 +413,12 @@ void f(int? Function() read) {
   /// `final MaybeNum length = text.length;`, `length.round()` wouldn't
   /// compile.
   Future<void> test_aliasOfNullableTypeIsFlaggedWithoutFix() async {
-    await assertFlags(
+    await assertMoves(
       '''
 typedef MaybeNum = num?;
 
 void f(String text) {
-  MaybeNum length;
+  MaybeNum [!length!];
   try {
     length = text.length;
     print(length.round());
@@ -465,8 +427,7 @@ void f(String text) {
   }
 }
 ''',
-      names: ['length'],
-      replacements: ['final MaybeNum length = …'],
+      ['final MaybeNum length = …'],
       fixed: null,
     );
   }

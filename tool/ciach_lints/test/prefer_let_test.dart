@@ -4,68 +4,43 @@
 import 'package:analyzer/src/diagnostic/diagnostic.dart' as diag;
 import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/prefer_let.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
+import 'support/let.dart';
 
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(PreferLetTest);
+    defineReflectiveTests(PreferLetWithoutExtensionTest);
   });
 }
 
-const _import = "import 'package:ciach/src/util/extensions.dart';\n\n";
-
 @reflectiveTest
-class PreferLetTest() extends AnalysisRuleTest {
+class PreferLetTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferLet();
     super.setUp();
-    newPackage('ciach').addFile('lib/src/util/extensions.dart', '''
-extension Let<T extends Object> on T {
-  R let<R>(R Function(T it) transform) => transform(this);
-}
-''');
-    writeTestPackageConfig2();
+    addLetPackage();
   }
 
-  /// Checks that [code] gets one `prefer_let` diagnostic per snippet in
-  /// [flagged], in order of appearance, each spanning the snippet or, for one
-  /// starting with `switch`, the whole switch up to its closing brace, and
-  /// each suggesting the matching entry of [sketches] when given; and that
-  /// applying every offered [ReplaceWithLet] yields [fixed], which compiles
-  /// and leaves nothing for the lint to flag.
+  @override
+  FixProducer get fix => ReplaceWithLet.new;
+
+  /// Checks that the ranges that are marked in [content] are flagged with
+  /// [sketches], when given, as the suggestions, and that the fix turns the
+  /// code into [fixed].
   Future<void> assertRewrites(
-    String code,
-    List<String> flagged, {
+    String content, {
     List<String> sketches = const [],
     required String fixed,
-  }) async {
-    final spans = <(int, int)>[];
-    var from = 0;
-    for (final snippet in flagged) {
-      final start = code.indexOf(snippet, from);
-      final end = snippet.startsWith('switch')
-          ? code.indexOf('\n}', start) + 2
-          : start + snippet.length;
-      spans.add((start, end));
-      from = end;
-    }
-    final quoted = [for (final sketch in sketches) "'$sketch'"];
-    await assertDiagnostics(code, [
-      for (final (i, (start, end)) in spans.indexed)
-        lint(
-          start,
-          end - start,
-          correctionContains: i < quoted.length ? quoted[i] : null,
-        ),
-    ]);
-    expect(await applyFixes(code, PreferLet.code, ReplaceWithLet.new), fixed);
-    final file = newFile('$testPackageLibPath/fixed.dart', fixed);
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
-  }
+  }) => assertFixes(
+    content,
+    correctionContains: [for (final sketch in sketches) "'$sketch'"],
+    fixed: fixed,
+  );
 
   Future<void> test_switchToChain() async {
     await assertRewrites(
@@ -74,20 +49,19 @@ class Box {
   Box? inner;
   int size = 0;
 }
-int? f(Box? b) => switch (b) {
+int? f(Box? b) => /*[0*/switch (b) {
   final v? => v.inner!.size,
   null => null,
-};
-List<int>? g(List<List<int>>? l) => switch (l) {
+}/*0]*/;
+List<int>? g(List<List<int>>? l) => /*[1*/switch (l) {
   final v? => v[0],
   null => null,
-};
-Box? h(Box? b) => switch (b) {
+}/*1]*/;
+Box? h(Box? b) => /*[2*/switch (b) {
   final v? => v,
   null => null,
-};
+}/*2]*/;
 ''',
-      ['switch (b)', 'switch (l)', 'switch (b)'],
       sketches: ['b?.inner!.size', 'l?[0]', 'b'],
       fixed: '''
 class Box {
@@ -104,16 +78,15 @@ Box? h(Box? b) => b;
   Future<void> test_switchToTearOff() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   final v? => int.parse(v),
   null => null,
-};
+}!];
 ''',
-      ['switch (s)'],
       sketches: ['s?.let(int.parse)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let(int.parse);
+${letImport}int? f(String? s) => s?.let(int.parse);
 ''',
     );
   }
@@ -121,16 +94,15 @@ ${_import}int? f(String? s) => s?.let(int.parse);
   Future<void> test_switchToLambda() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   final v? => v.length + 1,
   null => null,
-};
+}!];
 ''',
-      ['switch (s)'],
       sketches: ['s?.let((v) => …)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let((v) => v.length + 1);
+${letImport}int? f(String? s) => s?.let((v) => v.length + 1);
 ''',
     );
   }
@@ -138,15 +110,14 @@ ${_import}int? f(String? s) => s?.let((v) => v.length + 1);
   Future<void> test_nullArmFirst() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   null => null,
   final v => int.parse(v, radix: 16),
-};
+}!];
 ''',
-      ['switch (s)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let((v) => int.parse(v, radix: 16));
+${letImport}int? f(String? s) => s?.let((v) => int.parse(v, radix: 16));
 ''',
     );
   }
@@ -154,15 +125,14 @@ ${_import}int? f(String? s) => s?.let((v) => int.parse(v, radix: 16));
   Future<void> test_wildcardArmLast() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   final v? => v.length + 2,
   _ => null,
-};
+}!];
 ''',
-      ['switch (s)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let((v) => v.length + 2);
+${letImport}int? f(String? s) => s?.let((v) => v.length + 2);
 ''',
     );
   }
@@ -170,19 +140,18 @@ ${_import}int? f(String? s) => s?.let((v) => v.length + 2);
   Future<void> test_typedVariable() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => /*[0*/switch (s) {
   final String v? => v.length + 1,
   null => null,
-};
-int? g(String? s) => switch (s) {
+}/*0]*/;
+int? g(String? s) => /*[1*/switch (s) {
   final String v => v.length + 1,
   _ => null,
-};
+}/*1]*/;
 ''',
-      ['switch (s)', 'switch (s)'],
       fixed:
           '''
-${_import}int? f(String? s) => s?.let((String v) => v.length + 1);
+${letImport}int? f(String? s) => s?.let((String v) => v.length + 1);
 int? g(String? s) => s?.let((String v) => v.length + 1);
 ''',
     );
@@ -191,15 +160,14 @@ int? g(String? s) => s?.let((String v) => v.length + 1);
   Future<void> test_lowPrecedenceTarget() async {
     await assertRewrites(
       '''
-int? f(String? a, String? b) => switch (a ?? b) {
+int? f(String? a, String? b) => [!switch (a ?? b) {
   final v? => v.length + 1,
   null => null,
-};
+}!];
 ''',
-      ['switch (a ?? b)'],
       fixed:
           '''
-${_import}int? f(String? a, String? b) => (a ?? b)?.let((v) => v.length + 1);
+${letImport}int? f(String? a, String? b) => (a ?? b)?.let((v) => v.length + 1);
 ''',
     );
   }
@@ -207,17 +175,16 @@ ${_import}int? f(String? a, String? b) => (a ?? b)?.let((v) => v.length + 1);
   Future<void> test_existingImport() async {
     await assertRewrites(
       '''
-${_import}int g(String s) => s.let((v) => v.length + 1);
+${letImport}int g(String s) => s.let((v) => v.length + 1);
 
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   final v? => v.length + 1,
   null => null,
-};
+}!];
 ''',
-      ['switch (s)'],
       fixed:
           '''
-${_import}int g(String s) => s.let((v) => v.length + 1);
+${letImport}int g(String s) => s.let((v) => v.length + 1);
 
 int? f(String? s) => s?.let((v) => v.length + 1);
 ''',
@@ -227,17 +194,11 @@ int? f(String? s) => s?.let((v) => v.length + 1);
   Future<void> test_conditional() async {
     await assertRewrites(
       '''
-int? f(String? s) => s == null ? null : s.length;
-int? g(String? s) => s != null ? int.parse(s) : null;
-int h(String? s) => s == null ? 0 : s.length + 1;
-int i(String? s) => null != s ? s.length : s.hashCode;
+int? f(String? s) => /*[0*/s == null ? null : s.length/*0]*/;
+int? g(String? s) => /*[1*/s != null ? int.parse(s) : null/*1]*/;
+int h(String? s) => /*[2*/s == null ? 0 : s.length + 1/*2]*/;
+int i(String? s) => /*[3*/null != s ? s.length : s.hashCode/*3]*/;
 ''',
-      [
-        's == null ? null : s.length',
-        's != null ? int.parse(s) : null',
-        's == null ? 0 : s.length + 1',
-        'null != s ? s.length : s.hashCode',
-      ],
       sketches: [
         's?.length',
         's?.let(int.parse)',
@@ -246,7 +207,7 @@ int i(String? s) => null != s ? s.length : s.hashCode;
       ],
       fixed:
           '''
-${_import}int? f(String? s) => s?.length;
+${letImport}int? f(String? s) => s?.length;
 int? g(String? s) => s?.let(int.parse);
 int h(String? s) => s?.let((s) => s.length + 1) ?? 0;
 int i(String? s) => s?.length ?? s.hashCode;
@@ -257,9 +218,8 @@ int i(String? s) => s?.length ?? s.hashCode;
   Future<void> test_conditionalFallbackNeedsParentheses() async {
     await assertRewrites(
       '''
-int f(String? s, bool b) => s == null ? (b ? 1 : 2) : s.length;
+int f(String? s, bool b) => [!s == null ? (b ? 1 : 2) : s.length!];
 ''',
-      ['s == null ? (b ? 1 : 2) : s.length'],
       fixed: '''
 int f(String? s, bool b) => s?.length ?? (b ? 1 : 2);
 ''',
@@ -278,18 +238,12 @@ bool g(String? s) => s == null ? false : true;
       '''
 class C {
   String? s;
-  int? f() => s == null ? null : s!.length;
-  int g() => s != null ? int.parse(s!) : 0;
+  int? f() => /*[0*/s == null ? null : s!.length/*0]*/;
+  int g() => /*[1*/s != null ? int.parse(s!) : 0/*1]*/;
 }
-int h(C c) => c.s != null ? c.s!.length + 1 : -1;
-int i(C c, int s) => c.s == null ? 0 : c.s!.length + s;
+int h(C c) => /*[2*/c.s != null ? c.s!.length + 1 : -1/*2]*/;
+int i(C c, int s) => /*[3*/c.s == null ? 0 : c.s!.length + s/*3]*/;
 ''',
-      [
-        's == null ? null : s!.length',
-        's != null ? int.parse(s!) : 0',
-        'c.s != null ? c.s!.length + 1 : -1',
-        'c.s == null ? 0 : c.s!.length + s',
-      ],
       sketches: [
         's?.length',
         's?.let(int.parse) ?? …',
@@ -298,7 +252,7 @@ int i(C c, int s) => c.s == null ? 0 : c.s!.length + s;
       ],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? s;
   int? f() => s?.length;
   int g() => s?.let(int.parse) ?? 0;
@@ -314,18 +268,14 @@ int i(C c, int s) => c.s?.let((it) => it.length + s) ?? 0;
       '''
 class C {
   String? _s;
-  int f() => _s == null ? 0 : _s!.length + 1;
+  int f() => /*[0*/_s == null ? 0 : _s!.length + 1/*0]*/;
 }
-int g(C c) => c._s != null ? c._s!.length + 1 : -1;
+int g(C c) => /*[1*/c._s != null ? c._s!.length + 1 : -1/*1]*/;
 ''',
-      [
-        '_s == null ? 0 : _s!.length + 1',
-        'c._s != null ? c._s!.length + 1 : -1',
-      ],
       sketches: ['_s?.let((s) => …) ?? …', 'c._s?.let((s) => …) ?? …'],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? _s;
   int f() => _s?.let((s) => s.length + 1) ?? 0;
 }
@@ -340,13 +290,12 @@ int g(C c) => c._s?.let((s) => s.length + 1) ?? -1;
 class C {
   String? __;
 }
-int f(C c) => c.__ != null ? c.__!.length + 1 : -1;
+int f(C c) => [!c.__ != null ? c.__!.length + 1 : -1!];
 ''',
-      ['c.__ != null ? c.__!.length + 1 : -1'],
       sketches: ['c.__?.let((it) => …) ?? …'],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? __;
 }
 int f(C c) => c.__?.let((it) => it.length + 1) ?? -1;
@@ -360,13 +309,12 @@ int f(C c) => c.__?.let((it) => it.length + 1) ?? -1;
 class C {
   String? _s;
 }
-int f(C c, int s) => c._s == null ? 0 : c._s!.length + s;
+int f(C c, int s) => [!c._s == null ? 0 : c._s!.length + s!];
 ''',
-      ['c._s == null ? 0 : c._s!.length + s'],
       sketches: ['c._s?.let((it) => …) ?? …'],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? _s;
 }
 int f(C c, int s) => c._s?.let((it) => it.length + s) ?? 0;
@@ -379,20 +327,15 @@ int f(C c, int s) => c._s?.let((it) => it.length + s) ?? 0;
       '''
 class C {
   String? s;
-  int f() => s == null ? 0 : s.hashCode;
-  String? g() => s != null ? s : null;
-  int h() => s != null ? s!.length + s.hashCode : 0;
+  int f() => /*[0*/s == null ? 0 : s.hashCode/*0]*/;
+  String? g() => /*[1*/s != null ? s : null/*1]*/;
+  int h() => /*[2*/s != null ? s!.length + s.hashCode : 0/*2]*/;
 }
 ''',
-      [
-        's == null ? 0 : s.hashCode',
-        's != null ? s : null',
-        's != null ? s!.length + s.hashCode : 0',
-      ],
       sketches: ['s?.hashCode ?? …', 's', 's?.let((s) => …) ?? …'],
       fixed:
           '''
-${_import}class C {
+${letImport}class C {
   String? s;
   int f() => s?.hashCode ?? 0;
   String? g() => s;
@@ -427,20 +370,19 @@ int? f(String? s) => switch (s) {
   Future<void> test_switchWithFallback() async {
     await assertRewrites(
       '''
-int f(String? s) => switch (s) {
+int f(String? s) => /*[0*/switch (s) {
   final v? => v.length,
   null => 0,
-};
-int g(String? s) => switch (s) {
+}/*0]*/;
+int g(String? s) => /*[1*/switch (s) {
   final v? => v.length + 1,
   _ => 0,
-};
+}/*1]*/;
 ''',
-      ['switch (s)', 'switch (s)'],
       sketches: ['s?.length ?? …', 's?.let((v) => …) ?? …'],
       fixed:
           '''
-${_import}int f(String? s) => s?.length ?? 0;
+${letImport}int f(String? s) => s?.length ?? 0;
 int g(String? s) => s?.let((v) => v.length + 1) ?? 0;
 ''',
     );
@@ -487,5 +429,25 @@ int? f(String? s) {
   return length;
 }
 ''');
+  }
+}
+
+/// A package that can't import ciach's `lib/src/util/extensions.dart`.
+@reflectiveTest
+class PreferLetWithoutExtensionTest() extends AnalysisRuleTest {
+  @override
+  void setUp() {
+    rule = PreferLet();
+    super.setUp();
+  }
+
+  Future<void> test_onlyTheNullAwareChainIsReported() async {
+    await assertDiagnosticsInRanges(
+      '''
+int? f(String? s) => [!s == null ? null : s.length!];
+int? g(String? s) => s != null ? int.parse(s) : null;
+''',
+      correctionContains: ["'s?.length'"],
+    );
   }
 }

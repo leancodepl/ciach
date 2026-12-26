@@ -4,9 +4,7 @@
  *   harness: Claude Code
  */
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/prefer_pattern_over_guard.dart';
-import 'package:test/test.dart';
 
 import 'fixes.dart';
 
@@ -23,42 +21,28 @@ class Token {
 ''';
 
 /// Runs `prefer_pattern_over_guard` and its fix on snippets after [_types].
-abstract class PatternOverGuardTest() extends AnalysisRuleTest {
+abstract class PatternOverGuardTest() extends FixTest {
   @override
   void setUp() {
     rule = PreferPatternOverGuard();
     super.setUp();
   }
 
-  /// Checks that [snippet], after [_types], gets one diagnostic on the
-  /// `when` clause [flagged], whose correction suggests [replacement], and
-  /// that the fix turns it into [fixed], which compiles and leaves nothing
-  /// for the lint to flag.
+  @override
+  FixProducer get fix => MoveGuardIntoPattern.new;
+
+  /// Checks that the `when` clause that is marked in [snippet] is flagged with
+  /// [replacement] in the correction, and that the fix turns [snippet] into
+  /// [fixed].
   Future<void> assertMoves(
     String snippet,
-    String flagged, {
-    required String replacement,
+    String replacement, {
     required String fixed,
-  }) async {
-    final code = '$_types\n$snippet';
-    await assertDiagnostics(code, [
-      lint(
-        code.indexOf(flagged),
-        flagged.length,
-        correctionContains: "'$replacement'",
-      ),
-    ]);
-    expect(
-      await applyFixes(
-        code,
-        PreferPatternOverGuard.code,
-        MoveGuardIntoPattern.new,
-      ),
-      '$_types\n$fixed',
-    );
-    final file = newFile('$testPackageLibPath/fixed.dart', '$_types\n$fixed');
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
-  }
+  }) => assertFixes(
+    '$_types\n$snippet',
+    correctionContains: ["'$replacement'"],
+    fixed: '$_types\n$fixed',
+  );
 
   Future<void> assertKeeps(String snippet) =>
       assertNoDiagnostics('$_types\n$snippet');

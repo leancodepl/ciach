@@ -1,44 +1,33 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/project_config/build_extensions.dart';
 import 'package:ciach/src/project_config/project_config.dart';
-import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/temp_dir.dart';
+import '../support/unlistable.dart';
 
 void main() {
   late Directory tempDir;
 
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_project_config_test_');
-  });
+  setUp(() => tempDir = createTempDir());
 
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
+  void write(String path, String content) => tempDir.write(path, content);
 
-  void write(String relativePath, String content) {
-    File(p.join(tempDir.path, p.joinAll(p.posix.split(relativePath))))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(content);
-  }
-
-  ProjectConfig read() => .read(tempDir.path);
-
-  Set<String> rules(ProjectConfig config) => {
-    for (final rule in config.entryPoints) '$rule',
-  };
-
-  bool generated(List<String> globs, String path) => globs.any(
-    (glob) => Glob(glob, context: .new(style: .posix)).matches(path),
-  );
+  /// Returns the config that applies to a scan of [scanned], a directory of the
+  /// package.
+  ProjectConfig read({String scanned = '.'}) =>
+      .read(tempDir.path, scannedPath: p.join(tempDir.path, scanned));
 
   test('a file that does not parse is ignored', () {
     write('pubspec.yaml', 'name: [unclosed');
     write('build.yaml', '- a list');
 
-    expect(read().entryPoints, isEmpty);
-    expect(read().generatedGlobs, isEmpty);
+    check(read())
+      ..rules.isEmpty
+      ..generatedGlobs.isEmpty;
   });
 
   test('plugin classes: dartPluginClass, and pluginClass on web only', () {
@@ -53,7 +42,7 @@ flutter:
       web: {pluginClass: MyPluginWeb, fileName: my_plugin_web.dart}
 ''');
 
-    expect(rules(read()), {
+    check(read()).rules.deepEquals({
       'MyPluginLinux.registerWith in lib/src/linux.dart',
       'MyPluginWindows.registerWith in lib/**',
       'MyPluginWeb.registerWith in lib/my_plugin_web.dart',
@@ -67,7 +56,7 @@ dependencies: {dart_frog: any, analysis_server_plugin: any, flutter: {sdk: flutt
 dev_dependencies: {serverpod: any, custom_lint_builder: any}
 ''');
 
-    expect(rules(read()), {
+    check(read()).rules.deepEquals({
       'onRequest in routes/**',
       'middleware in routes/**_middleware.dart',
       'init in main.dart',
@@ -96,17 +85,17 @@ post_process_builders:
   cleanup: {import: package:my_gen/src/cleanup.dart, builder_factory: cleanup}
 ''');
 
-      final config = read();
-      expect(rules(config), {
-        'myBuilder in lib/builder.dart',
-        'otherBuilder in lib/builder.dart',
-        'cleanup in lib/src/cleanup.dart',
-      });
-      expect(config.generatedGlobs, ['**.my.dart']);
+      check(read())
+        ..rules.deepEquals({
+          'myBuilder in lib/builder.dart',
+          'otherBuilder in lib/builder.dart',
+          'cleanup in lib/src/cleanup.dart',
+        })
+        ..generatedGlobs.deepEquals(['**.my.dart']);
     });
 
     test('build_extensions become globs, as package:build expands them', () {
-      expect(
+      check(
         outputGlobs({
           '.dart': ['.g.dart', '.g.part', '.dart'],
           '^lib/config.yaml': 'lib/config.dart',
@@ -116,16 +105,15 @@ post_process_builders:
           '{{dir}}/{{file}}.dart': ['{{dir}}/gen/{{file}}.x.dart'],
           'assets/{{}}.json': 'lib/assets/{{}}.dart',
         }).toList(),
-        [
-          '**.g.dart',
-          'lib/config.dart',
-          'lib/all.dart',
-          'tool/all.dart',
-          'lib/generated/**.g.dart',
-          '**/gen/**.x.dart',
-          '**lib/assets/**.dart',
-        ],
-      );
+      ).deepEquals([
+        '**.g.dart',
+        'lib/config.dart',
+        'lib/all.dart',
+        'tool/all.dart',
+        'lib/generated/**.g.dart',
+        '**/gen/**.x.dart',
+        '**lib/assets/**.dart',
+      ]);
     });
 
     group('the builders applied to this package', () {
@@ -151,13 +139,13 @@ builders:
       });
 
       test('by auto_apply, and the builders they apply', () {
-        final config = read();
-        expect(config.generatedGlobs.toSet(), {
-          '**.dependents.dart',
-          '**.everywhere.dart',
-          '**.combined.dart',
-        });
-        expect(config.entryPoints, isEmpty);
+        check(read())
+          ..generatedGlobs.unorderedEquals([
+            '**.dependents.dart',
+            '**.everywhere.dart',
+            '**.combined.dart',
+          ])
+          ..rules.isEmpty;
       });
 
       test('none by auto_apply when the targets opt out', () {
@@ -169,13 +157,13 @@ targets:
       gen|opt_in:
 ''');
 
-        expect(read().generatedGlobs, ['**.opt_in.dart']);
+        check(read()).generatedGlobs.deepEquals(['**.opt_in.dart']);
       });
 
       test('dependents only for a direct dependency', () {
         write('pubspec.yaml', 'name: app\ndependencies: {other: any}\n');
 
-        expect(read().generatedGlobs, ['**.everywhere.dart']);
+        check(read()).generatedGlobs.deepEquals(['**.everywhere.dart']);
       });
 
       test('or as its targets enable and disable them', () {
@@ -191,12 +179,12 @@ targets:
         enabled: false
 ''');
 
-        expect(read().generatedGlobs.toSet(), {
+        check(read()).generatedGlobs.unorderedEquals([
           '**.everywhere.dart',
           '**.combined.dart',
           '**.opt_in.dart',
           '**.gen.x.dart',
-        });
+        ]);
       });
     });
 
@@ -211,9 +199,7 @@ targets:
             '^lib/{{}}.dart': 'lib/generated/{{}}.g.dart'
 ''');
 
-      final globs = read().generatedGlobs;
-      expect(generated(globs, 'lib/generated/src/model.g.dart'), isTrue);
-      expect(generated(globs, 'lib/src/model.dart'), isFalse);
+      check(read()).generatedGlobs.deepEquals(['lib/generated/**.g.dart']);
     });
   });
 
@@ -226,21 +212,23 @@ output-localization-file: l10n.dart
 template-arb-file: app_pl.arb
 ''');
 
-      final config = read();
-      final globs = config.generatedGlobs;
-      expect(globs, ['lib/src/gen/l10n_*.dart', 'lib/src/gen/l10n.dart']);
-      expect(config.translations, [
-        (dartFile: 'lib/src/gen/l10n.dart', arbFile: 'lib/l10n/app_pl.arb'),
-      ]);
-      expect(config.generatedGlobsExceptTranslations, [
-        'lib/src/gen/l10n_*.dart',
-      ]);
-      expect(generated(globs, 'lib/src/gen/l10n_pt_BR.dart'), isTrue);
+      check(read())
+        ..generatedGlobs.deepEquals([
+          'lib/src/gen/l10n_*.dart',
+          'lib/src/gen/l10n.dart',
+        ])
+        ..translations.deepEquals([
+          (dartFile: 'lib/src/gen/l10n.dart', arbFile: 'lib/l10n/app_pl.arb'),
+        ])
+        ..has(
+          'generatedGlobsExceptTranslations',
+          (p) => p.generatedGlobsExceptTranslations,
+        ).deepEquals(['lib/src/gen/l10n_*.dart']);
     });
 
     test('defaults to app_localizations.dart in the arb-dir', () {
       write('l10n.yaml', 'arb-dir: lib/i18n\n');
-      expect(read().translations, [
+      check(read()).translations.deepEquals([
         (
           dartFile: 'lib/i18n/app_localizations.dart',
           arbFile: 'lib/i18n/app_en.arb',
@@ -250,7 +238,7 @@ template-arb-file: app_pl.arb
 
     test('a synthetic package writes nothing to the source tree', () {
       write('l10n.yaml', 'synthetic-package: true\n');
-      expect(read().generatedGlobs, isEmpty);
+      check(read()).generatedGlobs.isEmpty;
     });
   });
 
@@ -267,16 +255,19 @@ flutter: {plugin: {platforms: {linux: {dartPluginClass: LinuxPlugin}}}}
       'name: skipped\ndependencies: {dart_frog: any}',
     );
 
-    final config = read();
-    expect(rules(config), {
-      'public methods of `Endpoint` subtypes in pkgs/app/**',
-      'LinuxPlugin.registerWith in pkgs/plugin/lib/**',
-    });
-    expect(config.generatedGlobs, [
-      'pkgs/app/lib/l10n/strings_*.dart',
-      'pkgs/app/lib/l10n/strings.dart',
-    ]);
-    expect(config.translations.single.arbFile, 'pkgs/app/lib/l10n/app_en.arb');
+    check(read())
+      ..rules.deepEquals({
+        'public methods of `Endpoint` subtypes in pkgs/app/**',
+        'LinuxPlugin.registerWith in pkgs/plugin/lib/**',
+      })
+      ..generatedGlobs.deepEquals([
+        'pkgs/app/lib/l10n/strings_*.dart',
+        'pkgs/app/lib/l10n/strings.dart',
+      ])
+      ..has(
+        'translations.single.arbFile',
+        (p) => p.translations.single.arbFile,
+      ).equals('pkgs/app/lib/l10n/app_en.arb');
   });
 
   test('a package analysis_options.yaml loads by path is a plugin', () {
@@ -294,7 +285,9 @@ name: app_lint
 dependencies: {leancode_lint: any}
 ''');
 
-    expect(rules(read()), {'plugin in packages/app_lint/lib/main.dart'});
+    check(
+      read(),
+    ).rules.deepEquals({'plugin in packages/app_lint/lib/main.dart'});
   });
 
   test('the Dart files flutterfire configure wrote, from firebase.json', () {
@@ -314,7 +307,7 @@ dependencies: {leancode_lint: any}
 }
 ''');
 
-    expect(read().generatedGlobs, [
+    check(read()).generatedGlobs.deepEquals([
       'app/lib/firebase_options_dev.dart',
       'app/lib/firebase_options_prod.dart',
     ]);
@@ -324,7 +317,7 @@ dependencies: {leancode_lint: any}
     write('pubspec.yaml', 'name: app');
     write('firebase.json', '{"flutter": ');
 
-    expect(read().generatedGlobs, isEmpty);
+    check(read()).generatedGlobs.isEmpty;
   });
 
   test('every build.<name>.yaml counts, as build_runner --config picks it', () {
@@ -343,8 +336,41 @@ builders:
 ''');
     write('build.release.yaml.bak', 'not: [a config');
 
-    final config = read();
-    expect(config.generatedGlobs, ['lib/gen/**.g.dart']);
-    expect(rules(config), {'stamp in lib/builder.dart'});
+    check(read())
+      ..generatedGlobs.deepEquals(['lib/gen/**.g.dart'])
+      ..rules.deepEquals({'stamp in lib/builder.dart'});
   });
+
+  test('reads a scanned directory that a scan of the package skips', () {
+    write('build/plugin/pubspec.yaml', '''
+name: plugin
+flutter: {plugin: {platforms: {linux: {dartPluginClass: PluginLinux}}}}
+''');
+    write('build/plugin/lib/plugin.dart', '');
+
+    check(
+      read(scanned: 'build').entryPoints.single.files,
+    ).deepEquals(['build/plugin/lib/**']);
+  });
+
+  test('leaves out a directory that cannot be listed', () {
+    write('lib/core.dart', '');
+    write('data/file.dart', '');
+
+    check(
+      withUnlistable(
+        p.join(tempDir.path, 'data'),
+        () => read(scanned: 'lib'),
+      ).entryPoints,
+    ).isEmpty;
+  });
+}
+
+extension on Subject<ProjectConfig> {
+  Subject<Set<String>> get rules =>
+      has('rules', (c) => {for (final rule in c.entryPoints) '$rule'});
+  Subject<List<String>> get generatedGlobs =>
+      has('generatedGlobs', (c) => c.generatedGlobs);
+  Subject<List<Object>> get translations =>
+      has('translations', (c) => c.translations);
 }
