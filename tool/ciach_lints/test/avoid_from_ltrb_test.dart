@@ -31,85 +31,70 @@ class AvoidFromLtrbTest() extends FixTest {
   @override
   FixProducer get fix => NameSides.new;
 
-  /// Checks that the rule and its fix replace [flagged] in [snippet], after
-  /// the `package:jaspr` import, with [replacement].
-  Future<void> assertBecomes(
-    String snippet,
-    String flagged,
-    String replacement,
-  ) => assertReplaces('$jasprImport$snippet', flagged, replacement);
+  /// Checks that the rule and its fix replace the range that is marked in
+  /// [snippet], after the `package:jaspr` import, with [replacement].
+  Future<void> assertBecomes(String snippet, String replacement) =>
+      assertReplaces('$jasprImport$snippet', replacement);
 
   Future<void> test_fourEqualSides_becomeAll() async {
     await assertBecomes(
-      'const s = Styles(padding: .fromLTRB(.zero, .zero, .zero, .zero));\n',
-      '.fromLTRB(.zero, .zero, .zero, .zero)',
+      'const s = Styles(padding: [!.fromLTRB(.zero, .zero, .zero, .zero)!]);\n',
       '.all(.zero)',
     );
   }
 
   Future<void> test_equalConstantsWrittenDifferently_becomeAll() async {
     await assertBecomes(
-      'const s = Styles(padding: .fromLTRB(Unit.zero, .zero, Unit.zero, .zero));\n',
-      '.fromLTRB(Unit.zero, .zero, Unit.zero, .zero)',
+      'const s = Styles(padding: [!.fromLTRB(Unit.zero, .zero, Unit.zero, .zero)!]);\n',
       '.all(Unit.zero)',
     );
   }
 
   Future<void> test_equalGettersOnLiterals_becomeAll() async {
     await assertBecomes(
-      'final s = Styles(padding: .fromLTRB(1.rem, 1.rem, 1.rem, 1.rem));\n',
-      '.fromLTRB(1.rem, 1.rem, 1.rem, 1.rem)',
+      'final s = Styles(padding: [!.fromLTRB(1.rem, 1.rem, 1.rem, 1.rem)!]);\n',
       '.all(1.rem)',
     );
   }
 
   Future<void> test_equalOppositeSides_becomeSymmetric() async {
     await assertBecomes(
-      'final s = Styles(padding: .fromLTRB(2.px, .zero, 2.px, .zero));\n',
-      '.fromLTRB(2.px, .zero, 2.px, .zero)',
+      'final s = Styles(padding: [!.fromLTRB(2.px, .zero, 2.px, .zero)!]);\n',
       '.symmetric(vertical: .zero, horizontal: 2.px)',
     );
   }
 
   Future<void> test_parameters_becomeSymmetric() async {
     await assertBecomes(
-      'Styles f(Unit x, Unit y) => Styles(padding: .fromLTRB(x, y, x, y));\n',
-      '.fromLTRB(x, y, x, y)',
+      'Styles f(Unit x, Unit y) => Styles(padding: [!.fromLTRB(x, y, x, y)!]);\n',
       '.symmetric(vertical: y, horizontal: x)',
     );
   }
 
   Future<void> test_differentSides_becomeOnlyWithEverySide() async {
     await assertBecomes(
-      'final s = Styles(padding: .fromLTRB(.zero, 1.rem, .zero, .zero));\n',
-      '.fromLTRB(.zero, 1.rem, .zero, .zero)',
+      'final s = Styles(padding: [!.fromLTRB(.zero, 1.rem, .zero, .zero)!]);\n',
       '.only(left: .zero, top: 1.rem, right: .zero, bottom: .zero)',
     );
   }
 
   Future<void> test_equalCallsWithEffects_becomeOnly() async {
-    await assertBecomes(
-      '''
+    await assertBecomes('''
 Unit next() => 1.px;
-final s = Styles(padding: .fromLTRB(next(), next(), next(), next()));
-''',
-      '.fromLTRB(next(), next(), next(), next())',
-      '.only(left: next(), top: next(), right: next(), bottom: next())',
-    );
+final s = Styles(padding: [!.fromLTRB(next(), next(), next(), next())!]);
+''', '.only(left: next(), top: next(), right: next(), bottom: next())');
   }
 
   Future<void> test_typeName_isKept() async {
     await assertBecomes(
-      'const s = Spacing.fromLTRB(.zero, .zero, .zero, .zero);\n',
-      'Spacing.fromLTRB(.zero, .zero, .zero, .zero)',
+      'const s = [!Spacing.fromLTRB(.zero, .zero, .zero, .zero)!];\n',
       'Spacing.all(.zero)',
     );
   }
 
   Future<void> test_typedef_isKept() async {
     await assertBecomes(
-      'const s = Padding.fromLTRB(.zero, .zero, .zero, .zero);\n',
-      'Padding.fromLTRB(.zero, .zero, .zero, .zero)',
+      'const s = [!Padding.fromLTRB(.zero, .zero, .zero, .zero)!];\n',
       'Padding.all(.zero)',
     );
   }

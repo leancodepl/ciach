@@ -60,45 +60,54 @@ String f(Object result, int stdout, int stderr) => '$stdout\n$stderr';
   }
 
   Future<void> test_twoInteriorNewlines() async {
-    const code = r'''
-const s = 'a\nb\nc';
-''';
-    await assertFlags(code, r"'a\nb\nc'", messageContainsAll: ['2 interior']);
-    await assertFix(code, """
+    await assertFixes(
+      r'''
+const s = [!'a\nb\nc'!];
+''',
+      messageContainsAll: [
+        ['2 interior'],
+      ],
+      fixed: """
 const s = '''
 a
 b
 c''';
-""");
+""",
+    );
   }
 
   Future<void> test_twoInteriorNewlinesThenFinal() async {
-    const code = r'''
-const s = 'a\nb\nc\n';
-''';
-    await assertFlags(code, r"'a\nb\nc\n'", messageContainsAll: ['2 interior']);
-    await assertFix(code, """
+    await assertFixes(
+      r'''
+const s = [!'a\nb\nc\n'!];
+''',
+      messageContainsAll: [
+        ['2 interior'],
+      ],
+      fixed: """
 const s = '''
 a
 b
 c
 ''';
-""");
+""",
+    );
   }
 
   Future<void> test_doubleQuoted() async {
-    await assertFlags(r'''
-const s = "a\nb\nc";
-''', r'"a\nb\nc"');
+    await assertDiagnosticsInRanges(r'''
+const s = [!"a\nb\nc"!];
+''');
   }
 
   Future<void> test_interpolated() async {
-    await assertFlags(
+    await assertDiagnosticsInRanges(
       r'''
-String f(int x) => 'a\n$x\n${x + 1}';
+String f(int x) => [!'a\n$x\n${x + 1}'!];
 ''',
-      r"'a\n$x\n${x + 1}'",
-      messageContainsAll: ['2 interior'],
+      messageContainsAll: [
+        ['2 interior'],
+      ],
     );
   }
 
@@ -128,11 +137,11 @@ a\nb\nc''';
   }
 
   Future<void> test_textAfterTheLastInterpolation() async {
-    await assertFix(
+    await assertFixes(
       r'''
-String f(int x) => 'a\n$x\n${x + 1}\nb';
+String f(int x) => [!'a\n$x\n${x + 1}\nb'!];
 ''',
-      r"""
+      fixed: r"""
 String f(int x) => '''
 a
 $x
@@ -143,11 +152,11 @@ b''';
   }
 
   Future<void> test_quotes() async {
-    await assertFix(
+    await assertFixes(
       r'''
-const s = 'it\'s\n"quoted"\nend';
+const s = [!'it\'s\n"quoted"\nend'!];
 ''',
-      """
+      fixed: """
 const s = '''
 it's
 "quoted"
@@ -157,11 +166,11 @@ end''';
   }
 
   Future<void> test_otherEscapesKept() async {
-    await assertFix(
+    await assertFixes(
       r'''
-const s = 'tab\t\n\$x\\n\nend';
+const s = [!'tab\t\n\$x\\n\nend'!];
 ''',
-      r"""
+      fixed: r"""
 const s = '''
 tab\t
 \$x\\n
@@ -171,11 +180,11 @@ end''';
   }
 
   Future<void> test_startsWithNewline() async {
-    await assertFix(
+    await assertFixes(
       r'''
-const s = '\na\nb';
+const s = [!'\na\nb'!];
 ''',
-      """
+      fixed: """
 const s = '''
 
 a
@@ -185,11 +194,11 @@ b''';
   }
 
   Future<void> test_tripleSingleQuotesInside() async {
-    await assertFix(
+    await assertFixes(
       r"""
-const s = "a\n'''\nb";
+const s = [!"a\n'''\nb"!];
 """,
-      '''
+      fixed: '''
 const s = """
 a
 \'\'\'
@@ -199,11 +208,11 @@ b""";
   }
 
   Future<void> test_endsWithSingleQuote() async {
-    await assertFix(
+    await assertFixes(
       r'''
-const s = 'a\nb\nc\'';
+const s = [!'a\nb\nc\''!];
 ''',
-      '''
+      fixed: '''
 const s = """
 a
 b
@@ -213,14 +222,14 @@ c'""";
   }
 
   Future<void> test_trailingWhitespace() async {
-    await assertFix(r'''
-const s = 'a \nb\nc';
-''', null);
+    await assertFixes(r'''
+const s = [!'a \nb\nc'!];
+''', fixed: null);
   }
 
   Future<void> test_bothTripleQuotesInside() async {
-    await assertFix(r'''
-const s = 'a\n\'\'\'\n"""';
-''', null);
+    await assertFixes(r'''
+const s = [!'a\n\'\'\'\n"""'!];
+''', fixed: null);
   }
 }

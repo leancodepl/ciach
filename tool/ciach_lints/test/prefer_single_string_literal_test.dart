@@ -30,57 +30,42 @@ class PreferSingleStringLiteralTest() extends FixTest {
   @override
   FixProducer get fix => JoinAdjacentStrings.new;
 
-  /// Checks that the adjacent strings [flagged] in [code] are flagged with
-  /// [joined] in the correction, and that the fix replaces them with it.
-  Future<void> assertJoins(String code, String flagged, String joined) async {
-    await assertFlags(code, flagged, correctionContains: joined);
-    await assertFix(code, code.replaceFirst(flagged, joined));
-  }
+  /// Checks that the adjacent strings that are marked in [content] are flagged
+  /// with [joined] in the correction, and that the fix replaces them with it.
+  Future<void> assertJoins(String content, String joined) => assertFixes(
+    content,
+    correctionContains: [joined],
+    fixed: replaceRanges(content, joined),
+  );
 
   Future<void> test_twoLines() async {
-    await assertJoins(
-      '''
+    await assertJoins('''
 const s =
-    'first half, '
-    'second half';
-''',
-      "'first half, '\n    'second half'",
-      "'first half, second half'",
-    );
+    [!'first half, '
+    'second half'!];
+''', "'first half, second half'");
   }
 
   Future<void> test_oneLine() async {
-    await assertJoins(
-      '''
-const s = 'a' 'b';
-''',
-      "'a' 'b'",
-      "'ab'",
-    );
+    await assertJoins('''
+const s = [!'a' 'b'!];
+''', "'ab'");
   }
 
   Future<void> test_threeStrings() async {
-    await assertJoins(
-      '''
-const s = 'a' 'b' 'c';
-''',
-      "'a' 'b' 'c'",
-      "'abc'",
-    );
+    await assertJoins('''
+const s = [!'a' 'b' 'c'!];
+''', "'abc'");
   }
 
   Future<void> test_joinedLineAt120Columns() async {
     final head = 'a' * 50;
     final tail = 'b' * 57;
     // `const s = '` is 11 columns, the text 107 and `';` 2: 120 in all.
-    await assertJoins(
-      '''
-const s = '$head'
-    '$tail';
-''',
-      "'$head'\n    '$tail'",
-      "'$head$tail'",
-    );
+    await assertJoins('''
+const s = [!'$head'
+    '$tail'!];
+''', "'$head$tail'");
   }
 
   Future<void> test_joinedLinePast120Columns() async {
@@ -118,41 +103,28 @@ a''' 'b';
   }
 
   Future<void> test_escapesKept() async {
-    await assertJoins(
-      r'''
-const s = 'a\n' 'b\t\u{1F600}';
-''',
-      r"'a\n' 'b\t\u{1F600}'",
-      r"'a\nb\t\u{1F600}'",
-    );
+    await assertJoins(r'''
+const s = [!'a\n' 'b\t\u{1F600}'!];
+''', r"'a\nb\t\u{1F600}'");
   }
 
   Future<void> test_rawStrings() async {
-    await assertJoins(
-      r'''
-const s = r'\d+' r'$';
-''',
-      r"r'\d+' r'$'",
-      r"r'\d+$'",
-    );
+    await assertJoins(r'''
+const s = [!r'\d+' r'$'!];
+''', r"r'\d+$'");
   }
 
   Future<void> test_rawAndPlainString() async {
-    await assertJoins(
-      r'''
-const s = r'\d+$' 'x';
-''',
-      r"r'\d+$' 'x'",
-      r"'\\d+\$x'",
-    );
+    await assertJoins(r'''
+const s = [!r'\d+$' 'x'!];
+''', r"'\\d+\$x'");
   }
 
   Future<void> test_doubleQuotedWithApostrophe() async {
     await assertJoins(
       '''
-const s = "it's " 'fine';
+const s = [!"it's " 'fine'!];
 ''',
-      '''"it's " 'fine\'''',
       '''"it's fine"''',
     );
   }
@@ -160,61 +132,40 @@ const s = "it's " 'fine';
   Future<void> test_bothQuotes() async {
     await assertJoins(
       '''
-const s = "it's " '"fine"';
+const s = [!"it's " '"fine"'!];
 ''',
-      """"it's " '"fine"'""",
       r"""'it\'s "fine"'""",
     );
   }
 
   Future<void> test_doubleQuotesWithoutApostrophe() async {
-    await assertJoins(
-      '''
-const s = "a" "b";
-''',
-      '"a" "b"',
-      "'ab'",
-    );
+    await assertJoins('''
+const s = [!"a" "b"!];
+''', "'ab'");
   }
 
   Future<void> test_interpolationBeforeIdentifierCharacter() async {
-    await assertJoins(
-      r'''
-String f(int a) => '$a' 'bc';
-''',
-      r"'$a' 'bc'",
-      r"'${a}bc'",
-    );
+    await assertJoins(r'''
+String f(int a) => [!'$a' 'bc'!];
+''', r"'${a}bc'");
   }
 
   Future<void> test_interpolationBeforeOtherCharacter() async {
-    await assertJoins(
-      r'''
-String f(int a) => '$a' '.b';
-''',
-      r"'$a' '.b'",
-      r"'$a.b'",
-    );
+    await assertJoins(r'''
+String f(int a) => [!'$a' '.b'!];
+''', r"'$a.b'");
   }
 
   Future<void> test_bracedInterpolation() async {
-    await assertJoins(
-      r'''
-String f(int a) => '${a + 1}' 'b';
-''',
-      r"'${a + 1}' 'b'",
-      r"'${a + 1}b'",
-    );
+    await assertJoins(r'''
+String f(int a) => [!'${a + 1}' 'b'!];
+''', r"'${a + 1}b'");
   }
 
   Future<void> test_escapedDollar() async {
-    await assertJoins(
-      r'''
-const s = '\$x' 'y';
-''',
-      r"'\$x' 'y'",
-      r"'\$xy'",
-    );
+    await assertJoins(r'''
+const s = [!'\$x' 'y'!];
+''', r"'\$xy'");
   }
 
   Future<void> test_singleString() async {

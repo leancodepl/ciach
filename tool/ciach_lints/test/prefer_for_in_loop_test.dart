@@ -12,7 +12,6 @@ import 'package:ciach_lints/src/prefer_for_in_loop.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
-import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -43,28 +42,26 @@ class PreferForInLoopTest() extends FixTest {
   @override
   FixProducer get fix => LoopOverElements.new;
 
-  /// Checks that the header of the first `for` loop in [code], which has no
-  /// other parentheses, is flagged with [header] as the suggestion, and that
-  /// the fix turns [code] into [fixed]. Both get [_indexed] at the end.
+  /// Checks that the header of the `for` loop that is marked in [content] is
+  /// flagged with [header] as the suggestion, and that the fix turns the code
+  /// into [fixed]. Both get [_indexed] at the end.
   Future<void> assertRewrites(
-    String code, {
+    String content, {
     required String header,
     required String fixed,
-  }) async {
-    final start = code.indexOf('for (');
-    await assertFlags(
-      '$code$_indexed',
-      code.substring(start, code.indexOf(')', start) + 1),
-      messageContainsAll: ["'for ($header)'"],
-    );
-    await assertFix('$code$_indexed', '$fixed$_indexed');
-  }
+  }) => assertFixes(
+    '$content$_indexed',
+    messageContainsAll: [
+      ["'for ($header)'"],
+    ],
+    fixed: '$fixed$_indexed',
+  );
 
   Future<void> test_loopThatOnlyReadsElementsBecomesForIn() async {
     await assertRewrites(
       '''
 void f(List<int> xs) {
-  for (var i = 0; i < xs.length; i++) {
+  [!for (var i = 0; i < xs.length; i++)!] {
     print(xs[i]);
   }
 }
@@ -84,7 +81,7 @@ void f(List<int> xs) {
     await assertRewrites(
       r'''
 void f(List<String> names, List<int> ages) {
-  for (var i = 0; i < names.length; i++) {
+  [!for (var i = 0; i < names.length; i++)!] {
     print('${names[i]} ${ages[i]} $i');
   }
 }
@@ -104,7 +101,7 @@ void f(List<String> names, List<int> ages) {
     await assertRewrites(
       r'''
 void f(List<int> xs) {
-  for (var i = 0; i < xs.length; i++) {
+  [!for (var i = 0; i < xs.length; i++)!] {
     print('${xs[i]}px ${xs[i]}$i ${xs[i]}.');
   }
 }
@@ -125,7 +122,7 @@ void f(List<int> xs) {
       '''
 int f(List<int> xs) {
   var sum = 0;
-  for (var i = 0; i < xs.length; i++) {
+  [!for (var i = 0; i < xs.length; i++)!] {
     sum += xs[i] * xs[i];
   }
   return sum;
@@ -148,7 +145,7 @@ int f(List<int> xs) {
     await assertRewrites(
       '''
 List<int> f(List<int> candidates, List<int> refs) => [
-  for (var i = 0; i < candidates.length; i++) candidates[i] + refs[i],
+  [!for (var i = 0; i < candidates.length; i++)!] candidates[i] + refs[i],
 ];
 ''',
       header: 'final (i, element) in candidates.indexed',
@@ -164,7 +161,7 @@ List<int> f(List<int> candidates, List<int> refs) => [
     await assertRewrites(
       '''
 Map<int, String> f(List<String> keys, int bits) => {
-  for (var bit = 0; bit < keys.length; bit++)
+  [!for (var bit = 0; bit < keys.length; bit++)!]
     if ((bits >> bit) & 1 == 1) bit: keys[bit],
 };
 ''',
@@ -182,7 +179,7 @@ Map<int, String> f(List<String> keys, int bits) => {
     await assertRewrites(
       '''
 void f(List<int> xs) {
-  for (int i = 0; i < xs.length; ++i) {
+  [!for (int i = 0; i < xs.length; ++i)!] {
     print(xs[i]);
   }
 }
@@ -202,7 +199,7 @@ void f(List<int> xs) {
     await assertRewrites(
       '''
 void f(List<int> xs) {
-  for (var i = 0; i < xs.length; i += 1) {
+  [!for (var i = 0; i < xs.length; i += 1)!] {
     print(xs[i]);
   }
 }
@@ -226,7 +223,7 @@ class Legend {
 }
 
 void f(Legend legend) {
-  for (var i = 0; i < legend.tokenModifiers.length; i++) {
+  [!for (var i = 0; i < legend.tokenModifiers.length; i++)!] {
     print(legend.tokenModifiers[i]);
   }
 }
@@ -253,7 +250,7 @@ class Box {
   final List<int> entries = [];
 
   void f() {
-    for (var i = 0; i < this.entries.length; i++) {
+    [!for (var i = 0; i < this.entries.length; i++)!] {
       print(this.entries[i]);
     }
   }
@@ -278,7 +275,7 @@ class Box {
     await assertRewrites(
       '''
 void f(List<int> xs, int element, int element2) {
-  for (var i = 0; i < xs.length; i++) {
+  [!for (var i = 0; i < xs.length; i++)!] {
     print(xs[i] + element + element2);
   }
 }
@@ -298,7 +295,7 @@ void f(List<int> xs, int element, int element2) {
     await assertRewrites(
       '''
 void f(List<int> xs) {
-  for (var i = 0; i < xs.length; i++) {
+  [!for (var i = 0; i < xs.length; i++)!] {
     print(i);
     final value = xs[i];
     print(value + xs[i]);
@@ -321,7 +318,7 @@ void f(List<int> xs) {
     await assertRewrites(
       '''
 void f(List<int> xs) {
-  for (var i = 0; i < xs.length; i++) {
+  [!for (var i = 0; i < xs.length; i++)!] {
     final num typed = xs[i];
     var changed = xs[i];
     changed++;

@@ -26,10 +26,22 @@ typedef FixProducer = CorrectionProducer Function({
 abstract class FixTest() extends AnalysisRuleTest {
   FixProducer get fix;
 
-  /// Checks that the [fix] of each diagnostic of the rule turns [code] into
-  /// [fixed], which compiles with no diagnostics. With [fixed] `null`, checks
-  /// that the [fix] edits nothing.
-  Future<void> assertFix(String code, String? fixed) async {
+  /// Checks that the ranges that are marked in [content] are flagged, as
+  /// [assertDiagnosticsInRanges] does, and that the [fix] of all of them turns
+  /// the code into [fixed], which compiles with no diagnostics. With [fixed]
+  /// `null`, checks that the [fix] edits nothing.
+  Future<void> assertFixes(
+    String content, {
+    required String? fixed,
+    List<List<Pattern>> messageContainsAll = const [],
+    List<Pattern> correctionContains = const [],
+  }) async {
+    await assertDiagnosticsInRanges(
+      content,
+      messageContainsAll: messageContainsAll,
+      correctionContains: correctionContains,
+    );
+    final code = result.content;
     // Two fixes that add the same import insert the same edit; it is applied
     // once.
     final edits = {
@@ -46,34 +58,20 @@ abstract class FixTest() extends AnalysisRuleTest {
     }
   }
 
-  /// Checks that [flagged] in [code] is flagged with [correctionContains] in
-  /// the correction, and that the [fix] turns [code] into [fixed], as
-  /// [assertFix] does.
-  Future<void> assertFlagsAndFixes(
-    String code,
-    String flagged, {
-    required String correctionContains,
-    required String? fixed,
-  }) async {
-    await assertFlags(code, flagged, correctionContains: correctionContains);
-    await assertFix(code, fixed);
-  }
-
-  /// Checks that [flagged] in [code] is flagged with [replacement] as the
-  /// suggestion in the message, and that the [fix] replaces it and adds
-  /// [addedImport] at the start.
+  /// Checks that the range that is marked in [content] is flagged with
+  /// [replacement] as the suggestion in the message, and that the [fix]
+  /// replaces it and adds [addedImport] at the start.
   Future<void> assertReplaces(
-    String code,
-    String flagged,
+    String content,
     String replacement, {
     String addedImport = '',
-  }) async {
-    await assertFlags(code, flagged, messageContainsAll: ["'$replacement'"]);
-    await assertFix(
-      code,
-      '$addedImport${code.replaceFirst(flagged, replacement)}',
-    );
-  }
+  }) => assertFixes(
+    content,
+    messageContainsAll: [
+      ["'$replacement'"],
+    ],
+    fixed: '$addedImport${replaceRanges(content, replacement)}',
+  );
 
   /// Returns the change that the [fix] makes for each diagnostic of the rule
   /// in [code], leaving out the fixes that edit nothing.
