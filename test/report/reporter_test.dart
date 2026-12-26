@@ -129,7 +129,8 @@ void main() {
       final driver =
           (run['tool']! as Map<String, Object?>)['driver']!
               as Map<String, Object?>;
-      check((log['version'], driver['name'])).equals(('2.1.0', 'ciach'));
+      check(log['version']).equals('2.1.0');
+      check(driver['name']).equals('ciach');
       check(_valuesOf(driver['rules'], 'id')).deepEquals([
         'unused-declaration',
         'empty-file',
