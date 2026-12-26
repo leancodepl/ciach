@@ -9,28 +9,16 @@ import 'package:config/config.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
 
-/// A resolved [Configuration] in the types the rest of the tool works in: kind
-/// names converted, the inverted flags flipped, the auto-detected ones settled.
+/// A resolved [Configuration] in the types the rest of the tool works in: the
+/// options of the [finder], and the settings of the CLI around it, with the
+/// auto-detected ones settled.
 class ResolvedOptions {
   const ResolvedOptions({
-    required this.rootPath,
-    required this.packagePath,
-    required this.analysisRootPath,
-    required this.includeGlobs,
-    required this.excludeGlobs,
-    required this.additionalGeneratedGlobs,
-    required this.kinds,
-    required this.includePublic,
-    required this.exportedPackages,
-    required this.includeGenerated,
-    required this.projectConfig,
-    required this.unusedTranslations,
-    required this.detected,
-    required this.overrides,
-    required this.unusedUnionMembers,
-    required this.reportToJson,
-    required this.transitive,
+    required this.finder,
     required this.entryPoints,
+    required this.additionalGeneratedGlobs,
+    required this.detectedEntryPoints,
+    required this.detectedGeneratedGlobs,
     required this.rangeComments,
     required this.setExitIfChanged,
     required this.ci,
@@ -40,49 +28,21 @@ class ResolvedOptions {
     required this.color,
     required this.showProgress,
     required this.verbose,
-    required this.concurrency,
-    required this.dartExecutable,
   });
 
-  /// Package root to analyze, as written. [FinderOptions] normalizes it.
-  final String rootPath;
+  /// The options for the finder. Its globs and entry points are relative to the
+  /// root of the package that the scanned path is in, and include
+  /// [detectedEntryPoints] and [detectedGeneratedGlobs].
+  final FinderOptions finder;
 
-  /// The root of the package that [rootPath] is in, or [rootPath] when it is in
-  /// no package. Absolute and normalized.
-  final String packagePath;
-
-  /// The directory to analyze within, as written, or `null` for [rootPath]
-  /// itself.
-  final String? analysisRootPath;
-
-  /// These globs, the [exportedPackages] and the [entryPoints] are relative to
-  /// [packagePath].
-  final List<String> includeGlobs;
-  final List<String> excludeGlobs;
-  final List<String> additionalGeneratedGlobs;
-  final Set<SymbolKind> kinds;
-  final bool includePublic;
-
-  /// Globs of the packages whose API is left out; empty to check every
-  /// package's.
-  final List<String> exportedPackages;
-  final bool includeGenerated;
-  final bool projectConfig;
-  final bool unusedTranslations;
-
-  /// The entry points and generated files that the package's own config
-  /// files declare. It is empty when [projectConfig] is turned off.
-  final ProjectConfig detected;
-
-  /// Whether to report `@override` members — inverted for the finder.
-  final bool overrides;
-
-  final bool unusedUnionMembers;
-  final bool reportToJson;
-  final bool transitive;
-
-  /// The project's own entry points, from `entry-points` in the config file.
+  /// The entry points and generated files that the user gave.
   final List<EntryPoint> entryPoints;
+  final List<String> additionalGeneratedGlobs;
+
+  /// The entry points and generated files that the package's own config files
+  /// declare. They are empty when `project-config` is turned off.
+  final List<EntryPoint> detectedEntryPoints;
+  final List<String> detectedGeneratedGlobs;
 
   /// The project's own pairs of range comments, from `range-comments` in the
   /// config file.
@@ -112,36 +72,6 @@ class ResolvedOptions {
   /// Whether to narrate the run on stderr. On by default on [ci], where the
   /// log is all there is to go on afterwards.
   final bool verbose;
-  final int concurrency;
-  final String? dartExecutable;
-
-  /// Returns the options for the finder. The entry points and generated files
-  /// from [detected] are added to the ones that the user gave.
-  FinderOptions finderOptions({String? dartExecutable}) => .new(
-    rootPath: rootPath,
-    analysisRootPath: analysisRootPath,
-    globRootPath: packagePath,
-    includeGlobs: includeGlobs,
-    excludeGlobs: excludeGlobs,
-    additionalGeneratedGlobs: [
-      ...additionalGeneratedGlobs,
-      ...unusedTranslations
-          ? detected.generatedGlobsExceptTranslations
-          : detected.generatedGlobs,
-    ],
-    kinds: kinds,
-    includePublic: includePublic,
-    exportedPackages: exportedPackages,
-    includeGenerated: includeGenerated,
-    skipOverrides: !overrides,
-    unusedUnionMembers: unusedUnionMembers,
-    reportToJson: reportToJson,
-    transitive: transitive,
-    entryPoints: [...entryPoints, ...detected.entryPoints],
-    translations: unusedTranslations ? detected.translations : const [],
-    concurrency: concurrency,
-    dartExecutable: dartExecutable ?? this.dartExecutable,
-  );
 }
 
 /// Resolves every [CiachOption] from the command line [arguments] and
@@ -185,72 +115,83 @@ ResolvedOptions resolveOptions(
     for (final glob in configuration.value(option))
       p.posix.join(directoryOf(option), glob),
   ];
-  final projectConfig = configuration.value(CiachOption.projectConfig);
+  final ProjectConfig detected = configuration.value(CiachOption.projectConfig)
+      ? .read(packagePath, scannedPath: scannedPath)
+      : .none;
+  final unusedTranslations = configuration.value(
+    CiachOption.unusedTranslations,
+  );
+  final detectedGeneratedGlobs = unusedTranslations
+      ? detected.generatedGlobsExceptTranslations
+      : detected.generatedGlobs;
+  final additionalGeneratedGlobs = globs(.generatedGlob);
+  final entryPoints = [
+    for (final rule in configuration.value(CiachOption.entryPoints))
+      rule.within(directoryOf(.entryPoints)),
+  ];
   final ci = switch (configuration.optionalValue(CiachOption.ci)) {
     null => detectedCi,
     true => detectedCi ?? .other,
     false => null,
   };
-  final defaults = ci?.defaults;
   // Already validated by the option; this only splits the values.
   final also = parseAlso(configuration.value(CiachOption.also));
-  final verbose =
-      configuration.optionalValue(CiachOption.verbose) ??
-      defaults?.verbose ??
-      false;
+  // On CI, findings fail the run, the log explains it, and the progress line
+  // stays off, since a log keeps every overwrite.
+  final onCi = ci != null;
+  final verbose = configuration.optionalValue(CiachOption.verbose) ?? onCi;
 
   return .new(
-    rootPath: rootPath,
-    packagePath: packagePath,
-    analysisRootPath: configuration.optionalValue(CiachOption.analysisRoot),
-    includeGlobs: globs(.include),
-    excludeGlobs: globs(.exclude),
-    additionalGeneratedGlobs: globs(.generatedGlob),
-    // Already validated by the option; this only converts the names.
-    kinds: parseKinds(configuration.value(CiachOption.kinds)),
-    includePublic: configuration.value(CiachOption.public),
-    // An empty value, the command line's way to give none, is no glob.
-    exportedPackages: _packageGlobs(
-      configuration
-          .value(CiachOption.exportedPackages)
-          .where((glob) => glob.isNotEmpty),
-      directoryOf(.exportedPackages),
+    finder: .new(
+      rootPath: rootPath,
+      analysisRootPath: configuration.optionalValue(CiachOption.analysisRoot),
+      globRootPath: packagePath,
+      includeGlobs: globs(.include),
+      excludeGlobs: globs(.exclude),
+      additionalGeneratedGlobs: [
+        ...additionalGeneratedGlobs,
+        ...detectedGeneratedGlobs,
+      ],
+      // Already validated by the option; this only converts the names.
+      kinds: parseKinds(configuration.value(CiachOption.kinds)),
+      includePublic: configuration.value(CiachOption.public),
+      // An empty value, the command line's way to give none, is no glob.
+      exportedPackages: _packageGlobs(
+        configuration
+            .value(CiachOption.exportedPackages)
+            .where((glob) => glob.isNotEmpty),
+        directoryOf(.exportedPackages),
+      ),
+      includeGenerated: configuration.value(CiachOption.generated),
+      skipOverrides: !also.contains('overrides'),
+      unusedUnionMembers: also.contains('union-members'),
+      reportToJson: also.contains('tojson'),
+      transitive: configuration.value(CiachOption.transitive),
+      entryPoints: [...entryPoints, ...detected.entryPoints],
+      translations: unusedTranslations ? detected.translations : const [],
+      concurrency: configuration.value(CiachOption.concurrency),
+      dartExecutable: configuration.optionalValue(CiachOption.dart),
     ),
-    includeGenerated: configuration.value(CiachOption.generated),
-    projectConfig: projectConfig,
-    unusedTranslations: configuration.value(CiachOption.unusedTranslations),
-    detected: projectConfig
-        ? .read(packagePath, scannedPath: scannedPath)
-        : .none,
-    overrides: also.contains('overrides'),
-    unusedUnionMembers: also.contains('union-members'),
-    reportToJson: also.contains('tojson'),
-    transitive: configuration.value(CiachOption.transitive),
-    entryPoints: [
-      for (final rule in configuration.value(CiachOption.entryPoints))
-        rule.within(directoryOf(.entryPoints)),
-    ],
+    entryPoints: entryPoints,
+    additionalGeneratedGlobs: additionalGeneratedGlobs,
+    detectedEntryPoints: detected.entryPoints,
+    detectedGeneratedGlobs: detectedGeneratedGlobs,
     rangeComments: configuration.value(CiachOption.rangeComments),
     setExitIfChanged:
-        configuration.optionalValue(CiachOption.setExitIfChanged) ??
-        defaults?.setExitIfChanged ??
-        false,
+        configuration.optionalValue(CiachOption.setExitIfChanged) ?? onCi,
     ci: ci,
     remove: configuration.value(CiachOption.remove),
     force: configuration.value(CiachOption.force),
     format:
         configuration.optionalValue(CiachOption.format) ??
-        defaults?.format ??
+        ci?.annotationFormat ??
         formatNames.first,
     color: configuration.optionalValue(CiachOption.color),
     showProgress:
         !verbose &&
         (configuration.optionalValue(CiachOption.progress) ??
-            defaults?.showProgress ??
-            progressDefault),
+            (!onCi && progressDefault)),
     verbose: verbose,
-    concurrency: configuration.value(CiachOption.concurrency),
-    dartExecutable: configuration.optionalValue(CiachOption.dart),
   );
 }
 

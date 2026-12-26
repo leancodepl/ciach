@@ -2,15 +2,6 @@ import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
 
-/// What a run on CI defaults to where nothing says otherwise: the one list the
-/// option resolution and the verbose log both read.
-typedef CiDefaults = ({
-  bool setExitIfChanged,
-  bool verbose,
-  bool showProgress,
-  String? format,
-});
-
 /// The CI service a run is on, told from the environment variable each one
 /// sets, so the defaults can suit a runner rather than a terminal.
 enum CiRunner {
@@ -37,21 +28,13 @@ enum CiRunner {
   /// The environment variable that identifies it.
   final String variable;
 
-  /// The defaults a run on this service changes: findings fail the run, the
-  /// log explains it, the progress line stays off since a log keeps every
-  /// overwrite, and the format is the one this service turns into annotations,
-  /// where it has one.
-  CiDefaults get defaults => (
-    setExitIfChanged: true,
-    verbose: true,
-    showProgress: false,
-    format: switch (this) {
-      .githubActions => 'github',
-      .azurePipelines => 'azure',
-      .teamCity => 'teamcity',
-      _ => null,
-    },
-  );
+  /// The format that this service turns into annotations, where it has one.
+  String? get annotationFormat => switch (this) {
+    .githubActions => 'github',
+    .azurePipelines => 'azure',
+    .teamCity => 'teamcity',
+    _ => null,
+  };
 
   /// The environment variable naming the directory this service checked the
   /// repository out to, where it sets one.

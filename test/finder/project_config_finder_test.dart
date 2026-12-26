@@ -193,7 +193,7 @@ void unusedRouteHelper() {}
       resolveConfiguration(arguments, config),
       progressDefault: false,
       detectedCi: null,
-    ).finderOptions(),
+    ).finder,
   ).run();
 
   test('declarations the project config names are not reported, and why', () async {

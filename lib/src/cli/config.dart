@@ -220,7 +220,6 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
     .kinds => _kinds(key),
     .entryPoints => _entryPoints(key),
     .rangeComments => _rangeComments(key),
-    .concurrency => _positiveInt(key),
     final option => switch (option.option) {
       FlagOption() => _boolean(key),
       IntOption() => _positiveInt(key),
@@ -272,11 +271,7 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
   List<String>? _kinds(String key) {
     final values = _strings(key);
     if (values != null) {
-      try {
-        parseKinds(values);
-      } on FormatException catch (e) {
-        throw FormatException("$path: '$key': ${e.message}");
-      }
+      _naming(key, () => parseKinds(values));
     }
     return values;
   }
@@ -284,91 +279,90 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
   /// The rules under [key]: `{name: …, glob: …}` or
   /// `{annotation: …, glob: …}` maps, `glob` one glob, a list of them, or
   /// absent for any file.
-  List<EntryPoint>? _entryPoints(String key) => switch (settings[key]) {
-    null => null,
-    final Iterable<Object?> rules => [
-      for (final (i, rule) in rules.indexed) _entryPoint('$key[$i]', rule),
-    ],
-    final other => _wrong(
-      key,
-      'a list of `{name, glob}` or `{annotation, glob}` rules',
-      other,
-    ),
-  };
+  List<EntryPoint>? _entryPoints(String key) => _items(
+    key,
+    'a list of `{name, glob}` or `{annotation, glob}` rules',
+    _entryPoint,
+  );
 
   static const _nameRuleKeys = {'name', 'glob'};
 
   static const _annotationRuleKeys = {'annotation', 'package', 'glob'};
 
-  EntryPoint _entryPoint(String at, Object? rule) => switch (rule) {
-    {'name': final String name} when _nameRuleKeys.containsAll(rule.keys) =>
-      _rule(at, rule['glob'], (files) => .fromConfig(name, files: files)),
-    {'annotation': final String annotation}
-        when _annotationRuleKeys.containsAll(rule.keys) =>
-      _rule(
-        at,
-        rule['glob'],
-        (files) => .annotationFromConfig(
-          annotation,
-          package:
-              _stringAt('$at.package', rule['package']) ??
-              (throw FormatException(
-                "$path: '$at' needs `package:`, the package that declares `$annotation`, such as `package: stories`.",
-              )),
-          files: files,
-        ),
-      ),
-    _ => throw FormatException(
-      "$path: '$at' must be `{name: <declaration>, glob: <glob, list of globs, or none>}` or `{annotation: <class>, package: <package>, glob: <glob, list of globs, or none>}`, got $rule.",
-    ),
+  EntryPoint _entryPoint(String at, Object? rule) {
+    switch (rule) {
+      case {'name': final String name}
+          when _nameRuleKeys.containsAll(rule.keys):
+        final files = _globs('$at.glob', rule['glob']);
+        return _naming(at, () => .fromConfig(name, files: files));
+      case {'annotation': final String annotation}
+          when _annotationRuleKeys.containsAll(rule.keys):
+        final files = _globs('$at.glob', rule['glob']);
+        final package = _stringAt('$at.package', rule['package']);
+        if (package == null) {
+          throw FormatException(
+            "$path: '$at' needs `package:`, the package that declares `$annotation`, such as `package: stories`.",
+          );
+        }
+        return _naming(
+          at,
+          () =>
+              .annotationFromConfig(annotation, package: package, files: files),
+        );
+      default:
+        throw FormatException(
+          "$path: '$at' must be `{name: <declaration>, glob: <glob, list of globs, or none>}` or `{annotation: <class>, package: <package>, glob: <glob, list of globs, or none>}`, got $rule.",
+        );
+    }
+  }
+
+  /// The globs in [value], which is one glob, a list of them, or absent.
+  List<String> _globs(String at, Object? value) => switch (value) {
+    null => const [],
+    final String one => [one],
+    final Iterable<Object?> many when many.every((g) => g is String) =>
+      many.cast<String>().toList(),
+    final other => _wrong(at, 'a glob or a list of globs', other),
   };
 
-  /// Returns the rule that [create] makes from the files that [glob] lists.
-  EntryPoint _rule(
-    String at,
-    Object? glob,
-    EntryPoint Function(List<String> files) create,
-  ) {
-    final files = switch (glob) {
-      null => const <String>[],
-      final String one => [one],
-      final Iterable<Object?> many when many.every((g) => g is String) =>
-        many.cast<String>().toList(),
-      final other => _wrong('$at.glob', 'a glob or a list of globs', other),
-    };
+  /// The pairs under [key], each a `{start: …, end: …}` map.
+  List<RangeComments>? _rangeComments(String key) => _items(
+    key,
+    'a list of `{start, end}` pairs',
+    (at, pair) => switch (pair) {
+      {'start': final String start, 'end': final String end}
+          when pair.length == 2 =>
+        _naming(at, () => .new(start: start, end: end)),
+      _ => throw FormatException(
+        "$path: '$at' must be `{start: <comment>, end: <comment>}`, got $pair.",
+      ),
+    },
+  );
+
+  /// The items of the list under [key], each as [read] returns it for its
+  /// place, such as `entry-points[0]`, and its value.
+  List<T>? _items<T>(
+    String key,
+    String expected,
+    T Function(String at, Object? item) read,
+  ) => switch (settings[key]) {
+    null => null,
+    final Iterable<Object?> items => [
+      for (final (i, item) in items.indexed) read('$key[$i]', item),
+    ],
+    final other => _wrong(key, expected, other),
+  };
+
+  /// Returns what [create] returns, and names the file and [at] in the
+  /// [FormatException] that it throws.
+  T _naming<T>(String at, T Function() create) {
     try {
-      return create(files);
+      return create();
     } on FormatException catch (e) {
       // The glob package's error carries the glob as its source; name it.
       final about = e.source is String ? "glob '${e.source}': " : '';
       throw FormatException("$path: '$at': $about${e.message}");
     }
-  }
-
-  /// The pairs under [key], each a `{start: …, end: …}` map.
-  List<RangeComments>? _rangeComments(String key) => switch (settings[key]) {
-    null => null,
-    final Iterable<Object?> pairs => [
-      for (final (i, pair) in pairs.indexed)
-        _rangeCommentPair('$key[$i]', pair),
-    ],
-    final other => _wrong(key, 'a list of `{start, end}` pairs', other),
-  };
-
-  RangeComments _rangeCommentPair(String at, Object? pair) {
-    if (pair case {
-      'start': final String start,
-      'end': final String end,
-    } when pair.length == 2) {
-      try {
-        return .new(start: start, end: end);
-      } on FormatException catch (e) {
-        throw FormatException("$path: '$at': ${e.message}");
-      }
-    }
-    throw FormatException(
-      "$path: '$at' must be `{start: <comment>, end: <comment>}`, got $pair.",
-    );
   }
 
   int? _positiveInt(String key) => switch (settings[key]) {
