@@ -36,11 +36,7 @@ final class AnnotationTypes {
 
   /// The references to each name, which the searches for several types need.
   late final _refs = CachedMap<Location, Future<List<Location>>>(
-    (name) => _fetch.referencesWithTokens(
-      _client,
-      .parse(name.uri),
-      name.range.start,
-    ),
+    (name) => _fetch.referencesWithTokens(.parse(name.uri), name.range.start),
   );
 
   /// Whether an instance of [type] or of a subtype is used as an annotation or

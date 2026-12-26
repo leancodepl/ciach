@@ -88,91 +88,71 @@ final class ConditionalImports {
     return container?.let((it) => '$it.$name') ?? name;
   }
 
-  /// [candidates] and [refsByCandidate], with each candidate's references
-  /// extended by those of its namesakes. References inside a namesake itself
-  /// are not added.
+  /// [refsByCandidate], with each candidate's references extended by those of
+  /// its namesakes. References inside a namesake itself are not added.
   ///
   /// Candidates left out by [_dropped] go to [onDropped]. [declared]
   /// holds the [pairingNames] of each variant that was read.
-  ({List<Candidate> candidates, List<List<Location>> refsByCandidate}) share(
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
+  Map<Candidate, List<Location>> share(
+    Map<Candidate, List<Location>> refsByCandidate,
     Map<String, Set<String>> declared,
     ReferenceClassifier classifier, {
     required void Function(Candidate) onDropped,
   }) {
-    final names = candidates.map(_pairingNameOf).toList();
-    final namesakes = _namesakes(candidates, names);
-    final dropped = _dropped(candidates, names, namesakes, declared);
-    final kept = <Candidate>[];
-    final keptRefs = <List<Location>>[];
-    for (final (i, candidate) in candidates.indexed) {
-      if (dropped.contains(i)) {
-        onDropped(candidate);
-        continue;
-      }
-      kept.add(candidate);
-      keptRefs.add([
-        ...refsByCandidate[i],
-        for (final j in namesakes[i])
-          ...classifier.externalRefs(candidates[j], refsByCandidate[j]),
-      ]);
-    }
-    return (candidates: kept, refsByCandidate: keptRefs);
+    final namesakes = namesakesIn(refsByCandidate.keys);
+    final dropped = _dropped(namesakes, declared);
+    refsByCandidate.keys.where(dropped.contains).forEach(onDropped);
+    return {
+      for (final MapEntry(key: candidate, value: refs)
+          in refsByCandidate.entries)
+        if (!dropped.contains(candidate))
+          candidate: [
+            ...refs,
+            for (final namesake in namesakes[candidate]!)
+              ...classifier.externalRefs(namesake, refsByCandidate[namesake]!),
+          ],
+    };
   }
 
-  /// The indices of the namesakes of each of [candidates]; see [_namesakes].
-  List<List<int>> namesakesIn(List<Candidate> candidates) =>
-      _namesakes(candidates, candidates.map(_pairingNameOf).toList());
-
-  /// The indices of each candidate's namesakes: the [candidates] with the same
-  /// pairing name in one of its [counterpartFilesOf].
-  List<List<int>> _namesakes(List<Candidate> candidates, List<String?> names) {
-    final byName = <String, List<int>>{};
-    for (final (i, name) in names.indexed) {
-      if (name != null) {
-        byName.putIfAbsent(name, () => []).add(i);
-      }
-    }
-    return [
-      for (final (i, candidate) in candidates.indexed)
-        [
-          if (byName[names[i]] case final sameName?)
-            for (final j in sameName)
-              if (counterpartFilesOf(
-                candidate.path,
-              ).contains(candidates[j].path))
-                j,
+  /// The namesakes of each of [candidates]: those with the same pairing name in
+  /// one of its [counterpartFilesOf].
+  Map<Candidate, List<Candidate>> namesakesIn(Iterable<Candidate> candidates) {
+    final byName = candidates.groupListsBy(_pairingNameOf);
+    return {
+      for (final candidate in candidates)
+        candidate: [
+          if (_pairingNameOf(candidate) case final name?)
+            for (final namesake in byName[name]!)
+              if (counterpartFilesOf(candidate.path).contains(namesake.path))
+                namesake,
         ],
-    ];
+    };
   }
 
-  /// The indices of the [candidates] with a namesake that is not a candidate,
-  /// or in a file that was not read, and of their namesakes in turn.
-  Set<int> _dropped(
-    List<Candidate> candidates,
-    List<String?> names,
-    List<List<int>> namesakes,
+  /// The candidates in [namesakes] with a namesake that is not a candidate, or
+  /// in a file that was not read, and their namesakes in turn.
+  Set<Candidate> _dropped(
+    Map<Candidate, List<Candidate>> namesakes,
     Map<String, Set<String>> declared,
   ) {
-    bool lacksNamesake(int i, String name, String file) =>
+    bool lacksNamesake(Candidate candidate, String name, String file) =>
         declared[file]
             ?.contains(name)
             .let(
               (contains) =>
                   contains &&
-                  namesakes[i].none((j) => candidates[j].path == file),
+                  namesakes[candidate]!.none((other) => other.path == file),
             ) ??
         true;
 
     return reachableFrom([
-      for (final (i, candidate) in candidates.indexed)
-        if (names[i] case final name?)
+      for (final candidate in namesakes.keys)
+        if (_pairingNameOf(candidate) case final name?)
           if (counterpartFilesOf(
             candidate.path,
-          ).any((file) => lacksNamesake(i, name, file)))
-            i,
-    ], (i) => namesakes[i]);
+          ).any((file) => lacksNamesake(candidate, name, file)))
+            candidate,
+    ], (candidate) => namesakes[candidate]!);
   }
 
   String? _pairingNameOf(Candidate candidate) => contains(candidate.path)

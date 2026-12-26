@@ -3,6 +3,7 @@
  *   harness: Claude Code
  */
 
+import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/removed_declarators.dart';
 import 'package:ciach/src/settle/report_only.dart';
@@ -12,17 +13,19 @@ import 'package:ciach/src/util/reachability.dart';
 
 typedef _Declaration = ({String path, DeclarationRange range});
 
-/// Returns [unused] with each member report-only that overrides, or is
+/// Returns [findings] with each member report-only that overrides, or is
 /// overridden by, a member that stays.
 ///
 /// [overridden] holds the names of the members that a finding overrides. One
-/// that isn't in [unused] stays.
-List<UnusedDeclaration> withFamiliesKept(
-  List<UnusedDeclaration> unused,
+/// that isn't in [findings] stays.
+Map<Candidate, UnusedDeclaration> withFamiliesKept(
+  Map<Candidate, UnusedDeclaration> findings,
   Map<UnusedDeclaration, List<DeclaratorAt>> overridden,
   String rootPath,
 ) {
-  final members = unused.where((finding) => finding.container != null).toList();
+  final members = findings.values
+      .where((finding) => finding.container != null)
+      .toList();
   final byName = {
     for (final member in members) member.declaratorAt(rootPath): member,
   };
@@ -54,8 +57,8 @@ List<UnusedDeclaration> withFamiliesKept(
     overridingKept.followedBy(members.where((m) => m.removalBlocked)),
     (member) => related[member]!,
   );
-  return unused.reportOnlyWhere(
-    (finding) => !finding.removalBlocked && kept.contains(finding),
+  return findings.reportOnlyWhere(
+    (_, finding) => !finding.removalBlocked && kept.contains(finding),
     hint: Verdict.keptOverrideHint,
   );
 }

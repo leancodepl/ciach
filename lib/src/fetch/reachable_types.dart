@@ -23,8 +23,7 @@ final class ReachableTypes {
     required SourceIndex sources,
     required Set<String> scannedPaths,
     required PublicApi api,
-    required List<Candidate> candidates,
-    required List<List<Location>> refs,
+    required Map<Candidate, List<Location>> refsByCandidate,
   }) async {
     bool isNamedOutside(Location loc) {
       final path = SourceIndex.pathOf(loc.uri);
@@ -35,23 +34,20 @@ final class ReachableTypes {
 
     TopLevelName nameOf(Candidate type) =>
         exposedTypes.nameIn(type.path, type.key.name);
-    final types = [
-      for (final (i, candidate) in candidates.indexed)
-        if (candidate.isType) (type: candidate, refs: refs[i]),
-    ];
+    final types = refsByCandidate.keys.where((candidate) => candidate.isType);
     final reached = await exposedTypes.reachableIn(
       scannedPaths,
       isVisible: api.exposes,
       roots: {
-        for (final (:type, :refs) in types)
-          if (refs.any(isNamedOutside)) nameOf(type),
+        for (final type in types)
+          if (refsByCandidate[type]!.any(isNamedOutside)) nameOf(type),
       },
     );
     if (reached == null) {
       return ._(const {});
     }
     return ._({
-      for (final (:type, refs: _) in types)
+      for (final type in types)
         if (!api.exposes(type.path, type.key.name) &&
             !reached.contains(nameOf(type)))
           type.key,

@@ -11,6 +11,7 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
+import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// Whether a class's superclass needs constructor arguments.
@@ -20,6 +21,8 @@ typedef SuperclassNeedsArguments = Future<bool> Function(Candidate cls);
 /// stays a set of cheap lookups when deciding which findings are report-only
 /// (`removalBlocked`) because auto-removing them would break the build.
 ///
+/// * [deadClasses] — classes that nothing uses. Each is removed as one node,
+///   with its constructors, which must not be reported or removed on their own.
 /// * [emptiedEnums] — enums every one of whose values would be removed while
 ///   the enum type itself stays, leaving `enum E {}` (a compile error).
 /// * [blockedCtorClasses] — live classes all of whose constructors are dead:
@@ -33,6 +36,7 @@ typedef SuperclassNeedsArguments = Future<bool> Function(Candidate cls);
 /// * [usedExtensions] — extensions with a member that code uses.
 class RemoveSafety {
   const RemoveSafety({
+    required this.deadClasses,
     required this.emptiedEnums,
     required this.blockedCtorClasses,
     required this.enumValuesIterated,
@@ -42,58 +46,89 @@ class RemoveSafety {
 
   static Future<RemoveSafety> analyze(
     SourceIndex sources,
-    List<Candidate> candidates,
-    List<RefStatus> statuses,
-    List<List<Location>> refsByCandidate,
-    Map<String, Set<String>> deadClassNames,
+    Map<Candidate, RefStatus> statuses,
+    Map<Candidate, List<Location>> refsByCandidate,
     SuperclassNeedsArguments superclassNeedsArguments,
   ) async {
-    final tally = _Tally(sources);
-    for (final (i, candidate) in candidates.indexed) {
-      tally.add(candidate, refsByCandidate[i], statuses[i]);
-    }
+    final candidates = statuses.keys;
+    bool isUnused(Candidate candidate) => statuses[candidate] == .unused;
+    // The declarations with a part, such as an enum value, that [isPart]
+    // accepts, when all of these parts are unused.
+    Set<DeclKey> allPartsUnused(bool Function(Candidate) isPart) => {
+      for (final MapEntry(:key, value: parts)
+          in candidates
+              .where(isPart)
+              .groupListsBy((c) => c.containerKey)
+              .entries)
+        if (parts.every(isUnused)) ?key,
+    };
 
-    // Conservative: if the enum-type candidate is missing we cannot prove the
-    // enum is itself being removed, so assume it stays and block.
-    final emptiedEnums = tally.enumValues.allDead
-        .where((key) => tally.enumTypeStays[key] ?? true)
-        .toSet()
-        .difference(tally.enumValuesIterated);
+    final enums = candidates
+        .where((c) => c.symbol.kind == .enum$ && !c.isEnumValue)
+        .toList();
+    final enumValuesIterated = {
+      for (final type in enums)
+        if (refsByCandidate[type]!.any(sources.isDotValuesRef) ||
+            sources.enumIteratesOwnValues(type))
+          type.key,
+    };
+    // An enum that isn't a candidate can't be proved to be removed, so it
+    // counts as one that stays.
+    final emptiedEnums = allPartsUnused((c) => c.isEnumValue)
+        .difference(enumValuesIterated)
+        .difference({for (final type in enums.where(isUnused)) type.key});
 
+    final classes = candidates.where((c) => c.symbol.kind == .class$);
+    final deadClasses = {for (final type in classes.where(isUnused)) type.key};
+    final classByKey = {for (final type in classes) type.key: type};
     final blockedCtorClasses = <DeclKey>{};
-    for (final key in tally.constructors.allDead) {
-      // A dead class is removed whole (its constructors go with it), so its
-      // constructors are never reported on their own — nothing to guard.
-      if (deadClassNames[key.path]?.contains(key.name) ?? false) {
-        continue;
-      }
+    // A dead class is removed whole (its constructors go with it), so its
+    // constructors are never reported on their own — nothing to guard.
+    for (final key in allPartsUnused(
+      (c) => c.symbol.kind == .constructor,
+    ).difference(deadClasses)) {
       // No declaration to inspect: block.
-      final classCandidate = tally.classByKey[key];
-      if (classCandidate == null ||
-          sources.classHasFinalInstanceField(classCandidate) ||
-          await superclassNeedsArguments(classCandidate)) {
+      final type = classByKey[key];
+      if (type == null ||
+          sources.classHasFinalInstanceField(type) ||
+          await superclassNeedsArguments(type)) {
         blockedCtorClasses.add(key);
       }
     }
 
-    final deadExtensions = <DeclKey>{
-      for (final MapEntry(:key, value: unreferenced)
-          in tally.extensionUnreferenced.entries)
-        if (unreferenced &&
-            (tally.extensionMemberDead[key] ?? 0) ==
-                tally.extensionMemberTotal[key])
+    final extensionMembers = candidates
+        .where((c) => c.isExtensionMember && !c.isLocalFunctionOfMember)
+        .groupListsBy((c) => c.containerKey);
+    final deadExtensions = {
+      // Unnamed extensions on one type share a key; merging can only keep.
+      for (final MapEntry(:key, value: extensions)
+          in candidates
+              .where((c) => c.isExtension)
+              .groupListsBy((c) => c.key)
+              .entries)
+        // Every member counts, so one excluded by `--kinds`/`--no-public`
+        // keeps the extension.
+        if (extensions.every(isUnused) &&
+            (extensionMembers[key]?.where(isUnused).length ?? 0) ==
+                extensions.map((e) => e.symbol.children?.length ?? 0).sum)
           key,
+    };
+    final usedExtensions = {
+      for (final MapEntry(:key, value: members) in extensionMembers.entries)
+        if (members.any((member) => statuses[member] == .used)) ?key,
     };
 
     return .new(
+      deadClasses: deadClasses,
       emptiedEnums: emptiedEnums,
       blockedCtorClasses: blockedCtorClasses,
-      enumValuesIterated: tally.enumValuesIterated,
+      enumValuesIterated: enumValuesIterated,
       deadExtensions: deadExtensions,
-      usedExtensions: tally.usedExtensions,
+      usedExtensions: usedExtensions,
     );
   }
 
+  final Set<DeclKey> deadClasses;
   final Set<DeclKey> emptiedEnums;
   final Set<DeclKey> blockedCtorClasses;
   final Set<DeclKey> enumValuesIterated;
@@ -104,81 +139,4 @@ class RemoveSafety {
   /// another kind in the same file can share its key.
   bool isUsedExtension(Candidate candidate) =>
       candidate.isExtension && usedExtensions.contains(candidate.key);
-}
-
-final class _Tally {
-  _Tally(this._sources);
-
-  final SourceIndex _sources;
-  final enumTypeStays = <DeclKey, bool>{};
-  final enumValues = _PartCounts();
-  final enumValuesIterated = <DeclKey>{};
-  final constructors = _PartCounts();
-  final classByKey = <DeclKey, Candidate>{};
-  final extensionUnreferenced = <DeclKey, bool>{};
-  final extensionMemberTotal = <DeclKey, int>{};
-  final extensionMemberDead = <DeclKey, int>{};
-  final usedExtensions = <DeclKey>{};
-
-  void add(Candidate candidate, List<Location> refs, RefStatus status) {
-    final symbol = candidate.symbol;
-    final unused = status == .unused;
-    if (candidate.containerKey case final key?
-        when candidate.isExtensionMember &&
-            !candidate.isLocalFunctionOfMember) {
-      if (unused) {
-        extensionMemberDead.update(key, (n) => n + 1, ifAbsent: () => 1);
-      } else if (status == .used) {
-        usedExtensions.add(key);
-      }
-    }
-    if (candidate.isExtension) {
-      // Unnamed extensions on one type share a key; merging can only keep.
-      extensionUnreferenced.update(
-        candidate.key,
-        (was) => was && unused,
-        ifAbsent: () => unused,
-      );
-      // Every member counts, so one excluded by `--kinds`/`--no-public`
-      // keeps the extension.
-      extensionMemberTotal.update(
-        candidate.key,
-        (n) => n + (symbol.children?.length ?? 0),
-        ifAbsent: () => symbol.children?.length ?? 0,
-      );
-    } else if (symbol.kind == .enum$ && !candidate.isEnumValue) {
-      enumTypeStays[candidate.key] = !unused;
-      if (refs.any(_sources.isDotValuesRef) ||
-          _sources.enumIteratesOwnValues(candidate)) {
-        enumValuesIterated.add(candidate.key);
-      }
-    } else if (candidate.isEnumValue) {
-      enumValues.add(candidate.containerKey, dead: unused);
-    } else if (symbol.kind == .class$) {
-      classByKey[candidate.key] = candidate;
-    } else if (symbol.kind == .constructor) {
-      constructors.add(candidate.containerKey, dead: unused);
-    }
-  }
-}
-
-/// How many parts (enum values, constructors) each declaration has, and how
-/// many of them are dead.
-final class _PartCounts {
-  final _total = <DeclKey, int>{};
-  final _dead = <DeclKey, int>{};
-
-  void add(DeclKey? container, {required bool dead}) {
-    if (container == null) {
-      return;
-    }
-    _total.update(container, (n) => n + 1, ifAbsent: () => 1);
-    if (dead) {
-      _dead.update(container, (n) => n + 1, ifAbsent: () => 1);
-    }
-  }
-
-  /// The declarations every one of whose parts is dead.
-  Iterable<DeclKey> get allDead =>
-      _total.keys.where((key) => _dead[key] == _total[key]);
 }

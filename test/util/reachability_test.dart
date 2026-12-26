@@ -3,7 +3,7 @@ import 'package:ciach/src/util/reachability.dart';
 import 'package:test/scaffolding.dart';
 
 void main() {
-  Use use(int target, [List<int> containers = const []]) =>
+  Use<int> use(int target, [List<int> containers = const []]) =>
       (target: target, containers: containers);
 
   test('a use from live code marks its target, and the chain behind it', () {

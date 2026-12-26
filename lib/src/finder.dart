@@ -136,33 +136,6 @@ class Ciach {
     conditionalImports: _conditionalImports,
   );
 
-  late final _fetch = ReferenceFetch(options: options, sources: _sources);
-
-  late final _references = CandidateReferences(
-    sources: _sources,
-    fetch: _fetch,
-    publicApi: _publicApi,
-    rootPath: options.rootPath,
-    concurrency: options.concurrency,
-  );
-
-  late final _unusedParameters = UnusedParameters(
-    sources: _sources,
-    fetch: _fetch,
-    conditionalImports: _conditionalImports,
-    concurrency: options.concurrency,
-  );
-
-  late final _settler = Settler(
-    options: options,
-    fetch: _fetch,
-    conditionalImports: _conditionalImports,
-    sources: _sources,
-    freezed: _freezed,
-    classifier: _classifier,
-    verdict: .new(options: options, sources: _sources, classifier: _classifier),
-  );
-
   /// Runs the analysis and returns the declarations that are never referenced.
   ///
   /// Throws an [ArgumentError] if [FinderOptions.analysisRootPath] does not
@@ -266,6 +239,7 @@ class Ciach {
     );
 
     final Settled settled;
+    final List<UnusedDeclaration> parameters;
     final int declarationsChecked;
     final ({List<String> files, List<String> variants}) empty;
     try {
@@ -330,13 +304,6 @@ class Ciach {
             ? _collector.collect(client, exposedTypes, path, rootPath)
             : .value(const <Candidate>[]),
       );
-      // With the kind `parameter`, the collector also returns the functions,
-      // methods and constructors of the kinds that the options leave out.
-      final parameterOwners = options.kinds.contains(parameterKind)
-          ? perFile.flattened
-                .where(_unusedParameters.reportsParametersOf)
-                .toList()
-          : const <Candidate>[];
       final collected = perFile.flattened
           .where((c) => options.kinds.contains(c.reportedKind))
           .toList();
@@ -356,35 +323,43 @@ class Ciach {
         candidates: allCandidates,
         concurrency: options.concurrency,
       );
-      _fetch.unreportedUses = [
-        await redirectingFactories.usesIn(paths),
-        await mixinApplications.usesIn(paths),
-      ];
+      final fetch = ReferenceFetch(
+        client: client,
+        options: options,
+        sources: _sources,
+        unreportedUses: [
+          await redirectingFactories.usesIn(paths),
+          await mixinApplications.usesIn(paths),
+        ],
+      );
 
       // Phase 2: check references for every candidate through a single global
       // pool, so the server stays saturated instead of stalling between files.
-      final fetched = await _references.of(
-        client,
+      final references = CandidateReferences(
+        client: client,
+        sources: _sources,
+        fetch: fetch,
+        publicApi: _publicApi,
+        concurrency: options.concurrency,
+      );
+      final fetched = await references.of(
         exposedTypes,
         collected,
         scannedPaths: scannedPaths,
         totalFiles: files.length,
       );
-      final withImplicitUses = await _fetch.withImplicitUses(
-        client,
-        fetched.candidates,
+      final withImplicitUses = await fetch.withImplicitUses(
         fetched.refsByCandidate,
         paths: paths,
         analysisRoot: analysisRoot,
       );
-      final (:candidates, :refsByCandidate) = _conditionalImports.share(
-        withImplicitUses.checked,
-        withImplicitUses.refs,
+      final refsByCandidate = _conditionalImports.share(
+        withImplicitUses,
         _collector.declaredInVariants,
         _classifier,
         onDropped: _logDropped,
       );
-      declarationsChecked = candidates.length;
+      declarationsChecked = refsByCandidate.length;
 
       final dynamicUses = DynamicUses(
         client: client,
@@ -395,13 +370,14 @@ class Ciach {
 
       // Phase 3: settle the verdicts; with `transitive`, in rounds. The fields
       // that code sets but never reads come last.
-      final declarations = await _settler.settle(
-        client,
-        candidates,
-        refsByCandidate,
-        scannedPaths: scannedPaths,
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
+      final settler = Settler(
+        options: options,
+        client: client,
+        sources: _sources,
+        freezed: _freezed,
+        classifier: _classifier,
+        fetch: fetch,
+        conditionalImports: _conditionalImports,
         dynamicUses: dynamicUses,
         enumIndexReads: .new(
           client: client,
@@ -411,29 +387,31 @@ class Ciach {
           concurrency: options.concurrency,
         ),
         superclasses: .new(client, mixinApplications),
-        probed: fetched.probed,
+        fetched: (refsByCandidate: refsByCandidate, probed: fetched.probed),
+        scannedPaths: scannedPaths,
+        analysisRoot: analysisRoot,
       );
+      settled = await settler.settle();
 
       // Phase 4: the parameters that the bodies never read, and those that no
       // call passes.
-      final parameters = await _unusedParameters.findings(
+      final unusedParameters = UnusedParameters(
+        sources: _sources,
+        fetch: fetch,
+        conditionalImports: _conditionalImports,
+        concurrency: options.concurrency,
+      );
+      parameters = await unusedParameters.findings(
         client,
-        parameterOwners,
-        [...declarations.unused, ...declarations.docOnly],
+        // With the kind `parameter`, the collector also returns the functions,
+        // methods and constructors of the kinds that the options leave out.
+        options.kinds.contains(parameterKind)
+            ? allCandidates.where(unusedParameters.reportsParametersOf).toList()
+            : const [],
+        [...settled.unused, ...settled.docOnly],
         rootPath,
         dynamicUses: dynamicUses,
         scannedPaths: scannedPaths,
-      );
-      settled = (
-        unused: [
-          ...declarations.unused,
-          ...withParameters(declarations.neverRead, parameters, rootPath),
-        ].sorted(compareByLocation),
-        docOnly: declarations.docOnly,
-        testOnly: declarations.testOnly,
-        neverRead: declarations.neverRead,
-        recovered: declarations.recovered,
-        emptied: declarations.emptied,
       );
     } finally {
       await client.dispose();
@@ -441,7 +419,10 @@ class Ciach {
 
     stopwatch.stop();
     return .new(
-      unused: settled.unused,
+      unused: [
+        ...settled.unused,
+        ...withParameters(settled.neverRead, parameters, rootPath),
+      ].sorted(compareByLocation),
       docOnly: settled.docOnly,
       testOnly: settled.testOnly,
       filesScanned: files.length,

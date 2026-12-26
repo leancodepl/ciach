@@ -34,7 +34,7 @@ typedef OverriddenMember = ({List<CoupledRemoval> removals, bool blocked});
 /// (see [FinderOptions.skipOverrides]), so removing the member alone would
 /// leave it overriding nothing. `textDocument/implementation` answers with
 /// every override of a member, transitively and across files. Lookups are
-/// cached by candidate index across the rounds of a run.
+/// cached across the rounds of a run.
 final class OverrideRemovals {
   OverrideRemovals(
     this._client,
@@ -80,36 +80,34 @@ final class OverrideRemovals {
   static const _none = (removals: <CoupledRemoval>[], blocked: false);
   static const _blocked = (removals: <CoupledRemoval>[], blocked: true);
 
-  /// Override lookups by candidate index, cached across rounds.
-  final _byMember = <int, OverriddenMember>{};
+  /// Override lookups, cached across rounds.
+  final _byMember = <Candidate, OverriddenMember>{};
 
-  /// The overrides of each of the dead [members], indexes into [candidates],
-  /// by index. Members without overrides are left out. A member one of whose
-  /// overrides is in [kept] is blocked, because that override has to stay.
-  Future<Map<int, OverriddenMember>> couple(
-    List<Candidate> candidates,
-    List<int> members, {
+  /// The overrides of each of the dead [members]. Members without overrides are
+  /// left out. A member one of whose overrides is in [kept] is blocked, because
+  /// that override has to stay.
+  Future<Map<Candidate, OverriddenMember>> couple(
+    List<Candidate> members, {
     required DeadSpans kept,
     required int concurrency,
   }) async {
     await _lookUp(
       members.whereNot(_byMember.containsKey).toList(),
-      candidates,
       concurrency,
     );
-    final byCandidate = <int, OverriddenMember>{};
+    final byCandidate = <Candidate, OverriddenMember>{};
     var coupled = 0;
     var couplingMembers = 0;
     var blockedMembers = 0;
-    for (final index in members) {
-      var result = _byMember[index]!;
+    for (final member in members) {
+      var result = _byMember[member]!;
       if (result.removals.any((removal) => _isIn(kept, removal))) {
         result = (removals: result.removals, blocked: true);
       }
       if (result.removals.isEmpty && !result.blocked) {
         continue;
       }
-      byCandidate[index] = result;
+      byCandidate[member] = result;
       if (result.blocked) {
         blockedMembers++;
       } else {
@@ -132,30 +130,28 @@ final class OverrideRemovals {
     return byCandidate;
   }
 
-  /// Returns [unused] with each member report-only that stays because of
+  /// Returns [findings] with each member report-only that stays because of
   /// another member with the same name in its class hierarchy.
   ///
   /// For example, when one class keeps its override of `int get x;`, the getter
   /// stays, and every other class that implements it has to keep its override
-  /// too. A member also stays when it overrides one that isn't in [unused],
-  /// such as one that a `// ciach:` marker keeps. The candidate of each finding
-  /// is at the same index in [candidates].
-  Future<List<UnusedDeclaration>> withOverridesKept(
-    List<UnusedDeclaration> unused,
-    List<Candidate> candidates,
+  /// too. A member also stays when it overrides one that isn't in
+  /// [findings], such as one that a `// ciach:` marker keeps.
+  Future<Map<Candidate, UnusedDeclaration>> withOverridesKept(
+    Map<Candidate, UnusedDeclaration> findings,
   ) async {
-    final checked = <UnusedDeclaration>[];
+    final checked = <Candidate, UnusedDeclaration>{};
     final overridden = <UnusedDeclaration, List<DeclaratorAt>>{};
-    for (final (i, finding) in unused.indexed) {
+    for (final MapEntry(key: candidate, value: finding) in findings.entries) {
       if (_skipOverrides ||
           finding.container == null ||
           !_removableKinds.containsValue(finding.kind)) {
-        checked.add(finding);
-      } else if (await _overriddenBy(candidates[i]) case final names?) {
-        checked.add(finding);
+        checked[candidate] = finding;
+      } else if (await _overriddenBy(candidate) case final names?) {
+        checked[candidate] = finding;
         overridden[finding] = names;
       } else {
-        checked.add(finding.copyWith(removalBlocked: true));
+        checked[candidate] = finding.copyWith(removalBlocked: true);
       }
     }
     return withFamiliesKept(checked, overridden, _rootPath);
@@ -199,25 +195,16 @@ final class OverrideRemovals {
   }
 
   /// Looks up and caches the overrides of the [unchecked] members.
-  Future<void> _lookUp(
-    List<int> unchecked,
-    List<Candidate> candidates,
-    int concurrency,
-  ) async {
+  Future<void> _lookUp(List<Candidate> unchecked, int concurrency) async {
     if (unchecked.isEmpty) {
       return;
     }
     _log.info(
       'Checking ${plural(unchecked.length, 'dead member', 'dead members')} for overrides…',
     );
-    final results = await mapPooled(
-      unchecked,
-      concurrency,
-      (index) => of(candidates[index]),
+    _byMember.addAll(
+      .fromIterables(unchecked, await mapPooled(unchecked, concurrency, of)),
     );
-    for (final (i, index) in unchecked.indexed) {
-      _byMember[index] = results[i];
-    }
   }
 
   /// Whether [spans] cover the start of [removal].

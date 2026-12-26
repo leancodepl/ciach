@@ -1,3 +1,4 @@
+import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/source/clause_entries.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -126,34 +127,29 @@ final class DeadSpans {
   }
 
   /// Whether another finding's removal deletes [finding] too.
-  bool enclosesInAnother(UnusedDeclaration finding, String rootPath) {
-    final spans = _byPath[absoluteUnder(finding.filePath, rootPath)];
-    if (spans == null) {
-      return false;
-    }
-    final start = finding.fullRange.toRange.start;
-    return spans.any(
-      (span) => !identical(span.owner, finding) && span.range.contains(start),
-    );
-  }
+  bool enclosesInAnother(UnusedDeclaration finding, String rootPath) =>
+      ownersOf(
+        absoluteUnder(finding.filePath, rootPath),
+        finding.fullRange.toRange.start,
+      ).whereNot((owner) => identical(owner, finding)).isNotEmpty;
 
-  /// Removes from [unused] each member reported only because its class is
+  /// Returns [findings] without each member reported only because its class is
   /// unused. Removing the class removes the member, so the member is not
   /// reported separately.
-  static void dropEnclosedInDead(
-    List<UnusedDeclaration> unused,
-    DeadSpans deadSpans,
+  Map<Candidate, UnusedDeclaration> withoutEnclosed(
+    Map<Candidate, UnusedDeclaration> findings,
     String rootPath,
   ) {
-    if (deadSpans.isEmpty) {
-      return;
+    if (isEmpty) {
+      return findings;
     }
-    final removable = DeadSpans.of(unused, rootPath);
-    unused.removeWhere(
-      (finding) =>
-          finding.onlyReferencedFrom.isNotEmpty &&
-          removable.enclosesInAnother(finding, rootPath),
-    );
+    final removable = DeadSpans.of(findings.values, rootPath);
+    return {
+      for (final MapEntry(key: candidate, value: finding) in findings.entries)
+        if (finding.onlyReferencedFrom.isEmpty ||
+            !removable.enclosesInAnother(finding, rootPath))
+          candidate: finding,
+    };
   }
 
   /// Whether [other] deletes the same source.

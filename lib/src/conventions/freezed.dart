@@ -42,40 +42,30 @@ class FreezedUnions {
     }
   }
 
-  /// Indices into [candidates] of redirecting-factory arms of a `@freezed`/
-  /// `@Freezed` union with a referenced `fromJson` — live serialization members
-  /// that read as unused. Conservative: never-dispatched arms are kept too,
-  /// being statically indistinguishable from live ones.
-  Set<int> deserializationOnlyArms(
-    List<Candidate> candidates,
-    List<RefStatus> statuses,
+  /// The redirecting-factory arms among the candidates in [statuses] of a
+  /// `@freezed`/`@Freezed` union with a referenced `fromJson` — live
+  /// serialization members that read as unused. Conservative: never-dispatched
+  /// arms are kept too, being statically indistinguishable from live ones.
+  Set<Candidate> deserializationOnlyArms(
+    Map<Candidate, RefStatus> statuses,
     SourceIndex sources,
   ) {
-    final unionsWithUsedFromJson = <DeclKey>{};
-    for (final (i, c) in candidates.indexed) {
-      if (c.containerKey case final key?
-          when c.symbol.kind == .constructor &&
-              statuses[i] == .used &&
-              c.symbol.declarationName(c.container) == 'fromJson') {
-        unionsWithUsedFromJson.add(key);
-      }
-    }
-
-    final arms = <int>{};
-    for (final (i, c) in candidates.indexed) {
-      if (statuses[i] != .unused) {
-        continue;
-      }
-      if (c.symbol.kind != .constructor) {
-        continue;
-      }
-      if (c.containerKey case final key?
-          when _annotatedClasses.contains(key) &&
-              unionsWithUsedFromJson.contains(key) &&
-              sources.isRedirectingFactory(c)) {
-        arms.add(i);
-      }
-    }
-    return arms;
+    final unionsWithUsedFromJson = {
+      for (final MapEntry(key: c, value: status) in statuses.entries)
+        if (c.symbol.kind == .constructor &&
+            status == .used &&
+            c.symbol.declarationName(c.container) == 'fromJson')
+          ?c.containerKey,
+    };
+    return {
+      for (final MapEntry(key: c, value: status) in statuses.entries)
+        if (c.containerKey case final key?
+            when c.symbol.kind == .constructor &&
+                status == .unused &&
+                _annotatedClasses.contains(key) &&
+                unionsWithUsedFromJson.contains(key) &&
+                sources.isRedirectingFactory(c))
+          c,
+    };
   }
 }

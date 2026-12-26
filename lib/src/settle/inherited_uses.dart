@@ -31,36 +31,29 @@ final class InheritedUses {
     required ReferenceFetch fetch,
     required LateReferences late,
     required ReferenceClassifier classifier,
-    required List<Candidate> candidates,
+    required Iterable<Candidate> candidates,
     required int concurrency,
   }) : _client = client,
        _fetch = fetch,
        _late = late,
        _classifier = classifier,
-       _candidates = candidates,
        _lookup = .new(client),
        _concurrency = concurrency,
-       _pending = {
-         for (final (i, candidate) in candidates.indexed)
-           if (candidate.isClassOrMixinMember) i,
-       };
+       _names = {for (final candidate in candidates) candidate.namePosition},
+       _pending = candidates.where((c) => c.isClassOrMixinMember).toSet();
 
   final LspClient _client;
   final ReferenceFetch _fetch;
   final LateReferences _late;
   final ReferenceClassifier _classifier;
-  final List<Candidate> _candidates;
   final HierarchyLookup _lookup;
   final int _concurrency;
 
-  /// The file and the position of the name of each candidate.
-  late final _names = {
-    for (final candidate in _candidates)
-      (candidate.path, candidate.symbol.selectionRange.start),
-  };
+  /// The position of the name of each candidate.
+  final Set<DeclarationPosition> _names;
 
-  /// The indexes of the members that haven't been looked up yet.
-  final Set<int> _pending;
+  /// The members that haven't been looked up yet.
+  final Set<Candidate> _pending;
 
   /// The members that the lookup left out.
   final _kept = <Candidate>{};
@@ -73,16 +66,16 @@ final class InheritedUses {
   ///
   /// Returns `null` when no member needs a lookup. A member is looked up at
   /// most once.
-  Future<List<List<Location>>?> withUses(
-    List<List<Location>> refsByCandidate,
+  Future<Map<Candidate, List<Location>>?> withUses(
+    Map<Candidate, List<Location>> refsByCandidate,
     DeadSpans spans,
   ) async {
     final unsure = _pending
         .where(
-          (i) =>
+          (member) =>
               _classifier.classify(
-                _candidates[i],
-                spans.liveAmong(refsByCandidate[i]),
+                member,
+                spans.liveAmong(refsByCandidate[member]!),
                 .empty,
               ) !=
               .used,
@@ -92,22 +85,19 @@ final class InheritedUses {
       return null;
     }
     _pending.removeAll(unsure);
-    final members = [for (final i in unsure) _candidates[i]];
     final usesOf = await findInheritedMemberUses(
       client: _client,
       lookup: _lookup,
-      members: members,
+      members: unsure,
       isChecked: (member) =>
-          SourceIndex.filePathOf(
-            member.uri,
-          )?.let((path) => _names.contains((path, member.range.start))) ??
+          SourceIndex.filePathOf(member.uri)?.let(
+            (path) => _names.contains((path: path, name: member.range.start)),
+          ) ??
           false,
       concurrency: _concurrency,
     );
-    _kept.addAll(members.whereNot(usesOf.containsKey));
-    await _fetch.semanticTokensFor(_client, usesOf.values.toList());
-    return _late.withAdded(refsByCandidate, {
-      for (final i in unsure) i: ?usesOf[_candidates[i]],
-    });
+    _kept.addAll(unsure.whereNot(usesOf.containsKey));
+    await _fetch.semanticTokensFor(usesOf.values);
+    return _late.withAdded(refsByCandidate, usesOf);
   }
 }

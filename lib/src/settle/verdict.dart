@@ -75,24 +75,6 @@ final class Verdict {
   static const docOnlyTypeHint =
       'only doc comments mention it; remove those mentions and `--remove` deletes it';
 
-  /// Names of classes flagged unused, per file. A whole dead class is removed
-  /// as one node, taking its own constructor(s) with it, so those constructors
-  /// must not also be reported (or removed) on their own.
-  static Map<String, Set<String>> deadClassNames(
-    List<Candidate> candidates,
-    List<RefStatus> statuses,
-  ) {
-    final deadClassNames = <String, Set<String>>{};
-    for (final (i, candidate) in candidates.indexed) {
-      if (statuses[i] == .unused && candidate.symbol.kind == .class$) {
-        deadClassNames
-            .putIfAbsent(candidate.path, () => <String>{})
-            .add(candidate.symbol.name);
-      }
-    }
-    return deadClassNames;
-  }
-
   /// Whether an unused [candidate] should be silently suppressed (never
   /// reported): a live freezed-union arm, an exempt `toJson` hook, a
   /// constructor removed with its already-dead class, an extension or its
@@ -100,18 +82,16 @@ final class Verdict {
   /// only through `.values` iteration.
   bool isSuppressed(
     Candidate candidate,
-    int index,
-    Set<int> freezedUnionArms,
-    Map<String, Set<String>> deadClassNames,
+    Set<Candidate> freezedUnionArms,
     RemoveSafety safety,
   ) {
-    if (freezedUnionArms.contains(index)) {
+    if (freezedUnionArms.contains(candidate)) {
       return true;
     }
     if (isExemptToJson(candidate)) {
       return true;
     }
-    if (_isRemovedWithDeadClass(candidate, deadClassNames)) {
+    if (_isRemovedWithDeadClass(candidate, safety)) {
       return true;
     }
     // Used through its members, never by name.
@@ -120,9 +100,6 @@ final class Verdict {
       return true;
     }
     final containerKey = candidate.containerKey;
-    if (containerKey == null) {
-      return false;
-    }
     if (candidate.isExtensionMember &&
         safety.deadExtensions.contains(containerKey)) {
       return true;
@@ -164,11 +141,9 @@ final class Verdict {
             _classifier.isPatternMatchedClass(candidate, refs)) ||
         (groupGuards &&
             candidate.isEnumValue &&
-            containerKey != null &&
             safety.emptiedEnums.contains(containerKey)) ||
         (groupGuards &&
             candidate.symbol.kind == .constructor &&
-            containerKey != null &&
             safety.blockedCtorClasses.contains(containerKey)) ||
         _isHeaderDeclaration(candidate) ||
         _translations(candidate) != null;
@@ -202,8 +177,7 @@ final class Verdict {
   }
 
   UnusedDeclaration finding(
-    Candidate candidate,
-    String rootPath, {
+    Candidate candidate, {
     List<CoupledRemoval> coupledRemovals = const [],
     bool removalBlocked = false,
     String? hint,
@@ -222,7 +196,7 @@ final class Verdict {
     return .new(
       name: name,
       kind: candidate.reportedKind,
-      filePath: relativePosix(candidate.path, rootPath),
+      filePath: relativePosix(candidate.path, options.rootPath),
       // LSP positions are zero-based; report them one-based for humans.
       line: start.line + 1,
       column: start.character + 1,
@@ -253,11 +227,8 @@ final class Verdict {
   /// Whether [candidate] goes with an already-dead class's own declaration —
   /// any constructor, or a declaring parameter — so a single removal is not
   /// reported twice.
-  bool _isRemovedWithDeadClass(
-    Candidate candidate,
-    Map<String, Set<String>> deadClassNames,
-  ) =>
+  bool _isRemovedWithDeadClass(Candidate candidate, RemoveSafety safety) =>
       (candidate.symbol.kind == .constructor ||
           _isHeaderDeclaration(candidate)) &&
-      (deadClassNames[candidate.path]?.contains(candidate.container) ?? false);
+      safety.deadClasses.contains(candidate.containerKey);
 }

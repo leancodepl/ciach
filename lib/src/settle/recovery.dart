@@ -49,13 +49,12 @@ final class ReferenceRecovery {
   /// references of a declaration whose sibling has none are looked up too.
   Future<CrossLibraryReferences> recover(
     LspClient client,
-    List<Candidate> candidates,
-    List<List<Location>> liveRefs,
-    List<List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> liveRefs,
+    Map<Candidate, List<Location>> refsByCandidate,
   ) {
     final unsure = [
-      for (final (i, candidate) in candidates.indexed)
-        if (_lacksReferences(candidate, liveRefs[i])) candidate,
+      for (final MapEntry(key: candidate, value: refs) in liveRefs.entries)
+        if (_lacksReferences(candidate, refs)) candidate,
     ];
     final emptyRefNames = <String>{
       for (final candidate in unsure) ...[
@@ -75,11 +74,12 @@ final class ReferenceRecovery {
     return CrossLibraryReferences.resolve(
       client: client,
       sources: _sources,
-      candidates: candidates,
+      candidates: refsByCandidate.keys,
       emptyRefNames: emptyRefNames,
       reportedRefs: [
-        for (final (i, candidate) in candidates.indexed)
-          if (!siblings.mayShareSitesWith(candidate)) ...refsByCandidate[i],
+        for (final MapEntry(key: candidate, value: refs)
+            in refsByCandidate.entries)
+          if (!siblings.mayShareSitesWith(candidate)) ...refs,
       ],
       concurrency: _concurrency,
     );
@@ -95,16 +95,16 @@ final class ReferenceRecovery {
   /// One warning per declaration the secondary check kept alive: it had no
   /// reported references outside itself, yet a use resolved back to it.
   List<RecoveredReference> warnings(
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> refsByCandidate,
     CrossLibraryReferences crossLib,
     String rootPath,
     String analysisRoot,
   ) {
     final warnings = <RecoveredReference>[];
-    for (final (i, candidate) in candidates.indexed) {
+    for (final MapEntry(key: candidate, value: refs)
+        in refsByCandidate.entries) {
       final usage = crossLib.recoveredUsages(candidate).firstOrNull;
-      if (usage == null || !_lacksReferences(candidate, refsByCandidate[i])) {
+      if (usage == null || !_lacksReferences(candidate, refs)) {
         continue;
       }
       final start = candidate.symbol.selectionRange.start;
