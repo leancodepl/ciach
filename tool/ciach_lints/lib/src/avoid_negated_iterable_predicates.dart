@@ -4,7 +4,6 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -12,12 +11,13 @@ import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:analyzer/dart/element/type_provider.dart';
-import 'package:analyzer/dart/element/type_system.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/library_of.dart';
+import 'package:ciach_lints/src/loop_conditions.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
 import 'package:ciach_lints/src/source_text.dart';
 
 /// Flags a negated `any`, `every` or `none` on an `Iterable`, and a call of
@@ -61,13 +61,7 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
 
   void _check(Expression node) {
     if (context.currentUnit case final unit?) {
-      if (NegationRewrite.of(
-            node,
-            context.typeSystem,
-            context.typeProvider,
-            unit.content,
-          )
-          case final rewrite?) {
+      if (fewerNegations(node, unit.content) case final rewrite?) {
         rule.reportAtNode(node, arguments: [rewrite.code]);
       }
     }
@@ -75,111 +69,79 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
 }
 
 /// Replaces the flagged call with the one that has fewer negations.
-class RemoveNegation({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class RemoveNegation({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.removeNegation',
     DartFixKindPriority.standard,
     "Replace with '{0}'",
   );
 
-  static final _collection = Uri.parse('package:collection/collection.dart');
-
-  late final _rewrite = switch (node) {
-    final Expression expression => NegationRewrite.of(
+  @override
+  late final replacement = switch (node) {
+    final Expression expression => fewerNegations(
       expression,
-      typeSystem,
-      typeProvider,
       unitResult.content,
     ),
     _ => null,
   };
-
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [?_rewrite?.code];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_rewrite case final rewrite?) {
-      await builder.addDartFileEdit(file, (builder) {
-        if (rewrite.needsCollection) {
-          builder.importLibrary(_collection);
-        }
-        builder.addSimpleReplacement(range.node(node), rewrite.code);
-      });
-    }
-  }
 }
 
-/// The [code] that says what a flagged call says with fewer negations, and
-/// whether it [needsCollection] for `none` or `whereNot`.
-class NegationRewrite._({
-  required final String code,
-  required final bool needsCollection,
-}) {
-  /// The rewrite of [node], a `!` before a call or a call, or `null` when it
-  /// has no negation to remove. [content] is the file's text.
-  static NegationRewrite? of(
-    Expression node,
-    TypeSystem typeSystem,
-    TypeProvider typeProvider,
-    String content,
-  ) {
-    final (negated, call) = switch (node) {
-      PrefixExpression(operator: Token(type: .BANG), :final operand) => (
-        true,
-        operand.unParenthesized,
-      ),
-      // A call under a `!` is rewritten together with the `!`.
-      MethodInvocation() when _negationOf(node) == null => (false, node),
-      _ => (false, null),
-    };
-    if (call is! MethodInvocation || call.typeArguments != null) {
-      return null;
-    }
-    final MethodInvocation(:target, :methodName, :operator, :argumentList) =
-        call;
-    final targetType = target?.staticType;
-    if (target == null ||
-        targetType == null ||
-        !typeSystem.isSubtypeOf(
-          typeSystem.promoteToNonNull(targetType),
-          typeProvider.iterableDynamicType,
-        )) {
-      return null;
-    }
-    if (argumentList.arguments case [final Expression argument]) {
-      final predicate = _NegatedPredicate.of(argument, content);
-      final rewritten = _rewritten(
-        methodName.name,
-        negated: negated,
-        predicateNegated: predicate != null,
-      );
-      if (rewritten == null) {
-        return null;
-      }
-      final (:method, :negate) = rewritten;
-      final argumentCode = predicate?.code ?? sourceOf(argument, content);
-      final callCode =
-          '${sourceOf(target, content)}${operator?.lexeme ?? '.'}$method($argumentCode)';
-      final code = switch ((negate, negated)) {
-        (true, false) when _isTarget(node) => '(!$callCode)',
-        (true, _) => '!$callCode',
-        (false, _) => callCode,
-      };
-      return ._(
-        code: code,
-        needsCollection: method == 'none' || method == 'whereNot',
-      );
-    }
+/// The replacement of [node], a `!` before a call or a call, that says the
+/// same with fewer negations, or `null` when it has no negation to remove.
+/// [content] is the file's text.
+Replacement? fewerNegations(Expression node, String content) {
+  final (negated, call) = switch (node) {
+    PrefixExpression(operator: Token(type: .BANG), :final operand) => (
+      true,
+      operand.unParenthesized,
+    ),
+    // A call under a `!` is rewritten together with the `!`.
+    MethodInvocation() when _negationOf(node) == null => (false, node),
+    _ => (false, null),
+  };
+  if (call is! MethodInvocation || call.typeArguments != null) {
     return null;
   }
+  final MethodInvocation(:target, :methodName, :operator, :argumentList) = call;
+  final targetType = target?.staticType;
+  final LibraryElement(:typeSystem, :typeProvider) = libraryOf(node);
+  if (target == null ||
+      targetType == null ||
+      !typeSystem.isSubtypeOf(
+        typeSystem.promoteToNonNull(targetType),
+        typeProvider.iterableDynamicType,
+      )) {
+    return null;
+  }
+  if (argumentList.arguments case [final Expression argument]) {
+    final predicate = _withoutNegation(argument, content);
+    final rewritten = _rewritten(
+      methodName.name,
+      negated: negated,
+      predicateNegated: predicate != null,
+    );
+    if (rewritten == null) {
+      return null;
+    }
+    final (:method, :negate) = rewritten;
+    final argumentCode = predicate ?? sourceOf(argument, content);
+    final callCode =
+        '${sourceOf(target, content)}${operator?.lexeme ?? '.'}$method($argumentCode)';
+    final code = switch ((negate, negated)) {
+      (true, false) when _isTarget(node) => '(!$callCode)',
+      (true, _) => '!$callCode',
+      (false, _) => callCode,
+    };
+    return .new(
+      range: range.node(node),
+      code: code,
+      import: method == 'none' || method == 'whereNot'
+          ? collectionLibrary
+          : null,
+    );
+  }
+  return null;
 }
 
 /// The `!` that applies to [node], through any parentheses, or `null`.
@@ -220,62 +182,32 @@ bool _isTarget(Expression node) => switch (node.parent) {
   _ => null,
 };
 
-/// A predicate `(x) => !e`, and the [code] of `(x) => e` or, when `e` only
-/// passes `x` to a method of a plain receiver, the tear-off of that method.
-final class _NegatedPredicate._(final String code) {
-  /// The predicate that [argument] is, or `null` when it is no `(x) => !e`.
-  static _NegatedPredicate? of(Expression argument, String content) {
-    if (argument case FunctionExpression(
-      typeParameters: null,
-      parameters: FormalParameterList(
-            parameters: [
-              RegularFormalParameter(
-                :final name?,
-                isRequiredPositional: true,
-                functionTypedSuffix: null,
+/// The code of `(x) => e` when [argument] is `(x) => !e`, or of the tear-off
+/// that does the same, and `null` for any other [argument].
+String? _withoutNegation(Expression argument, String content) {
+  if (argument case FunctionExpression(
+    typeParameters: null,
+    parameters: FormalParameterList(
+          parameters: [
+            RegularFormalParameter(
+              declaredFragment: FormalParameterFragment(
+                element: final variable,
               ),
-            ],
-          ) &&
-          final parameters,
-      body: ExpressionFunctionBody(
-        expression: PrefixExpression(
-          operator: Token(type: .BANG),
-          :final operand,
-        ),
+              isRequiredPositional: true,
+              functionTypedSuffix: null,
+            ),
+          ],
+        ) &&
+        final parameters,
+    body: ExpressionFunctionBody(
+      expression: PrefixExpression(
+        operator: Token(type: .BANG),
+        :final operand,
       ),
-    )) {
-      return ._(switch (operand) {
-        MethodInvocation(
-          typeArguments: null,
-          argumentList: ArgumentList(
-            arguments: [SimpleIdentifier(name: final argument)],
-          ),
-          :final target,
-          :final methodName,
-          operator: Token(type: .PERIOD) || null,
-        )
-            when argument == name.lexeme &&
-                _isPlainReceiver(target, argument) =>
-          target == null
-              ? methodName.name
-              : '${sourceOf(target, content)}.${methodName.name}',
-        _ =>
-          '${sourceOf(parameters, content)} => ${sourceOf(operand, content)}',
-      });
-    }
-    return null;
+    ),
+  )) {
+    return tearOffOf(operand, variable, content) ??
+        '${sourceOf(parameters, content)} => ${sourceOf(operand, content)}';
   }
+  return null;
 }
-
-/// Whether a tear-off from [target] evaluates the same as calling through it
-/// each time: [target] is absent, `this` or a chain of names, none of them
-/// [parameter].
-bool _isPlainReceiver(Expression? target, String parameter) => switch (target) {
-  null || ThisExpression() => true,
-  SimpleIdentifier(:final name) => name != parameter,
-  PrefixedIdentifier(:final prefix, :final identifier) =>
-    prefix.name != parameter && identifier.name != parameter,
-  PropertyAccess(:final target, operator: Token(type: .PERIOD)) =>
-    _isPlainReceiver(target, parameter),
-  _ => false,
-};

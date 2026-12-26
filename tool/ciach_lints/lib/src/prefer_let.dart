@@ -1,4 +1,3 @@
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -8,13 +7,14 @@ import 'package:analyzer/dart/ast/precedence.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
-import 'package:analyzer/dart/element/type_system.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/let_extension.dart';
+import 'package:ciach_lints/src/library_of.dart';
 import 'package:ciach_lints/src/names.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
+import 'package:ciach_lints/src/source_text.dart';
 import 'package:collection/collection.dart';
 
 /// Flags an expression that only checks a value for null before using it:
@@ -44,7 +44,6 @@ class PreferLet() extends AnalysisRule {
   ) {
     final visitor = _Visitor(
       this,
-      context.typeSystem,
       canImportLet:
           context.libraryElement?.session.uriConverter.uriToPath(letLibrary) !=
           null,
@@ -55,11 +54,8 @@ class PreferLet() extends AnalysisRule {
   }
 }
 
-class _Visitor(
-  final AnalysisRule rule,
-  final TypeSystem typeSystem, {
-  required final bool canImportLet,
-}) extends SimpleAstVisitor<void> {
+class _Visitor(final AnalysisRule rule, {required final bool canImportLet})
+    extends SimpleAstVisitor<void> {
   @override
   void visitSwitchExpression(SwitchExpression node) => _check(node, 'switch');
 
@@ -68,15 +64,10 @@ class _Visitor(
       _check(node, 'conditional');
 
   void _check(Expression node, String kind) {
-    final shape = letShapeOf(node, typeSystem);
-    if (shape == null) {
-      return;
+    if (letRewriteOf(node, (node) => node.toSource()) case final rewrite?
+        when rewrite.import == null || canImportLet) {
+      rule.reportAtNode(node, arguments: [kind, rewrite.preview]);
     }
-    final rewrite = rewriteOf(shape, (node) => node.toSource());
-    if (rewrite.usesLet && !canImportLet) {
-      return;
-    }
-    rule.reportAtNode(node, arguments: [kind, rewrite.sketch]);
   }
 }
 
@@ -105,13 +96,13 @@ class const LetShape({
 /// parameter with null and the branch for the non-null case mentions it, or
 /// compares any other expression with null and that branch reads it, as
 /// `expression` or `expression!`.
-LetShape? letShapeOf(Expression node, TypeSystem typeSystem) => switch (node) {
-  SwitchExpression() => _switchShape(node, typeSystem),
+LetShape? letShapeOf(Expression node) => switch (node) {
+  SwitchExpression() => _switchShape(node),
   ConditionalExpression() => _conditionalShape(node),
   _ => null,
 };
 
-LetShape? _switchShape(SwitchExpression node, TypeSystem typeSystem) {
+LetShape? _switchShape(SwitchExpression node) {
   final target = node.expression;
   final (value, nothing, nullFirst) = switch (node.cases) {
     [final value, final nothing] when _isNullArm(nothing, wildcardOk: true) => (
@@ -132,12 +123,7 @@ LetShape? _switchShape(SwitchExpression node, TypeSystem typeSystem) {
     NullCheckPattern(pattern: final DeclaredVariablePattern variable) =>
       variable,
     final DeclaredVariablePattern variable
-        when _onlyBinds(
-          variable,
-          target,
-          nullFirst: nullFirst,
-          typeSystem: typeSystem,
-        ) =>
+        when _onlyBinds(variable, target, nullFirst: nullFirst) =>
       variable,
     _ => null,
   };
@@ -162,7 +148,6 @@ bool _onlyBinds(
   DeclaredVariablePattern variable,
   Expression target, {
   required bool nullFirst,
-  required TypeSystem typeSystem,
 }) {
   if (nullFirst && variable.type == null) {
     return true;
@@ -171,7 +156,7 @@ bool _onlyBinds(
   final actual = target.staticType;
   return declared != null &&
       actual != null &&
-      declared == typeSystem.promoteToNonNull(actual);
+      declared == libraryOf(target).typeSystem.promoteToNonNull(actual);
 }
 
 bool _isNullArm(SwitchExpressionCase arm, {required bool wildcardOk}) =>
@@ -232,7 +217,7 @@ LetShape? _conditionalShape(ConditionalExpression node) {
   if (uses.aliases.isEmpty || uses.assigned) {
     return null;
   }
-  final variable = [?_variableName(target), 'it'].firstWhereOrNull(
+  final variable = [?variableNameFor(target), 'it'].firstWhereOrNull(
     (name) => _identifiersNamed(whenNotNull, name, aliases: uses.aliases) == 0,
   );
   if (variable == null) {
@@ -253,23 +238,6 @@ LetShape? _conditionalShape(ConditionalExpression node) {
 bool _isLocal(SimpleIdentifier identifier) => switch (identifier.element) {
   LocalVariableElement() || FormalParameterElement() => true,
   _ => false,
-};
-
-/// A name for a variable that holds [expression]'s value: the identifier
-/// that [expression] ends with, without its leading underscores, as `foo` for
-/// `a.foo`, `a._foo()` or `a.foo[0]`, or `null` when that identifier has only
-/// underscores.
-String? _variableName(Expression expression) => switch (expression) {
-  SimpleIdentifier(:final name) ||
-  PrefixedIdentifier(identifier: SimpleIdentifier(:final name)) ||
-  PropertyAccess(propertyName: SimpleIdentifier(:final name)) ||
-  MethodInvocation(
-    methodName: SimpleIdentifier(:final name),
-  ) => withoutLeadingUnderscores(name),
-  IndexExpression(:final target?) => _variableName(target),
-  PostfixExpression(:final operand) => _variableName(operand),
-  ParenthesizedExpression(:final expression) => _variableName(expression),
-  _ => null,
 };
 
 /// How a branch uses a value spelled [source] that a null check cannot
@@ -340,24 +308,20 @@ class _Counter(final String name, final List<Expression> aliases)
   }
 }
 
-/// What a [LetShape] becomes: the `code` to write, a `sketch` of it for
-/// messages, with a lambda body and a fallback elided, and whether it uses
-/// `let`.
-class const Rewrite({
-  required final String code,
-  required final String sketch,
-  required final bool usesLet,
-});
-
-/// The shortest equivalent of [shape], with [text] giving a node's source: a
+/// The replacement of [node] with the shortest equivalent of its [LetShape],
+/// or `null` when it has none, with [text] giving a node's source: a
 /// null-aware chain when the body only selects from the variable, `?.let`
 /// with a tear-off when it only calls a function on it, `?.let` with a
 /// lambda otherwise; `?? fallback` appended when the null case had a value.
-Rewrite rewriteOf(LetShape shape, String Function(AstNode node) text) {
+/// The preview leaves out a lambda body and a fallback, and a replacement that
+/// uses `let` imports its library.
+Replacement? letRewriteOf(Expression node, String Function(AstNode node) text) {
+  final shape = letShapeOf(node);
+  if (shape == null) {
+    return null;
+  }
   final LetShape(:target, :variable, :type, :body, :aliases, :fallback) = shape;
-  final receiver = target.precedence < Precedence.postfix
-      ? '(${text(target)})'
-      : text(target);
+  final receiver = asReceiver(target, text(target));
   final String code;
   final String sketch;
   final bool usesLet;
@@ -383,16 +347,16 @@ Rewrite rewriteOf(LetShape shape, String Function(AstNode node) text) {
     sketch = '$receiver?.let(($parameter) => …)';
     usesLet = true;
   }
-  if (fallback == null) {
-    return .new(code: code, sketch: sketch, usesLet: usesLet);
-  }
-  final fallbackCode = fallback.precedence < Precedence.ifNull
-      ? '(${text(fallback)})'
-      : text(fallback);
+  final fallbackCode = switch (fallback) {
+    null => '',
+    _ when fallback.precedence < Precedence.ifNull => ' ?? (${text(fallback)})',
+    _ => ' ?? ${text(fallback)}',
+  };
   return .new(
-    code: '$code ?? $fallbackCode',
-    sketch: '$sketch ?? …',
-    usesLet: usesLet,
+    range: range.node(node),
+    code: '$code$fallbackCode',
+    preview: fallback == null ? sketch : '$sketch ?? …',
+    import: usesLet ? letLibrary : null,
   );
 }
 
@@ -493,37 +457,19 @@ String? _tearOff(
   _ => null,
 };
 
-/// Applies [rewriteOf] to the flagged expression, importing the extension
+/// Applies [letRewriteOf] to the flagged expression, importing the extension
 /// when `let` is used and the file lacks it.
-class ReplaceWithLet({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class ReplaceWithLet({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.replaceWithLet',
     DartFixKindPriority.standard,
     "Replace with '{0}'",
   );
 
-  late final _rewrite = rewriteOf(
-    letShapeOf(node as Expression, typeSystem)!,
-    (node) => getRangeText(range.node(node)),
-  );
-
   @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [_rewrite.sketch];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    await builder.addDartFileEdit(file, (builder) {
-      if (_rewrite.usesLet) {
-        builder.importLibrary(letLibrary);
-      }
-      builder.addSimpleReplacement(range.node(node), _rewrite.code);
-    });
-  }
+  late final replacement = switch (node) {
+    final Expression node => letRewriteOf(node, utils.getNodeText),
+    _ => null,
+  };
 }

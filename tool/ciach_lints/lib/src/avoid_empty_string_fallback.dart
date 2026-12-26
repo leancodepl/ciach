@@ -4,21 +4,20 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
 import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/precedence.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
-import 'package:analyzer/dart/element/type_system.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/library_of.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
+import 'package:ciach_lints/src/source_text.dart';
 
 /// Flags `(s ?? '').isEmpty`, `(s ?? '').isNotEmpty` and `(s ?? '').length`,
 /// which fall back to an empty string only to read it. The lint asks for
@@ -43,19 +42,18 @@ class AvoidEmptyStringFallback() extends AnalysisRule {
     RuleVisitorRegistry registry,
     RuleContext context,
   ) {
-    registry.addPropertyAccess(this, _Visitor(this, context.typeSystem));
+    registry.addPropertyAccess(this, _Visitor(this));
   }
 }
 
-class _Visitor(final AnalysisRule rule, final TypeSystem typeSystem)
-    extends SimpleAstVisitor<void> {
+class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
   @override
   void visitPropertyAccess(PropertyAccess node) {
-    if (EmptyFallbackRead.of(node, typeSystem) case final read?
+    if (EmptyFallbackRead.of(node) case final read?
         when read.fallback is SimpleStringLiteral) {
       rule.reportAtNode(
         node,
-        arguments: [read.member, read.rewrite((node) => node.toSource())],
+        arguments: [read.member, read.rewrite((node) => node.toSource()).code],
       );
     }
   }
@@ -64,39 +62,17 @@ class _Visitor(final AnalysisRule rule, final TypeSystem typeSystem)
 /// Rewrites `(x ?? <empty literal>).isEmpty` to `x?.isEmpty ?? true`, and
 /// `isNotEmpty` and `length` the same way, for this rule and for
 /// `avoid_empty_collection_fallback`, which reports the parenthesized `??`.
-class MoveFallbackToChainEnd({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class MoveFallbackToChainEnd({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.moveFallbackToChainEnd',
     DartFixKindPriority.standard,
     "Replace with '{0}'",
   );
 
-  late final _read = EmptyFallbackRead.of(node, typeSystem);
-
   @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [
-    ?_read?.rewrite((node) => getRangeText(range.node(node))),
-  ];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_read case final read?) {
-      await builder.addDartFileEdit(
-        file,
-        (builder) => builder.addSimpleReplacement(
-          range.node(read.access),
-          read.rewrite((node) => getRangeText(range.node(node))),
-        ),
-      );
-    }
-  }
+  late final replacement = EmptyFallbackRead.of(node)
+      ?.rewrite(utils.getNodeText);
 }
 
 /// A read of `isEmpty`, `isNotEmpty` or `length` from `(x ?? <empty>)`, the
@@ -109,7 +85,7 @@ class EmptyFallbackRead._({
 }) {
   /// The read that [node] is, or the read whose target [node] is when
   /// [node] is the parenthesized `??`; `null` when there is none.
-  static EmptyFallbackRead? of(AstNode node, TypeSystem typeSystem) {
+  static EmptyFallbackRead? of(AstNode node) {
     final access = switch (node) {
       final PropertyAccess access => access,
       ParenthesizedExpression(parent: final PropertyAccess access)
@@ -135,7 +111,7 @@ class EmptyFallbackRead._({
             _emptyValues.containsKey(propertyName.name) &&
             _isSdkMember(propertyName.element) &&
             !propertyName.inSetterContext() &&
-            typeSystem.isPotentiallyNullable(type)) {
+            libraryOf(node).typeSystem.isPotentiallyNullable(type)) {
       return ._(access: access, nullable: nullable, fallback: fallback);
     }
     return null;
@@ -144,15 +120,16 @@ class EmptyFallbackRead._({
   /// The name of the member that [access] reads.
   String get member => access.propertyName.name;
 
-  /// The null-aware chain that replaces [access], with [text] giving a
-  /// node's source: `x?.isEmpty ?? true`, in parentheses where the code
+  /// The replacement of [access] with a null-aware chain, with [text] giving
+  /// a node's source: `x?.isEmpty ?? true`, in parentheses where the code
   /// around [access] would otherwise bind tighter than `??`.
-  String rewrite(String Function(AstNode node) text) {
-    final receiver = nullable.precedence < Precedence.postfix
-        ? '(${text(nullable)})'
-        : text(nullable);
+  Replacement rewrite(String Function(AstNode node) text) {
+    final receiver = asReceiver(nullable, text(nullable));
     final chain = '$receiver?.$member ?? ${_emptyValues[member]}';
-    return _bindsTighter(access) ? '($chain)' : chain;
+    return .new(
+      range: range.node(access),
+      code: _bindsTighter(access) ? '($chain)' : chain,
+    );
   }
 
   /// The value that each member has on an empty string or collection.

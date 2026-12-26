@@ -8,9 +8,9 @@ import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
 import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/error/error.dart';
+import 'package:ciach_lints/src/source_text.dart';
 
 /// Flags a `catch` clause that catches every error, with `on Object` or no
 /// `on` clause, when its body never throws and has no comment. A body that
@@ -51,7 +51,8 @@ class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
     }
     final throws = _Throws();
     node.body.accept(throws);
-    if (!throws.found && !_hasComment(node.body)) {
+    if (!throws.found &&
+        !containsComments(node.body.leftBracket, node.body.rightBracket)) {
       final start = (node.onKeyword ?? node.catchKeyword!).offset;
       final end = (node.rightParenthesis ?? node.exceptionType!.endToken).end;
       rule.reportAtOffset(start, end - start);
@@ -65,23 +66,6 @@ bool _catchesEverything(CatchClause clause) => switch (clause.exceptionType) {
   null => true,
   final type => type.type?.isDartCoreObject ?? false,
 };
-
-/// Whether a comment stands anywhere between the braces of [block].
-bool _hasComment(Block block) {
-  for (
-    Token? token = block.leftBracket.next;
-    token != null;
-    token = token.next
-  ) {
-    if (token.precedingComments != null) {
-      return true;
-    }
-    if (token == block.rightBracket) {
-      return false;
-    }
-  }
-  return false;
-}
 
 /// Finds a `throw`, a `rethrow` or a call of type `Never` that runs as part
 /// of the visited code, which leaves out the bodies of the functions that it

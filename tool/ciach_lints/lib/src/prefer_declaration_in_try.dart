@@ -21,6 +21,8 @@ import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dar
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/constants.dart';
+import 'package:ciach_lints/src/library_of.dart';
+import 'package:ciach_lints/src/source_text.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
 import 'package:collection/collection.dart';
 
@@ -158,8 +160,7 @@ class DeclarationMove._(
   late final bool _isNeverNull =
       isOnlyWrite && _typeSystem.isNonNullable(_value.staticType!);
 
-  TypeSystem get _typeSystem =>
-      variable.declaredFragment!.element.library!.typeSystem;
+  TypeSystem get _typeSystem => libraryOf(variable).typeSystem;
 
   Expression get _value =>
       (assignment!.expression as AssignmentExpression).rightHandSide;
@@ -224,7 +225,11 @@ class DeclarationMove._(
   /// which `final x = …` keeps only when the assigned value has that type and
   /// doesn't take it from the declaration.
   bool get canBeFixed {
-    if (statement.variables.metadata.isNotEmpty || _hasComments(statement)) {
+    if (statement.variables.metadata.isNotEmpty ||
+        tokensFrom(
+          statement.beginToken,
+          statement.endToken,
+        ).any((token) => token.precedingComments != null)) {
       return false;
     }
     if (assignment == null) {
@@ -353,20 +358,6 @@ bool _hasOwnType(Expression value) => switch (value) {
   InstanceCreationExpression() => !infersTypeArguments(value),
   _ => false,
 };
-
-/// Whether a comment precedes any token of [statement].
-bool _hasComments(AstNode statement) {
-  for (
-    Token? token = statement.beginToken;
-    token != null && token != statement.endToken.next;
-    token = token.next
-  ) {
-    if (token.precedingComments != null) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /// The [writes] of a local variable's [element], each an assignment, an
 /// increment or a pattern that assigns it, and its other [reads].
