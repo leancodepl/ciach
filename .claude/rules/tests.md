@@ -15,6 +15,9 @@ paths:
   each property. A property without a getter gets `has('path', (c) => c.path)`,
   or a getter once it is checked often: in `test/support/checks.dart` when
   several files check it, and otherwise at the end of the test file.
+- Check values of different objects, such as `'$out'` and `'$err'`, with a
+  `check` each. Don't put them in a record or a list: its failure doesn't name
+  the value that is wrong.
 - Compare collections with `deepEquals`: `equals` compares them with `==`. Pass
   a `RegExp` to `matchesPattern`, which matches a string literally.
 - A test name states the scenario and the result in full words, with code in
@@ -29,8 +32,9 @@ paths:
   constructor. A rule that matches by name gets a test with an unrelated
   declaration of the same name. Compile each negative case to check that it
   really differs.
-- Compare records, not strings that encode several fields, and call the code
-  under test once per test.
+- Call the code under test once per test. When you compare a collection whose
+  elements have several fields, make each element a record, not a string that
+  encodes the fields.
 - To check a function on several inputs, write a map literal from each input
   to its expected result, and compare it with a map that the function builds
   from the same keys. A failure then names the input, as in
