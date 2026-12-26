@@ -7,7 +7,6 @@
 import 'package:checks/checks.dart';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/outline.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -150,50 +149,60 @@ class Foo {
     }).deepEquals(expected);
   });
 
-  test('`isFactory` reads the keyword, and is true without tokens', () {
-    final file = ParsedFile(
-      'class Foo { factory Foo.a() = Bar; Foo.c() : this.a(); }',
-    );
-    bool isFactory(String start, String end) => file.sources.isFactory(
-      file.path,
-      outline(
-        'Foo',
-        range: .new(start: file.positionOf(start), end: file.positionOf(end)),
-      ),
-    );
-
-    file.sources.cacheSemanticTokens(file.path, [
-      file.token('factory', 'keyword'),
-      file.token('Foo', 'class', after: 'factory '),
-      file.token('Foo', 'class', after: '; '),
-    ]);
-    check(isFactory('factory', ' Foo.c')).isTrue;
-    check(isFactory('Foo.c', ' }')).isFalse;
-    file.sources.cacheSemanticTokens(file.path, const []);
-    check(isFactory('Foo.c', ' }')).isTrue;
-  });
-
-  test('`fieldsWithoutValue` treats a field as `final` without tokens', () {
-    final file = ParsedFile('class C { int? x; }');
-    final name = file.reference('x').range;
-    final type = outline(
-      'C',
-      range: file.sources.rangeBetween(file.path, 0, file.source.length),
-      children: [
+  test('`isFactory` reads the keyword, and is true for unknown syntax', () {
+    const expected = {
+      ('class Foo { factory Foo.a() = Bar; }', 'factory'): true,
+      ('class Foo { factory Foo.a() = Bar; }', 'Foo.a'): true,
+      ('class Foo { Foo.c() : this.a(); }', 'Foo.c'): false,
+      ('class Foo { Foo.c() : this.a(; }', 'Foo.c'): true,
+    };
+    bool isFactory(String source, String start) {
+      final file = ParsedFile(source);
+      final position = file.positionOf(start);
+      return file.sources.isFactory(
+        file.path,
         outline(
-          'x',
-          range: .new(start: file.positionOf('int'), end: name.end),
-          nameRange: name,
+          'Foo',
+          range: .new(start: position, end: position),
         ),
-      ],
-    );
-    bool isFinal(List<SemanticToken> tokens) {
-      file.sources.cacheSemanticTokens(file.path, tokens);
-      return file.sources.fieldsWithoutValue(file.path, type).single.isFinal;
+      );
     }
 
-    check(isFinal([file.token('int', 'class')])).isFalse;
-    check(isFinal(const [])).isTrue;
+    check({
+      for (final (source, start) in expected.keys)
+        (source, start): isFactory(source, start),
+    }).deepEquals(expected);
+  });
+
+  test('`fieldsWithoutValue` tells which fields need a constructor', () {
+    const expected = {
+      'class C { int? x; }': [false],
+      'class C { final int y, x; }': [true],
+      'class C { static int? x; }': <bool>[],
+      'class C { late final int x; }': <bool>[],
+      'class C { int late, x; }': [false],
+      'class C(final int x);': [true],
+      'class C(final int y, var int x);': [false],
+      // The syntax is unknown after an error.
+      'class C { int? x; int y = (; }': [true],
+    };
+    List<bool> areFinal(String source) {
+      final file = ParsedFile(source);
+      final name = file.reference('x').range;
+      final field = outline('x', range: name, nameRange: name);
+      final type = outline('C', range: name, children: [field]);
+      return [
+        for (final (field: _, :isFinal) in file.sources.fieldsWithoutValue(
+          file.path,
+          type,
+        ))
+          isFinal,
+      ];
+    }
+
+    check({
+      for (final source in expected.keys) source: areFinal(source),
+    }).deepEquals(expected);
   });
 
   test('`isStatic` is true for a static method, and false without tokens', () {

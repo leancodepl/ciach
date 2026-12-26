@@ -13,12 +13,12 @@ void main() {
   // Nothing exists at this path, so its content reads as empty.
   final path = p.join(p.rootPrefix(p.current), 'ciach_missing', 'a.dart');
 
-  test('`cacheLines` replaces the content and line starts read before', () {
+  test('`cacheContent` replaces the content and line starts read before', () {
     final sources = SourceIndex();
     check(sources.content(path)).equals('');
     check(sources.lineStarts(path)).deepEquals([0]);
 
-    sources.cacheLines(path, ['ab', 'c']);
+    sources.cacheContent(path, 'ab\nc');
 
     check(sources.content(path)).equals('ab\nc');
     check(sources.lineStarts(path)).deepEquals([0, 3]);
@@ -27,7 +27,7 @@ void main() {
   test(
     '`offsetOf` is the offset of a position up to the end of the content, and `null` outside it',
     () {
-      final sources = SourceIndex()..cacheLines(path, ['ab', 'c']);
+      final sources = SourceIndex()..cacheContent(path, 'ab\nc');
 
       const expected = {
         (0, 0): 0,

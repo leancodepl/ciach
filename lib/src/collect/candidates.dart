@@ -159,12 +159,13 @@ final class Candidate {
   bool get isType =>
       container == null && typeLikeKinds.contains(symbol.kind) && !isExtension;
 
+  /// The location of this declaration's name.
+  Location get nameLocation =>
+      .new(uri: uri.toString(), range: symbol.selectionRange);
+
   /// Whether [location], such as a definition that the server returns, points
   /// at this candidate's name.
-  bool isNamedAt(Location location) => Location(
-    uri: uri.toString(),
-    range: symbol.selectionRange,
-  ).covers(location);
+  bool isNamedAt(Location location) => nameLocation.covers(location);
 
   /// The kind that a finding for this declaration is reported with.
   SymbolKind get reportedKind => symbol.reportedKind(

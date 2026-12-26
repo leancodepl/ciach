@@ -18,7 +18,7 @@ import 'package_removal.dart';
 final class ParsedFile {
   ParsedFile(this.source, {String? path})
     : path = path ?? p.absolute('parsed.dart') {
-    sources.cacheLines(this.path, source.split('\n'));
+    sources.cacheContent(this.path, source);
   }
 
   final String source;

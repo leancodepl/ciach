@@ -168,7 +168,7 @@ final class OverrideRemovals {
     try {
       return [
         for (final location in await _hierarchies.overriddenBy(
-          .new(uri: member.uri.toString(), range: name),
+          member.nameLocation,
           .of(member.symbol),
         ))
           if (SourceIndex.pathOf(location.uri) case final path

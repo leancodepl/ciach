@@ -519,7 +519,7 @@ class Ciach {
       return false;
     }
     client.ensureOpen(File(path).uri, content);
-    _sources.cacheLines(path, content.split('\n'));
+    _sources.cacheContent(path, content);
     if (checkEmpty && isDirectiveOnly(content)) {
       _directiveOnly.add(path);
     }
