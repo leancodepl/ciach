@@ -8,5 +8,6 @@ plugins:
     diagnostics:
       cognitive_complexity: true
       prefer_dot_shorthand: true
+  petitparser_tools: ^0.1.0
   ciach_lints:
     path: tool/ciach_lints

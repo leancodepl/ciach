@@ -257,6 +257,8 @@ final class _DartGrammar extends GrammarDefinition<List<_Node>> {
   Parser<List<_Node>> start() =>
       _file([ref0(node), ref0(unpaired)].toChoiceParser());
 
+  // `_beforeBrace` builds a parser from it with `buildFrom`.
+  // ignore: petitparser_tools/unused_parser
   Parser<List<_Node>> beforeBrace() => _file(
     [ref0(node), ref0(unpaired)].toChoiceParser().skip(before: char('{').not()),
   );
