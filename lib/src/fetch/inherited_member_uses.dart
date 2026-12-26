@@ -66,7 +66,10 @@ Future<List<Location>?> _usesOf(
 ) async {
   try {
     final inherited = await lookup.inheritedAlongWith(
-      member.containerLocation!,
+      .new(
+        uri: member.uri.toString(),
+        range: member.containerSymbol!.selectionRange,
+      ),
       .of(member.symbol),
     );
     if (inherited == null || !inherited.every(isChecked)) {

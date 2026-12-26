@@ -245,7 +245,11 @@ final class NeverReadFields {
     AnnotationTypes annotations,
     DynamicUses dynamicUses,
   ) async {
-    final Candidate(:path, :symbol, :nameLocation) = field;
+    final Candidate(:path, :symbol, :containerSymbol, :nameLocation) = field;
+    final type = Location(
+      uri: nameLocation.uri,
+      range: containerSymbol!.selectionRange,
+    );
     try {
       // A subtype inherits the field itself too.
       return !_hasAllParts[path] ||
@@ -254,7 +258,7 @@ final class NeverReadFields {
                 .of(symbol),
               ))?.any((member) => member != nameLocation) ??
               true) ||
-          await annotations.contains(field.containerLocation!) ||
+          await annotations.contains(type) ||
           (_sources.isUsableThroughDynamic(field) &&
               await dynamicUses.hasUseOf(symbol.name));
     } on LspRequestException catch (e) {
