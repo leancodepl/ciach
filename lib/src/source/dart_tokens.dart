@@ -186,7 +186,7 @@ final class DartTokens {
   /// Reads the tokens of [content] from [start] on. Their offsets index
   /// [content].
   factory DartTokens.of(String content, {int start = 0}) =>
-      _Linker().link(_grammar.parse(content, start: start).value);
+      _Linker().link(dartGrammar.parse(content, start: start).value);
 
   /// Reads the tokens of [content] before its first `{` outside other brackets.
   /// Every directive comes before it.
@@ -240,7 +240,8 @@ extension StringLiteralTokens on Iterable<Token> {
   }
 }
 
-final _grammar = _DartGrammar().build();
+/// The grammar of the tokens of a Dart file.
+final dartGrammar = _DartGrammar().build();
 
 final _beforeBrace = _DartGrammar().let(
   (grammar) => grammar.buildFrom(grammar.beforeBrace()),
@@ -278,7 +279,8 @@ final class _DartGrammar extends GrammarDefinition<List<_Node>> {
     for (final quote in stringQuotes) ...[
       _token(
         .string,
-        string('r$quote') & any().starLazy(string(quote)) & string(quote),
+        (string('r$quote') & any().starLazy(string(quote)) & string(quote))
+            .flatten(),
       ),
       ref1(plainString, quote),
       ref1(interpolatedString, quote),
@@ -309,8 +311,10 @@ final class _DartGrammar extends GrammarDefinition<List<_Node>> {
       ].toChoiceParser().starLazy(string('*/')) &
       string('*/');
 
-  Parser<_Node> plainString(String quote) =>
-      _token(.string, string(quote) & _text(quote).star() & string(quote));
+  Parser<_Node> plainString(String quote) => _token(
+    .string,
+    (string(quote) & _text(quote).star() & string(quote)).flatten(),
+  );
 
   Parser<_Node> interpolatedString(String quote) => seq3(
     _token(.string, string(quote)),
@@ -318,9 +322,9 @@ final class _DartGrammar extends GrammarDefinition<List<_Node>> {
       ref2(group, r'${', '}').map((group) => [group]),
       seq2(
         _token(.symbol, char(r'$')),
-        _token(.word, word().plus()),
+        _token(.word, word().plusString()),
       ).map2((dollar, name) => [dollar, name]),
-      _token(.string, _text(quote).plus()).map((text) => [text]),
+      _token(.string, _text(quote).plus().flatten()).map((text) => [text]),
     ].toChoiceParser().star(),
     _token(.string, string(quote)),
   ).map3((open, parts, close) => _Group(open, parts.flattenedToList, close));
@@ -342,13 +346,13 @@ final class _DartGrammar extends GrammarDefinition<List<_Node>> {
         string('0x', ignoreCase: true) & pattern('0-9a-fA-F_').plus(),
         [digits & fraction.optional(), fraction].toChoiceParser() &
             (pattern('eE') & pattern('+-').optional() & digits).optional(),
-      ].toChoiceParser(),
+      ].toChoiceParser().flatten(),
     );
   }
 
   Parser<Token> name() => _token(
     .word,
-    identifierPart().plus().skip(
+    identifierPart().plusString().skip(
       before: [digit(), char('r') & anyOf('\'"')].toChoiceParser().not(),
     ),
   );
@@ -425,13 +429,11 @@ final class _DartGrammar extends GrammarDefinition<List<_Node>> {
   /// the rest of the file with it.
   Parser<_Node> unpaired() => _token(
     .symbol,
-    [string('/*') & any().star(), any()].toChoiceParser(),
+    [string('/*') & any().star(), any()].toChoiceParser().flatten(),
   ).map(_Unpaired.new);
 
-  static Parser<Token> _token(TokenKind kind, Parser<void> parser) => parser
-      .flatten()
-      .token()
-      .map((token) => Token._(kind, token.start, token.value));
+  static Parser<Token> _token(TokenKind kind, Parser<String> parser) =>
+      parser.token().map((token) => Token._(kind, token.start, token.value));
 
   /// The symbols with several characters, the longest first. `>>` is two `>`,
   /// as at the end of `List<List<int>>`.
