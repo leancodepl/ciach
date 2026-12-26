@@ -43,5 +43,5 @@ Map<DeclKey, ({Outline? outline, int removable})> removableMembers(
           .whereNot((candidate) => candidate.isLocalFunctionOfMember)
           .groupListsBy((candidate) => candidate.containerKey)
           .entries)
-    ?key: (outline: members.first.containerOutline, removable: members.length),
+    ?key: (outline: members.first.parent?.outline, removable: members.length),
 };

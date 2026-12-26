@@ -36,7 +36,6 @@ import 'package:ciach/src/collect/candidate_collector.dart';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
-import 'package:ciach/src/conventions/freezed.dart';
 import 'package:ciach/src/fetch/candidate_references.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
@@ -75,7 +74,7 @@ final _log = Logger('ciach.finder');
 /// Finds declarations that are never referenced by driving the Dart analysis
 /// server over LSP.
 ///
-/// For every declaration reported by `textDocument/documentSymbol`, a
+/// For every declaration in the outline that the server publishes, a
 /// `textDocument/references` query is issued at the declaration's name, with
 /// `includeDeclaration: false`. An empty result means the declaration is unused.
 ///
@@ -104,9 +103,6 @@ class Ciach {
   /// are opened.
   final _directiveOnly = <String>[];
 
-  /// Freezed-union tracking, fed as candidates are collected.
-  final _freezed = FreezedUnions();
-
   late final _classifier = ReferenceClassifier(
     _sources,
     unusedUnionMembers: options.unusedUnionMembers,
@@ -126,14 +122,6 @@ class Ciach {
   late final _conditionalImports = ConditionalImports.scan(
     rootPath: options.rootPath,
     analysisRoot: analysisRoot,
-  );
-
-  late final _collector = CandidateCollector(
-    options: options,
-    sources: _sources,
-    freezed: _freezed,
-    publicApi: _publicApi,
-    conditionalImports: _conditionalImports,
   );
 
   /// Runs the analysis and returns the declarations that are never referenced.
@@ -297,17 +285,25 @@ class Ciach {
         'Collecting declarations from ${plural(files.length, 'file', 'files')}…',
       );
       final exposedTypes = ExposedTypes(client, _sources);
+      final collector = CandidateCollector(
+        options: options,
+        client: client,
+        sources: _sources,
+        exposedTypes: exposedTypes,
+        publicApi: _publicApi,
+        conditionalImports: _conditionalImports,
+      );
       final perFile = await mapPooled(
         files,
         options.concurrency,
         (path) => opened.contains(path)
-            ? _collector.collect(client, exposedTypes, path, rootPath)
+            ? collector.collect(path)
             : .value(const <Candidate>[]),
       );
       final collected = perFile.flattened
           .where((c) => options.kinds.contains(c.reportedKind))
           .toList();
-      _collector.reportSkipped();
+      collector.reportSkipped();
       final scannedPaths = files.where(opened.contains).toSet();
       final allCandidates = perFile.flattened.toList();
       final mixinApplications = MixinApplications(
@@ -355,7 +351,7 @@ class Ciach {
       );
       final refsByCandidate = _conditionalImports.share(
         withImplicitUses,
-        _collector.declaredInVariants,
+        collector.declaredInVariants,
         _classifier,
         onDropped: _logDropped,
       );
@@ -374,7 +370,6 @@ class Ciach {
         options: options,
         client: client,
         sources: _sources,
-        freezed: _freezed,
         classifier: _classifier,
         fetch: fetch,
         conditionalImports: _conditionalImports,

@@ -107,8 +107,12 @@ class LspClient {
   final _stderrBuffer = StringBuffer();
   bool _shuttingDown = false;
 
-  /// The legend for `semanticTokens` responses. Empty until [initialize].
-  SemanticTokensLegend _semanticTokensLegend = .empty;
+  /// The names of the token types and modifiers that a `semanticTokens`
+  /// response indexes into. Empty until [initialize].
+  lsp.SemanticTokensLegend _semanticTokensLegend = const .new(
+    tokenTypes: [],
+    tokenModifiers: [],
+  );
 
   Version? _serverVersion;
 
@@ -211,7 +215,10 @@ class LspClient {
         ),
       ),
     );
-    _semanticTokensLegend = .fromCapabilities(result.capabilities.toJson());
+    final tokens = result.capabilities.semanticTokensProvider;
+    if (tokens?.asSemanticTokensOptions case final options?) {
+      _semanticTokensLegend = options.legend;
+    }
     _serverVersion = result.serverInfo?.version?.let(parsedVersion);
     if (startFolder == null) {
       return;
@@ -547,37 +554,40 @@ class LspClient {
 
   /// Resolves the declaration(s) the symbol at [position] in [uri] points to,
   /// via `textDocument/definition` (forward resolution).
-  Future<List<lsp.Location>> definition(Uri uri, lsp.Position position) async {
-    final result = await _guard(
-      lsp.RequestMethod.definition.value,
-      () => _client.server.textDocument.definition(
-        .new(
-          textDocument: .new(uri: uri.toString()),
-          position: position,
-        ),
-      ),
-    );
-    return _locationsOf(result.asDefinition);
-  }
+  Future<List<lsp.Location>> definition(Uri uri, lsp.Position position) =>
+      _locationsAt(.definition, uri, position);
 
   /// The declaration of the static type of the expression at [at] in [uri],
   /// via `textDocument/typeDefinition`. Empty when the server doesn't find one,
   /// as after a call such as `f()`.
-  Future<List<lsp.Location>> typeDefinition(Uri uri, lsp.Position at) async {
-    final result = await _guard(
-      lsp.RequestMethod.typeDefinition.value,
-      () => _client.server.textDocument.typeDefinition(
-        .new(
-          textDocument: .new(uri: uri.toString()),
-          position: at,
-        ),
-      ),
-    );
-    return _locationsOf(result.asDefinition);
+  Future<List<lsp.Location>> typeDefinition(Uri uri, lsp.Position at) =>
+      _locationsAt(.typeDefinition, uri, at);
+
+  /// Sends [method], whose result is a [lsp.Definition], for the symbol at
+  /// [position] in [uri].
+  Future<List<lsp.Location>> _locationsAt(
+    lsp.RequestMethod method,
+    Uri uri,
+    lsp.Position position,
+  ) async {
+    final json = await _requestAt(method.value, uri, position);
+    final definition = json?.let(lsp.Definition.fromJson);
+    return definition?.asLocationList ?? [?definition?.asLocation];
   }
 
-  static List<lsp.Location> _locationsOf(lsp.Definition? definition) =>
-      definition?.asLocationList ?? [?definition?.asLocation];
+  /// Sends [method], a request about the symbol at [position] in [uri], and
+  /// returns the JSON of the result.
+  Future<Object?> _requestAt(String method, Uri uri, lsp.Position position) =>
+      _guard(
+        method,
+        () => _client.connection.sendCustomRequest(
+          method,
+          lsp.TextDocumentPositionParams(
+            textDocument: .new(uri: uri.toString()),
+            position: position,
+          ).toJson(),
+        ),
+      );
 
   /// The hover text at [position] in [uri]: the element's signature as the
   /// analyzer resolved it, then its docs. `null` when there is none.
@@ -618,22 +628,11 @@ class LspClient {
 
   /// The superclass, super constructor or overridden member of the element at
   /// [position] in [uri]. `null` when there is none.
-  Future<lsp.Location?> superOf(Uri uri, lsp.Position position) async {
-    final result = await _guard(
-      _superMethod,
-      () => _client.connection.sendCustomRequest(
-        _superMethod,
-        lsp.TextDocumentPositionParams(
-          textDocument: .new(uri: uri.toString()),
-          position: position,
-        ).toJson(),
-      ),
-    );
-    return switch (result) {
-      final Map<String, Object?> json => .fromJson(json),
-      _ => null,
-    };
-  }
+  Future<lsp.Location?> superOf(Uri uri, lsp.Position position) async =>
+      switch (await _requestAt(_superMethod, uri, position)) {
+        final Map<String, Object?> json => .fromJson(json),
+        _ => null,
+      };
 
   /// The type at [position] in [uri], via `textDocument/prepareTypeHierarchy`.
   /// At a constructor call this is the class that the constructor creates.
@@ -695,21 +694,8 @@ class LspClient {
 
   /// The members that override the member at [position] in [uri], via
   /// `textDocument/implementation`. Empty when nothing overrides it.
-  Future<List<lsp.Location>> implementations(
-    Uri uri,
-    lsp.Position position,
-  ) async {
-    final result = await _guard(
-      lsp.RequestMethod.implementation.value,
-      () => _client.server.textDocument.implementation(
-        .new(
-          textDocument: .new(uri: uri.toString()),
-          position: position,
-        ),
-      ),
-    );
-    return _locationsOf(result.asDefinition);
-  }
+  Future<List<lsp.Location>> implementations(Uri uri, lsp.Position position) =>
+      _locationsAt(.implementation, uri, position);
 
   /// Gracefully shuts the server down and terminates the process.
   Future<void> dispose() async {

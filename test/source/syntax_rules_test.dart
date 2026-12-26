@@ -46,21 +46,18 @@ void main() {
   /// to the checks.
   Candidate candidate(ParsedFile file, String name) {
     final all = file.sources.rangeBetween(file.path, 0, file.source.length);
-    return .new(
-      uri: file.uri,
+    Candidate named(String name, Range nameRange, {Candidate? parent}) => .new(
       path: file.path,
       symbol: .new(
         name: name,
         kind: .field,
         range: all,
-        selectionRange: file.reference(name).range,
+        selectionRange: nameRange,
       ),
       outline: outline(name, range: all),
-      container: 'Type',
-      containerOutline: outline('Type', range: all),
-      isEnumValue: false,
-      isPreventInstantiationCtor: false,
+      parent: parent,
     );
+    return named(name, file.reference(name).range, parent: named('Type', all));
   }
 
   test('`isPatternRef` is true for a type that heads a whole pattern', () {

@@ -45,9 +45,9 @@ class JSExport {
       client.didOpen(File(path).uri, source);
       final lines = source.split('\n');
       final tokens = await client.semanticTokens(File(path).uri, lines);
-      final packages = AnnotationPackages(.new(const []));
+      final packages = AnnotationPackages(client, .new(const []));
 
-      await packages.resolve(client, path, 'lib/uses.dart', tokens);
+      await packages.resolve(path, 'lib/uses.dart', tokens);
 
       check({
         for (final (i, line) in lines.indexed)

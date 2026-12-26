@@ -53,7 +53,6 @@ final class Settler {
     required this.options,
     required LspClient client,
     required SourceIndex sources,
-    required FreezedUnions freezed,
     required ReferenceClassifier classifier,
     required ReferenceFetch fetch,
     required ConditionalImports conditionalImports,
@@ -65,7 +64,6 @@ final class Settler {
     required String analysisRoot,
   }) : _client = client,
        _sources = sources,
-       _freezed = freezed,
        _classifier = classifier,
        _fetch = fetch,
        _conditionalImports = conditionalImports,
@@ -79,7 +77,6 @@ final class Settler {
   final FinderOptions options;
   final LspClient _client;
   final SourceIndex _sources;
-  final FreezedUnions _freezed;
   final ReferenceClassifier _classifier;
   final ReferenceFetch _fetch;
   final ConditionalImports _conditionalImports;
@@ -325,10 +322,7 @@ final class Settler {
 
     // A deser-only union arm reads zero references but is a live serialization
     // member.
-    final freezedUnionArms = _freezed.deserializationOnlyArms(
-      statuses,
-      _sources,
-    );
+    final freezedUnionArms = deserializationOnlyArms(statuses, _sources);
 
     final safety = await RemoveSafety.analyze(
       _sources,

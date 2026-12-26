@@ -65,10 +65,6 @@ final class ExposedTypes {
     (path) => libraryOf(path, _packages),
   );
 
-  late final _outlines = CachedMap<String, Future<Outline>>(
-    (path) => _reading(path, () => _client.outline(File(path).uri)),
-  );
-
   /// The private types that each library exposes, by the path of the
   /// library; `null` when a file of it can't be read.
   late final _exposedIn =
@@ -88,7 +84,6 @@ final class ExposedTypes {
     if (types.isEmpty) {
       return const {};
     }
-    _outlines[path] = .value(unit);
     final exposed = await _libraries[path]?.let(_exposedIn.get);
     return switch (exposed) {
       null => {for (final type in types) type.name: .all},
@@ -160,7 +155,7 @@ final class ExposedTypes {
   }) async {
     final declarations = [
       for (final path in files)
-        for (final node in (await _outlines[path]).children)
+        for (final node in (await _outlineOf(path)).children)
           _Declaration(path, node),
     ];
     bool isVisibleDeclaration(_Declaration declaration) =>
@@ -422,6 +417,9 @@ final class ExposedTypes {
     OutlineElement(kind: .field || .topLevelVariable, returnType: '') => true,
     _ => false,
   };
+
+  Future<Outline> _outlineOf(String path) =>
+      _reading(path, () => _client.outline(File(path).uri));
 
   /// Returns what [read] returns for [path], and throws an [_UnreadFile] when
   /// the server can't answer.

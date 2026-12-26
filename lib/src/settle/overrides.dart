@@ -164,7 +164,6 @@ final class OverrideRemovals {
     if (_sources.isStatic(member.path, member.symbol)) {
       return const [];
     }
-    final name = member.symbol.selectionRange;
     try {
       return [
         for (final location in await _hierarchies.overriddenBy(
@@ -181,7 +180,7 @@ final class OverrideRemovals {
         _unlistedOverridden,
         e,
         path: member.path,
-        position: name.start,
+        position: member.symbol.selectionRange.start,
       );
       return null;
     }

@@ -1,13 +1,13 @@
-import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
+import 'package:pro_lsp/pro_lsp.dart'
+    show DocumentSymbol, Position, Range, SymbolKind;
 
 /// A declaration in the outline the server publishes for a file
 /// (`dart/textDocument/publishOutline`).
 ///
-/// Unlike a `DocumentSymbol`, it knows the analyzer's kind, the signature, and
-/// a [range] that includes the doc comment and annotations. [codeRange] equals
-/// the document symbol's `range`, [OutlineElement.range] its `selectionRange`.
+/// Unlike its [symbol], it knows the analyzer's kind, the signature, and a
+/// [range] that includes the doc comment and annotations.
 final class Outline {
-  const Outline({
+  Outline({
     required this.element,
     required this.range,
     required this.codeRange,
@@ -39,6 +39,18 @@ final class Outline {
   final Range codeRange;
 
   final List<Outline> children;
+
+  /// The symbol that `textDocument/documentSymbol` returns for this
+  /// declaration. The server makes the outline and the symbols from the same
+  /// data.
+  late final DocumentSymbol symbol = .new(
+    name: element.name,
+    detail: element.parameters,
+    kind: element.kind.symbolKind,
+    range: codeRange,
+    selectionRange: element.range ?? codeRange,
+    children: [for (final child in children) child.symbol],
+  );
 
   /// Where the name starts, or the `factory` of `factory() => …`, which has no
   /// name.
@@ -109,31 +121,35 @@ final class OutlineElement {
 
 /// Declaration kinds as the outline sends them.
 enum OutlineKind {
-  class$('CLASS'),
-  classTypeAlias('CLASS_TYPE_ALIAS'),
-  compilationUnit('COMPILATION_UNIT'),
-  constructor('CONSTRUCTOR'),
-  enum$('ENUM'),
-  enumConstant('ENUM_CONSTANT'),
-  extension('EXTENSION'),
-  extensionType('EXTENSION_TYPE'),
-  field('FIELD'),
-  function('FUNCTION'),
-  functionTypeAlias('FUNCTION_TYPE_ALIAS'),
-  getter('GETTER'),
-  method('METHOD'),
-  mixin('MIXIN'),
-  setter('SETTER'),
-  topLevelVariable('TOP_LEVEL_VARIABLE'),
-  typeAlias('TYPE_ALIAS'),
-  unitTestGroup('UNIT_TEST_GROUP'),
-  unitTestTest('UNIT_TEST_TEST'),
+  class$('CLASS', .class$),
+  classTypeAlias('CLASS_TYPE_ALIAS', .class$),
+  compilationUnit('COMPILATION_UNIT', .file),
+  constructor('CONSTRUCTOR', .constructor),
+  enum$('ENUM', .enum$),
+  enumConstant('ENUM_CONSTANT', .enum$),
+  extension('EXTENSION', .namespace),
+  extensionType('EXTENSION_TYPE', .namespace),
+  field('FIELD', .field),
+  function('FUNCTION', .function),
+  functionTypeAlias('FUNCTION_TYPE_ALIAS', .class$),
+  getter('GETTER', .property),
+  method('METHOD', .method),
+  mixin('MIXIN', .class$),
+  setter('SETTER', .property),
+  topLevelVariable('TOP_LEVEL_VARIABLE', .variable),
+  typeAlias('TYPE_ALIAS', .object),
+  unitTestGroup('UNIT_TEST_GROUP', .method),
+  unitTestTest('UNIT_TEST_TEST', .method),
 
-  other('');
+  /// A kind that ciach doesn't know, and never reports.
+  other('', .file);
 
-  const OutlineKind(this.wire);
+  const OutlineKind(this.wire, this.symbolKind);
 
   final String wire;
+
+  /// The kind that the server gives the document symbol of the declaration.
+  final SymbolKind symbolKind;
 
   static OutlineKind fromWire(String wire) =>
       values.firstWhere((k) => k.wire == wire, orElse: () => other);

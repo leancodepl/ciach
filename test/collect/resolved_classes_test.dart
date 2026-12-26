@@ -98,8 +98,8 @@ class Holder {
     final sources = SourceIndex();
     final tokens = await sources.semanticTokensOf(client, path);
     final symbols = await client.documentSymbol(File(path).uri);
-    final classes = ResolvedClasses(sources, .new(rules));
-    await classes.resolve(client, path, 'lib/uses.dart', tokens, symbols);
+    final classes = ResolvedClasses(client, sources, .new(rules));
+    await classes.resolve(path, 'lib/uses.dart', tokens, symbols);
     return (path: path, symbols: symbols, tokens: tokens, classes: classes);
   }
 
