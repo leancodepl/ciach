@@ -7,7 +7,6 @@
 import 'package:ciach_lints/src/prefer_pattern_over_guard.dart';
 
 import 'fixes.dart';
-import 'flags.dart';
 
 /// Declarations that the snippets of the tests match on.
 const _types = '''
@@ -32,22 +31,18 @@ abstract class PatternOverGuardTest() extends FixTest {
   @override
   FixProducer get fix => MoveGuardIntoPattern.new;
 
-  /// Checks that the `when` clause at the end of [guardedPattern] in
-  /// [snippet] is flagged with [replacement] in the correction, and that the
-  /// fix replaces [guardedPattern] with [replacement].
+  /// Checks that the `when` clause that is marked in [snippet] is flagged with
+  /// [replacement] in the correction, and that the fix turns [snippet] into
+  /// [fixed].
   Future<void> assertMoves(
     String snippet,
-    String guardedPattern,
-    String replacement,
-  ) async {
-    final code = '$_types\n$snippet';
-    await assertFlags(
-      code,
-      guardedPattern.substring(guardedPattern.indexOf('when ')),
-      correctionContains: "'$replacement'",
-    );
-    await assertFix(code, code.replaceFirst(guardedPattern, replacement));
-  }
+    String replacement, {
+    required String fixed,
+  }) => assertFixes(
+    '$_types\n$snippet',
+    correctionContains: ["'$replacement'"],
+    fixed: '$_types\n$fixed',
+  );
 
   Future<void> assertKeeps(String snippet) =>
       assertNoDiagnostics('$_types\n$snippet');
