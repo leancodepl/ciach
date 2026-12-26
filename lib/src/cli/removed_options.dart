@@ -117,7 +117,7 @@ String? removedOptionMessage(List<String> arguments) {
     final alsoValues = key == 'also'
         ? ownValue ?? arguments.elementAtOrNull(i + 1)
         : null;
-    if (splitAlso([?alsoValues]).contains('operators')) {
+    if (splitValues([?alsoValues]).contains('operators')) {
       return '`--also operators` was removed: $operatorsReported, so drop it.';
     }
     if (!removedKeys.contains(key)) {

@@ -11,6 +11,7 @@
 import 'dart:convert';
 
 import 'package:checks/checks.dart';
+import 'package:ciach/src/report/annotations.dart';
 import 'package:ciach/src/report/azure_report.dart';
 import 'package:ciach/src/report/checkstyle_report.dart';
 import 'package:ciach/src/report/json_report.dart';
@@ -26,12 +27,14 @@ void main() {
   group('azureReport', () {
     test('emits one task.logissue warning per finding, doc-only too', () {
       final out = azureReport(
-        resultWith(
-          [decl()],
-          docOnly: [decl(name: 'docOnlyThing', line: 9)],
-          emptyFiles: ['lib/blank.dart'],
+        annotationsOf(
+          resultWith(
+            [decl()],
+            docOnly: [decl(name: 'docOnlyThing', line: 9)],
+            emptyFiles: ['lib/blank.dart'],
+          ),
+          pathPrefix: 'app',
         ),
-        pathPrefix: 'app',
       );
       check(out).equals('''
 ##vso[task.logissue type=warning;sourcepath=app/lib/a.dart;linenumber=3;columnnumber=5]Unused declaration: Unused function 'foo'
@@ -42,7 +45,9 @@ void main() {
 
     test('escapes percent signs, semicolons and brackets', () {
       final out = azureReport(
-        resultWith([decl(name: '50%', filePath: 'lib/a;b].dart')]),
+        annotationsOf(
+          resultWith([decl(name: '50%', filePath: 'lib/a;b].dart')]),
+        ),
       );
       check(out)
         ..contains('sourcepath=lib/a%3Bb%5D.dart;')
@@ -51,9 +56,11 @@ void main() {
 
     test('leaves out the position a problem lacks', () {
       final out = azureReport(
-        resultWith(
-          const [],
-          problems: [problem(line: null, column: null, name: null)],
+        annotationsOf(
+          resultWith(
+            const [],
+            problems: [problem(line: null, column: null, name: null)],
+          ),
         ),
       );
       check(out).equals(
@@ -64,18 +71,20 @@ void main() {
     });
 
     test('produces no output when nothing is found', () {
-      check(azureReport(resultWith(const []))).isEmpty;
+      check(azureReport(annotationsOf(resultWith(const [])))).isEmpty;
     });
   });
 
   group('teamCityReport', () {
     test('declares each inspection type once, before its first use', () {
       final out = teamCityReport(
-        resultWith(
-          [decl(), decl(name: 'bar', line: 7)],
-          docOnly: [decl(name: 'docOnlyThing', line: 9)],
+        annotationsOf(
+          resultWith(
+            [decl(), decl(name: 'bar', line: 7)],
+            docOnly: [decl(name: 'docOnlyThing', line: 9)],
+          ),
+          pathPrefix: 'app',
         ),
-        pathPrefix: 'app',
       );
       check(out).equals('''
 ##teamcity[inspectionType id='ciach.unused-declaration' name='Unused declaration' category='ciach' description='Unused declaration']
@@ -88,23 +97,25 @@ void main() {
 
     test('escapes bars, brackets and newlines', () {
       final out = teamCityReport(
-        resultWith([decl(name: 'a|b', hint: '[x]\ny')]),
+        annotationsOf(resultWith([decl(name: 'a|b', hint: '[x]\ny')])),
       );
       check(out).contains("message='Unused function |'a||b|' — |[x|]|ny'");
     });
 
     test('escapes the Unicode line breaks', () {
       final out = teamCityReport(
-        resultWith([decl(hint: 'a\u0085b\u2028c\u2029d')]),
+        annotationsOf(resultWith([decl(hint: 'a\u0085b\u2028c\u2029d')])),
       );
       check(out).contains('a|xb|lc|pd');
     });
 
     test('leaves out the line a problem lacks', () {
       final out = teamCityReport(
-        resultWith(
-          const [],
-          problems: [problem(line: null, column: null, name: null)],
+        annotationsOf(
+          resultWith(
+            const [],
+            problems: [problem(line: null, column: null, name: null)],
+          ),
         ),
       );
       check(out)
@@ -113,7 +124,7 @@ void main() {
     });
 
     test('produces no output when nothing is found', () {
-      check(teamCityReport(resultWith(const []))).isEmpty;
+      check(teamCityReport(annotationsOf(resultWith(const [])))).isEmpty;
     });
   });
 
@@ -121,8 +132,13 @@ void main() {
     test('lists every rule and one result per finding', () {
       final log = _decode(
         sarifReport(
-          resultWith([decl()], docOnly: [decl(name: 'docOnlyThing', line: 9)]),
-          pathPrefix: 'app',
+          annotationsOf(
+            resultWith(
+              [decl()],
+              docOnly: [decl(name: 'docOnlyThing', line: 9)],
+            ),
+            pathPrefix: 'app',
+          ),
         ),
       );
       final [run as Map<String, Object?>] = log['runs']! as List<Object?>;
@@ -175,14 +191,16 @@ void main() {
 
     test('percent-encodes the uri', () {
       final out = sarifReport(
-        resultWith([decl(filePath: 'lib/my widget#1.dart')]),
+        annotationsOf(resultWith([decl(filePath: 'lib/my widget#1.dart')])),
       );
       check(out).contains('"uri": "lib/my%20widget%231.dart"');
     });
 
     test('leaves out the region a problem lacks', () {
       final out = sarifReport(
-        resultWith(const [], problems: [problem(line: null, column: null)]),
+        annotationsOf(
+          resultWith(const [], problems: [problem(line: null, column: null)]),
+        ),
       );
       check(out).doesNotContain('region');
     });
@@ -191,11 +209,13 @@ void main() {
   group('checkstyleReport', () {
     test('groups the findings by file', () {
       final out = checkstyleReport(
-        resultWith(
-          [decl(), decl(name: 'bar', filePath: 'lib/b.dart', line: 7)],
-          docOnly: [decl(name: 'docOnlyThing', line: 9)],
+        annotationsOf(
+          resultWith(
+            [decl(), decl(name: 'bar', filePath: 'lib/b.dart', line: 7)],
+            docOnly: [decl(name: 'docOnlyThing', line: 9)],
+          ),
+          pathPrefix: 'app',
         ),
-        pathPrefix: 'app',
       );
       check(out).equals("""
 <?xml version="1.0" encoding="UTF-8"?>
@@ -222,7 +242,9 @@ void main() {
 
     test('escapes markup', () {
       final out = checkstyleReport(
-        resultWith([decl(name: 'a<b>&"c"', filePath: 'lib/a&b.dart')]),
+        annotationsOf(
+          resultWith([decl(name: 'a<b>&"c"', filePath: 'lib/a&b.dart')]),
+        ),
       );
       check(nameAndMessage(out)).equals((
         name: 'lib/a&b.dart',
@@ -231,13 +253,15 @@ void main() {
     });
 
     test('keeps whitespace and drops what XML cannot hold', () {
-      final out = checkstyleReport(resultWith([decl(hint: 'a\r\n\tb\x1Bc')]));
+      final out = checkstyleReport(
+        annotationsOf(resultWith([decl(hint: 'a\r\n\tb\x1Bc')])),
+      );
       check(out).doesNotContain('&#x1B;');
       check(nameAndMessage(out).message).endsWith('a\r\n\tbc');
     });
 
     test('has no files when nothing is found', () {
-      check(checkstyleReport(resultWith(const []))).equals('''
+      check(checkstyleReport(annotationsOf(resultWith(const [])))).equals('''
 <?xml version="1.0" encoding="UTF-8"?>
 <checkstyle version="4.3"/>
 ''');

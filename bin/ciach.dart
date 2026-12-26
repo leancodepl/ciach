@@ -92,9 +92,12 @@ Future<int> _scan(CiachContext context) async {
   describeConfigSource(config, projectDir: projectDir).forEach(_log.config);
   describeCi(resolved, detected: _detectedCi).forEach(_log.config);
 
-  final rootDir = Directory(resolved.rootPath);
-  if (!rootDir.existsSync()) {
-    _log.severe('Path does not exist: ${resolved.rootPath}');
+  final options = resolved.finder;
+  final rootPath = options.rootPath;
+  if (!Directory(rootPath).existsSync()) {
+    _log.severe(
+      'Path does not exist: ${configuration.value(CiachOption.path)}',
+    );
     return 2;
   }
 
@@ -108,16 +111,11 @@ Future<int> _scan(CiachContext context) async {
   // Up front: a missing SDK fails fast, and verbose shows the real `dart`.
   final String dartExecutable;
   try {
-    dartExecutable = findDartExecutable(explicit: resolved.dartExecutable);
+    dartExecutable = findDartExecutable(explicit: options.dartExecutable);
   } on DartSdkNotFoundException catch (e) {
     _log.severe(e.message);
     return 2;
   }
-
-  // Built here so the checks below, --verbose and the run all read the same
-  // normalized paths.
-  final options = resolved.finderOptions(dartExecutable: dartExecutable);
-  final rootPath = options.rootPath;
 
   if (!_analysisRootIsValid(options)) {
     return 2;
@@ -127,7 +125,6 @@ Future<int> _scan(CiachContext context) async {
   describeSettings(
     configuration,
     resolved,
-    options,
     analysisRoot: ciach.analysisRoot,
     dartExecutable: dartExecutable,
   ).forEach(_log.config);

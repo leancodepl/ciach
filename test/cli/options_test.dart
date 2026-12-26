@@ -79,16 +79,14 @@ dart: /sdk/bin/dart
 ''');
 
       check(resolved)
-        ..rootPath.equals('packages/app')
-        ..analysisRootPath.equals('.')
+        ..rootPath.equals(p.absolute('packages/app'))
+        ..analysisRootPath.equals(p.current)
         ..includePublic.isFalse
         // The globs are held relative to the package root, which is ciach's
         // here.
         ..exportedPackages.deepEquals(['packages/app/packages/shared'])
         ..includeGenerated.isTrue
-        ..projectConfig.isFalse
-        ..unusedTranslations.isFalse
-        ..overrides.isTrue
+        ..skipOverrides.isFalse
         ..unusedUnionMembers.isTrue
         ..reportToJson.isTrue
         ..transitive.isFalse
@@ -139,13 +137,11 @@ dart: /sdk/bin/dart
 
     test('falls back to the built-in defaults with no config and no args', () {
       check(resolve(const []))
-        ..rootPath.equals('.')
+        ..rootPath.equals(p.current)
         ..includePublic.isTrue
         ..exportedPackages.isEmpty
         ..includeGenerated.isFalse
-        ..projectConfig.isTrue
-        ..unusedTranslations.isTrue
-        ..overrides.isFalse
+        ..skipOverrides.isTrue
         ..unusedUnionMembers.isFalse
         ..reportToJson.isFalse
         ..transitive.isTrue
@@ -190,7 +186,7 @@ dart: /sdk/bin/dart
       );
 
       check(resolved)
-        ..rootPath.equals('packages/other')
+        ..rootPath.equals(p.absolute('packages/other'))
         // Its default, which wins over the file only when it is given.
         ..includePublic.isTrue
         ..includeGenerated.isFalse
@@ -405,7 +401,7 @@ format: json
     });
   });
 
-  group('`finderOptions`', () {
+  group('`finder`', () {
     test('hands the finder its share of the settings', () {
       final options = resolve(const [
         '--no-public',
@@ -416,7 +412,7 @@ format: json
         'test/**',
         '-j',
         '4',
-      ], config: 'entry-points: [{name: bootstrap}]').finderOptions();
+      ], config: 'entry-points: [{name: bootstrap}]').finder;
 
       check(options)
         ..has(
@@ -432,15 +428,6 @@ format: json
           (f) => f.entryPoints.map((e) => '$e'),
         ).deepEquals(['bootstrap'])
         ..has('concurrency', (f) => f.concurrency).equals(4);
-    });
-
-    test('prefers the Dart executable that its caller passes', () {
-      final resolved = resolve(const ['--dart', '/sdk/bin/dart']);
-
-      check((
-        resolved.finderOptions().dartExecutable,
-        resolved.finderOptions(dartExecutable: '/other/dart').dartExecutable,
-      )).equals(('/sdk/bin/dart', '/other/dart'));
     });
 
     group('in a package with a project config', () {
@@ -462,7 +449,7 @@ dependencies:
           package.path,
           '--generated-glob',
           'gen/**',
-        ], config: 'entry-points: [{name: bootstrap}]').finderOptions();
+        ], config: 'entry-points: [{name: bootstrap}]').finder;
 
         check(options)
           ..has(
@@ -477,10 +464,7 @@ dependencies:
       });
 
       test('reads none of it with `--no-project-config`', () {
-        final options = resolve([
-          package.path,
-          '--no-project-config',
-        ]).finderOptions();
+        final options = resolve([package.path, '--no-project-config']).finder;
 
         check(options)
           ..has('entryPoints', (f) => f.entryPoints).isEmpty
@@ -493,7 +477,7 @@ dependencies:
   });
 }
 
-/// The settings that [CiRunner.defaults] sets, and the service itself.
+/// The settings whose defaults depend on the service, and the service itself.
 typedef _CiSettings = ({
   CiRunner? ci,
   bool setExitIfChanged,
@@ -503,31 +487,29 @@ typedef _CiSettings = ({
 });
 
 extension on Subject<ResolvedOptions> {
-  Subject<String> get rootPath => has('rootPath', (o) => o.rootPath);
+  Subject<String> get rootPath => has('rootPath', (o) => o.finder.rootPath);
   Subject<String?> get analysisRootPath =>
-      has('analysisRootPath', (o) => o.analysisRootPath);
+      has('analysisRootPath', (o) => o.finder.analysisRootPath);
   Subject<List<String>> get includeGlobs =>
-      has('includeGlobs', (o) => o.includeGlobs);
+      has('includeGlobs', (o) => o.finder.includeGlobs);
   Subject<List<String>> get excludeGlobs =>
-      has('excludeGlobs', (o) => o.excludeGlobs);
+      has('excludeGlobs', (o) => o.finder.excludeGlobs);
   Subject<List<String>> get additionalGeneratedGlobs =>
       has('additionalGeneratedGlobs', (o) => o.additionalGeneratedGlobs);
-  Subject<Set<SymbolKind>> get kinds => has('kinds', (o) => o.kinds);
+  Subject<Set<SymbolKind>> get kinds => has('kinds', (o) => o.finder.kinds);
   Subject<bool> get includePublic =>
-      has('includePublic', (o) => o.includePublic);
+      has('includePublic', (o) => o.finder.includePublic);
   Subject<List<String>> get exportedPackages =>
-      has('exportedPackages', (o) => o.exportedPackages);
+      has('exportedPackages', (o) => o.finder.exportedPackages);
   Subject<bool> get includeGenerated =>
-      has('includeGenerated', (o) => o.includeGenerated);
-  Subject<bool> get projectConfig =>
-      has('projectConfig', (o) => o.projectConfig);
-  Subject<bool> get unusedTranslations =>
-      has('unusedTranslations', (o) => o.unusedTranslations);
-  Subject<bool> get overrides => has('overrides', (o) => o.overrides);
+      has('includeGenerated', (o) => o.finder.includeGenerated);
+  Subject<bool> get skipOverrides =>
+      has('skipOverrides', (o) => o.finder.skipOverrides);
   Subject<bool> get unusedUnionMembers =>
-      has('unusedUnionMembers', (o) => o.unusedUnionMembers);
-  Subject<bool> get reportToJson => has('reportToJson', (o) => o.reportToJson);
-  Subject<bool> get transitive => has('transitive', (o) => o.transitive);
+      has('unusedUnionMembers', (o) => o.finder.unusedUnionMembers);
+  Subject<bool> get reportToJson =>
+      has('reportToJson', (o) => o.finder.reportToJson);
+  Subject<bool> get transitive => has('transitive', (o) => o.finder.transitive);
   Subject<bool> get setExitIfChanged =>
       has('setExitIfChanged', (o) => o.setExitIfChanged);
   Subject<bool> get remove => has('remove', (o) => o.remove);
@@ -536,7 +518,8 @@ extension on Subject<ResolvedOptions> {
   Subject<bool?> get color => has('color', (o) => o.color);
   Subject<bool> get showProgress => has('showProgress', (o) => o.showProgress);
   Subject<bool> get verbose => has('verbose', (o) => o.verbose);
-  Subject<int> get concurrency => has('concurrency', (o) => o.concurrency);
+  Subject<int> get concurrency =>
+      has('concurrency', (o) => o.finder.concurrency);
   Subject<String?> get dartExecutable =>
-      has('dartExecutable', (o) => o.dartExecutable);
+      has('dartExecutable', (o) => o.finder.dartExecutable);
 }

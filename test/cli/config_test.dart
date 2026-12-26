@@ -144,6 +144,19 @@ concurrency: 4
       });
     });
 
+    test('names the file and the key of a wrong entry point once', () {
+      const messages = {
+        'entry-points: [{annotation: A}]':
+            "ciach.yaml: 'entry-points[0]' needs `package:`, the package that declares `A`, such as `package: stories`.",
+        'entry-points: [{annotation: A, package: 1}]':
+            "ciach.yaml: 'entry-points[0].package' must be a string, got a number.",
+      };
+
+      check({
+        for (final source in messages.keys) source: errorIn(source),
+      }).deepEquals(messages);
+    });
+
     test('checks the type of every key', () {
       // A map fits no setting.
       checkErrors({for (final key in configKeys) '$key: {a: b}': "'$key'"});
