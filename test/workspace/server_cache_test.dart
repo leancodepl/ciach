@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:checks/checks.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:ciach/src/workspace/server_cache.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
@@ -25,8 +26,15 @@ void main() {
 
   void write(String path, String contents) => tmp.write(path, contents);
 
-  Map<String, String> editsIn(String scanned) =>
-      editsWithPath(rootPath: path(scanned), analysisRoot: path(scanned));
+  Map<String, String> editsIn(String scanned, {String? analysisRoot}) {
+    final rootPath = path(scanned);
+    final outerPath = path(analysisRoot ?? scanned);
+    return editsWithPath(
+      rootPath: rootPath,
+      analysisRoot: outerPath,
+      dartFiles: dartFilesUnder(rootPath: rootPath, analysisRoot: outerPath),
+    );
+  }
 
   setUp(() => tmp = createTempDir());
 
@@ -139,10 +147,7 @@ void main() {
       Link(path('ws/build/loop')).createSync(path('ws'));
 
       check(
-        editsWithPath(
-          rootPath: path('ws/build/scanned'),
-          analysisRoot: path('ws'),
-        ).keys,
+        editsIn('ws/build/scanned', analysisRoot: 'ws').keys,
       ).unorderedEquals(configs.map(path));
     },
     testOn: '!windows',
@@ -352,7 +357,7 @@ void main() {
       write('ws/helper/lib/helper.dart', importsApp);
       write(config, packageConfig({'app': '.', 'helper': '../helper'}));
       check(
-        editsWithPath(rootPath: path('ws/app'), analysisRoot: path('ws')).keys,
+        editsIn('ws/app', analysisRoot: 'ws').keys,
       ).deepEquals([path(config)]);
     });
 

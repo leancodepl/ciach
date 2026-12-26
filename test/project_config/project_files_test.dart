@@ -38,7 +38,7 @@ void main() {
         'dartFiles',
         (r) => r.dartFiles,
       ).deepEquals({p.join(root.path, 'app', 'lib', 'app.dart')})
-      ..has('libDirs', (r) => r.libDirs).isEmpty;
+      ..has('packages', (r) => r.packages).isEmpty;
   });
 
   test(

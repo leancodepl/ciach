@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/scaffolding.dart';
@@ -18,8 +19,7 @@ void main() {
 
   Set<String> counterpartsOf(String relative) => {
     for (final file in ConditionalImports.scan(
-      rootPath: package.path,
-      analysisRoot: package.path,
+      dartFilesUnder(rootPath: package.path, analysisRoot: package.path),
     ).counterpartFilesOf(path(relative)))
       p.relative(file, from: p.join(package.path, 'lib')),
   };
@@ -92,8 +92,7 @@ import 'plain.dart';
 
     check(
       ConditionalImports.scan(
-        rootPath: package.path,
-        analysisRoot: package.path,
+        dartFilesUnder(rootPath: package.path, analysisRoot: package.path),
       ).contains(path('stub.dart')),
     ).isFalse;
     check(counterpartsOf('plain.dart')).isEmpty;
@@ -108,8 +107,10 @@ import 'io.dart' if (dart.library.js_interop) 'web.dart';
       final web = p.join(package.path, 'build', 'lib', 'web.dart');
 
       final imports = ConditionalImports.scan(
-        rootPath: p.join(package.path, 'build'),
-        analysisRoot: package.path,
+        dartFilesUnder(
+          rootPath: p.join(package.path, 'build'),
+          analysisRoot: package.path,
+        ),
       );
 
       check(imports.contains(web)).isTrue;
