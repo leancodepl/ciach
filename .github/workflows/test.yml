@@ -68,8 +68,18 @@ jobs:
       - name: Check for unused code with ciach
         run: dart run ciach --set-exit-if-changed
 
+      # The repository can score higher than the archive that pub.dev gets,
+      # because the dependencies of example/ are resolved here.
+      - name: Unpack the archive that is published
+        run: |
+          dart pub publish --to-archive="$RUNNER_TEMP/ciach.tar.gz"
+          mkdir "$RUNNER_TEMP/ciach"
+          tar -xzf "$RUNNER_TEMP/ciach.tar.gz" -C "$RUNNER_TEMP/ciach"
+
       - name: Score package with pana
         uses: leancodepl/mobile-tools/.github/actions/pana-score@pana-score-v1.3
+        with:
+          path: ${{ runner.temp }}/ciach
         continue-on-error: true
 
   verify-sdk-floor:
