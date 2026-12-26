@@ -147,7 +147,6 @@ class const CiachDemo({super.key}) extends StatelessComponent {
               source: _removeTranscript,
               language: .console,
               title: 'ciach --remove',
-              copyText: '',
             ),
           ]),
         ]),

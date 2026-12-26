@@ -16,8 +16,8 @@ class const CodeBlock({
   /// Shown in the frame's title bar, e.g. a file name.
   final String? title,
 
-  /// What the copy button copies. Defaults to [source]; pass `''` to hide the
-  /// button.
+  /// What the copy button copies, or `''` for no button. Defaults to [source],
+  /// and to `''` for console output.
   final String? copyText,
 
   /// 1-based lines to render struck through as dead code.
@@ -182,7 +182,7 @@ class const CodeBlock({
 
   @override
   Component build(BuildContext context) {
-    final copy = copyText ?? source;
+    final copy = copyText ?? (language == .console ? '' : source);
     return figure(
       classes: [
         _root.name,
