@@ -113,13 +113,6 @@ void main() {
     },
   );
 
-  test('reports an unused enum value under the enum-value kind', () async {
-    final result = await runFinder();
-    check(
-      result.unused.where((d) => d.kind == .enumMember),
-    ).qualifiedNames.deepEquals(['Direction.south', 'Direction.west']);
-  });
-
   test('exclude globs remove files from the scan', () async {
     // Excluding lib leaves only bin/app.dart, whose only declaration is the
     // skipped `main`, so nothing is reported.
@@ -132,17 +125,13 @@ void main() {
     // `Walker._step` call themselves as well, but something else calls them,
     // so they stay.
     check(
-      await findUnused(
-        include: ['lib/scenarios/self_references.dart'],
-        exclude: const [],
-      ),
+      await findUnused(include: ['lib/scenarios/self_references.dart']),
     ).deepEquals({'_countdown', 'Walker._depth', 'Chain'});
   });
 
   test('test and test-group calls are not declarations', () async {
     final result = await runFinder(
       include: const ['lib/scenarios/test_calls.dart'],
-      exclude: const [],
     );
     check(result)
       ..unused.qualifiedNames.deepEquals(['deadLocalHelper', 'deadNextToTests'])

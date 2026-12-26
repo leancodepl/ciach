@@ -36,7 +36,6 @@ void main() {
         'lib/scenarios/call_methods.dart',
         if (withUses) 'lib/scenarios/call_methods_uses.dart',
       ],
-      exclude: const [],
       skipOverrides: skipOverrides,
       transitive: true,
     );

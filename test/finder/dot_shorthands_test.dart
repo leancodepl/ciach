@@ -25,7 +25,6 @@ void main() {
           'lib/scenarios/dot_shorthands.dart',
           'lib/scenarios/dot_shorthand_uses.dart',
         ],
-        exclude: const [],
       );
 
       check(result)

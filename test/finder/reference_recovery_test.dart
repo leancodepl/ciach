@@ -39,7 +39,6 @@ void main() {
         'lib/scenarios/xref_uses.dart',
         'lib/scenarios/xref_surface.dart',
       ],
-      exclude: const [],
     );
 
     // Not reported, because they are used:
@@ -123,7 +122,6 @@ void main() {
           'lib/scenarios/xref_surface.dart',
           'lib/scenarios/xref_dead_cycles.dart',
         ],
-        exclude: const [],
         transitive: true,
       );
       check(result.unused).qualifiedNames
@@ -136,7 +134,6 @@ void main() {
   test('a top-level getter named in a show combinator is used', () async {
     final result = await runFinder(
       include: const ['lib/scenarios/show_combinator*.dart'],
-      exclude: const [],
     );
 
     check(result.unused).qualifiedNames.deepEquals(['deadUnshownGetter']);
@@ -157,7 +154,6 @@ void main() {
         'lib/scenarios/xref_collision.dart',
         'lib/scenarios/xref_collision_uses.dart',
       ],
-      exclude: const [],
     );
 
     check(

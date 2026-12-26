@@ -30,7 +30,6 @@ void main() {
     test('namesakes in the variants share their references', () async {
       final result = await runFinder(
         include: const ['lib/scenarios/conditional/**'],
-        exclude: const [],
       );
 
       check(unusedIn(result)).deepEquals({
@@ -50,7 +49,6 @@ void main() {
           'lib/scenarios/conditional/platform_web.dart',
           'lib/scenarios/conditional/web_label.dart',
         ],
-        exclude: const [],
       );
 
       check(unusedIn(result)).deepEquals({

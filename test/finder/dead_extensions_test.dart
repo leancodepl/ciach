@@ -31,7 +31,6 @@ void main() {
           includePublic: includePublic,
           exportedPackages: exportedPackages,
           include: const ['lib/scenarios/unnamed_extensions.dart'],
-          exclude: const [],
         );
         check(result.unused)
           ..has(
@@ -61,7 +60,6 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/doc_only_extensions.dart'],
-        exclude: const [],
       );
 
       check(result)
@@ -89,10 +87,7 @@ void main() {
   test(
     'an extension or an extension type is reported whole when nothing uses it or its members, and otherwise only its dead members are',
     () async {
-      final result = await runFinder(
-        include: extensionFixture,
-        exclude: const [],
-      );
+      final result = await runFinder(include: extensionFixture);
       check(result.unused)
         ..has(
           'names, kinds and columns',
@@ -136,11 +131,7 @@ void main() {
       };
       check({
         for (final kind in expected.keys)
-          kind: await findUnused(
-            include: extensionFixture,
-            exclude: const [],
-            kinds: {kind},
-          ),
+          kind: await findUnused(include: extensionFixture, kinds: {kind}),
       }).deepEquals(expected);
     },
   );
