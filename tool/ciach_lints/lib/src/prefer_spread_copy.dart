@@ -19,16 +19,16 @@ import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/source_text.dart';
 
-/// Flags `List.of(xs)`, `Set.of(xs)` and `Map.of(xs)`, also as the dot
-/// shorthand `.of(xs)`, which a literal with a spread, such as `[...xs]`,
-/// says without a constructor.
+/// Flags a call of `List.of`, `Set.of` or `Map.of`, also as a dot shorthand,
+/// that only copies a collection. A literal with a spread, such as `[...xs]`,
+/// makes the same copy.
 class PreferSpreadCopy() extends AnalysisRule {
   this : super(name: code.lowerCaseName, description: code.problemMessage);
 
   static const code = LintCode(
     'prefer_spread_copy',
-    "'{0}' makes the same copy.",
-    correctionMessage: "Try replacing the call with '{0}'.",
+    "'{0}' only copies the collection, which a literal with a spread can do.",
+    correctionMessage: "Try replacing the call with '{1}'.",
     severity: .WARNING,
   );
 
@@ -61,7 +61,10 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
   void _check(Expression node) {
     if (context.currentUnit case final unit?) {
       if (SpreadCopy.of(node, unit.content) case final copy?) {
-        rule.reportAtNode(node, arguments: [copy.codeIn(unit.content)]);
+        rule.reportAtNode(
+          node,
+          arguments: [copy.constructor, copy.codeIn(unit.content)],
+        );
       }
     }
   }
@@ -111,6 +114,10 @@ class ReplaceWithSpread({required super.context})
 /// The literal that makes the same copy as a flagged call: [start], then
 /// [source], then [end].
 class SpreadCopy._({
+  /// The constructor that the call names, such as `List.of`, also when the
+  /// call is a dot shorthand.
+  required final String constructor,
+
   /// The code before [source], such as `<num>[...`.
   required final String start,
 
@@ -170,8 +177,14 @@ class SpreadCopy._({
           ? ''
           : sourceOf(typeArguments, content);
       return switch (collection) {
-        'List' => ._(start: '$types[...', source: source, end: ']'),
+        'List' => ._(
+          constructor: 'List.of',
+          start: '$types[...',
+          source: source,
+          end: ']',
+        ),
         'Set' || 'Map' when types.isNotEmpty || !_startsStatement(node) => ._(
+          constructor: '$collection.of',
           start: '$types{...',
           source: source,
           end: '}',

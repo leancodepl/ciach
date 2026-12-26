@@ -11,6 +11,7 @@ import 'package:ciach_lints/src/prefer_spread_copy.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -29,55 +30,81 @@ class PreferSpreadCopyTest() extends FixTest {
   @override
   FixProducer get fix => ReplaceWithSpread.new;
 
+  /// Checks that the call that is marked in [content] is flagged with
+  /// [constructor] in the message and [replacement] in the correction, and
+  /// that the fix replaces it.
+  Future<void> assertBecomes(
+    String content,
+    String constructor,
+    String replacement,
+  ) => assertFixes(
+    content,
+    messageContainsAll: [
+      ["'$constructor'"],
+    ],
+    correctionContains: ["'$replacement'"],
+    fixed: replaceRanges(content, replacement),
+  );
+
   Future<void> test_listOfBecomesAListLiteral() async {
-    await assertReplaces(
+    await assertBecomes(
       'List<int> f(Iterable<int> xs) => [!List.of(xs)!];\n',
+      'List.of',
       '[...xs]',
     );
   }
 
   Future<void> test_setOfBecomesASetLiteral() async {
-    await assertReplaces(
+    await assertBecomes(
       'Set<int> f(Iterable<int> xs) => [!Set.of(xs)!];\n',
+      'Set.of',
       '{...xs}',
     );
   }
 
   Future<void> test_mapOfBecomesAMapLiteral() async {
-    await assertReplaces(
+    await assertBecomes(
       'Map<String, int> f(Map<String, int> xs) => [!Map.of(xs)!];\n',
+      'Map.of',
       '{...xs}',
     );
   }
 
   Future<void> test_dotShorthandBecomesALiteral() async {
-    await assertReplaces(
+    await assertBecomes(
       'List<num> f(List<int> xs) => [!.of(xs)!];\n',
+      'List.of',
       '[...xs]',
     );
   }
 
   Future<void> test_typeArgumentOfAListIsKept() async {
-    await assertReplaces(
+    await assertBecomes(
       'final xs = [1];\nfinal copy = [!List<num>.of(xs)!];\n',
+      'List.of',
       '<num>[...xs]',
     );
   }
 
   Future<void> test_typeArgumentsOfAMapAreKept() async {
-    await assertReplaces(
+    await assertBecomes(
       'final xs = {1: 2};\nfinal copy = [!Map<num, Object>.of(xs)!];\n',
+      'Map.of',
       '<num, Object>{...xs}',
     );
   }
 
   Future<void> test_prefixAndNewAreRemoved() async {
-    await assertReplaces('''
+    await assertBecomes(
+      '''
 import 'dart:core';
 import 'dart:core' as core;
 
 final copy = [!new core.List.of([1])!];
-''', '[...[1]]');
+''',
+      'List.of',
+      '[...[1]]',
+    );
   }
 
   Future<void> test_copyOfACopyIsReplacedInOneRun() async {
@@ -88,8 +115,9 @@ final copy = [!new core.List.of([1])!];
   }
 
   Future<void> test_commentInTheSourceIsKept() async {
-    await assertReplaces(
+    await assertBecomes(
       'List<int> f(List<int> xs) => [!List.of(xs.where((x) => /* odd */ x.isOdd))!];\n',
+      'List.of',
       '[...xs.where((x) => /* odd */ x.isOdd)]',
     );
   }
@@ -127,19 +155,27 @@ void f(List<int> xs) {
   }
 
   Future<void> test_typedSetAtTheStartOfAStatementIsReplaced() async {
-    await assertReplaces('''
+    await assertBecomes(
+      '''
 void f(List<int> xs) {
   [!Set<int>.of(xs)!].toList();
 }
-''', '<int>{...xs}');
+''',
+      'Set.of',
+      '<int>{...xs}',
+    );
   }
 
   Future<void> test_listAtTheStartOfAStatementIsReplaced() async {
-    await assertReplaces('''
+    await assertBecomes(
+      '''
 void f(List<int> xs) {
   [!List.of(xs)!].toList();
 }
-''', '[...xs]');
+''',
+      'List.of',
+      '[...xs]',
+    );
   }
 
   Future<void> test_otherConstructorsAreNotFlagged() async {
