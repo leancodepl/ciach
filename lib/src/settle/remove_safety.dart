@@ -57,7 +57,8 @@ class RemoveSafety {
     // enum is itself being removed, so assume it stays and block.
     final emptiedEnums = tally.enumValues.allDead
         .where((key) => tally.enumTypeStays[key] ?? true)
-        .toSet();
+        .toSet()
+        .difference(tally.enumValuesIterated);
 
     final blockedCtorClasses = <DeclKey>{};
     for (final key in tally.constructors.allDead) {
