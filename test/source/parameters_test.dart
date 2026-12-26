@@ -78,6 +78,25 @@ class D(int plain, {required final int e});
       (superInBody, 'B'): ['own'],
       (superInHeader, 'B'): ['own'],
       (superInHeader, 'D'): ['own'],
+      // Parameters that are functions, without `Function` in their types.
+      (
+        'void f(int a, int cb(int x), int cn(int y)?, T g<T>(T z), {void h()}) {}',
+        'f',
+      ): [
+        'a',
+        'cb',
+        'cn',
+        'g',
+        'h',
+      ],
+      ('void f({required int cb(int x), void h() = g}) {}', 'f'): ['cb', 'h'],
+      (
+        'class C { C(this.a(int x), int b(int y)); final int Function(int) a; }',
+        'C',
+      ): [
+        'b',
+      ],
+      ('class C(final int a(int x), int b(int y));', 'C'): ['b'],
       // The parameters of a function type and of a closure.
       (
         'void f(void Function(int inType) g, int a) { [1].map((b) => a); }',

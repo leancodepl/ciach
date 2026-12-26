@@ -127,6 +127,9 @@
 - Stop naming the config file and the key twice in the error for an annotation
   under `entry-points` without a valid `package`.
   ([#265](https://github.com/leancodepl/ciach/pull/265))
+- Report unused parameters that are declared as functions, such as
+  `int callback(int x)`.
+  ([#266](https://github.com/leancodepl/ciach/pull/266))
 
 ## 0.8.0
 
