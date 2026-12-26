@@ -19,8 +19,7 @@ import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart'
-    show Location, Position, SelectionRange, SymbolKind;
+import 'package:pro_lsp/pro_lsp.dart' show Location, SymbolKind;
 
 final _log = Logger('ciach.finder');
 
@@ -68,9 +67,6 @@ final class OverrideRemovals {
 
   static const _unlistedOverridden =
       'Could not find what a member overrides; reported, not removed.';
-
-  static const _uncheckedOverride =
-      'Could not check an override; reported, not removed.';
 
   /// The kinds an override is deleted as, mapped to the kind the remover
   /// reads. A `field` goes as a declarator, so it can share a statement.
@@ -286,8 +282,7 @@ final class OverrideRemovals {
     }
     // Deleting a declaring parameter changes the constructor signature at
     // every call site.
-    if (kind == .field &&
-        await _isDeclaringParameter(uri, path, found.parent, start)) {
+    if (kind == .field && _sources.isNameInTypeHeader(path, start)) {
       return null;
     }
     // No reference to check: the server answers a member's references for
@@ -300,30 +295,5 @@ final class OverrideRemovals {
       fullRange: node.range.toDeclarationRange,
       cut: null,
     );
-  }
-
-  /// Whether the field named at [name] is a declaring parameter of [type]'s
-  /// primary constructor. `true` when the shape cannot be read.
-  Future<bool> _isDeclaringParameter(
-    Uri uri,
-    String path,
-    Outline? type,
-    Position name,
-  ) async {
-    if (_sources.selectionRangeAt(path, name) == null) {
-      final List<SelectionRange?> ranges;
-      try {
-        ranges = await _client.selectionRanges(uri, [name]);
-      } on LspRequestException catch (e) {
-        recordProblem(_uncheckedOverride, e, path: path, position: name);
-        return true;
-      }
-      final innermost = ranges.single;
-      if (innermost == null) {
-        return true;
-      }
-      _sources.cacheSelectionRange(path, name, innermost);
-    }
-    return _sources.isNameInTypeHeader(path, name, type);
   }
 }

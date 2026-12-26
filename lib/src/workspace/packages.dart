@@ -59,8 +59,6 @@ Set<String> dartFilesUnder({
 File packageConfigFile(String dir) =>
     .new(p.join(dir, '.dart_tool', 'package_config.json'));
 
-final uriLiteral = RegExp(r'''r?(?<quote>['"])(?<uri>[^'"\n]*)\k<quote>''');
-
 /// What [PackageResolver.resolve] returns for a `package:` URI no package
 /// config lists.
 const unknownPackage = '';

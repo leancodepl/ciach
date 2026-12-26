@@ -9,6 +9,7 @@
  */
 
 import 'package:path/path.dart' as p;
+import 'package:petitparser/petitparser.dart';
 
 extension AbsolutePath on String {
   /// This path made absolute and normalized.
@@ -53,4 +54,6 @@ String commonAncestor(List<String> dirs) => dirs.reduce((common, dir) {
 
 /// Returns a glob that matches only the path [literal].
 String escapeGlob(String literal) =>
-    literal.replaceAllMapped(RegExp(r'[*?\[\]{},\\]'), (m) => '\\${m[0]}');
+    literal.replaceAllMapped(_globSyntax, (m) => '\\${m[0]}');
+
+final _globSyntax = anyOf(r'*?[]{},\').toPattern();

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:collection/collection.dart';
 import 'package:config/config.dart';
+import 'package:petitparser/petitparser.dart';
 
 /// Checks the CHANGELOG.md entries added since a base revision: each ends with
 /// a link to its pull request, `([#N](https://github.com/leancodepl/ciach/pull/N))`,
@@ -86,11 +87,11 @@ const _maxWords = 40;
 String? _lengthError(String entry) {
   final words = _word
       .allMatches(
-        entry
-            .replaceFirst(_links, '')
+        '\n$entry'
+            .replaceFirst(_links.toPattern(), '')
             .replaceAll(_codeSpan, 'code')
-            .replaceAll(_linkTarget, '')
-            .replaceAll(_listMarker, ''),
+            .replaceAll(_linkTarget, ']')
+            .replaceAll(_listMarker, '\n'),
       )
       .length;
   return words > _maxWords
@@ -98,46 +99,44 @@ String? _lengthError(String entry) {
       : null;
 }
 
-final _codeSpan = RegExp('`[^`]*`');
+final _codeSpan = (char('`') & pattern('^`').star() & char('`')).toPattern();
 
-/// The `(url)` after the text of a Markdown link.
-final _linkTarget = RegExp(r'(?<=\])\([^)]*\)');
+/// The `](url)` after the text of a Markdown link.
+final _linkTarget = (string('](') & pattern('^)').star() & char(')'))
+    .toPattern();
 
-/// The `- ` that starts the entry and each item of a list in it.
-final _listMarker = RegExp(r'^\s*- ', multiLine: true);
+/// The `- ` that starts the entry and each item of a list in it, with the line
+/// break before it.
+final _listMarker = (char('\n') & whitespace().star() & string('- '))
+    .toPattern();
 
-final _word = RegExp(r'\S+');
+final _word = whitespace().neg().plus();
 
 /// The pull requests linked at the end of [entry], or none when a link's
 /// number differs from its URL.
 List<int> _linkedPrs(String entry) {
-  final links = [
-    for (final link in _link.allMatches(
-      _links.firstMatch(entry)?.namedGroup('links') ?? '',
-    ))
-      (number: link.namedGroup('number')!, url: link.namedGroup('url')!),
-  ];
+  final links = _links.allMatches(entry).firstOrNull ?? const [];
   return links.every((link) => link.number == link.url)
-      ? [for (final link in links) .parse(link.number)]
+      ? [for (final link in links) link.number]
       : const [];
 }
 
 const _pulls = 'https://github.com/leancodepl/ciach/pull';
 
-/// A link to a pull request, `[#N](…/pull/N)`, with the pattern that
-/// [number] returns for each of its two numbers, `number` and `url`.
-String _linkPattern(String Function(String name) number) =>
-    '\\[#${number('number')}\\]\\(${RegExp.escape(_pulls)}/${number('url')}\\)';
+final _number = digit().plusString().map(int.parse);
 
-final _link = RegExp(_linkPattern((name) => '(?<$name>\\d+)'));
-
-final _anyLink = _linkPattern((_) => r'\d+');
+/// A link to a pull request, `[#N](…/pull/N)`, with both of its numbers.
+final _link = seq2(
+  _number.skip(before: string('[#'), after: string('](')),
+  _number.skip(before: string('$_pulls/'), after: char(')')),
+).map2((number, url) => (number: number, url: url));
 
 /// The links that end an entry, in parentheses and separated by commas, also
 /// across lines.
-final _links = RegExp(
-  r'\((?<links>(?:' + _anyLink + r')(?:,\s+' + _anyLink + r')*)\)$',
-);
+final _links = _link
+    .plusSeparated(char(',') & whitespace().plus())
+    .map((links) => links.elements)
+    .skip(before: char('('), after: char(')').end());
 
 /// The `- ` list items, each with its continuation lines.
 Iterable<String> _entries(String changelog) sync* {

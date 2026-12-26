@@ -10,14 +10,12 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
-import 'package:ciach/src/fetch/reference_fetch.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_entries.dart';
-import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/side_effects.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -26,15 +24,7 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
-
-/// A function, method or constructor whose body never reads `parameters`,
-/// with every call of it.
-typedef UnreadParameters = ({
-  Candidate owner,
-  List<SemanticToken> parameters,
-  List<Location> calls,
-});
+import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
 
 /// The text that `--remove` deletes to remove a parameter: the parameter in
 /// its list, and its argument at each call that passes one.
@@ -55,38 +45,30 @@ typedef ParameterCut = ({DeclarationRange cut, List<CoupledRemoval> arguments});
 final class ParameterRemoval {
   ParameterRemoval({
     required SourceIndex sources,
-    required ReferenceFetch fetch,
     required ConditionalImports conditionalImports,
     required int concurrency,
   }) : _sources = sources,
-       _fetch = fetch,
        _conditionalImports = conditionalImports,
        _concurrency = concurrency;
 
   final SourceIndex _sources;
-  final ReferenceFetch _fetch;
   final ConditionalImports _conditionalImports;
   final int _concurrency;
 
   /// The parameters of constructors that no subclass passes on as `super.x`.
   final _suppliedOnlyByCalls = <SemanticToken>{};
 
-  /// Fetches what [cutsOf] needs for [functions]: the syntax nodes of their
-  /// parameter lists and of the arguments of their calls, and which of their
-  /// parameters a subclass passes on as `super.x`, which [functionCalls] finds.
-  Future<void> fetchSyntax(
-    LspClient client,
+  /// Finds which parameters of [functions] a subclass passes on as `super.x`,
+  /// as [functionCalls] tells. [cutsOf] needs this.
+  Future<void> findSuperParameters(
     FunctionCalls functionCalls,
-    List<UnreadParameters> functions,
+    List<CalledFunction> functions,
   ) async {
-    final removable = functions
-        .where((f) => _hasOnlyKnownCalls(f.owner))
-        .toList();
     await mapPooled(
       [
-        for (final (:owner, :parameters, calls: _) in removable)
-          if (owner.symbol.kind == .constructor)
-            for (final parameter in parameters) (owner, parameter),
+        for (final (:owner, list: _, :parameters, calls: _) in functions)
+          if (owner.symbol.kind == .constructor && _hasOnlyKnownCalls(owner))
+            for (final parameter in parameters) (owner, parameter.name),
       ],
       _concurrency,
       (entry) async {
@@ -97,14 +79,6 @@ final class ParameterRemoval {
         }
       },
     );
-    await _fetch.fetchArguments(client, [
-      for (final function in removable) ...function.calls,
-    ]);
-    await _fetch.fetchSelectionRangesAt(client, [
-      for (final (:owner, :parameters, calls: _) in removable)
-        if (_parameterListOf(owner, parameters) case final list?)
-          ..._sources.tokenStartsIn(owner.path, list),
-    ]);
   }
 
   /// Returns the text to delete for each of the parameters of [function] that
@@ -113,79 +87,66 @@ final class ParameterRemoval {
   /// `[level]`, that a subclass passes on as `super.x`, or whose argument at
   /// some call may have a side effect.
   Map<SemanticToken, ParameterCut> cutsOf(
-    UnreadParameters function,
+    CalledFunction function,
     String rootPath,
     Set<String> scannedPaths,
   ) {
-    final (:owner, :parameters, :calls) = function;
-    final path = owner.path;
-    final list = _parameterListOf(owner, parameters);
-    final entries = list?.let(
-      (list) => _sources.entriesOf(path, list, isParameterList: true),
-    );
+    final (:owner, :list, :parameters, :calls) = function;
     if (!_hasOnlyKnownCalls(owner) ||
-        list == null ||
-        entries == null ||
+        list.hasCommentBetween ||
         !calls.every(
-          (call) => scannedPaths.contains(SourceIndex.pathOf(call.uri)),
+          (call) =>
+              scannedPaths.contains(call.list.path) &&
+              !call.list.hasCommentBetween &&
+              // A `///` comment documents a parameter, but not an argument.
+              call.list.entries.every(
+                (argument) => argument.first.comments.isEmpty,
+              ),
         )) {
       return const {};
     }
-    final entryOf = {
-      for (final parameter in parameters)
-        parameter: entries.indexWhere((e) => e.range.contains(parameter.start)),
-    };
-    final arguments = _sources.argumentsOfAll(calls);
-    if (arguments == null) {
-      return const {};
-    }
-    // The index of each parameter's argument at each call, or `null` when the
-    // call passes none.
-    int? argumentOf(SemanticToken parameter, Arguments call) =>
-        entries[entryOf[parameter]!].isNamed
-        ? call.named[parameter.text]
-        : call.positional.elementAtOrNull(entryOf[parameter]!);
     final removed = parameters.where((parameter) {
+      final name = parameter.name;
       final linked = _sources
-          .leadingMetadata(path, owner.outline)
-          .any((t) => t.type == 'parameter' && t.text == parameter.text);
+          .leadingMetadata(owner.path, owner.outline)
+          .any((t) => t.type == 'parameter' && t.text == name.text);
       return !linked &&
           (owner.symbol.kind != .constructor ||
-              _suppliedOnlyByCalls.contains(parameter)) &&
+              _suppliedOnlyByCalls.contains(name)) &&
           !_namesInferredTypeParameter(
             owner,
-            list,
-            entries[entryOf[parameter]!].range,
+            list.range,
+            list.rangeOf(parameter.entry),
           ) &&
-          arguments.every(
+          calls.every(
             (call) =>
-                argumentOf(parameter, call)?.let(
-                  (i) => _hasNoSideEffect(call.path, call.entries[i].range),
-                ) ??
+                call
+                    .argumentOf(parameter)
+                    ?.let(
+                      (argument) =>
+                          _sources.hasNoSideEffect(call.list.path, argument),
+                    ) ??
                 true,
           );
     }).toList();
-    if (removed.isEmpty) {
-      return const {};
-    }
-    final parameterCuts = removalRanges(list, entries, {
-      for (final parameter in removed) entryOf[parameter]!,
+    final parameterCuts = list.removalRanges({
+      for (final parameter in removed) parameter.entry,
     });
     final argumentCuts = [
-      for (final call in arguments)
-        removalRanges(call.list, call.entries, {
-          for (final parameter in removed) ?argumentOf(parameter, call),
+      for (final call in calls)
+        call.list.removalRanges({
+          for (final parameter in removed) ?call.argumentOf(parameter),
         }),
     ];
     return {
       for (final parameter in removed)
-        parameter: (
-          cut: parameterCuts[entryOf[parameter]!]!.toDeclarationRange,
+        parameter.name: (
+          cut: parameterCuts[parameter.entry]!.toDeclarationRange,
           arguments: [
-            for (final (i, call) in arguments.indexed)
-              if (argumentOf(parameter, call) case final argument?)
+            for (final (i, call) in calls.indexed)
+              if (call.argumentOf(parameter) case final argument?)
                 _argumentRemoval(
-                  call,
+                  call.list,
                   argument,
                   argumentCuts[i][argument]!,
                   rootPath,
@@ -251,28 +212,15 @@ final class ParameterRemoval {
           ) ??
       false;
 
-  Range? _parameterListOf(Candidate owner, List<SemanticToken> parameters) =>
-      parameters.firstOrNull?.let(
-        (first) => _sources.parameterListOf(owner.path, owner.outline, first),
-      );
-
-  /// Whether the value of [argument] in [path] certainly has no side effect.
-  bool _hasNoSideEffect(String path, Range argument) {
-    final value = _sources
-        .labelOf(path, argument)
-        ?.let((label) => _sources.valueAfter(path, label, ':', argument.end));
-    return _sources.hasNoSideEffect(path, value ?? argument);
-  }
-
   CoupledRemoval _argumentRemoval(
-    Arguments call,
-    int argument,
+    ListEntries list,
+    TokenRange argument,
     Range cut,
     String rootPath,
   ) {
-    final range = call.entries[argument].range.toDeclarationRange;
+    final range = list.rangeOf(argument).toDeclarationRange;
     return (
-      filePath: relativePosix(call.path, rootPath),
+      filePath: relativePosix(list.path, rootPath),
       kind: parameterKind,
       range: range,
       fullRange: range,

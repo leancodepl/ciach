@@ -9,8 +9,10 @@ import 'dart:io';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:petitparser/petitparser.dart' hide Token;
 import 'package:pro_lsp/pro_lsp.dart' show Position;
 
 /// The signatures of declarations, as the outline gives them or the server
@@ -45,7 +47,13 @@ final class DeclarationSignatures {
   /// gives no type.
   Future<bool> isNullable(String path, OutlineElement variable) async {
     final signature = await _resolved[(path, variable.range!.start)];
-    return signature != null && _nullableVariable.hasMatch(signature);
+    return switch (signature?.let(DartTokens.of).all.lastOrNull) {
+      // The type is before the name: `int? x` or `dynamic x`.
+      Token(isWord: true, :final previous?) => previous.isAny(const {
+        ...{'?', 'dynamic', 'void', 'Null'},
+      }),
+      _ => false,
+    };
   }
 
   /// Whether a caller of [node], a member of [owner] or a top-level
@@ -61,7 +69,7 @@ final class DeclarationSignatures {
   ) async {
     final element = node.element;
     if (signature == null ||
-        _anyType.hasMatch(signature) ||
+        _namesAnyType(signature) ||
         (element.typeParameters?.isNotEmpty ?? false) ||
         (owner?.element.typeParameters?.isNotEmpty ?? false)) {
       return true;
@@ -71,7 +79,7 @@ final class DeclarationSignatures {
     }
     final resolved =
         await _resolved[(path, element.range?.start ?? node.codeRange.start)];
-    return resolved == null || _anyType.hasMatch(resolved);
+    return resolved == null || _namesAnyType(resolved);
   }
 
   /// Returns the signature that the hover at [at] in [path] shows, such as
@@ -79,22 +87,24 @@ final class DeclarationSignatures {
   Future<String?> _hoverSignature(String path, Position at) async {
     try {
       final hover = await _client.hover(File(path).uri, at);
-      return hover?.let(_fencedCode.firstMatch)?.namedGroup('signature');
+      return hover?.let(_fencedCode.allMatches).firstOrNull;
     } on LspRequestException {
       return null;
     }
   }
 }
 
-/// Types that let a caller receive a value of any type: `dynamic`, and a bare
-/// `Function`, whose call returns `dynamic`.
-final _anyType = RegExp(r'\bdynamic\b|\bFunction\b(?!\s*[(<])');
-
-/// The signature of a variable whose type allows `null`, such as `int? x` or
-/// `dynamic x`.
-final _nullableVariable = RegExp(
-  r'(?:\?|(?<![\w$])(?:dynamic|void|Null)) [\w$]+$',
+/// Whether [signature] names a type that lets a caller receive a value of any
+/// type: `dynamic`, or a bare `Function`, whose call returns `dynamic`.
+bool _namesAnyType(String signature) => DartTokens.of(signature).all.any(
+  (token) =>
+      token.lexeme == 'dynamic' ||
+      token.lexeme == 'Function' &&
+          !(token.next?.isAny(const {'(', '<'}) ?? false),
 );
 
-/// The first fenced code block of a hover: the signature.
-final _fencedCode = RegExp(r'```dart\n(?<signature>[^`]*?)\n```');
+/// A fenced code block of a hover, of which the first one is the signature.
+final _fencedCode = pattern('^`')
+    .starLazy(string('\n```'))
+    .flatten()
+    .skip(before: string('```dart\n'), after: string('\n```'));

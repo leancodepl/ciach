@@ -1,0 +1,102 @@
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-6
+ *   harness: Claude Code
+ */
+
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:test/test.dart';
+
+void main() {
+  group('`lineComments`', () {
+    test('lists the `//` comments outside strings and block comments', () {
+      const src = '''
+a(); // one
+/* // not */ 'b // not';
+/// two''';
+      expect(DartTokens.of(src).lineComments, [
+        (offset: 5, text: '// one'),
+        (offset: src.indexOf('/// two'), text: '/// two'),
+      ]);
+    });
+
+    test('ends a comment before its line break', () {
+      expect(DartTokens.of('// a\r\n// b\n').lineComments.map((c) => c.text), [
+        '// a',
+        '// b',
+      ]);
+    });
+
+    test('finds only the comment after a string that looks like code', () {
+      const strings = [
+        r"'${{'a': 1}}'",
+        r"'${'}'}'",
+        r"""'${"'"}'""",
+        r"'${'\''}'",
+        r"r'${'",
+        r"r'C:\'",
+        r"'\' // not'",
+        r"""'${r"\"}'""",
+        r"'${a /* ' } */}'",
+        "'''a' // not'''",
+      ];
+
+      expect(
+        {
+          for (final string in strings)
+            string: DartTokens.of(
+              'final s = $string; // c',
+            ).lineComments.map((comment) => comment.text).toList(),
+        },
+        {
+          for (final string in strings) string: ['// c'],
+        },
+      );
+    });
+  });
+
+  test('`beforeBrace` ends at the first `{` outside other brackets', () {
+    const expected = {
+      'a b { c }': ['a', 'b'],
+      '#!/bin/{x}\na {': ['a'],
+      '/* { */ a // {\n{': ['a'],
+      'a({b}) c {': ['a', '(', '{', 'b', '}', ')', 'c'],
+      r"'${{1}}' a {": ['', r'${', '{', '1', '}', '}', '', 'a'],
+      'a < b {': ['a', '<', 'b'],
+      'a ( b {': ['a', '(', 'b'],
+      '} a {': ['}', 'a'],
+      '{': <String>[],
+      'a;': ['a', ';'],
+    };
+
+    expect({
+      for (final source in expected.keys)
+        source: [
+          for (final token in DartTokens.beforeBrace(source).all) token.lexeme,
+        ],
+    }, expected);
+  });
+
+  test(
+    '`isBalanced` is false for a bracket, string or comment without an end',
+    () {
+      final expected = {
+        'void f(final int x) {}': true,
+        'class A(final int x) { this : super.named(); }': true,
+        'void f() {': false,
+        'void f() }': false,
+        'f(])': false,
+        "final a = 'b": false,
+        r"final a = '${b';": false,
+        '/* /* */': false,
+        r"final a = '${f('b')} $c';": true,
+        '${'a < (' * 100}b${')' * 100}': true,
+        '/* ' * 100: false,
+      };
+      expect({
+        for (final source in expected.keys)
+          source: DartTokens.of(source).isBalanced,
+      }, expected);
+    },
+  );
+}

@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
@@ -162,9 +161,6 @@ final class PublicApi {
   }
 }
 
-final _show = RegExp(r'\bshow\b(?<names>[^;]*?)(?=\b(?:show|hide)\b|$)');
-final _hide = RegExp(r'\bhide\b(?<names>[^;]*?)(?=\b(?:show|hide)\b|$)');
-
 final class _Directives {
   _Directives(this.exports, this.parts);
 
@@ -176,16 +172,15 @@ final class _Directives {
     final exports = <_Export>[];
     final parts = <String>[];
     for (final directive in Directive.allIn(content)) {
-      switch (directive.keyword) {
-        case 'part' when !directive.isPartOf:
-          parts.addAll(directive.pathsFrom(path, packages).take(1));
-        case 'export' when directive.uris.isNotEmpty:
-          exports.add((
-            paths: directive.pathsFrom(path, packages),
-            names: _Names.parse(
-              directive.body.substring(directive.uris.last.end),
-            ),
-          ));
+      if (directive.isPart) {
+        parts.addAll(directive.pathsFrom(path, packages).take(1));
+      } else if (directive.isExport) {
+        exports.add((
+          paths: directive.pathsFrom(path, packages),
+          names: _Names.all.intersection(
+            .new(directive.shown, directive.hidden),
+          ),
+        ));
       }
     }
     return .new(exports, parts);
@@ -202,19 +197,6 @@ typedef _Export = ({List<String> paths, _Names names});
 /// The names a filter lets through: [shown] (all when `null`) less [hidden].
 final class _Names {
   const _Names(this.shown, this.hidden);
-
-  /// The `show` and `hide` clauses in [combinators].
-  factory _Names.parse(String combinators) {
-    Set<String>? clause(RegExp keyword) => keyword
-        .firstMatch(combinators)
-        ?.let(
-          (match) => {
-            for (final name in match.namedGroup('names')!.split(','))
-              name.trim(),
-          },
-        );
-    return all.intersection(.new(clause(_show), clause(_hide) ?? const {}));
-  }
 
   static const all = _Names(null, {});
 

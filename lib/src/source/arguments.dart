@@ -4,97 +4,66 @@
  *   harness: Claude Code
  */
 
-import 'package:ciach/src/lsp/semantic_tokens.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/parameters.dart';
+import 'package:ciach/src/source/patterns.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 
-/// The arguments of a call in `path`, in `list`: the index of each named one
-/// by its name, and the indices of the positional ones in order.
+/// The arguments of a call: the named ones by their names, and the positional
+/// ones in order.
 typedef Arguments = ({
-  String path,
-  Range list,
-  List<ListEntry> entries,
-  Map<String, int> named,
-  List<int> positional,
+  ListEntries list,
+  Map<String, TokenRange> named,
+  List<TokenRange> positional,
 });
 
+extension ArgumentOf on Arguments {
+  /// Returns the argument that passes [parameter], or `null` when the call
+  /// passes none.
+  TokenRange? argumentOf(Parameter parameter) => parameter.isNamed
+      ? named[parameter.label]
+      : positional.elementAtOrNull(parameter.index);
+}
+
 extension CallArguments on SourceIndex {
-  /// The arguments of [call], or `null` when they can't be read. A comment
-  /// between them prevents that, except with [ignoresComments]. Needs the
-  /// selection ranges that `ReferenceFetch.fetchArguments` fetches.
-  Arguments? argumentsOf(Location call, {bool ignoresComments = false}) {
-    final path = SourceIndex.pathOf(call.uri);
-    final list = argumentListOf(call);
-    final entries = list?.let(
-      (list) => entriesOf(
-        path,
-        list,
-        isParameterList: false,
-        ignoresComments: ignoresComments,
-      ),
-    );
-    if (list == null || entries == null) {
+  /// Returns the arguments of the call at [ref], or `null` when [ref] doesn't
+  /// call what it names, as in `f(1)`, `c.m(1)` or `C.named(1)`, but tears it
+  /// off, as in `list.forEach(f)`, `C.new` or `f<int>`.
+  ///
+  /// Also returns `null` when the syntax of the file is unknown.
+  Arguments? argumentsOf(Location ref) {
+    final open = _argumentListAfter(ref);
+    if (open == null) {
       return null;
     }
-    final labels = [
-      for (final entry in entries) labelOf(path, entry.range)?.text,
-    ];
+    final list = argumentEntriesOf(SourceIndex.pathOf(ref.uri), open);
     return (
-      path: path,
       list: list,
-      entries: entries,
-      named: {for (final (i, label) in labels.indexed) ?label: i},
-      positional: [
-        for (final (i, label) in labels.indexed)
-          if (label == null) i,
-      ],
+      named: {
+        for (final argument in list.entries)
+          ?labelOf(argument)?.lexeme: argument,
+      },
+      positional: list.entries
+          .where((argument) => labelOf(argument) == null)
+          .toList(),
     );
   }
 
-  /// The arguments of each of [calls], or `null` when those of one of them
-  /// can't be read. Needs what [argumentsOf] needs.
-  List<Arguments>? argumentsOfAll(List<Location> calls) {
-    final arguments = [for (final call in calls) ?argumentsOf(call)];
-    return arguments.length == calls.length ? arguments : null;
-  }
-
-  /// The names of the named arguments of [call], or `null` when they can't be
-  /// read. Unlike [argumentsOf], reads them also when an argument without a token,
-  /// such as `[]`, or a comment is in the list. Needs what [argumentsOf]
-  /// needs.
-  Set<String>? argumentNamesOf(Location call) {
-    final path = SourceIndex.pathOf(call.uri);
-    final list = argumentListOf(call);
-    final tokens = semanticTokens(path);
-    // No tokens at all means that the server failed to send them.
-    if (list == null || tokens == null || tokens.isEmpty) {
+  /// Returns the `(` of the argument list that follows [ref] and its type
+  /// arguments.
+  Token? _argumentListAfter(Location ref) {
+    if (tokenAtRef(ref) == null) {
       return null;
     }
-    final labels = tokens
-        .between(list.start, list.end)
-        .where((token) => token.modifiers.contains('label'));
-    final names = <String>{};
-    for (final label in labels) {
-      final argument = childrenAt(path, list, [label.start])?.single;
-      if (argument == null) {
-        return null;
-      }
-      // A label further inside the argument belongs to another call.
-      if (argument.start == label.start) {
-        names.add(label.text);
-      }
-    }
-    return names;
+    final path = SourceIndex.pathOf(ref.uri);
+    final next = offsetOf(
+      path,
+      ref.range.end,
+    )?.let(tokens(path).from)?.afterTypeArguments;
+    return next?.lexeme == '(' && !isInPattern(next!) ? next : null;
   }
-
-  /// The name of the named argument [argument] in [path], such as `tag` in
-  /// `tag: 1`.
-  SemanticToken? labelOf(String path, Range argument) =>
-      switch (semanticTokens(path)?.startingAt(argument.start)) {
-        final token? when token.modifiers.contains('label') => token,
-        _ => null,
-      };
 }

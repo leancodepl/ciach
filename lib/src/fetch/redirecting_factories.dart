@@ -20,6 +20,7 @@ import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
+import 'package:ciach/src/source/constructor_syntax.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/concurrency.dart';
@@ -33,14 +34,6 @@ typedef _TargetName = ({
   Range range,
   Set<String> targetNames,
 });
-
-/// The target of a redirecting factory: what follows `=` after the parameter
-/// list, in code without comments. In a file with a `factory`, this also
-/// matches the right side of an assignment such as `(a, b) = c;`, whose names
-/// are uses too.
-final _target = RegExp(r'(?<=\)\s*=)(?![=>])[^;]*');
-
-final _identifier = RegExp(r'[\w$]+');
 
 const _unresolvedTarget =
     'Could not resolve the target of a redirecting factory; the declarations it may name are kept.';
@@ -108,18 +101,15 @@ final class RedirectingFactories {
   /// The names in the targets of the redirecting factories in the file at
   /// [path].
   Iterable<_TargetName> _targetNames(String path) sync* {
-    for (final target in _target.allMatches(
-      _sources.codeWithoutComments(path),
-    )) {
-      final names = _identifier.allMatches(target[0]!).toList();
-      final targetNames = {'new', for (final name in names) name[0]!};
+    for (final names in _sources.tokens(path).redirectionTargets) {
+      final targetNames = {'new', for (final name in names) name.lexeme};
       for (final name in names) {
         yield (
           path: path,
-          text: name[0]!,
+          text: name.lexeme,
           range: .new(
-            start: _sources.positionOf(path, target.start + name.start),
-            end: _sources.positionOf(path, target.start + name.end),
+            start: _sources.positionOf(path, name.offset),
+            end: _sources.positionOf(path, name.end),
           ),
           targetNames: targetNames,
         );

@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ciach/src/source/directives.dart';
+import 'package:ciach/src/source/doc_imports.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/paths.dart';
@@ -199,14 +200,12 @@ CachedMap<String, Set<String>> _dependencies(
             (root) => _isWithin(root, _pathOf('${packages[name]!.root}')),
           ))
         for (final content in contents[name].values)
-          for (final match in _packageUri.allMatches(content))
-            match.namedGroup('name')!,
+          for (final uri in _urisIn(content))
+            if (uri.startsWith('package:'))
+              p.url.split(uri).first.substring('package:'.length),
     },
   );
 }
-
-/// The start of a `package:` URI, with the name of the package.
-final _packageUri = RegExp(r'package:(?<name>\w+)/');
 
 /// Returns the content of the Dart files in [lib], the `lib` directory of a
 /// package, by path.
@@ -222,7 +221,7 @@ Map<String, String> _libraryFiles(String lib) {
     for (final entity in directory.listSync(recursive: true))
       if (entity is File && _isDart(entity.path))
         entity.path: switch (entity.readAsStringSync()) {
-          final content when _directivesIn(content).any(_leavesLibrary) =>
+          final content when _urisIn(content).any(_leavesLibrary) =>
             throw FileSystemException('May import another file', entity.path),
           final content => content,
         },
@@ -241,48 +240,41 @@ bool _mayImportFromOutside(String dir, Set<String> libs, Set<String> opened) {
     ...opened.where((file) => p.isWithin(dir, file)),
   };
   return files.any((file) {
-    final directives = _directivesIn(readSource(file) ?? '');
+    final uris = _urisIn(readSource(file) ?? '');
     if (libs.any((lib) => p.isWithin(lib, file))) {
-      return directives.any(_leavesLibrary);
+      return uris.any(_leavesLibrary);
     }
     final depth = p.split(p.relative(file, from: dir)).length - 1;
-    return directives.any(
-      (directive) =>
-          _leavesLibrary(directive) ||
-          '../'.allMatches(directive).length > depth ||
-          _absoluteOrHiddenPath.hasMatch(directive),
+    return uris.any(
+      (uri) =>
+          _leavesLibrary(uri) ||
+          '../'.allMatches(uri).length > depth ||
+          _isAbsoluteOrHidden(uri),
     );
   });
 }
 
-/// The text of each directive and doc import in [content], without other
-/// comments.
-Iterable<String> _directivesIn(String content) sync* {
-  var end = 0;
-  for (final directive in Directive.allIn(content)) {
-    for (final match in _docImport.allMatches(
-      content.substring(end, directive.start),
-    )) {
-      yield match[0]!;
-    }
-    yield directive.body;
-    end = directive.end;
-  }
-}
+/// The URIs in the directives and the doc imports of [content].
+Iterable<String> _urisIn(String content) => Directive.allIn(content)
+    .followedBy(
+      DocImport.allIn(content).map((docImport) => docImport.directive),
+    )
+    .expand((directive) => directive.uris);
 
-final _docImport = RegExp('@docImport[^;]*;');
-
-/// Whether [directive] of a file in the `lib` directory of a package may name a
-/// file by a `file:` URI, or one that isn't a Dart file, which ciach doesn't
+/// Whether [uri], which a file in the `lib` directory of a package names, is a
+/// `file:` URI, or one of a file that isn't a Dart file, which ciach doesn't
 /// read. A relative path can't leave `lib`: `../` in `package:a/b.dart` stays
 /// at `package:a/`.
-bool _leavesLibrary(String directive) =>
-    _fileUriOrOtherExtension.hasMatch(directive);
+bool _leavesLibrary(String uri) =>
+    uri.startsWith('file:') ||
+    !const {'', '.dart'}.contains(p.url.extension(uri));
 
-final _fileUriOrOtherExtension = RegExp(r'''['"]file:|\.(?!dart['"])\w+['"]''');
-
-/// The start of a URI with an absolute path, or a dot directory in a URI.
-final _absoluteOrHiddenPath = RegExp(r'''['"]/|['"/]\.[^./'"]''');
+/// Whether [uri] is an absolute path, or has a dot directory in it.
+bool _isAbsoluteOrHidden(String uri) =>
+    uri.startsWith('/') ||
+    p.url
+        .split(uri)
+        .any((name) => name.startsWith('.') && name != '.' && name != '..');
 
 bool _isDart(String path) => p.extension(path) == '.dart';
 

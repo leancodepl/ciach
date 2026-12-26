@@ -8,33 +8,65 @@
  *     - mark-ai-provenance
  */
 
-/// The parameters of a function, method or constructor, whether its body reads
-/// them, and whether a reference to it calls it, read from the server's
-/// semantic tokens and selection ranges cached in [SourceIndex].
+/// The parameters of a function, method or constructor, and whether its body
+/// reads them.
 library;
 
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
 
-/// A parameter that a call can leave out: the token of its name, its index in
-/// the parameter list, and whether it is in `{…}`.
-final class OptionalParameter {
-  const OptionalParameter(
+/// What a parameter does with its value.
+enum ParameterKind {
+  /// Only the function itself can use the value.
+  plain,
+
+  /// The value sets a field, as `this.x` and the declaring parameter
+  /// `final int x` of a primary constructor do.
+  field,
+
+  /// The value goes to the constructor of the superclass, as for `super.x`.
+  superParameter,
+}
+
+/// A parameter in a parameter list.
+final class Parameter {
+  const Parameter(
     this.name, {
+    required this.entry,
     required this.index,
+    required this.kind,
     required this.isNamed,
+    required this.isOptional,
+    required this.startLine,
   });
 
+  /// The token of the name.
   final SemanticToken name;
+
+  /// All of the parameter, with its annotations and its default value.
+  final TokenRange entry;
+
+  /// The index in the parameter list.
   final int index;
+
+  final ParameterKind kind;
+
+  /// Whether this is in `{…}`.
   final bool isNamed;
+
+  /// Whether a call can leave this out.
+  final bool isOptional;
+
+  /// The zero-based line on which this starts, with its doc comment and
+  /// annotations.
+  final int startLine;
 
   /// The name that a call passes a named parameter by: `color` for
   /// `{this._color}` too.
@@ -42,162 +74,113 @@ final class OptionalParameter {
       name.text.startsWith('_') ? name.text.substring(1) : name.text;
 }
 
+/// A parameter list and the parameters in it.
+typedef ParameterList = ({ListEntries list, List<Parameter> parameters});
+
 extension Parameters on SourceIndex {
-  /// Returns the parameter declarations between the start and the end of
-  /// [function] in [path]: those of its own parameter list, and those of the
-  /// function types and closures in it. `super.x` is left out, because it
-  /// always passes the value on.
-  ///
-  /// [ownParameters] and [optionalParameterListOf] need the selection ranges
-  /// at these positions.
-  List<SemanticToken> parameterDeclarations(String path, Outline function) {
-    final tokens = semanticTokens(path);
-    if (tokens == null) {
-      return const [];
-    }
-    final inFunction = tokens
-        .between(function.codeRange.start, function.codeRange.end)
-        .toList();
-    return [
-      for (final (i, token) in inFunction.indexed)
-        if (switch ((token, i == 0 ? null : inFunction[i - 1])) {
-          (
-            SemanticToken(type: 'parameter', isDeclaration: true),
-            final previous,
-          ) =>
-            !(previous?.isKeywordNamed('super') ?? false),
-          // The server names the `x` of `this.x` a field.
-          (SemanticToken(type: 'variable'), final previous?) =>
-            previous.isKeywordNamed('this'),
-          _ => false,
-        })
-          token,
-    ];
-  }
-
-  /// Returns the declarations among [parameterDeclarations] that [function]
-  /// in [path] declares itself, in its own parameter list. `this.x` and a
-  /// declaring parameter of a primary constructor, such as `final int x`, set
-  /// a field and are left out.
-  List<SemanticToken> ownParameters(String path, Outline function) =>
-      parameterDeclarations(path, function)
-          .where(
-            (token) =>
-                token.type == 'parameter' &&
-                parameterListOf(path, function, token) != null &&
-                !_isDeclaring(path, token),
-          )
-          .toList();
-
-  /// Returns the range of [function]'s own parameter list in [path] when it
-  /// has optional parameters other than `super.x`, and `null` otherwise.
-  ///
-  /// [optionalParameters] needs the selection range at every token in it.
-  Range? optionalParameterListOf(String path, Outline function) {
-    final list = parameterDeclarations(path, function)
-        .map((token) => parameterListOf(path, function, token))
-        .nonNulls
-        .firstOrNull;
-    if (list == null) {
+  /// Returns the parameter list that [function] in [path] declares itself, not
+  /// that of a closure or a function type in it. Returns `null` when it has
+  /// none, or when the syntax or the tokens of [path] are unknown.
+  ParameterList? parameterListOf(String path, Outline function) {
+    final open = _parametersOf(path, function);
+    if (open == null || semanticTokens(path) == null) {
       return null;
     }
-    // The list ends with the bracket of its optional parameters and `)`.
-    final beforeEnd = offsetsOf(path, list)?.let(
-      (r) => contentWithoutCommentsIn(
-        path,
-        list,
-      ).substring(r.start, r.end - 1).trimRight(),
+    final list = parameterEntriesOf(path, open);
+    final isPrimary = _isPrimaryConstructor(function, open);
+    return (
+      list: list,
+      parameters: [
+        for (final (i, entry) in list.entries.indexed)
+          if (_parameterIn(entry) case (:final tokens, :final name))
+            if (semanticTokenOf(path, name) case final token?)
+              .new(
+                token,
+                entry: entry,
+                index: i,
+                kind: switch (name.previous) {
+                  Token(lexeme: '.', previous: Token(lexeme: 'super')) =>
+                    .superParameter,
+                  Token(lexeme: '.') => .field,
+                  _
+                      when isPrimary &&
+                          tokens.any(
+                            (token) => token.isAny(const {'var', 'final'}),
+                          ) =>
+                    .field,
+                  _ => .plain,
+                },
+                isNamed: name.opener?.lexeme == '{',
+                isOptional:
+                    entry.first.opener != open &&
+                    tokens.none((token) => token.lexeme == 'required'),
+                startLine: list.rangeOf(entry).start.line,
+              ),
+      ],
     );
-    return beforeEnd != null &&
-            (beforeEnd.endsWith('}') || beforeEnd.endsWith(']'))
-        ? list
+  }
+
+  /// Returns the tokens and the name of the parameter [entry], or `null` when
+  /// it has no name, as `int Function()` has none.
+  static ({List<Token> tokens, Token name})? _parameterIn(TokenRange entry) {
+    final parameter = TokenRange(
+      afterMetadata(entry.first),
+      entry.last,
+    ).tokens.takeWhile((token) => token.lexeme != '=').toList();
+    var last = parameter.last;
+    // `int f(int)` declares a parameter `f` that is a function.
+    if (last.lexeme == '?') {
+      last = last.previous!;
+    }
+    if (last.lexeme == ')') {
+      last = last.partner!.previous!;
+    }
+    if (last.lexeme == '>') {
+      last = last.partner!.previous!;
+    }
+    return last.isWord && last.lexeme != 'Function'
+        ? (tokens: parameter, name: last)
         : null;
   }
 
-  /// Returns the parameters in [list], [function]'s own parameter list in
-  /// [path], that a call can leave out. `super.x` is not among them.
-  List<OptionalParameter> optionalParameters(
-    String path,
-    Outline function,
-    Range list,
-  ) {
-    final names = parameterDeclarations(
-      path,
-      function,
-    ).where((token) => parameterListOf(path, function, token) == list);
-    final entries =
-        entriesOf(path, list, isParameterList: true, ignoresComments: true) ??
-        const [];
-    return [
-      for (final (i, entry) in entries.indexed)
-        if (entry.group != null)
-          if (names.firstWhereOrNull((name) => entry.range.contains(name.start))
-              case final name? when !_isRequired(path, entry.range, name))
-            .new(name, index: i, isNamed: entry.isNamed),
-    ];
+  /// Whether [function] in [path] runs code that could read its parameters: it
+  /// has a body, or it is a constructor, whose initializers can read them. A
+  /// redirecting factory and an `external` constructor run none.
+  bool canReadParameters(String path, Outline function) {
+    final open = _parametersOf(path, function);
+    if (open == null) {
+      return false;
+    }
+    if (_isPrimaryConstructor(function, open)) {
+      return true;
+    }
+    final declaration = declarationOf(path, open);
+    return !declaration.hasInHeader('external') &&
+        !declaration.isRedirectingFactory &&
+        (function.element.kind == .constructor ||
+            declaration.headerEnd?.lexeme != ';');
   }
 
-  /// Whether `required` marks the parameter [name] at [entry] in [path]. The
-  /// `required` in its function type, as in `void Function({required int a})?
-  /// name`, belongs to a node without [name].
-  bool _isRequired(String path, Range entry, SemanticToken name) =>
-      semanticTokens(path)!
-          .between(entry.start, name.start)
-          .where((t) => t.isKeywordNamed('required'))
-          .any(
-            (t) =>
-                selectionRangeAt(path, t.start)?.range.contains(name.start) ??
-                true,
-          );
+  /// Whether [function], whose parameter list starts with [open], is a primary
+  /// constructor.
+  static bool _isPrimaryConstructor(Outline function, Token open) =>
+      function.element.kind == .constructor && isInTypeHeader(open);
 
-  /// Returns the range of [function]'s own parameter list in [path] when it
-  /// declares [parameter], and `null` when a closure or a function type in
-  /// [function] does.
-  ///
-  /// A parameter's syntax node is a child of the parameter list, or a child of
-  /// a default value that is. The list is a child of [function] that starts
-  /// after its name; for a function, a node that holds the type parameters,
-  /// the list and the body stands between them, and starts with the list or
-  /// with the `<` of the type parameters. A closure's parameter list, or a
-  /// function type's, is further down.
-  Range? parameterListOf(
-    String path,
-    Outline function,
-    SemanticToken parameter,
-  ) {
-    final name = function.element.range?.end;
-    final node = selectionRangeAt(path, parameter.start);
-    if (name == null || node == null) {
+  /// The `(` of the parameter list that [function] in [path] declares.
+  Token? _parametersOf(String path, Outline function) {
+    final name = tokenAt(path, function.nameStart);
+    if (name == null) {
       return null;
     }
-    bool isFunction(Range? range) =>
-        range == function.codeRange || range == function.range;
-    bool startsTypeParameters(Range range) =>
-        offsetOf(path, range.start)?.let((o) => content(path)[o] == '<') ??
-        false;
-    return [node.parent, node.parent?.parent].firstWhereOrNull((list) {
-      if (list == null || !name.atOrBefore(list.range.start)) {
-        return false;
-      }
-      final parent = list.parent;
-      return isFunction(parent?.range) ||
-          (parent != null &&
-              (parent.range.start == list.range.start ||
-                  startsTypeParameters(parent.range)) &&
-              isFunction(parent.parent?.range));
-    })?.range;
+    // `operator <(…)` has an operator in place of a name.
+    var token = name.lexeme == 'operator' ? name.next?.sibling : name.sibling;
+    while (token != null &&
+        token.lexeme != '(' &&
+        !token.isAny(const {'=>', '{', ';'})) {
+      token = token.lexeme == '<' ? token.partner?.next : token.sibling;
+    }
+    return token?.lexeme == '(' ? token : null;
   }
-
-  /// Whether [parameter] is a declaring parameter of a primary constructor:
-  /// `var` or `final` stands between the start of its syntax node and its
-  /// name.
-  bool _isDeclaring(String path, SemanticToken parameter) =>
-      selectionRangeAt(path, parameter.start)?.range.start.let(
-        (start) => semanticTokens(path)
-            ?.between(start, parameter.start)
-            .any((t) => t.isKeyword && const {'var', 'final'}.contains(t.text)),
-      ) ??
-      false;
 
   /// Whether [scope] in [path] reads [parameter] after declaring it. A
   /// closure parameter of the same name counts as a read, so a parameter that
@@ -222,122 +205,51 @@ extension Parameters on SourceIndex {
 
   /// Whether the [read] of a parameter in [path] is an argument of a
   /// `super(…)` call, as in `super(key: key)`, which passes the value on as
-  /// `super.key` does. Needs the selection range at [read].
+  /// `super.key` does. Also true when the syntax of [path] is unknown.
   bool isPassedToSuper(String path, SemanticToken read) {
-    final argument = selectionRangeAt(path, read.start)?.parent;
-    // The parent of a named argument's value is `key: key`.
-    final list = [argument, argument?.parent].firstWhereOrNull(
-      (node) =>
-          node != null &&
-          (offsetOf(
-                path,
-                node.range.start,
-              )?.let((start) => content(path)[start] == '(') ??
-              false),
-    );
-    return list?.parent?.range.start.let(
-          (start) =>
-              semanticTokens(path)?.startingAt(start)?.isKeywordNamed('super'),
-        ) ??
-        false;
-  }
-
-  /// Whether [loc] is the name of a `super.x` parameter, also when the tokens
-  /// of its file are unknown. The tokens leave out punctuation, so the label
-  /// `x` in `super(x: 1)` follows `super` as well.
-  bool isSuperParameter(Location loc) {
-    final start = loc.range.start;
-    final tokens = semanticTokens(SourceIndex.pathOf(loc.uri));
-    final previous = tokens?.lastNonCommentBefore(start);
-    if (tokens == null || previous == null) {
+    final value = tokenAt(path, read.start);
+    if (value == null) {
       return true;
     }
-    final isLabel =
-        tokens.startingAt(start)?.modifiers.contains('label') ?? false;
-    return previous.isKeywordNamed('super') && !isLabel;
+    final hasLabel = value.previous?.lexeme == ':';
+    final start = hasLabel ? value.previous!.previous! : value;
+    final call = value.opener;
+    return call?.lexeme == '(' &&
+        start.previous!.isAny(const {'(', ','}) &&
+        value.next!.isAny(const {')', ','}) &&
+        switch (call!.previous) {
+          Token(lexeme: 'super') => true,
+          Token(previous: Token(lexeme: '.', previous: Token(:final lexeme))) =>
+            lexeme == 'super' && isConstructorInitializer(path, call),
+          _ => false,
+        };
   }
 
-  /// Whether [function] in [path], whose own parameter list is at
-  /// [parameterList], has a body: it isn't `external`, and it doesn't end
-  /// with the `;` of an abstract method right after the list.
-  ///
-  /// The tokens leave out punctuation, so an abstract method has no token
-  /// after its list, and neither has an empty body, `{}`, which ends with `}`.
-  bool hasBody(String path, Outline function, Range parameterList) {
-    final tokens = semanticTokens(path);
-    final end = offsetOf(path, function.codeRange.end);
-    return tokens != null &&
-        end != null &&
-        !isExternal(path, function, parameterList) &&
-        (tokens.between(parameterList.end, function.codeRange.end).isNotEmpty ||
-            content(path)[end - 1] == '}');
-  }
-
-  /// Whether [function] in [path], whose own parameter list is at
-  /// [parameterList], is `external`.
-  bool isExternal(String path, Outline function, Range parameterList) =>
-      hasKeyword(
-        'external',
-        path: path,
-        range: .new(start: function.codeRange.start, end: parameterList.start),
-      ) ??
-      false;
-
-  /// Whether the reference [loc] calls what it names, as in `f(1)`, `c.m(1)`
-  /// or `C.named(1)`, rather than tearing it off, as in `list.forEach(f)`,
-  /// `C.new` or `f<int>`. Needs the selection range at the start of [loc].
-  ///
-  /// The server's syntax nodes have no kinds, so the character after the name
-  /// and the one that ends the node around the name tell them apart: a call
-  /// continues with type arguments or arguments, and ends with the `)` of its
-  /// arguments.
-  bool isCall(Location loc) {
-    final path = SourceIndex.pathOf(loc.uri);
-    final text = content(path);
-    final next = offsetOf(
-      path,
-      loc.range.end,
-    )?.let((end) => nextNonWhitespace(text, end));
-    final last = nodePast(
-      path,
-      loc.range,
-    )?.range.end.let((end) => offsetOf(path, end));
-    return next != null &&
-        last != null &&
-        const {'(', '<'}.contains(text[next]) &&
-        text[last - 1] == ')';
-  }
-
-  /// The position of the `)` that ends the call [loc], when [isCall] is true
-  /// for it. [argumentListOf] needs the selection range there.
-  Position? closingParenthesisOf(Location loc) => nodePast(
-    SourceIndex.pathOf(loc.uri),
-    loc.range,
-  )?.range.end.let((end) => .new(line: end.line, character: end.character - 1));
-
-  /// Returns the range of the arguments of the call [loc], with their `(`
-  /// and `)`. Needs the selection range at [closingParenthesisOf] for [loc].
-  Range? argumentListOf(Location loc) {
-    final path = SourceIndex.pathOf(loc.uri);
-    final end = nodePast(path, loc.range)?.range.end;
-    final parenthesis = closingParenthesisOf(loc);
-    if (end == null || parenthesis == null) {
-      return null;
+  /// Whether [loc] is the name of a `super.x` parameter, also when the syntax
+  /// of its file is unknown.
+  bool isSuperParameter(Location loc) {
+    final name = tokenAtRef(loc);
+    if (name == null) {
+      return hasUnknownSyntax(loc);
     }
-    // The `)` belongs to the argument list itself, so the list is the first
-    // node around it that ends with the call and starts with `(`. The nodes
-    // before it, such as the last argument, end at the `)`.
-    var node = selectionRangeAt(path, parenthesis);
-    while (node != null && node.range.end.isBefore(end)) {
-      node = node.parent;
+    if (name.previous?.lexeme != '.' ||
+        name.previous?.previous?.lexeme != 'super') {
+      return false;
     }
-    while (node != null && node.range.end == end) {
-      if (offsetOf(path, node.range.start) case final start?
-          when content(path)[start] == '(') {
-        return node.range;
-      }
-      node = node.parent;
-    }
-    return null;
+    final opener = name.opener;
+    final list = opener?.lexeme == '(' ? opener : opener?.opener;
+    return list != null &&
+        list.lexeme == '(' &&
+        list.opener?.opener == null &&
+        declarationOf(SourceIndex.pathOf(loc.uri), list).header.contains(list);
   }
+
+  /// Whether [token] in [path] is in the initializers of a constructor, not in
+  /// brackets there.
+  bool isConstructorInitializer(String path, Token token) =>
+      token.opener?.opener == null &&
+      declarationOf(path, token).headerEnd?.let(
+            (end) => end.lexeme == ':' && end.offset < token.offset,
+          ) ==
+          true;
 }

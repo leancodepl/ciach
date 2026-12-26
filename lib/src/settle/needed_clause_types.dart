@@ -268,21 +268,13 @@ final class NeededClauseTypes {
   Future<Set<DeclarationPosition>> _onTypesAfter(
     DeclarationPosition entry,
     Set<DeclarationPosition> removedTypes,
-  ) async {
-    final (:path, :name) = entry;
-    final clause = _sources.selectionRangeAt(path, name)?.parent?.range;
-    if (clause == null || _sources.clauseKeyword(path, clause) != 'with') {
-      return const {};
-    }
-    return {
-      for (final later in _sources.namesInClause(path, clause))
-        if (name.isBefore(later))
-          if (await _typeAt[(path: path, name: later)] case final mixin?
-              when !removedTypes.contains(mixin.position) &&
-                  await _hasOnClause(mixin))
-            ...await _withSupertypes(mixin),
-    };
-  }
+  ) async => {
+    for (final later in _sources.mixinsAfter(entry.path, entry.name))
+      if (await _typeAt[(path: entry.path, name: later)] case final mixin?
+          when !removedTypes.contains(mixin.position) &&
+              await _hasOnClause(mixin))
+        ...await _withSupertypes(mixin),
+  };
 
   /// Whether [type] may have an `on` clause. Also true for a mixin whose body
   /// has `on` in a `try` statement.
