@@ -45,5 +45,20 @@ void main() {
           (start, end): isAccepted(start, end),
       }, accepted);
     });
+
+    test('close at `dart format on` only after `//` and one space', () {
+      const closes = {
+        '// dart format on': true,
+        '//dart format on': false,
+        '//  dart format on': false,
+      };
+      final formatter = RangeComments.builtIn.singleWhere(
+        (pair) => pair.end == 'dart format on',
+      );
+      expect({
+        for (final comment in closes.keys)
+          comment: formatter.isClosing(comment),
+      }, closes);
+    });
   });
 }
