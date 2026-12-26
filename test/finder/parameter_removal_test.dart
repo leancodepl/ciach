@@ -222,6 +222,38 @@ ${multiline(
     },
   );
 
+  test('removes a parameter that is a function, as `int f(int)` is', () async {
+    check(
+      await remove({
+        'lib/a.dart': '''
+int twice(int x) => 2 * x;
+
+void called(int f(int x), int unused(int x)) => print(f(1));
+void nullable(int f(int x)?, int unused(int x)?) => print(f?.call(1));
+void generic(T f<T>(T x), T unused<T>(T x)) => print(f(1));
+void named({int f(int x) = twice, int unused(int x) = twice}) => print(f(1));
+void sameName(int x, int unused(int x)) => print(x);
+
+T same<T>(T x) => x;
+
+void main() {
+  called(twice, twice);
+  nullable(twice, twice);
+  generic(same, same);
+  named(f: twice, unused: twice);
+  sameName(1, twice);
+}
+''',
+      }),
+    ).deepEquals({
+      'called.unused': false,
+      'nullable.unused': false,
+      'generic.unused': false,
+      'named.unused': false,
+      'sameName.unused': false,
+    });
+  });
+
   test('keeps a parameter in a list or a call that has comments', () async {
     check(
       await remove({
