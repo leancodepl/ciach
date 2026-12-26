@@ -362,23 +362,25 @@ format: json
     });
 
     test('verbose comes from the command line or the config', () {
-      check((
-        resolve(const ['--verbose']).verbose,
-        resolve(const ['-v']).verbose,
-        resolveFile('verbose: true').verbose,
-        resolve(const ['--no-verbose'], config: 'verbose: true').verbose,
-      )).equals((true, true, true, false));
+      check(resolve(const ['--verbose'])).verbose.isTrue;
+      check(resolve(const ['-v'])).verbose.isTrue;
+      check(resolveFile('verbose: true')).verbose.isTrue;
+      check(
+        resolve(const ['--no-verbose'], config: 'verbose: true'),
+      ).verbose.isFalse;
     });
 
     test('verbose turns the progress line off, however it was asked for', () {
       // Both write to stderr.
-      check((
-        resolve(const ['--verbose', '--progress']).showProgress,
-        resolveFile('verbose: true\nprogress: true').showProgress,
-        resolve(const ['--progress'], config: 'verbose: true').showProgress,
-        resolve(const ['--verbose'], progressDefault: true).showProgress,
-        resolve(const ['--progress']).showProgress,
-      )).equals((false, false, false, false, true));
+      check(resolve(const ['--verbose', '--progress'])).showProgress.isFalse;
+      check(resolveFile('verbose: true\nprogress: true')).showProgress.isFalse;
+      check(
+        resolve(const ['--progress'], config: 'verbose: true'),
+      ).showProgress.isFalse;
+      check(
+        resolve(const ['--verbose'], progressDefault: true),
+      ).showProgress.isFalse;
+      check(resolve(const ['--progress'])).showProgress.isTrue;
     });
 
     test('rejects a `--concurrency` that is not a positive number', () {
