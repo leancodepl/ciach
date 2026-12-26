@@ -218,14 +218,7 @@ class const Hero({required final String version, super.key})
             ]),
             div(classes: _install.name, [installCommandBox()]),
             div(classes: actions.name, [
-              Button(href: pubUrl, external: true, [
-                const .text('Get it on pub.dev'),
-                Icon.external.build(size: 18),
-              ]),
-              Button(href: '/docs', variant: .secondary, [
-                Icon.book.build(size: 18),
-                const .text('Read the docs'),
-              ]),
+              ...ctaButtons(),
               Button(href: repoUrl, variant: .secondary, external: true, [
                 Icon.github.build(size: 18),
                 const .text('GitHub'),
@@ -233,8 +226,10 @@ class const Hero({required final String version, super.key})
             ]),
           ]),
           div(classes: _demo.name, const [
-            Terminal(
-              transcript: heroTranscript,
+            CodeBlock(
+              source: heroTranscript,
+              language: .console,
+              copyText: '',
               title: 'my_app — ciach',
               animated: true,
             ),
@@ -268,6 +263,19 @@ Component heroHeading({String? id}) => h1(id: id, [
 const heroLead =
     'Finds declarations nothing references and removes them for you. One '
     'command, no setup, backed by the Dart analysis server.';
+
+/// The buttons that lead to pub.dev and to the docs, shared by the hero and the
+/// footer.
+List<Component> ctaButtons() => [
+  Button(href: pubUrl, external: true, [
+    const .text('Get it on pub.dev'),
+    Icon.external.build(size: 18),
+  ]),
+  Button(href: '/docs', variant: .secondary, [
+    Icon.book.build(size: 18),
+    const .text('Read the docs'),
+  ]),
+];
 
 /// The install command in a prompt-style box. The copy button is a client
 /// island, so the social card leaves it out.

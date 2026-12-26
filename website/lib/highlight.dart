@@ -115,15 +115,17 @@ final _scopeClasses = <String, ClassName>{
 };
 
 /// Highlights [source] and wraps each line in a [Highlight.line] span, which
-/// lets CSS mark the 1-based [deadLines] as dead code.
+/// lets CSS mark the 1-based [deadLines] as dead code and, when [animated],
+/// reveal the lines one after another.
 List<Component> highlight(
   String source,
   Language language, {
   Set<int> deadLines = const {},
+  bool animated = false,
 }) {
   var dead = 0;
   return [
-    for (final (index, line) in highlightLines(source, language).indexed) ...[
+    for (final (index, line) in _highlightLines(source, language).indexed) ...[
       if (index > 0) const .text('\n'),
       if (deadLines.contains(index + 1))
         // `--d` is the line's position among the dead ones, so CSS can
@@ -134,14 +136,18 @@ List<Component> highlight(
           line,
         )
       else
-        span(classes: Highlight.line.name, line),
+        // `--i` is the line's position, so CSS can stagger the reveal.
+        span(
+          classes: Highlight.line.name,
+          styles: animated ? .new(raw: {'--i': '$index'}) : null,
+          line,
+        ),
     ],
   ];
 }
 
-/// Highlights [source] and returns the tokens of each line separately, for
-/// callers that lay lines out themselves.
-List<List<Component>> highlightLines(String source, Language language) {
+/// Highlights [source] and returns the tokens of each line separately.
+List<List<Component>> _highlightLines(String source, Language language) {
   final highlighter = _highlighters.putIfAbsent(
     language,
     () => .new(language: language.name, theme: _theme),

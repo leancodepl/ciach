@@ -49,8 +49,13 @@ final shadow = BoxShadow(
 /// The accent at a given alpha, for borders and glows.
 Color accentAlpha(double alpha) => Palette.ctaYellow.alpha(alpha);
 
-/// Marks a link inside running text by more than its color.
-const underlined = TextDecoration(line: .underline);
+/// The look of a link inside running text, which is marked by more than its
+/// [color].
+Styles textLink(Color color) => .new(
+  color: color,
+  textDecoration: const .new(line: .underline),
+  raw: const {'text-underline-offset': '0.15em'},
+);
 
 /// Matches readers who asked the system for less motion.
 const reducedMotion = MediaQuery.raw('(prefers-reduced-motion: reduce)');

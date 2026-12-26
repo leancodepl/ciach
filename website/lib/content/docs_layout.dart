@@ -125,11 +125,7 @@ class const DocsLayout({
         margin: .only(top: 1.25.rem),
         fontSize: 0.9.rem,
       ),
-      css('& a').styles(
-        color: accentColor,
-        textDecoration: underlined,
-        raw: {'text-underline-offset': '0.15em'},
-      ),
+      css('& a').combine(textLink(accentColor)),
       css.media(_narrow, [css('&').styles(display: .none)]),
     ]),
     css(_body.selector).styles(maxWidth: 52.rem),
@@ -186,8 +182,7 @@ class const DocsLayout({
               p(classes: Prose.eyebrow.name, [.text(title)]),
               DocsToc(
                 path: page.url,
-                ids: [for (final entry in entries) entry.id],
-                labels: [for (final entry in entries) entry.text],
+                sections: {for (final entry in entries) entry.id: entry.text},
               ),
               p(classes: _navFoot.name, [
                 externalLink(readmeUrl, [const .text('README on GitHub →')]),
