@@ -75,20 +75,9 @@ extension SymbolChecks on DocumentSymbol {
   /// constructor can have.
   bool get isPrimaryConstructorBody => kind == .constructor && name == 'this';
 
-  /// Whether the parameter list is empty. The server reports the signature in
-  /// [DocumentSymbol.detail] as the parenthesized parameter list (`()`,
-  /// `(int a)`, …); if the detail is missing we can't tell the arity, so treat
-  /// it as empty to avoid missing the zero-parameter marker.
-  bool get hasNoParameters {
-    final detail = this.detail?.trim();
-    if (detail == null || detail.isEmpty) {
-      return true;
-    }
-    final inner = detail.startsWith('(') && detail.endsWith(')')
-        ? detail.substring(1, detail.length - 1).trim()
-        : detail;
-    return inner.isEmpty;
-  }
+  /// Whether the parameter list is empty. Without a signature we can't tell the
+  /// arity, so treat it as empty to avoid missing the zero-parameter marker.
+  bool get hasNoParameters => parametersIn(detail).isEmpty;
 
   /// Whether this is the classic prevent-instantiation marker: a class's sole,
   /// zero-parameter private constructor (`Foo._();`). [siblings] are the
@@ -178,6 +167,23 @@ extension RangeConversion on Range {
   );
 }
 
+extension DeclarationRangeConversion on DeclarationRange {
+  /// This range as a [Range] of the analysis server.
+  Range get toRange => .new(
+    start: .new(line: startLine, character: startColumn),
+    end: .new(line: endLine, character: endColumn),
+  );
+}
+
+/// The parameters in [detail], the signature of a function that the server
+/// reports as `()` or `(int a)`: `int a` for the second one.
+String parametersIn(String? detail) {
+  final trimmed = detail?.trim() ?? '';
+  return trimmed.startsWith('(') && trimmed.endsWith(')')
+      ? trimmed.substring(1, trimmed.length - 1).trim()
+      : trimmed;
+}
+
 /// The last of [items] starting at or before [position], or `null` when none
 /// does. [items] must be in source order, as the analysis server reports
 /// declarations, which makes this a binary search.
@@ -185,19 +191,11 @@ T? lastStartingAtOrBefore<T>(
   List<T> items,
   Position position,
   Position Function(T item) startOf,
-) {
-  var lo = 0;
-  var hi = items.length;
-  while (lo < hi) {
-    final mid = (lo + hi) >> 1;
-    if (startOf(items[mid]).atOrBefore(position)) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return lo == 0 ? null : items[lo - 1];
-}
+) => items
+    .take(
+      items.firstIndexWhereNot((item) => startOf(item).atOrBefore(position)),
+    )
+    .lastOrNull;
 
 /// Returns the last of [items] whose range covers [position]. [items] must be
 /// in source order and must not overlap, like the declarations at one level of
@@ -235,7 +233,7 @@ DocumentSymbol? symbolNamedAt(
   ),
 };
 
-/// Position geometry against a symbol's source range.
+/// The order of positions in a file.
 extension PositionGeometry on Position {
   /// Whether this position is at or before [end].
   bool atOrBefore(Position end) =>
@@ -244,21 +242,15 @@ extension PositionGeometry on Position {
   /// Whether this position is before [other].
   bool isBefore(Position other) =>
       line < other.line || (line == other.line && character < other.character);
-
-  /// Whether this position falls within [symbol]'s full source range.
-  bool within(DocumentSymbol symbol) {
-    final start = symbol.range.start;
-    final afterStart =
-        line > start.line ||
-        (line == start.line && character >= start.character);
-    return afterStart && atOrBefore(symbol.range.end);
-  }
 }
 
 /// Whether [name] (possibly qualified, e.g. `Foo._bar`) is library-private —
 /// its simple segment starts with `_`.
-bool isPrivateName(String name) =>
-    (name.contains('.') ? name.split('.').last : name).startsWith('_');
+bool isPrivateName(String name) => simpleName(name).startsWith('_');
+
+/// The last segment of [name], such as `bar` for the constructor `Foo.bar`,
+/// which is the identifier that a use of it spells.
+String simpleName(String name) => name.split('.').last;
 
 /// The name of the constructor that the analysis server names [name] in the
 /// class [container]: `named` for `Foo.named`, and `new` for `Foo`, the

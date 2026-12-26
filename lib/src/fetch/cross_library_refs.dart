@@ -22,12 +22,9 @@ import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/concurrency.dart';
-import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
-typedef _Site = ({Uri uri, Position position});
-
-typedef _DeclPosition = (String path, int line, int character);
+typedef _Site = ({String path, Position position});
 
 /// A secondary check for declarations that appear to have zero references.
 /// Before one is reported unused, a `textDocument/definition` lookup confirms
@@ -43,7 +40,7 @@ class CrossLibraryReferences {
 
   /// Recovered declaration position -> every usage site that confirmed it,
   /// so dropping a dead one never drops a live one.
-  final Map<_DeclPosition, Set<_Site>> _usageByDecl;
+  final Map<DeclarationPosition, Set<_Site>> _usageByDecl;
 
   static const empty = CrossLibraryReferences._({});
 
@@ -79,8 +76,8 @@ class CrossLibraryReferences {
       return empty;
     }
 
-    final byPosition = <_DeclPosition, Candidate>{
-      for (final candidate in candidates) _positionOf(candidate): candidate,
+    final byPosition = <DeclarationPosition, Candidate>{
+      for (final candidate in candidates) candidate.namePosition: candidate,
     };
     final reported = reportedRefs.map(_positionOfLocation).toSet();
 
@@ -100,30 +97,30 @@ class CrossLibraryReferences {
 
     final perSite = await mapPooled(sites, concurrency, (site) async {
       try {
-        return await client.definition(site.uri, site.position);
+        return await client.definition(File(site.path).uri, site.position);
       } on LspRequestException catch (e) {
         recordProblem(
           _unresolvedSite,
           e,
-          path: site.uri.toFilePath(),
+          path: site.path,
           position: site.position,
         );
         return const <Location>[];
       }
     });
 
-    final usageByDecl = <_DeclPosition, Set<_Site>>{};
+    final usageByDecl = <DeclarationPosition, Set<_Site>>{};
     // Uses resolving to a non-candidate (e.g. an override), by name.
-    final elsewhere = <String, Map<_DeclPosition, Set<_Site>>>{};
-    for (final (i, (:uri, :position, :name)) in sites.indexed) {
-      final site = (uri: uri, position: position);
+    final elsewhere = <String, Map<DeclarationPosition, Set<_Site>>>{};
+    for (final (i, (:path, :position, :name)) in sites.indexed) {
+      final site = (path: path, position: position);
       for (final loc in perSite[i]) {
         final pos = _positionOfLocation(loc);
         if (byPosition[pos] case final declaration?) {
           if (!_isSelfUse(site, declaration)) {
             usageByDecl.putIfAbsent(pos, () => {}).add(site);
           }
-        } else if (pos != _positionOfSite(site)) {
+        } else if (pos != (path: path, name: position)) {
           // Skip a declaration's own name.
           elsewhere
               .putIfAbsent(name, () => {})
@@ -146,16 +143,16 @@ class CrossLibraryReferences {
   static Future<void> _recoverThroughOverrides({
     required LspClient client,
     required List<Candidate> candidates,
-    required Map<String, Map<_DeclPosition, Set<_Site>>> elsewhere,
-    required Map<_DeclPosition, Set<_Site>> usageByDecl,
+    required Map<String, Map<DeclarationPosition, Set<_Site>>> elsewhere,
+    required Map<DeclarationPosition, Set<_Site>> usageByDecl,
     required int concurrency,
   }) async {
     final members = candidates
         .where(
           (candidate) =>
               candidate.container != null &&
-              elsewhere.containsKey(_simpleName(candidate.symbol.name)) &&
-              !usageByDecl.containsKey(_positionOf(candidate)),
+              elsewhere.containsKey(simpleName(candidate.symbol.name)) &&
+              !usageByDecl.containsKey(candidate.namePosition),
         )
         .toList();
     if (members.isEmpty) {
@@ -179,10 +176,10 @@ class CrossLibraryReferences {
       }
     });
     for (final (i, member) in members.indexed) {
-      final uses = elsewhere[_simpleName(member.symbol.name)]!;
+      final uses = elsewhere[simpleName(member.symbol.name)]!;
       for (final loc in perMember[i]) {
         if (uses[_positionOfLocation(loc)] case final sites?) {
-          usageByDecl.putIfAbsent(_positionOf(member), () => {}).addAll(sites);
+          usageByDecl.putIfAbsent(member.namePosition, () => {}).addAll(sites);
         }
       }
     }
@@ -199,20 +196,11 @@ class CrossLibraryReferences {
   static bool _isDeclaration(SemanticToken token, String? lastKeyword) =>
       token.isDeclaration && !const {'show', 'hide'}.contains(lastKeyword);
 
-  static _DeclPosition _positionOfLocation(Location loc) => (
-    SourceIndex.pathOf(loc.uri),
-    loc.range.start.line,
-    loc.range.start.character,
-  );
-
-  static _DeclPosition _positionOfSite(_Site site) =>
-      (site.uri.toFilePath(), site.position.line, site.position.character);
-
-  static String _simpleName(String name) =>
-      name.contains('.') ? name.split('.').last : name;
+  static DeclarationPosition _positionOfLocation(Location loc) =>
+      (path: SourceIndex.pathOf(loc.uri), name: loc.range.start);
 
   bool isRecovered(Candidate candidate) =>
-      _usageByDecl.containsKey(_positionOf(candidate));
+      _usageByDecl.containsKey(candidate.namePosition);
 
   /// These recoveries plus [other]'s; this one's sites come first.
   CrossLibraryReferences merged(CrossLibraryReferences other) => ._({
@@ -226,7 +214,7 @@ class CrossLibraryReferences {
   CrossLibraryReferences whereNot(
     bool Function(String path, Position position) test,
   ) {
-    bool keep(_Site site) => !test(site.uri.toFilePath(), site.position);
+    bool keep(_Site site) => !test(site.path, site.position);
     return ._({
       for (final MapEntry(key: decl, value: sites) in _usageByDecl.entries)
         if (sites.where(keep).toSet() case final kept when kept.isNotEmpty)
@@ -234,48 +222,26 @@ class CrossLibraryReferences {
     });
   }
 
-  /// The first usage site that recovered [candidate], or `null` if not
-  /// recovered.
-  ({String path, int line, int character})? recoveredUsage(
-    Candidate candidate,
-  ) => recoveredUsages(candidate).firstOrNull;
-
   /// Every usage site that recovered [candidate].
-  Iterable<({String path, int line, int character})> recoveredUsages(
+  Iterable<({String path, Position position})> recoveredUsages(
     Candidate candidate,
-  ) =>
-      _usageByDecl[_positionOf(candidate)]?.map(
-        (site) => (
-          path: site.uri.toFilePath(),
-          line: site.position.line,
-          character: site.position.character,
-        ),
-      ) ??
-      const .empty();
+  ) => _usageByDecl[candidate.namePosition] ?? const {};
 
   /// Whether the use at [site] sits inside the very declaration it resolved
   /// to — a recursive call. [ReferenceClassifier.isSelfReference] discounts
   /// the same shape in the reference search; a probe must not recover it.
-  static bool _isSelfUse(_Site site, Candidate declaration) {
-    if (site.uri.toFilePath() != declaration.path) {
-      return false;
-    }
-    return declaration.outline.range.contains(site.position);
-  }
+  static bool _isSelfUse(_Site site, Candidate declaration) =>
+      site.path == declaration.path &&
+      declaration.outline.range.contains(site.position);
 
-  static _DeclPosition _positionOf(Candidate candidate) {
-    final start = candidate.symbol.selectionRange.start;
-    return (candidate.path, start.line, start.character);
-  }
-
-  static Iterable<({Uri uri, Position position, String name})> _collectSites({
+  static Iterable<({String path, Position position, String name})>
+  _collectSites({
     required SourceIndex sources,
     required String path,
     required Set<String> names,
-    required bool Function(_DeclPosition position) skipped,
+    required bool Function(DeclarationPosition position) skipped,
   }) sync* {
     if (sources.semanticTokens(path) case final tokens?) {
-      final uri = File(path).uri;
       String? lastKeyword;
       for (final token in tokens) {
         if (token.isKeyword) {
@@ -290,9 +256,9 @@ class CrossLibraryReferences {
             !_isLocalVariable(token) &&
             !_isDeclaration(token, lastKeyword) &&
             names.contains(token.text) &&
-            !skipped((path, token.line, token.character)) &&
+            !skipped((path: path, name: token.start)) &&
             !sources.isDocLine(path, token.line)) {
-          yield (uri: uri, position: token.start, name: token.text);
+          yield (path: path, position: token.start, name: token.text);
         }
       }
     }

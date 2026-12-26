@@ -58,23 +58,30 @@ final class LateReferences {
   }
 }
 
-/// Returns [refs] with the references that a lookup finds for the members
-/// that the dead spans of [sweep] leave without a live use, or `null` when
-/// no member needs a lookup.
-Future<List<List<Location>>?> withLateReferences(
+/// Returns the dead spans that [sweep] finds in [refs] once a lookup has added
+/// the references of the members that those spans leave without a live use, and
+/// the references with the added ones, or `null` when no member needs a lookup.
+Future<({List<List<Location>>? refs, DeadSpans spans})> withLateReferences(
   List<List<Location>> refs,
   DeadSpans Function(List<List<Location>> refs) sweep,
   ProbedReferences probedRefs,
   InheritedUses inheritedUses,
 ) async {
+  var spans = sweep(refs);
   // A probed member's uses come only from the files that name its type, so
   // before the next round calls it dead, its full references are added.
   // The spans of round 1 are not checked this way: they count everything
   // that no live code reaches as dead, and most of that is alive again in
   // later rounds.
-  final withFullRefs = await probedRefs.withFullReferences(refs, sweep(refs));
-  final current = withFullRefs ?? refs;
+  final withFullRefs = await probedRefs.withFullReferences(refs, spans);
+  if (withFullRefs != null) {
+    spans = sweep(withFullRefs);
+  }
   // A dead member's coupled overrides make the spans larger than those of
   // round 1, so a member can lack a live use for the first time here.
-  return await inheritedUses.withUses(current, sweep(current)) ?? withFullRefs;
+  final withUses = await inheritedUses.withUses(withFullRefs ?? refs, spans);
+  if (withUses != null) {
+    spans = sweep(withUses);
+  }
+  return (refs: withUses ?? withFullRefs, spans: spans);
 }

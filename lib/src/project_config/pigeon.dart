@@ -7,8 +7,8 @@
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/source/directives.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/paths.dart';
-import 'package:ciach/src/workspace/packages.dart';
 
 /// Returns a rule that keeps what Pigeon reads from the input files among
 /// [dartFiles], the Dart files of the package in [packagePath].

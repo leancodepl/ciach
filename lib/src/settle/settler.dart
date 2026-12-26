@@ -191,8 +191,11 @@ final class Settler {
     DeadSpans firstSpans() => options.transitive
         ? _transitive.allUnreached(candidates, refs, rootPath)
         : .empty;
-    refs = await inheritedUses.withUses(refs, firstSpans()) ?? refs;
     var deadSpans = firstSpans();
+    if (await inheritedUses.withUses(refs, deadSpans) case final withUses?) {
+      refs = withUses;
+      deadSpans = firstSpans();
+    }
     if (options.transitive) {
       _log.info(
         'Round 1: checking the ${plural(deadSpans.length, 'declaration', 'declarations')} no live code reaches…',
@@ -228,14 +231,13 @@ final class Settler {
         Map<UnusedDeclaration, int> candidateOf,
       ) => _transitive.sweep(candidates, refs, crossLib, candidateOf, rootPath);
       if (options.transitive) {
-        final withLateRefs = await withLateReferences(
+        final (refs: withLateRefs, spans: next) = await withLateReferences(
           refs,
           (refs) => sweep(refs, result.candidateOf),
           probedRefs,
           inheritedUses,
         );
         refs = withLateRefs ?? refs;
-        final next = sweep(refs, result.candidateOf);
         // When a lookup adds references to a member or keeps it, this round
         // reported it without them, so the next round has to run even if the
         // spans stay the same.
