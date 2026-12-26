@@ -85,10 +85,8 @@ void main() {
     });
 
     test('keeps an unknown kind rather than failing', () {
-      check((
-        OutlineKind.fromWire('LIBRARY'),
-        OutlineKind.fromWire('EXTENSION_TYPE'),
-      )).equals((.other, .extensionType));
+      check(OutlineKind.fromWire('LIBRARY')).equals(.other);
+      check(OutlineKind.fromWire('EXTENSION_TYPE')).equals(.extensionType);
     });
   });
 
