@@ -28,30 +28,26 @@ class AvoidPartlyNamedFunctionTypeParametersTest() extends AnalysisRuleTest {
   }
 
   Future<void> test_unnamedParameterBeforeNamedOne() async {
-    await assertFlags(
-      'typedef Callback = void Function(int, String name);\n',
-      '(int, String name)',
+    await assertDiagnosticsInRanges(
+      'typedef Callback = void Function[!(int, String name)!];\n',
     );
   }
 
   Future<void> test_namedParameterBeforeUnnamedOne() async {
-    await assertFlags(
-      'void f(void Function(int count, String) callback) {}\n',
-      '(int count, String)',
+    await assertDiagnosticsInRanges(
+      'void f(void Function[!(int count, String)!] callback) {}\n',
     );
   }
 
   Future<void> test_optionalPositionalParameterWithoutName() async {
-    await assertFlags(
-      'typedef Callback = void Function(int count, [String]);\n',
-      '(int count, [String])',
+    await assertDiagnosticsInRanges(
+      'typedef Callback = void Function[!(int count, [String])!];\n',
     );
   }
 
   Future<void> test_functionTypeInsideAnotherOne() async {
-    await assertFlags(
-      'typedef Callback = void Function(void Function(int, int b) inner);\n',
-      '(int, int b)',
+    await assertDiagnosticsInRanges(
+      'typedef Callback = void Function(void Function[!(int, int b)!] inner);\n',
     );
   }
 

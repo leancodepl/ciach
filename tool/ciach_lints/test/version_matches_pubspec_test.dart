@@ -38,12 +38,13 @@ const ciachVersion = '1.2.3';
   }
 
   Future<void> test_mismatched() async {
-    await assertFlags(
+    await assertDiagnosticsInRanges(
       '''
-const ciachVersion = '1.2.4';
+const ciachVersion = [!'1.2.4'!];
 ''',
-      "'1.2.4'",
-      messageContainsAll: ["'1.2.4'", "'1.2.3'"],
+      messageContainsAll: [
+        ["'1.2.4'", "'1.2.3'"],
+      ],
     );
   }
 

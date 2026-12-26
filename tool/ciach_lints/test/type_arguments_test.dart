@@ -33,10 +33,6 @@ class Box<T> {
 class Plain {
   Plain([int? value]);
 }
-class Child extends Plain {
-  Child() : super(1);
-  Child.empty() : this();
-}
 class A {
   const A(int value);
 }
@@ -52,54 +48,45 @@ class TypeArgumentsTest() extends AnalysisRuleTest {
     super.setUp();
   }
 
-  /// Returns the node whose source is the last [node] in [_declarations]
-  /// followed by [code].
-  Future<AstNode> find(String code, String node) async {
-    final source = '$_declarations$code';
-    final unit = await resolveWithoutDiagnostics(source);
-    return unit.unit.nodeCovering(
-      offset: source.lastIndexOf(node),
-      length: node.length,
-    )!;
-  }
-
   Future<void> test_parameterTypeOfArgumentsAndOtherNodes() async {
     const expected = {
-      'final x = Plain(1);': 'int?',
-      'void show({Object? value}) {} void f() => show(value: 1);': 'Object?',
-      'final x = pick<num>(1);': 'num',
+      'final x = Plain([!1!]);': 'int?',
+      'void show({Object? value}) {} void f() => show(value: [!1!]);':
+          'Object?',
+      'final x = pick<num>([!1!]);': 'num',
       // The argument of a call that infers its type arguments, and a node that
       // isn't an argument, have no parameter type.
-      'final x = pick(1);': null,
-      'void show<T>({T? value}) {} void f() => show(value: 1);': null,
-      'final x = 1;': null,
+      'final x = pick([!1!]);': null,
+      'void show<T>({T? value}) {} void f() => show(value: [!1!]);': null,
+      'final x = [!1!];': null,
     };
     check({
       for (final code in expected.keys)
-        code: parameterTypeOf(await find(code, '1') as Expression)
-            ?.getDisplayString(),
+        code: parameterTypeOf(
+          await markedNode('$_declarations$code') as Expression,
+        )?.getDisplayString(),
     }).deepEquals(expected);
   }
 
   Future<void>
   test_genericCallsWithoutTypeArgumentsAndAnnotationsInferThem() async {
     const expected = {
-      (code: 'final int x = pick(1);', node: 'pick(1)'): true,
-      (code: 'final x = pick<int>(1);', node: 'pick<int>(1)'): false,
-      (code: "final x = length('a');", node: "length('a')"): false,
-      (code: 'final x = Box(1);', node: 'Box(1)'): true,
-      (code: 'final x = Box<int>(1);', node: 'Box<int>(1)'): false,
-      (code: 'final x = Plain();', node: 'Plain()'): false,
-      (code: 'final Box<int> x = .new(1);', node: '.new(1)'): true,
-      (code: 'final Plain x = .new();', node: '.new()'): false,
-      (code: '', node: 'super(1)'): false,
-      (code: '', node: 'this()'): false,
+      'final int x = [!pick(1)!];': true,
+      'final x = [!pick<int>(1)!];': false,
+      "final x = [!length('a')!];": false,
+      'final x = [!Box(1)!];': true,
+      'final x = [!Box<int>(1)!];': false,
+      'final x = [!Plain()!];': false,
+      'final Box<int> x = [!.new(1)!];': true,
+      'final Plain x = [!.new()!];': false,
+      'class Child extends Plain { Child() : [!super(1)!]; }': false,
+      'class C { C(); C.empty() : [!this()!]; }': false,
       // An annotation is taken to infer them.
-      (code: '@A(1)\nvoid f() {}', node: '@A(1)'): true,
+      '[!@A(1)!]\nvoid f() {}': true,
     };
     check({
-      for (final input in expected.keys)
-        input: infersTypeArguments(await find(input.code, input.node)),
+      for (final code in expected.keys)
+        code: infersTypeArguments(await markedNode('$_declarations$code')),
     }).deepEquals(expected);
   }
 }

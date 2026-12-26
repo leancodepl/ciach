@@ -30,18 +30,17 @@ class MergeIdenticalSwitchArmsTest() extends FixTest {
   FixProducer get fix => MergeSwitchArms.new;
 
   Future<void> test_twoArms() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 enum Kind { a, b, c }
 
 int f(Kind k) => switch (k) {
   Kind.a => 1,
-  Kind.b => 1,
+  [!Kind.b => 1!],
   Kind.c => 2,
 };
 ''',
-      'Kind.b => 1',
-      correctionContains: "'Kind.a || Kind.b'",
+      correctionContains: ["'Kind.a || Kind.b'"],
       fixed: '''
 enum Kind { a, b, c }
 
@@ -54,19 +53,18 @@ int f(Kind k) => switch (k) {
   }
 
   Future<void> test_threeArms() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 enum Kind { a, b, c, d }
 
 int f(Kind k) => switch (k) {
   .a => 1,
-  .b => 1,
+  [!.b => 1!],
   .c => 1,
   .d => 2,
 };
 ''',
-      '.b => 1',
-      correctionContains: "'.a || .b || .c'",
+      correctionContains: ["'.a || .b || .c'"],
       fixed: '''
 enum Kind { a, b, c, d }
 
@@ -79,16 +77,15 @@ int f(Kind k) => switch (k) {
   }
 
   Future<void> test_bodiesThatDifferOnlyInComments() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 int f(int n) => switch (n) {
   0 => 1 + 1, // Zero.
-  1 => 1 /* One. */ + 1,
+  [!1 => 1 /* One. */ + 1!],
   _ => 0,
 };
 ''',
-      '1 => 1 /* One. */ + 1',
-      correctionContains: "'0 || 1'",
+      correctionContains: ["'0 || 1'"],
       fixed: '''
 int f(int n) => switch (n) {
   0 || 1 => 1 /* One. */ + 1,
@@ -99,17 +96,16 @@ int f(int n) => switch (n) {
   }
 
   Future<void> test_runThatEndsWithWildcard() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 int f(int n) => switch (n) {
   0 => 1,
   1 => 2,
-  2 => 2,
+  [!2 => 2!],
   _ => 2,
 };
 ''',
-      '2 => 2',
-      correctionContains: 'removing the arms before the last one',
+      correctionContains: ['removing the arms before the last one'],
       fixed: '''
 int f(int n) => switch (n) {
   0 => 1,
@@ -120,16 +116,15 @@ int f(int n) => switch (n) {
   }
 
   Future<void> test_sameVariables() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 int f((int, int) r) => switch (r) {
   (final a, 0) => a,
-  (0, final a) => a,
+  [!(0, final a) => a!],
   _ => 0,
 };
 ''',
-      '(0, final a) => a',
-      correctionContains: "'(final a, 0) || (0, final a)'",
+      correctionContains: ["'(final a, 0) || (0, final a)'"],
       fixed: '''
 int f((int, int) r) => switch (r) {
   (final a, 0) || (0, final a) => a,
@@ -140,16 +135,15 @@ int f((int, int) r) => switch (r) {
   }
 
   Future<void> test_bodiesThatReadTheSwitchedVariableWithTheSameType() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 int f(Object o) => switch (o) {
   int(isOdd: true) => o.abs(),
-  int(isNegative: true) => o.abs(),
+  [!int(isNegative: true) => o.abs()!],
   _ => 0,
 };
 ''',
-      'int(isNegative: true) => o.abs()',
-      correctionContains: "'int(isOdd: true) || int(isNegative: true)'",
+      correctionContains: ["'int(isOdd: true) || int(isNegative: true)'"],
       fixed: '''
 int f(Object o) => switch (o) {
   int(isOdd: true) || int(isNegative: true) => o.abs(),
@@ -160,21 +154,20 @@ int f(Object o) => switch (o) {
   }
 
   Future<void> test_statementCases() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(int n) {
   switch (n) {
     case 0:
       print('small');
-    case 1:
-      print('small');
+    [!case 1:
+      print('small');!]
     default:
       print('big');
   }
 }
 ''',
-      "case 1:\n      print('small');",
-      correctionContains: "'0 || 1'",
+      correctionContains: ["'0 || 1'"],
       fixed: '''
 void f(int n) {
   switch (n) {
@@ -189,7 +182,7 @@ void f(int n) {
   }
 
   Future<void> test_statementCaseBeforeDefault() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(int n) {
   switch (n) {
@@ -197,13 +190,12 @@ void f(int n) {
       print('zero');
     case 1:
       print('other');
-    default:
-      print('other');
+    [!default:
+      print('other');!]
   }
 }
 ''',
-      "default:\n      print('other');",
-      correctionContains: 'removing the arms before the last one',
+      correctionContains: ['removing the arms before the last one'],
       fixed: '''
 void f(int n) {
   switch (n) {
@@ -238,16 +230,15 @@ int f(Object o) => switch (o) {
   }
 
   Future<void> test_variableInAString() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       r'''
 String f(Object o) => switch (o) {
   int() => '<$o>',
-  double() => '<$o>',
+  [!double() => '<$o>'!],
   _ => '',
 };
 ''',
-      r"double() => '<$o>'",
-      correctionContains: "'int() || double()'",
+      correctionContains: ["'int() || double()'"],
       fixed: r'''
 String f(Object o) => switch (o) {
   int() || double() => '<$o>',
@@ -258,16 +249,15 @@ String f(Object o) => switch (o) {
   }
 
   Future<void> test_memberCallOnEveryObject() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 String f(Object? o) => switch (o) {
   int() => o.toString(),
-  double() => o.toString(),
+  [!double() => o.toString()!],
   _ => '',
 };
 ''',
-      'double() => o.toString()',
-      correctionContains: "'int() || double()'",
+      correctionContains: ["'int() || double()'"],
       fixed: '''
 String f(Object? o) => switch (o) {
   int() || double() => o.toString(),
@@ -278,19 +268,18 @@ String f(Object? o) => switch (o) {
   }
 
   Future<void> test_membersOfEveryObject() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(Object o) {
   switch (o) {
     case int():
       print((o.hashCode, o.runtimeType));
-    case double():
-      print((o.hashCode, o.runtimeType));
+    [!case double():
+      print((o.hashCode, o.runtimeType));!]
   }
 }
 ''',
-      'case double():\n      print((o.hashCode, o.runtimeType));',
-      correctionContains: "'int() || double()'",
+      correctionContains: ["'int() || double()'"],
       fixed: '''
 void f(Object o) {
   switch (o) {
@@ -303,17 +292,16 @@ void f(Object o) {
   }
 
   Future<void> test_argumentOfTheDeclaredType() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void show(num value) {}
 
 void f(num o) => switch (o) {
   int() => show(o),
-  double() => show(o),
+  [!double() => show(o)!],
 };
 ''',
-      'double() => show(o)',
-      correctionContains: "'int() || double()'",
+      correctionContains: ["'int() || double()'"],
       fixed: '''
 void show(num value) {}
 
@@ -325,17 +313,16 @@ void f(num o) => switch (o) {
   }
 
   Future<void> test_namedArgumentOfASupertype() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 String show({Object? value}) => '';
 
 String f(num o) => switch (o) {
   int() => show(value: o),
-  double() => show(value: o),
+  [!double() => show(value: o)!],
 };
 ''',
-      'double() => show(value: o)',
-      correctionContains: "'int() || double()'",
+      correctionContains: ["'int() || double()'"],
       fixed: '''
 String show({Object? value}) => '';
 
@@ -347,18 +334,17 @@ String f(num o) => switch (o) {
   }
 
   Future<void> test_argumentOfACallWithTypeArguments() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 String show<T>(T value) => '';
 
 String f(Object o) => switch (o) {
   int() => show<Object>(o),
-  double() => show<Object>(o),
+  [!double() => show<Object>(o)!],
   _ => '',
 };
 ''',
-      'double() => show<Object>(o)',
-      correctionContains: "'int() || double()'",
+      correctionContains: ["'int() || double()'"],
       fixed: '''
 String show<T>(T value) => '';
 
@@ -371,15 +357,14 @@ String f(Object o) => switch (o) {
   }
 
   Future<void> test_argumentBeforeWildcard() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(Object o) => switch (o) {
   int() => print(o),
-  _ => print(o),
+  [!_ => print(o)!],
 };
 ''',
-      '_ => print(o)',
-      correctionContains: 'removing the arms before the last one',
+      correctionContains: ['removing the arms before the last one'],
       fixed: '''
 void f(Object o) => switch (o) {
   _ => print(o),
@@ -390,20 +375,19 @@ void f(Object o) => switch (o) {
 
   Future<void>
   test_constantPatternsWhoseBodiesAssignTheSwitchedVariable() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(int n) {
   switch (n) {
     case 0 || 1:
       n = 9;
-    case 2:
-      n = 9;
+    [!case 2:
+      n = 9;!]
   }
   print(n);
 }
 ''',
-      'case 2:\n      n = 9;',
-      correctionContains: "'0 || 1 || 2'",
+      correctionContains: ["'0 || 1 || 2'"],
       fixed: '''
 void f(int n) {
   switch (n) {
