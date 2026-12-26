@@ -141,11 +141,11 @@ final class DeclarationTokens {
     for (
       Token? token = _afterMetadata;
       token != null && token != end && token.offset <= range.last.offset;
-      token = token.lexeme == '<' && token.partner != null
-          ? token.partner!.sibling
-          : token.sibling
+      token = token.sibling
     ) {
-      if (token.lexeme != '<' || token.partner == null) {
+      if (token case Token(lexeme: '<', :final partner?)) {
+        token = partner;
+      } else {
         yield token;
       }
     }

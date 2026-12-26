@@ -55,7 +55,6 @@ void main() {
   }) async {
     final result = await runFinder(
       include: include,
-      exclude: const [],
       skipOverrides: skipOverrides,
       transitive: true,
     );

@@ -23,7 +23,6 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/mixin_applications*.dart'],
-        exclude: const [],
       );
 
       check(result.unused)

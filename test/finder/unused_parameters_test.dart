@@ -11,8 +11,6 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
@@ -23,13 +21,11 @@ import '../support/checks.dart';
 import '../support/dart_analyze.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
-import '../support/temp_dir.dart';
 
 /// Runs the finder on `example/lib/scenarios/unused_parameters.dart`, whose
 /// comments say which parameters are reported.
 void main() {
   const fixture = 'lib/scenarios/unused_parameters.dart';
-  const callers = 'lib/scenarios/unused_parameters_callers.dart';
 
   /// The parameters that `--remove` keeps.
   const reportOnly = {
@@ -54,7 +50,6 @@ void main() {
     bool includePublic = true,
   }) => runFinder(
     include: include,
-    exclude: const [],
     kinds: kinds,
     includePublic: includePublic,
     transitive: true,
@@ -172,19 +167,7 @@ void main() {
   test(
     '`--remove` deletes the parameters with their arguments, and the code still compiles',
     () async {
-      final copy = createTempDir();
-      for (final path in [
-        fixture,
-        callers,
-        'pubspec.yaml',
-        '.dart_tool/package_config.json',
-      ]) {
-        File(p.join(examplePath, path)).copySync(
-          (File(
-            p.join(copy.path, path),
-          )..parent.createSync(recursive: true)).path,
-        );
-      }
+      final copy = copyExample();
       Future<FinderResult> runOnCopy() => Ciach(
         .new(
           rootPath: copy.path,
