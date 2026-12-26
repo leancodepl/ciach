@@ -1,16 +1,6 @@
-import 'dart:io';
-
+import 'package:ciach/src/util/files.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:path/path.dart' as p;
-
-/// What a run on CI defaults to where nothing says otherwise: the one list the
-/// option resolution and the verbose log both read.
-typedef CiDefaults = ({
-  bool setExitIfChanged,
-  bool verbose,
-  bool showProgress,
-  String? format,
-});
 
 /// The CI service a run is on, told from the environment variable each one
 /// sets, so the defaults can suit a runner rather than a terminal.
@@ -38,21 +28,13 @@ enum CiRunner {
   /// The environment variable that identifies it.
   final String variable;
 
-  /// The defaults a run on this service changes: findings fail the run, the
-  /// log explains it, the progress line stays off since a log keeps every
-  /// overwrite, and the format is the one this service turns into annotations,
-  /// where it has one.
-  CiDefaults get defaults => (
-    setExitIfChanged: true,
-    verbose: true,
-    showProgress: false,
-    format: switch (this) {
-      .githubActions => 'github',
-      .azurePipelines => 'azure',
-      .teamCity => 'teamcity',
-      _ => null,
-    },
-  );
+  /// The format that this service turns into annotations, where it has one.
+  String? get annotationFormat => switch (this) {
+    .githubActions => 'github',
+    .azurePipelines => 'azure',
+    .teamCity => 'teamcity',
+    _ => null,
+  };
 
   /// The environment variable naming the directory this service checked the
   /// repository out to, where it sets one.
@@ -83,20 +65,13 @@ String? checkoutRoot(String scanRoot, {required String? checkoutDir}) {
   if (checkoutDir == null || checkoutDir.isEmpty) {
     return null;
   }
-  final checkout = p.normalize(p.absolute(checkoutDir));
-  var dir = p.normalize(p.absolute(scanRoot));
-  if (!p.equals(dir, checkout) && !p.isWithin(checkout, dir)) {
+  final checkout = checkoutDir.absoluteNormalized;
+  final dir = scanRoot.absoluteNormalized;
+  if (!analysisRootContains(checkout, dir)) {
     return null;
   }
-  String? outermost;
-  while (true) {
-    // A file in a submodule or worktree, a directory in a plain clone.
-    if (FileSystemEntity.typeSync(p.join(dir, '.git')) != .notFound) {
-      outermost = dir;
-    }
-    if (p.equals(dir, checkout)) {
-      return outermost ?? checkout;
-    }
-    dir = p.dirname(dir);
-  }
+  return selfAndAncestors(dir)
+          .takeWhile((ancestor) => analysisRootContains(checkout, ancestor))
+          .lastWhereOrNull(isRepositoryRoot) ??
+      checkout;
 }

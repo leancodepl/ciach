@@ -4,9 +4,10 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/scan_again.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   /// Returns the number of scans that [scanAgainAfterRestart] starts when the
@@ -33,9 +34,9 @@ void main() {
       2: (scans: 3, succeeded: true),
       3: (scans: 3, succeeded: false),
     };
-    expect({
+    check({
       for (final restarts in expected.keys)
         restarts: await scan(restarts: restarts),
-    }, expected);
+    }).deepEquals(expected);
   });
 }

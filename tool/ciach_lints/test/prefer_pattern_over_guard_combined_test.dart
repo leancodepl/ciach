@@ -25,11 +25,10 @@ class CombinedMovesTest() extends PatternOverGuardTest {
     await assertMoves(
       '''
 void f(Object o, bool enabled) {
-  if (o case final v when v is int && enabled) print(v);
+  if (o case final v [!when v is int && enabled!]) print(v);
 }
 ''',
-      'when v is int && enabled',
-      replacement: 'final int v when enabled',
+      'final int v when enabled',
       fixed: '''
 void f(Object o, bool enabled) {
   if (o case final int v when enabled) print(v);
@@ -42,11 +41,10 @@ void f(Object o, bool enabled) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case final v when v is int && v > 0) print(v);
+  if (o case final v [!when v is int && v > 0!]) print(v);
 }
 ''',
-      'when v is int && v > 0',
-      replacement: 'final int v && > 0',
+      'final int v && > 0',
       fixed: '''
 void f(Object o) {
   if (o case final int v && > 0) print(v);
@@ -60,11 +58,10 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(int n) {
-  if (n case final v when v > 0 && v < 10) print('digit');
+  if (n case final v [!when v > 0 && v < 10!]) print('digit');
 }
 ''',
-      'when v > 0 && v < 10',
-      replacement: '> 0 && < 10',
+      '> 0 && < 10',
       fixed: '''
 void f(int n) {
   if (n case > 0 && < 10) print('digit');
@@ -77,11 +74,10 @@ void f(int n) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case final v when v is int && v > 0) print('positive');
+  if (o case final v [!when v is int && v > 0!]) print('positive');
 }
 ''',
-      'when v is int && v > 0',
-      replacement: 'int() && > 0',
+      'int() && > 0',
       fixed: '''
 void f(Object o) {
   if (o case int() && > 0) print('positive');
@@ -94,11 +90,10 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case final v when v == 'x' && v is String) print('x');
+  if (o case final v [!when v == 'x' && v is String!]) print('x');
 }
 ''',
-      "when v == 'x' && v is String",
-      replacement: "'x'",
+      "'x'",
       fixed: '''
 void f(Object o) {
   if (o case 'x') print('x');
@@ -112,11 +107,10 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case final v when v == 3 && v is int) print('three');
+  if (o case final v [!when v == 3 && v is int!]) print('three');
 }
 ''',
-      'when v == 3 && v is int',
-      replacement: 'int() && 3',
+      'int() && 3',
       fixed: '''
 void f(Object o) {
   if (o case int() && 3) print('three');
@@ -129,11 +123,10 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case final v when v is num && v is int) print(v);
+  if (o case final v [!when v is num && v is int!]) print(v);
 }
 ''',
-      'when v is num && v is int',
-      replacement: 'final int v',
+      'final int v',
       fixed: '''
 void f(Object o) {
   if (o case final int v) print(v);
@@ -146,11 +139,10 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case final v when v is Comparable<Object> && v is Pattern) print(v);
+  if (o case final v [!when v is Comparable<Object> && v is Pattern!]) print(v);
 }
 ''',
-      'when v is Comparable<Object> && v is Pattern',
-      replacement: 'final Comparable<Object> v when v is Pattern',
+      'final Comparable<Object> v when v is Pattern',
       fixed: '''
 void f(Object o) {
   if (o case final Comparable<Object> v when v is Pattern) print(v);
@@ -163,11 +155,10 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(Map<String, Object?> m) {
-  if (m['k'] case final v when v != null && v is int) print(v);
+  if (m['k'] case final v [!when v != null && v is int!]) print(v);
 }
 ''',
-      'when v != null && v is int',
-      replacement: 'final int v',
+      'final int v',
       fixed: '''
 void f(Map<String, Object?> m) {
   if (m['k'] case final int v) print(v);
@@ -180,13 +171,12 @@ void f(Map<String, Object?> m) {
     await assertMoves(
       r'''
 void f((int?, Object) pair) {
-  if (pair case (final a, final b) when a != null && b is String) {
+  if (pair case (final a, final b) [!when a != null && b is String!]) {
     print('$a$b');
   }
 }
 ''',
-      'when a != null && b is String',
-      replacement: '(final a?, final String b)',
+      '(final a?, final String b)',
       fixed: r'''
 void f((int?, Object) pair) {
   if (pair case (final a?, final String b)) {

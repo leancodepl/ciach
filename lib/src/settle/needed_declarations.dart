@@ -18,30 +18,24 @@ final class NeededDeclarations {
   final NeededConstructors constructors;
   final NeededClauseTypes clauseTypes;
 
-  /// Keeps the needed declarations among the removable findings, and returns
-  /// the findings without them, or `null` when there are none to keep.
-  /// [candidateOf] maps each finding to its index in [candidates], whose
-  /// references are [refsByCandidate] and [crossLib].
-  Future<Map<UnusedDeclaration, int>?> keepIn(
-    List<Candidate> candidates,
-    Map<UnusedDeclaration, int> candidateOf,
-    List<List<Location>> refsByCandidate,
+  /// Keeps the needed declarations among the removable [findings], and returns
+  /// the findings without them, or `null` when there are none to keep. The
+  /// references of the candidates are [refsByCandidate] and [crossLib].
+  Future<Map<Candidate, UnusedDeclaration>?> keepIn(
+    Map<Candidate, UnusedDeclaration> findings,
+    Map<Candidate, List<Location>> refsByCandidate,
     CrossLibraryReferences crossLib,
   ) async {
     final kept = {
-      ...await constructors.keepIn(candidates, candidateOf),
-      ...await clauseTypes.keepIn(
-        candidates,
-        candidateOf,
-        refsByCandidate,
-        crossLib,
-      ),
+      ...await constructors.keepIn(findings),
+      ...await clauseTypes.keepIn(findings, refsByCandidate, crossLib),
     };
     return kept.isEmpty
         ? null
         : {
-            for (final MapEntry(key: finding, value: i) in candidateOf.entries)
-              if (!kept.contains(candidates[i])) finding: i,
+            for (final MapEntry(key: candidate, value: finding)
+                in findings.entries)
+              if (!kept.contains(candidate)) candidate: finding,
           };
   }
 }

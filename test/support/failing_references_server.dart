@@ -4,10 +4,13 @@
  *   harness: Claude Code
  */
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
+
+import 'dart_executable.dart';
 
 /// Returns the path of a `dart` executable, written to [dir], that runs a
 /// fake analysis server. The server fails references like the Dart server: it
@@ -36,18 +39,16 @@ send({
 
 /// Returns the path of a `dart` executable, written to [dir], that runs a
 /// fake analysis server, which runs the Dart statements [onReferences] for each
-/// references request. Like the Dart server, it reports an error in the
-/// `marker.dart` of the folder that it starts in, and drops and repeats that
-/// report when it gets another folder. The statements can use:
+/// references request. They can use:
 ///
 /// - `id`, the id of the request;
 /// - `requests`, the number of references requests so far;
 /// - `idle`, a flag for the statements to set, `false` at first;
 /// - `send(message)`, which sends a message to the client;
-/// - `status(analyzing)`, which tells the client whether the server is
+/// - `sendStatus(analyzing: …)`, which tells the client whether the server is
 ///   analyzing;
-/// - `marker(hasError)`, which tells the client whether `marker.dart` has an
-///   error.
+/// - `sendMarker(hasError: …)`, which tells the client whether the marker in the
+///   user's folder has an error.
 ///
 /// With [version], the server reports that version in `initialize`. Without
 /// [idleAtStart], it doesn't report that it is idle after it got another
@@ -55,103 +56,51 @@ send({
 String fakeServer(
   Directory dir, {
   required String onReferences,
-  bool idleAtStart = true,
   String? version,
+  bool idleAtStart = true,
 }) {
   final server = File(p.join(dir.path, 'server.dart'))
     ..writeAsStringSync('''
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
-void send(Map<String, Object?> message) {
-  final body = utf8.encode(jsonEncode({'jsonrpc': '2.0', ...message}));
-  stdout.add(utf8.encode('Content-Length: \${body.length}\\r\\n\\r\\n'));
-  stdout.add(body);
-}
+import '${File('test/support/server_messages.dart').absolute.uri}';
 
-void status(bool analyzing) => send({
-  'method': r'\$/analyzerStatus',
-  'params': {'isAnalyzing': analyzing},
-});
-
-late String markerUri;
-
-void marker(bool hasError) => send({
-  'method': 'textDocument/publishDiagnostics',
-  'params': {
-    'uri': markerUri,
-    'diagnostics': [
-      if (hasError)
-        {
-          'range': {
-            'start': {'line': 0, 'character': 0},
-            'end': {'line': 0, 'character': 1},
+void main() {
+  var requests = 0;
+  var idle = false;
+  late String startMarker;
+  late String marker;
+  void sendMarker({required bool hasError}) =>
+      sendDiagnostics(marker, hasError: hasError);
+  serve((message) {
+    final id = message['id'];
+    switch (message['method']) {
+      case 'initialize':
+        startMarker = '\${(message['params']! as Map)['rootUri']}marker.dart';
+        send({
+          'id': id,
+          'result': {
+            'capabilities': <String, Object?>{},
+            'serverInfo': ${jsonEncode(version?.let((version) => {'name': 'fake', 'version': version}))},
           },
-          'message': 'error',
-        },
-    ],
-  },
-});
-
-var requests = 0;
-
-var idle = false;
-
-void main(List<String> args) {
-  var buffer = <int>[];
-  stdin.listen((chunk) {
-    buffer.addAll(chunk);
-    while (true) {
-      final text = latin1.decode(buffer);
-      final headerEnd = text.indexOf('\\r\\n\\r\\n');
-      if (headerEnd < 0) return;
-      final length = int.parse(
-        RegExp(r'Content-Length: (\\d+)').firstMatch(text)!.group(1)!,
-      );
-      final start = headerEnd + 4;
-      if (buffer.length < start + length) return;
-      final message = jsonDecode(
-        utf8.decode(buffer.sublist(start, start + length)),
-      ) as Map<String, Object?>;
-      buffer = buffer.sublist(start + length);
-      final id = message['id'];
-      switch (message['method']) {
-        case 'initialize':
-          markerUri = '\${(message['params']! as Map)['rootUri']}marker.dart';
-          send({
-            'id': id,
-            'result': {
-              'capabilities': <String, Object?>{},
-              if (args.isNotEmpty)
-                'serverInfo': {'name': 'fake', 'version': args.first},
-            },
-          });
-        case 'initialized':
-          marker(true);
-          status(false);
-        case 'workspace/didChangeWorkspaceFolders':
-          marker(false);
-          marker(true);
-          if ($idleAtStart) status(false);
-        case 'textDocument/hover':
-          send({'id': id, 'result': null});
-        case 'textDocument/references':
-          requests++;
+        });
+      case 'initialized':
+        sendDiagnostics(startMarker, hasError: true);
+        sendStatus(analyzing: false);
+      case 'textDocument/didOpen':
+        marker = ((message['params']! as Map)['textDocument'] as Map)['uri'] as String;
+      case 'workspace/didChangeWorkspaceFolders':
+        sendDiagnostics(startMarker, hasError: false);
+        sendMarker(hasError: true);
+        if ($idleAtStart) sendStatus(analyzing: false);
+      case 'textDocument/hover':
+        send({'id': id, 'result': null});
+      case 'textDocument/references':
+        requests++;
 $onReferences
-        case 'shutdown':
-          send({'id': id, 'result': null});
-        case 'exit':
-          exit(0);
-      }
     }
   });
 }
 ''');
-  final script = File(p.join(dir.path, 'dart'))
-    ..writeAsStringSync(
-      '#!/bin/sh\nexec "${Platform.resolvedExecutable}" "${server.path}"${version?.let((v) => ' "$v"') ?? ''}\n',
-    );
-  Process.runSync('chmod', ['+x', script.path]);
-  return script.path;
+  return writeDartProxy(dir, server.path);
 }

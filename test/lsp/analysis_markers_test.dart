@@ -9,10 +9,11 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_package.dart';
 
@@ -39,10 +40,9 @@ void main() {
         }
       }
 
-      await expectLater(
+      await check(
         changeUntilRestarted().timeout(const .new(minutes: 1)),
-        throwsA(isA<AnalysisRestartedException>()),
-      );
+      ).throws<AnalysisRestartedException>();
     },
   );
 }

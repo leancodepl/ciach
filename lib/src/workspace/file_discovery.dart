@@ -13,10 +13,15 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:ciach/src/model/finder_options.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
+import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/files.dart';
+import 'package:ciach/src/util/parsers.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
+import 'package:petitparser/petitparser.dart';
 
 /// Directory names that never contain source worth analyzing.
 const _skippedDirs = {
@@ -77,18 +82,16 @@ typedef DiscoveredDartFiles = ({
 DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   // Already absolute and normalized: `FinderOptions` is the only way in.
   final rootPath = options.rootPath;
-  final context = p.Context(style: .posix);
   final scannedDirectory = escapeGlob(
     relativePosix(rootPath, options.globRootPath),
   );
 
-  final includeGlobs = _globs(options.includeGlobs, context);
+  final includeGlobs = _globs(options.includeGlobs);
   final dotIncludeGlobs = _globs(
     options.includeGlobs.where((glob) => _namesDotDir(glob, scannedDirectory)),
-    context,
   );
-  final excludeGlobs = _globs(options.excludeGlobs, context);
-  final generatedGlobs = _globs(options.additionalGeneratedGlobs, context);
+  final excludeGlobs = _globs(options.excludeGlobs);
+  final generatedGlobs = _globs(options.additionalGeneratedGlobs);
 
   final candidates = <String>[];
   final warmOnly = <String>[];
@@ -107,7 +110,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
       continue;
     }
     // Read once, and only when a check needs it.
-    late final source = _read(.new(path));
+    late final source = readSource(path) ?? '';
     if (!options.includeGenerated &&
         (_matchesAny(generatedGlobs, relative) ||
             _isGenerated(relative, () => source))) {
@@ -148,8 +151,8 @@ bool _isSelected(String relative, List<Glob> include, List<Glob> exclude) =>
 bool _matchesAny(List<Glob> globs, String relative) =>
     globs.any((glob) => glob.matches(relative));
 
-List<Glob> _globs(Iterable<String> patterns, p.Context context) => [
-  for (final pattern in patterns) .new(pattern, context: context),
+List<Glob> _globs(Iterable<String> patterns) => [
+  for (final pattern in patterns) .new(pattern, context: p.posix),
 ];
 
 /// Whether the file at [relativePath] is in a directory whose name starts with
@@ -157,24 +160,36 @@ List<Glob> _globs(Iterable<String> patterns, p.Context context) => [
 bool isInDotDir(String relativePath) =>
     p.posix.split(p.posix.dirname(relativePath)).any(_isDotDir);
 
-/// Matches a glob that names a directory with a dot, such as `.github/**` or
-/// `{lib,.github}/**`. `**` alone matches such directories too, but doesn't ask
-/// for them.
-final _dotDirPattern = RegExp(r'(?:^|/)(?:\{(?:[^{}]*,)?)?\.(?!\.?(?:/|$))');
+/// A `/` and the name of a directory with a dot in a glob, such as `/.github` or
+/// `/{lib,.github`. `**` alone matches such directories too, but doesn't ask for
+/// them.
+final _dotDirInGlob = _dotDirParser().toPattern();
+
+Parser<void> _dotDirParser() {
+  final slashOrEnd = [char('/'), endOfInput()].toChoiceParser();
+  final Parser<void> dotName =
+      char('.') & (char('.').optional() & slashOrEnd).not();
+  final alternative = pattern('^{},').star() & char(',');
+  return char('/') &
+      [
+        dotName,
+        char('{') & alternative.starLazy(dotName) & dotName,
+      ].toChoiceParser();
+}
 
 /// Whether [glob] names a directory with a dot below [scannedDirectory], which
 /// is escaped as a glob. A dot in the path of [scannedDirectory] doesn't count,
 /// because `**` in a scan of `.github` is held as `.github/**`.
-bool _namesDotDir(String glob, String scannedDirectory) =>
-    _dotDirPattern.hasMatch(
-      glob.startsWith('$scannedDirectory/')
-          ? glob.substring(scannedDirectory.length + 1)
-          : glob,
-    );
+bool _namesDotDir(String glob, String scannedDirectory) {
+  final below = glob.startsWith('$scannedDirectory/')
+      ? glob.substring(scannedDirectory.length)
+      : '/$glob';
+  return below.contains(_dotDirInGlob);
+}
 
 /// Returns whether an exclude glob of [options] matches the file at a path.
 bool Function(String path) excludedBy(FinderOptions options) {
-  final globs = _globs(options.excludeGlobs, .new(style: .posix));
+  final globs = _globs(options.excludeGlobs);
   return (path) =>
       _matchesAny(globs, relativePosix(path, options.globRootPath));
 }
@@ -188,8 +203,7 @@ bool _isGenerated(String relativePath, String Function() source) {
   if (_generatedSuffixes.any(name.endsWith)) {
     return true;
   }
-  final content = source();
-  return isGeneratedBanner(content.substring(0, min(content.length, 2000)));
+  return isGeneratedBanner(source());
 }
 
 /// The banner that build_runner writes at the top of a generated file. It is
@@ -198,10 +212,40 @@ const _buildBanner = 'GENERATED CODE - DO NOT MODIFY BY HAND';
 
 /// A banner that warns against editing generated code, or `flutterfire
 /// configure`'s, which doesn't.
-final _banner = RegExp(
-  r'\b(?:auto-?)?generated\b.{0,200}?\b(?:do not|don.t|must not)\s+(?:\w+\s+)?(?:edit|modify)\b|\b(?:do not|don.t)\s+(?:edit|modify)\b.{0,200}?\bgenerated\b|\bgenerated by flutterfire cli\b',
-  caseSensitive: false,
-);
+final _banner = _bannerParser();
+
+Parser<void> _bannerParser() {
+  Parser<void> words(String text) =>
+      string(text, ignoreCase: true) & word().not();
+  // Up to 200 characters, so that both parts are about the same thing.
+  Parser<void> near(Parser<void> first, Parser<void> second) {
+    final next = word().neg() & second;
+    return first & any().repeatLazy(next, 0, 199) & next;
+  }
+
+  final generated =
+      (string('auto', ignoreCase: true) & char('-').optional()).optional() &
+      words('generated');
+  final doNot = [
+    words('do not'),
+    // Any apostrophe, such as `'` or `’`.
+    string('don', ignoreCase: true) & any() & words('t'),
+  ].toChoiceParser();
+  final edit = [words('edit'), words('modify')].toChoiceParser();
+  final space = whitespace().plus();
+  final banner = [
+    near(
+      generated,
+      [doNot, words('must not')].toChoiceParser() &
+          space &
+          <Parser<void>>[edit, word().plus() & space & edit].toChoiceParser(),
+    ),
+    near(doNot & space & edit, words('generated')),
+    words('generated by flutterfire cli'),
+  ].toChoiceParser();
+  // A whole word at a time, so that `ungenerated` doesn't match.
+  return [word().plus(), any()].toChoiceParser().starLazy(banner) & banner;
+}
 
 /// Returns whether [source] starts with a banner that marks generated code.
 /// Only the comments before the first declaration are read. Doc comments are
@@ -211,34 +255,14 @@ bool isGeneratedBanner(String source) {
   if (source.substring(0, min(source.length, 300)).contains(_buildBanner)) {
     return true;
   }
-  final comments = StringBuffer();
-  var inBlock = false;
-  for (final raw in const LineSplitter().convert(source)) {
-    final line = raw.trim();
-    if (inBlock) {
-      comments.write(' $line');
-      inBlock = !line.contains('*/');
-    } else if (line.startsWith('///')) {
-      continue;
-    } else if (line.startsWith('//')) {
-      comments.write(' $line');
-    } else if (line.startsWith('/*')) {
-      comments.write(' $line');
-      inBlock = !line.substring(2).contains('*/');
-    } else if (line.isNotEmpty) {
-      break;
-    }
-  }
-  return _banner.hasMatch(comments.toString());
-}
-
-/// The text of [file]; empty when it cannot be read.
-String _read(File file) {
-  try {
-    return file.readAsStringSync();
-  } on FileSystemException {
-    return '';
-  }
+  // On one line, because the text of a banner can continue on the next one.
+  final text = [
+    for (final comment in DartTokens.beforeBrace(source).headerComments)
+      if (!comment.text.startsWith('///'))
+        for (final line in const LineSplitter().convert(comment.text))
+          line.trim(),
+  ].join(' ');
+  return _banner.accept(text);
 }
 
 /// Every file under [dir], never entering a skipped directory. Below a
@@ -288,9 +312,14 @@ Iterable<String> _filesUnder(
 /// Whether [dir] is a git worktree. A submodule also has a `.git` file, but one
 /// that names a directory in `.git/modules/`.
 bool _isWorktree(Directory dir) =>
-    _worktreeGitFile.hasMatch(_read(.new(p.join(dir.path, '.git'))));
+    _gitDir
+        .valueIn(readSource(p.join(dir.path, '.git')) ?? '')
+        ?.let(
+          (gitDir) =>
+              !gitDir.contains('.git/modules/') &&
+              p.posix.basename(p.posix.dirname(gitDir)) == 'worktrees',
+        ) ??
+    false;
 
-final _worktreeGitFile = RegExp(
-  r'^gitdir: (?!.*\.git/modules/).*/worktrees/[^/]+$',
-  multiLine: true,
-);
+/// The path in a `.git` file.
+final _gitDir = pattern('^\r\n').plusString().skip(before: string('gitdir: '));

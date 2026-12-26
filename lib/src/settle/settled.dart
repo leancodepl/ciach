@@ -4,6 +4,7 @@
  *   harness: Claude Code
  */
 
+import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
@@ -20,10 +21,10 @@ typedef Settled = ({
 
 /// What one round settles.
 typedef RoundVerdicts = ({
-  List<UnusedDeclaration> unused,
+  Map<Candidate, UnusedDeclaration> unused,
   List<UnusedDeclaration> docOnly,
   List<RecoveredReference> recovered,
 
-  /// The used candidates, by index, that are not suppressed.
-  List<int> used,
+  /// The used candidates that are not suppressed.
+  List<Candidate> used,
 });

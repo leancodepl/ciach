@@ -1,93 +1,44 @@
-@Timeout(Duration(minutes: 5))
-library;
+/*
+ * AI-Provenance:
+ *   model: claude-opus-5-6
+ *   harness: Claude Code
+ */
 
-import 'dart:io';
-
-import 'package:ciach/ciach.dart';
-import 'package:ciach/src/fetch/reference_fetch.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/declarator_cuts.dart';
-import 'package:ciach/src/source/source_index.dart';
-import 'package:path/path.dart' as p;
-import 'package:pro_lsp/pro_lsp.dart' show Position;
-import 'package:test/test.dart';
+import 'package:ciach/src/source/symbols.dart';
+import 'package:pro_lsp/pro_lsp.dart' show Location;
+import 'package:test/scaffolding.dart';
 
-import '../support/removal.dart';
+import '../support/parsed_file.dart';
 
-/// Removes fields and top-level variables with cuts worked out from a real
-/// analysis server.
 void main() {
-  late Directory tempDir;
-  late LspClient client;
-  var files = 0;
+  /// Checks what each source becomes after the removal of the named variables.
+  void checkRemoval(Map<(String, List<String>), String> expected) {
+    String remove(String source, List<String> names) {
+      final file = ParsedFile(source);
+      final removed = {
+        for (final Location(:range) in names.map(file.reference))
+          range.toDeclarationRange: (path: file.path, name: range.start),
+      };
+      final cuts = file.sources.declaratorCuts(removed.values);
+      return file.withoutCuts(
+        removed.map((range, declarator) => .new(range, cuts[declarator])),
+        kind: .variable,
+      );
+    }
 
-  setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_declarator_cuts_');
-    client = await LspClient.start();
-    await client.initialize(tempDir.uri);
-    await client.waitForAnalysisComplete();
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
-  });
-
-  /// Writes [source] to a new file, removes the variables named [names] from it
-  /// as `--remove` would, and returns the result.
-  Future<String> remove(String source, List<String> names) async {
-    final path = p.join(tempDir.path, 'lib${files++}.dart');
-    File(path).writeAsStringSync(source);
-    client.didOpen(File(path).uri, source);
-    final sources = SourceIndex()..cacheLines(path, source.split('\n'));
-    final tokens = await sources.semanticTokensOf(client, path);
-    final fetch = ReferenceFetch(
-      options: .new(rootPath: tempDir.path),
-      sources: sources,
-    );
-    final removed = [
-      for (final name in names)
-        (
-          path: path,
-          name: tokens
-              .firstWhere(
-                (token) =>
-                    token.text == name &&
-                    token.modifiers.contains('declaration'),
-              )
-              .start,
-        ),
-    ];
-    // Fetch selection ranges the way the settler does: first at the removed
-    // names, then at the other names in their statements.
-    await fetch.fetchSelectionRanges(client, {
-      path: {for (final declarator in removed) declarator.name},
-    });
-    await fetch.fetchSelectionRangesAt(
-      client,
-      sources.otherDeclaratorNames(removed),
-    );
-    final cuts = sources.declaratorCuts(removed);
-    removeDeclarations([
-      for (final declarator in removed)
-        decl(
-          startLine: declarator.name.line,
-          startColumn: declarator.name.character,
-          endLine: declarator.name.line,
-          endColumn: declarator.name.character + 1,
-          kind: .variable,
-          cut: cuts[declarator],
-          filePath: p.basename(path),
-        ),
-    ], tempDir.path);
-    return File(path).readAsStringSync();
+    check({
+      for (final (source, names) in expected.keys)
+        (source, names): remove(source, names),
+    }).deepEquals(expected);
   }
 
   test(
     'removes the whole statement with its doc comment and annotation when every declarator goes',
-    () async {
-      expect(
-        await remove(
+    () {
+      checkRemoval(const {
+        (
           '''
 class C {
   /// Doc.
@@ -97,32 +48,34 @@ class C {
 }
 ''',
           ['a', 'b'],
-        ),
-        '''
+        ): '''
 class C {
   int kept = 0;
 }
 ''',
-      );
+      });
     },
   );
 
-  test('has no cut for a declarator without a selection range', () {
-    const declarator = (path: '/a.dart', name: Position(line: 0, character: 4));
-    expect(SourceIndex().declaratorCuts([declarator]), {declarator: null});
+  test('has no cut for a declarator in a file with an unclosed bracket', () {
+    final file = ParsedFile('int a = 1, b = (;');
+    final declarator = (path: file.path, name: file.positionOf('a'));
+    check(file.sources.declaratorCuts([declarator])).isEmpty;
   });
 
-  test('takes the comma after a declarator, or before the last one', () async {
+  test('takes the comma after a declarator, or before the last one', () {
     const source = 'var a = 1, b = 2, c = 3;\n';
-    expect(await remove(source, ['a']), 'var b = 2, c = 3;\n');
-    expect(await remove(source, ['b']), 'var a = 1, c = 3;\n');
-    expect(await remove(source, ['c']), 'var a = 1, b = 2;\n');
-    expect(await remove(source, ['b', 'c']), 'var a = 1;\n');
+    checkRemoval(const {
+      (source, ['a']): 'var b = 2, c = 3;\n',
+      (source, ['b']): 'var a = 1, c = 3;\n',
+      (source, ['c']): 'var a = 1, b = 2;\n',
+      (source, ['b', 'c']): 'var a = 1;\n',
+    });
   });
 
-  test('handles comments between and after variables', () async {
-    expect(
-      await remove(
+  test('handles comments between and after variables', () {
+    checkRemoval(const {
+      (
         '''
 class C {
   int g = 1, // first
@@ -131,17 +84,16 @@ class C {
 }
 ''',
         ['g', 'h', 'i', 'j'],
-      ),
-      '''
+      ): '''
 class C {
 }
 ''',
-    );
+    });
   });
 
-  test('cuts a declarator from a statement split over lines', () async {
-    expect(
-      await remove(
+  test('cuts a declarator from a statement split over lines', () {
+    checkRemoval(const {
+      (
         '''
 class C {
   final int
@@ -150,20 +102,19 @@ class C {
 }
 ''',
         ['f'],
-      ),
-      '''
+      ): '''
 class C {
   final int
       e = 1;
 }
 ''',
-    );
+    });
   });
 
-  test('does not take a closure parameter for a variable', () async {
-    expect(
-      await remove('var a = 1, b = [1].map((x) => x).length;\n', ['a']),
-      'var b = [1].map((x) => x).length;\n',
-    );
+  test('does not take a closure parameter for a variable', () {
+    checkRemoval(const {
+      ('var a = 1, b = [1].map((x) => x).length;\n', ['a']):
+          'var b = [1].map((x) => x).length;\n',
+    });
   });
 }

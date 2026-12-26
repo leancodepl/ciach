@@ -5,12 +5,14 @@ import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/remove/declaration_spans.dart';
 import 'package:ciach/src/remove/emptied_files.dart';
 import 'package:ciach/src/remove/text_spans.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/line_starts.dart';
+import 'package:ciach/src/source/tool_comments.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:ciach/src/util/whitespace.dart';
 import 'package:collection/collection.dart';
 
 final _log = Logger('ciach.remover');
@@ -199,17 +201,20 @@ class RemovalException implements Exception {
   List<UnusedDeclaration> decls,
   List<RangeComments> pairs,
 ) {
-  final lines = content.split('\n');
   final comments = _OwnLineComments(content, pairs);
-  int offsetOf(int line, int column) => comments.starts[line] + column;
+  final starts = comments.starts;
+  Span spanOf(DeclarationRange range) => (
+    start: starts[range.startLine] + range.startColumn,
+    end: starts[range.endLine] + range.endColumn,
+  );
 
   final spans = [
     for (final decl in decls.whereNot((decl) => decl.isEnumValue))
-      ?_spanOf(decl, content, lines, offsetOf),
+      ?_removedSpan(decl, content, spanOf),
   ];
   final enumSpans = [
     for (final decl in decls.where((decl) => decl.isEnumValue))
-      ?spanFor(decl, content, lines, offsetOf),
+      spanFor(decl, content, spanOf),
   ];
   // Merge each enum's value spans, then drop a separator comma left orphaned
   // when a trailing run of values is removed from a compact single-line enum.
@@ -255,7 +260,8 @@ final class _OwnLineComments {
 
   /// The `//` comments by offset, read only once a line starts with `//`.
   late final _byOffset = {
-    for (final comment in lineComments(_content)) comment.offset: comment,
+    for (final comment in DartTokens.of(_content).lineComments)
+      comment.offset: comment,
   };
 
   /// [span], with the lines directly above it that apply to the next line
@@ -357,7 +363,7 @@ final class _OwnLineComments {
   }
 
   /// The `//` comment that is all of [line] but its indentation, if any.
-  ({int offset, String text})? _commentOn(int line) {
+  CommentAt? _commentOn(int line) {
     final start = nextNonWhitespace(_content, starts[line]);
     if (start == null ||
         start >= _endOf(line) ||
@@ -371,17 +377,16 @@ final class _OwnLineComments {
 /// Returns the span to delete for [decl], which isn't an enum value: its
 /// [UnusedDeclaration.cut] if it has one, else [spanFor]. Returns `null` for
 /// a field or variable without a cut, which stays.
-Span? _spanOf(
+Span? _removedSpan(
   UnusedDeclaration decl,
   String content,
-  List<String> lines,
-  int Function(int line, int column) offsetOf,
+  Span Function(DeclarationRange range) spanOf,
 ) {
   if (decl.cut case final cut?) {
-    return _wholeLines(cut, content, lines, offsetOf);
+    return _wholeLines(spanOf(cut), content);
   }
   if (!declaratorKinds.contains(decl.kind)) {
-    return spanFor(decl, content, lines, offsetOf);
+    return spanFor(decl, content, spanOf);
   }
   _log.fine(
     'Left ${decl.qualifiedName} in ${decl.filePath} in place: the finder found no range to cut it out by.',
@@ -389,19 +394,12 @@ Span? _spanOf(
   return null;
 }
 
-/// Returns [cut] as a span. When only whitespace surrounds it on its first and
-/// last lines, the span covers those whole lines, so a removed statement
-/// leaves no empty line behind.
-Span _wholeLines(
-  DeclarationRange cut,
-  String content,
-  List<String> lines,
-  int Function(int line, int column) offsetOf,
-) {
-  final start = offsetOf(cut.startLine, cut.startColumn);
-  final end = offsetOf(cut.endLine, cut.endColumn);
-  final whole = consumeLineEnd(content, end);
-  return whole == end
-      ? (start: start, end: end)
-      : (start: startWithIndentation(cut, lines, offsetOf), end: whole);
+/// Returns [cut]. When only whitespace surrounds it on its first and last
+/// lines, the span covers those whole lines, so a removed statement leaves no
+/// empty line behind.
+Span _wholeLines(Span cut, String content) {
+  final end = consumeLineEnd(content, cut.end);
+  return end == cut.end
+      ? cut
+      : (start: startWithIndentation(content, cut.start), end: end);
 }

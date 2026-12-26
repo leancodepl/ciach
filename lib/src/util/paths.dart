@@ -9,6 +9,7 @@
  */
 
 import 'package:path/path.dart' as p;
+import 'package:petitparser/petitparser.dart';
 
 extension AbsolutePath on String {
   /// This path made absolute and normalized.
@@ -43,14 +44,22 @@ bool analysisRootContains(String analysisRoot, String rootPath) =>
 
 /// The nearest directory that is or contains each of [dirs], absolute and
 /// normalized.
-String commonAncestor(List<String> dirs) => dirs.reduce((common, dir) {
-  var ancestor = common;
-  while (!analysisRootContains(ancestor, dir)) {
-    ancestor = p.dirname(ancestor);
+String commonAncestor(List<String> dirs) => dirs.reduce(
+  (common, dir) => selfAndAncestors(
+    common,
+  ).firstWhere((ancestor) => analysisRootContains(ancestor, dir)),
+);
+
+/// [dir] and every directory above it, the nearest first.
+Iterable<String> selfAndAncestors(String dir) sync* {
+  yield dir;
+  if (p.dirname(dir) case final parent when parent != dir) {
+    yield* selfAndAncestors(parent);
   }
-  return ancestor;
-});
+}
 
 /// Returns a glob that matches only the path [literal].
 String escapeGlob(String literal) =>
-    literal.replaceAllMapped(RegExp(r'[*?\[\]{},\\]'), (m) => '\\${m[0]}');
+    literal.replaceAllMapped(_globSyntax, (m) => '\\${m[0]}');
+
+final _globSyntax = anyOf(r'*?[]{},\').toPattern();

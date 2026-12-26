@@ -67,8 +67,7 @@ Iterable<EntryPoint> configRule(
 /// directory that has a pubspec.yaml, sorted.
 List<String> packageDirs(String rootPath, PackageTree tree) {
   final nested = {
-    for (final libDir in tree.libDirs)
-      relativePosix(p.dirname(libDir), rootPath),
+    for (final package in tree.packages) relativePosix(package, rootPath),
   }..remove('.');
   return ['', ...nested.toList()..sort()];
 }

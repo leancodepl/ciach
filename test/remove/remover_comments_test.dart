@@ -6,50 +6,41 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
-import '../support/removal.dart';
+import '../support/findings_in_source.dart';
+import '../support/package_removal.dart';
+import '../support/temp_dir.dart';
 
 /// The `//` comments on the lines above removed code: which ones go with it,
 /// and which ones stay and are reported.
 void main() {
-  late Directory tempDir;
-
-  setUp(() {
-    tempDir = .systemTemp.createTempSync('ciach_remover_comments_test_');
-  });
-
-  tearDown(() {
-    tempDir.deleteSync(recursive: true);
-  });
-
-  /// Writes [content] to `lib.dart`, removes [decls], and checks that the
-  /// file then holds [leaves] and that the comment blocks that stay start on
+  /// Removes the first of each code in [removed] from [content], and checks
+  /// that this leaves [leaves] and that the comment blocks that stay start on
   /// [keptCommentLines].
   void expectRemoval(
     String content,
-    List<UnusedDeclaration> decls, {
+    Iterable<String> removed, {
     required String leaves,
-    required List<int> keptCommentLines,
+    List<int> keptCommentLines = const [],
     List<RangeComments> rangeComments = const [],
   }) {
-    final file = File(p.join(tempDir.path, 'lib.dart'))
-      ..writeAsStringSync(content);
+    final directory = createTempDir()..write('lib.dart', content);
     final result = removeDeclarations(
-      decls,
-      tempDir.path,
+      [for (final code in removed) findingOf(content, code)],
+      directory.path,
       rangeComments: rangeComments,
     );
-    expect(file.readAsStringSync(), leaves);
-    expect([
-      for (final left in result.leftComments) left.line,
-    ], keptCommentLines);
+    check(
+      File(p.join(directory.path, 'lib.dart')).readAsStringSync(),
+    ).equals(leaves);
+    check(result.leftComments).deepEquals([
+      for (final line in keptCommentLines) (filePath: 'lib.dart', line: line),
+    ]);
   }
-
-  UnusedDeclaration function(int line) =>
-      decl(startLine: line, startColumn: 0, endLine: line, endColumn: 11);
 
   test(
     'removes an `// ignore:` comment on the first line with the code below it',
@@ -60,9 +51,8 @@ void main() {
 void a() {}
 void b() {}
 ''',
-        [function(1)],
+        ['void a() {}'],
         leaves: 'void b() {}\n',
-        keptCommentLines: const [],
       );
     },
   );
@@ -74,7 +64,7 @@ void b() {}
 void a() {}
 void b() {}
 ''',
-      [function(1)],
+      ['void a() {}'],
       leaves: '// About a.\nvoid b() {}\n',
       keptCommentLines: [1],
     );
@@ -91,7 +81,7 @@ void b() {}
 void a() {}
 void b() {}
 ''',
-        [function(3)],
+        ['void a() {}'],
         leaves: '''
 // Far.
 
@@ -113,7 +103,7 @@ void a() {}
 void b() {}
 void c() {}
 ''',
-        [function(0), function(2)],
+        ['void a() {}', 'void b() {}'],
         leaves: '// About b.\nvoid c() {}\n',
         keptCommentLines: [1],
       );
@@ -137,9 +127,8 @@ void b() {}
 $closing
 void c() {}
 ''',
-          [function(1), function(3)],
+          ['void a() {}', 'void b() {}'],
           leaves: 'void c() {}\n',
-          keptCommentLines: const [],
         );
       });
     }
@@ -151,9 +140,8 @@ void a() {}
 // dart format off
 void b() {}
 // dart format on''',
-        [function(2)],
+        ['void b() {}'],
         leaves: 'void a() {}\n',
-        keptCommentLines: const [],
       );
     });
 
@@ -167,9 +155,8 @@ void a() {}
 // coverage:ignore-end
 void b() {}
 ''',
-        [function(2)],
+        ['void a() {}'],
         leaves: 'void b() {}\n',
-        keptCommentLines: const [],
       );
     });
 
@@ -182,9 +169,13 @@ class A {
 // coverage:ignore-end
 void b() {}
 ''',
-        [decl(startLine: 0, startColumn: 0, endLine: 2, endColumn: 1)],
+        const [
+          '''
+class A {
+  // coverage:ignore-start
+}''',
+        ],
         leaves: 'void b() {}\n',
-        keptCommentLines: const [],
       );
     });
 
@@ -198,16 +189,16 @@ void a() {}
 // coverage:ignore-end
 void b() {}
 ''',
-        [function(3)],
+        ['void a() {}'],
         leaves: '// About a.\nvoid b() {}\n',
         keptCommentLines: [1],
       );
     });
 
     for (final (place, kept) in const [
-      ('before', 1),
-      ('between', 2),
-      ('after', 3),
+      ('before', 'void a() {}'),
+      ('between', 'void b() {}'),
+      ('after', 'void c() {}'),
     ]) {
       test('stays around code $place the removed code', () {
         expectRemoval(
@@ -219,16 +210,16 @@ void c() {}
 // dart format on
 ''',
           [
-            for (final line in [1, 2, 3])
-              if (line != kept) function(line),
-          ],
+            'void a() {}',
+            'void b() {}',
+            'void c() {}',
+          ].where((code) => code != kept),
           leaves:
               '''
 // dart format off
-void ${' abc'[kept]}() {}
+$kept
 // dart format on
 ''',
-          keptCommentLines: const [],
         );
       });
     }
@@ -242,7 +233,7 @@ void a() {}
 // cspell:enable
 void b() {}
 ''',
-        [function(2)],
+        ['void a() {}'],
         leaves: '''
 // cspell:disable
 // Zażółć.
@@ -261,13 +252,12 @@ void b() {}
 void a() {}
 void b() {}
 ''',
-        [function(2)],
+        ['void a() {}'],
         leaves: '''
 // dart format off
 // dart format on
 void b() {}
 ''',
-        keptCommentLines: const [],
       );
     });
 
@@ -297,7 +287,7 @@ void b() {}
 $closing
 void c() {}
 ''',
-          [function(3)],
+          ['void b() {}'],
           leaves:
               '''
 $earlier
@@ -306,7 +296,6 @@ $opening
 $closing
 void c() {}
 ''',
-          keptCommentLines: const [],
         );
       });
     }
@@ -318,12 +307,11 @@ void a() {} // coverage:ignore-start
 void b() {}
 // coverage:ignore-end
 ''',
-        [function(1)],
+        ['void b() {}'],
         leaves: '''
 void a() {} // coverage:ignore-start
 // coverage:ignore-end
 ''',
-        keptCommentLines: const [],
       );
     });
 
@@ -336,9 +324,8 @@ void a() {}
 void b() {}
 // cspell:enable
 ''',
-        [function(3)],
+        ['void b() {}'],
         leaves: '// cspell:disable-next-line\nvoid a() {}\n',
-        keptCommentLines: const [],
       );
     });
 
@@ -355,9 +342,8 @@ void c() {}
     test('goes when the project lists it', () {
       expectRemoval(
         custom,
-        [function(1), function(2)],
+        ['void a() {}', 'void b() {}'],
         leaves: 'void c() {}\n',
-        keptCommentLines: const [],
         rangeComments: [region],
       );
     });
@@ -365,13 +351,12 @@ void c() {}
     test('stays and is not reported when the project lists it', () {
       expectRemoval(
         custom,
-        [function(1), function(4)],
+        ['void a() {}', 'void c() {}'],
         leaves: '''
 // #region (
 void b() {}
 // #endregion (
 ''',
-        keptCommentLines: const [],
         rangeComments: [region],
       );
     });
@@ -379,7 +364,7 @@ void b() {}
     test('stays and is reported when the project does not list it', () {
       expectRemoval(
         custom,
-        [function(1), function(2)],
+        ['void a() {}', 'void b() {}'],
         leaves: '''
 // #region (
 // #endregion (
@@ -388,5 +373,149 @@ void c() {}
         keptCommentLines: [1],
       );
     });
+  });
+
+  test('reports a comment by its line after the removal', () {
+    expectRemoval(
+      '''
+void a() {}
+
+// About b,
+// on two lines.
+/// Doc of b.
+void b() {}
+
+void c() {}
+''',
+      ['void a() {}', '/// Doc of b.\nvoid b() {}'],
+      leaves: '''
+
+// About b,
+// on two lines.
+
+void c() {}
+''',
+      keptCommentLines: [2],
+    );
+  });
+
+  test('does not report a comment with a blank line after it', () {
+    expectRemoval(
+      '''
+// Section.
+
+void a() {}
+
+void b() {}
+''',
+      ['void a() {}'],
+      leaves: '''
+// Section.
+
+
+void b() {}
+''',
+    );
+  });
+
+  test('does not report a tool directive or a comment in removed code', () {
+    expectRemoval(
+      '''
+// ciach:ignore-end
+// dart format on
+void a() {}
+
+class C {
+  // About m.
+  void m() {}
+}
+
+void b() {}
+''',
+      [
+        'void a() {}',
+        '''
+class C {
+  // About m.
+  void m() {}
+}''',
+        'void m() {}',
+      ],
+      leaves: '''
+// ciach:ignore-end
+// dart format on
+
+
+void b() {}
+''',
+    );
+  });
+
+  test(
+    'removes the comments that apply to the next line, and reports the rest',
+    () {
+      expectRemoval(
+        '''
+void a() {}
+
+// About b.
+//ciach:ignore-end
+// ignore: unused_element
+// expect_lint: some_lint
+// cspell:disable-next-line
+void _b() {}
+''',
+        ['void _b() {}'],
+        leaves: '''
+void a() {}
+
+// About b.
+//ciach:ignore-end
+''',
+        keptCommentLines: [3],
+      );
+    },
+  );
+
+  test('reports a comment by its line once imports of deleted files go', () {
+    final (:changes, :result) = removeGone(
+      const {
+        'lib/empty.dart': '',
+        'lib/user.dart': '''
+import 'empty.dart';
+
+void a() {}
+
+// About gone.
+void gone() {}
+''',
+      },
+      emptyFiles: const ['lib/empty.dart'],
+    );
+    check(changes).deepEquals({
+      'lib/empty.dart': null,
+      'lib/user.dart': '''
+
+void a() {}
+
+// About gone.
+''',
+    });
+    check(
+      result.leftComments,
+    ).deepEquals([(filePath: 'lib/user.dart', line: 4)]);
+  });
+
+  test('does not report a comment in a file that is deleted', () {
+    final (:changes, :result) = removeGone(const {
+      'lib/dead.dart': '''
+import 'dart:math';
+
+// About gone.
+void gone() {}
+''',
+    });
+    check(changes).deepEquals({'lib/dead.dart': null});
+    check(result.leftComments).isEmpty;
   });
 }

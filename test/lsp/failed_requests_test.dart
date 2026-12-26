@@ -10,18 +10,19 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/failing_references_server.dart';
+import '../support/temp_dir.dart';
 
 void main() {
   late Directory tmp;
 
-  setUp(() => tmp = Directory.systemTemp.createTempSync('ciach_requests_'));
-  tearDown(() => tmp.deleteSync(recursive: true));
+  setUp(() => tmp = createTempDir());
 
   /// Starts a client of a server that runs [onReferences] for each references
   /// request. Without [idleAtStart], the server doesn't report that it is idle
@@ -67,11 +68,11 @@ send({'id': id, 'error': {'code': -32801, 'message': 'Document was modified'}});
     () async {
       final client = await clientOf('''
 if (requests == 1) {
-  status(true);
+  sendStatus(analyzing: true);
   $reject
   Timer(const Duration(milliseconds: 300), () {
     idle = true;
-    status(false);
+    sendStatus(analyzing: false);
   });
 } else if (idle) {
   $answer
@@ -81,7 +82,7 @@ if (requests == 1) {
 ''');
       final references = await referencesFrom(client);
 
-      expect(references.single.range.start.line, 2);
+      check(references.single.range.start.line).equals(2);
     },
   );
 
@@ -102,15 +103,8 @@ if (requests == 3) {
 ''');
     final failures = [
       for (var i = 1; i <= 3; i++)
-        expectLater(
-          referencesFrom(client),
-          throwsA(
-            isA<LspRequestException>().having(
-              (e) => e.message,
-              'message',
-              'exception $i',
-            ),
-          ),
+        check(referencesFrom(client)).throws<LspRequestException>(
+          .it()..has('message', (e) => e.message).equals('exception $i'),
         ),
     ];
     await failures.wait;
@@ -118,15 +112,12 @@ if (requests == 3) {
 
   test('a request that the server rejects every time fails', () async {
     final client = await clientOf(reject);
-    await expectLater(
-      referencesFrom(client),
-      throwsA(
-        isA<LspRequestException>().having(
-          (e) => e.message,
+    await check(referencesFrom(client)).throws<LspRequestException>(
+      .it()
+        ..has(
           'message',
-          'Document was modified (error -32801)',
-        ),
-      ),
+          (e) => e.message,
+        ).equals('Document was modified (error -32801)'),
     );
   });
 
@@ -135,15 +126,8 @@ if (requests == 3) {
     () async {
       final client = await clientOf('');
       client.requestTimeout = const .new(milliseconds: 100);
-      await expectLater(
-        referencesFrom(client),
-        throwsA(
-          isA<UnansweredRequestException>().having(
-            (e) => e.method,
-            'method',
-            'textDocument/references',
-          ),
-        ),
+      await check(referencesFrom(client)).throws<UnansweredRequestException>(
+        .it()..has('method', (e) => e.method).equals('textDocument/references'),
       );
     },
   );
@@ -168,7 +152,7 @@ Timer(const Duration(milliseconds: 100), () {
       await Future<void>.delayed(const .new(milliseconds: 20));
       sleep(const .new(milliseconds: 600));
 
-      expect(await references, hasLength(1));
+      check(await references).length.equals(1);
     },
   );
 
@@ -177,7 +161,7 @@ Timer(const Duration(milliseconds: 100), () {
     () async {
       final client = await clientOf('''
 if (requests == 1) {
-  status(true);
+  sendStatus(analyzing: true);
   $answer
 } else {
   Timer(const Duration(milliseconds: 500), () {
@@ -189,52 +173,47 @@ if (requests == 1) {
       client.requestTimeout = const .new(milliseconds: 100);
       final references = await referencesFrom(client);
 
-      expect(references, hasLength(1));
+      check(references).length.equals(1);
     },
   );
 
   test('a request that the server answers with `null` fails', () async {
     final client = await clientOf("send({'id': id, 'result': null});");
-    await expectLater(
-      referencesFrom(client),
-      throwsA(isA<LspRequestException>()),
-    );
+    await check(referencesFrom(client)).throws<LspRequestException>();
   });
 
   group('a server that restarts its analysis', () {
     const answerNothing = "send({'id': id, 'result': <Object?>[]});";
 
     test('makes the check of its answers fail', () async {
-      final client = await clientOf('marker(false); $answerNothing');
+      final client = await clientOf(
+        'sendMarker(hasError: false); $answerNothing',
+      );
       await client.waitForAnalysisComplete();
       await client.checkAnalysisNotRestarted();
       await referencesFrom(client);
 
-      await expectLater(
+      await check(
         client.checkAnalysisNotRestarted(),
-        throwsA(isA<AnalysisRestartedException>()),
-      );
+      ).throws<AnalysisRestartedException>();
     });
 
     test('makes a request that it never answers fail', () async {
-      final client = await clientOf('marker(false);');
+      final client = await clientOf('sendMarker(hasError: false);');
       await client.waitForAnalysisComplete();
 
-      await expectLater(
-        referencesFrom(client),
-        throwsA(isA<AnalysisRestartedException>()),
-      );
+      await check(referencesFrom(client)).throws<AnalysisRestartedException>();
     });
 
     test(
       'before it was idle makes ciach wait until it is idle again',
       () async {
         final client = await clientOf('''
-marker(false);
-status(false);
+sendMarker(hasError: false);
+sendStatus(analyzing: false);
 Timer(const Duration(milliseconds: 300), () {
-  marker(true);
-  status(false);
+  sendMarker(hasError: true);
+  sendStatus(analyzing: false);
 });
 $answerNothing
 ''', idleAtStart: false);
@@ -242,7 +221,7 @@ $answerNothing
         final waited = Stopwatch()..start();
         await client.waitForAnalysisComplete();
 
-        expect(waited.elapsedMilliseconds, greaterThan(200));
+        check(waited.elapsedMilliseconds).isGreaterThan(200);
         await client.checkAnalysisNotRestarted();
       },
     );

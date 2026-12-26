@@ -88,10 +88,7 @@ Future<Set<Location>?> _membersOf(
   String analysisRoot,
 ) async {
   final name = MemberName.of(candidate.symbol);
-  final start = Location(
-    uri: candidate.uri.toString(),
-    range: candidate.symbol.selectionRange,
-  );
+  final start = candidate.nameLocation;
   final members = {start};
   // A member of an extension overrides nothing. For an unnamed extension, the
   // lookup would return the hierarchy of the extended type, which can hold

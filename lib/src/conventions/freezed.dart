@@ -9,73 +9,42 @@
  */
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
-import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
 
-/// `freezed` union conventions.
+/// Returns the redirecting-factory arms among the candidates in [statuses] of a
+/// `@freezed`/`@Freezed` union with a referenced `fromJson`.
 ///
-/// A `@freezed`/`@Freezed` union's redirecting-factory arms are constructed
-/// only by the generated `fromJson`, never hand-called, so a reference search
-/// sees them as unused. This tracks which classes carry the annotation (fed in
-/// during candidate collection) and, given a union whose `fromJson` is used,
-/// treats those arms as live rather than dead.
-class FreezedUnions {
-  /// Keys `(path, class name)` of classes annotated `@freezed`/`@Freezed`.
-  final _annotatedClasses = <DeclKey>{};
-
-  /// Records [symbol] as a freezed class if it is a type annotated with
-  /// `@freezed` or `@Freezed`.
-  void noteIfAnnotated(
-    String path,
-    DocumentSymbol symbol,
-    Iterable<SemanticToken> leadingMetadata,
-  ) {
-    if (typeLikeKinds.contains(symbol.kind) &&
-        leadingMetadata.any(
-          (t) =>
-              t.isAnnotationNamed('freezed') || t.isAnnotationNamed('Freezed'),
-        )) {
-      _annotatedClasses.add(.new(path, symbol.name));
-    }
-  }
-
-  /// Indices into [candidates] of redirecting-factory arms of a `@freezed`/
-  /// `@Freezed` union with a referenced `fromJson` — live serialization members
-  /// that read as unused. Conservative: never-dispatched arms are kept too,
-  /// being statically indistinguishable from live ones.
-  Set<int> deserializationOnlyArms(
-    List<Candidate> candidates,
-    List<RefStatus> statuses,
-    SourceIndex sources,
-  ) {
-    final unionsWithUsedFromJson = <DeclKey>{};
-    for (final (i, c) in candidates.indexed) {
-      if (c.containerKey case final key?
+/// Only the generated `fromJson` constructs the arms, so a reference search
+/// finds no uses of them. An arm that `fromJson` never constructs is returned
+/// too, because nothing in the code tells it apart.
+Set<Candidate> deserializationOnlyArms(
+  Map<Candidate, RefStatus> statuses,
+  SourceIndex sources,
+) {
+  final unionsWithUsedFromJson = {
+    for (final MapEntry(key: c, value: status) in statuses.entries)
+      if (c.symbol.kind == .constructor &&
+          status == .used &&
+          c.symbol.declarationName(c.container) == 'fromJson')
+        ?c.parent,
+  };
+  return {
+    for (final MapEntry(key: c, value: status) in statuses.entries)
+      if (c.parent case final type?
           when c.symbol.kind == .constructor &&
-              statuses[i] == .used &&
-              c.symbol.declarationName(c.container) == 'fromJson') {
-        unionsWithUsedFromJson.add(key);
-      }
-    }
-
-    final arms = <int>{};
-    for (final (i, c) in candidates.indexed) {
-      if (statuses[i] != .unused) {
-        continue;
-      }
-      if (c.symbol.kind != .constructor) {
-        continue;
-      }
-      if (c.containerKey case final key?
-          when _annotatedClasses.contains(key) &&
-              unionsWithUsedFromJson.contains(key) &&
-              sources.isRedirectingFactory(c)) {
-        arms.add(i);
-      }
-    }
-    return arms;
-  }
+              status == .unused &&
+              unionsWithUsedFromJson.contains(type) &&
+              _isFreezed(type, sources) &&
+              sources.isRedirectingFactory(c))
+        c,
+  };
 }
+
+/// Whether `@freezed` or `@Freezed` annotates [type].
+bool _isFreezed(Candidate type, SourceIndex sources) => sources
+    .leadingMetadata(type.path, type.outline)
+    .any(
+      (t) => t.isAnnotationNamed('freezed') || t.isAnnotationNamed('Freezed'),
+    );

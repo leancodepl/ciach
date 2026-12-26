@@ -11,37 +11,49 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/dart_analyze.dart';
 import '../support/example_package.dart';
+import '../support/example_scans.dart';
 
 /// Runs the finder on `example/lib/scenarios/unused_parameters.dart`, whose
 /// comments say which parameters are reported.
 void main() {
   const fixture = 'lib/scenarios/unused_parameters.dart';
-  const callers = 'lib/scenarios/unused_parameters_callers.dart';
+
+  /// The parameters that `--remove` keeps.
+  const reportOnly = {
+    'Printer.write.prefix',
+    '_Ledger._post.memo',
+    'notify.code',
+    'record.level',
+    'send.priority',
+    'greet.suffix',
+    'enroll.sample',
+    'wait.delay',
+    'tick.time',
+    'Box.new.unused',
+    'ping.unused',
+  };
 
   setUpAll(resolveExample);
 
   Future<FinderResult> run({
-    String? rootPath,
     List<String> include = const [fixture],
     Set<SymbolKind> kinds = FinderOptions.defaultKinds,
     bool includePublic = true,
-  }) => Ciach(
-    .new(
-      rootPath: rootPath ?? examplePath,
-      includeGlobs: include,
-      kinds: kinds,
-      includePublic: includePublic,
-    ),
-  ).run();
+  }) => runFinder(
+    include: include,
+    kinds: kinds,
+    includePublic: includePublic,
+    transitive: true,
+  );
 
   Set<String> parameters(FinderResult result) => {
     for (final finding in result.unused)
@@ -51,7 +63,7 @@ void main() {
   test(
     'reports the parameters that only calls use and that the bodies never read',
     () async {
-      expect(parameters(await run()), {
+      check(parameters(await run())).deepEquals({
         'log.level',
         '_sum.unused',
         'parse.strict',
@@ -89,59 +101,37 @@ void main() {
       (finding) => finding.qualifiedName == 'log.level',
     );
 
-    expect(
-      (
-        log.kind.label,
-        log.filePath,
-        log.line,
-        log.column,
-        log.isPrivate,
-        log.removalBlocked,
-        log.hint,
-      ),
-      ('parameter', fixture, 23, 30, false, false, null),
-    );
+    check(log)
+      ..has('kind.label', (d) => d.kind.label).equals('parameter')
+      ..has('filePath', (d) => d.filePath).equals(fixture)
+      ..has('line', (d) => d.line).equals(23)
+      ..has('column', (d) => d.column).equals(30)
+      ..has('isPrivate', (d) => d.isPrivate).isFalse
+      ..removalBlocked.isFalse
+      ..hint.isNull;
   });
 
   test(
     'reports the parameters that `--remove` keeps as report-only, with a hint',
     () async {
-      final reportOnly = (await run()).unused.where(
-        (finding) => finding.kind == parameterKind && finding.removalBlocked,
-      );
+      final result = await run();
 
-      expect(
-        {
-          for (final finding in reportOnly)
+      check({
+        for (final finding in result.unused)
+          if (finding.kind == parameterKind && finding.removalBlocked)
             (finding.qualifiedName, finding.hint),
-        },
-        {
-          for (final name in [
-            'Printer.write.prefix',
-            '_Ledger._post.memo',
-            'notify.code',
-            'record.level',
-            'send.priority',
-            'greet.suffix',
-            'enroll.sample',
-            'wait.delay',
-            'tick.time',
-            'Box.new.unused',
-            'ping.unused',
-          ])
-            (name, UnusedParameters.hint),
-        },
-      );
+      }).deepEquals({
+        for (final name in reportOnly) (name, UnusedParameters.hint),
+      });
     },
   );
 
   test(
     'reports an unused function, not its parameter, among the other kinds',
     () async {
-      final names = (await run()).unused.map((f) => f.qualifiedName);
-
-      expect(names, contains('deadFunction'));
-      expect(names, isNot(contains('deadFunction.unused')));
+      check((await run()).unused).qualifiedNames
+        ..contains('deadFunction')
+        ..doesNotContain('deadFunction.unused');
     },
   );
 
@@ -150,21 +140,21 @@ void main() {
     () async {
       final result = await run(kinds: const {parameterKind});
 
-      expect(result.unused.map((f) => f.kind).toSet(), {parameterKind});
-      expect(parameters(result), contains('deadFunction.unused'));
+      check(result.unused).every(.it()..kind.equals(parameterKind));
+      check(parameters(result)).contains('deadFunction.unused');
     },
   );
 
   test('reports no parameter when `--kinds` leaves out `parameter`', () async {
     final result = await run(kinds: const {.function, .method});
 
-    expect(parameters(result), isEmpty);
+    check(parameters(result)).isEmpty;
   });
 
   test(
     'with `--no-public`, reports only the parameters of private functions',
     () async {
-      expect(parameters(await run(includePublic: false)), {
+      check(parameters(await run(includePublic: false))).deepEquals({
         '_sum.unused',
         '_Cache._store.stamp',
         '_Ledger._post.memo',
@@ -176,49 +166,23 @@ void main() {
   test(
     '`--remove` deletes the parameters with their arguments, and the code still compiles',
     () async {
-      final copy = Directory.systemTemp.createTempSync('ciach_parameters_');
-      addTearDown(() => copy.deleteSync(recursive: true));
-      for (final path in [
-        fixture,
-        callers,
-        'pubspec.yaml',
-        '.dart_tool/package_config.json',
-      ]) {
-        File(p.join(examplePath, path)).copySync(
-          (File(
-            p.join(copy.path, path),
-          )..parent.createSync(recursive: true)).path,
-        );
-      }
-      const kinds = {parameterKind};
+      final copy = copyExample();
+      Future<FinderResult> runOnCopy() => Ciach(
+        .new(
+          rootPath: copy.path,
+          includeGlobs: const [fixture],
+          kinds: const {parameterKind},
+        ),
+      ).run();
 
-      removeDeclarations(
-        (await run(rootPath: copy.path, kinds: kinds)).unused,
-        copy.path,
-      );
+      removeDeclarations((await runOnCopy()).unused, copy.path);
 
-      final analysis = await dartAnalyze(p.join(copy.path, 'lib', 'scenarios'));
-      expect(
-        analysis.exitCode,
-        0,
-        reason: '${analysis.stdout}\n${analysis.stderr}',
-      );
+      await checkAnalyzes(p.join(copy.path, 'lib', 'scenarios'));
       // `relay` passed its `value` to `log`, whose `level` went with that
       // argument.
-      expect(parameters(await run(rootPath: copy.path, kinds: kinds)), {
-        'Printer.write.prefix',
-        '_Ledger._post.memo',
-        'notify.code',
-        'record.level',
-        'send.priority',
-        'greet.suffix',
-        'enroll.sample',
-        'wait.delay',
-        'tick.time',
-        'Box.new.unused',
-        'ping.unused',
-        'relay.value',
-      });
+      check(
+        parameters(await runOnCopy()),
+      ).deepEquals({...reportOnly, 'relay.value'});
     },
   );
 
@@ -233,13 +197,10 @@ void main() {
         kinds: const {parameterKind},
       );
 
-      expect(
-        {
-          for (final finding in result.unused)
-            (finding.qualifiedName, finding.removalBlocked),
-        },
-        {('_Tally._add.step', true)},
-      );
+      check({
+        for (final finding in result.unused)
+          (finding.qualifiedName, finding.removalBlocked),
+      }).deepEquals({('_Tally._add.step', true)});
     },
   );
 }

@@ -6,10 +6,8 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/late_references.dart';
-import 'package:ciach/src/settle/transitive.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
@@ -27,22 +25,13 @@ final class ProbedReferences {
   ProbedReferences({
     required ReferenceFetch fetch,
     required LateReferences late,
-    required LspClient client,
-    required List<Candidate> candidates,
-    required String rootPath,
     required Set<Candidate> probed,
   }) : _fetch = fetch,
        _late = late,
-       _client = client,
-       _candidates = candidates,
-       _rootPath = rootPath,
        _probed = {...probed};
 
   final ReferenceFetch _fetch;
   final LateReferences _late;
-  final LspClient _client;
-  final List<Candidate> _candidates;
-  final String _rootPath;
 
   /// The probed candidates whose full references haven't been fetched yet.
   final Set<Candidate> _probed;
@@ -60,16 +49,14 @@ final class ProbedReferences {
   /// server for every reference before it calls the candidate dead. The added
   /// references can only shrink the spans, so a candidate is asked for at
   /// most once.
-  Future<List<List<Location>>?> withFullReferences(
-    List<List<Location>> refsByCandidate,
+  Future<Map<Candidate, List<Location>>?> withFullReferences(
+    Map<Candidate, List<Location>> refsByCandidate,
     DeadSpans spans,
-  ) {
-    final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, spans);
-    return withFullReferencesOf(refsByCandidate, [
-      for (final (i, refs) in liveRefs.indexed)
-        if (refs.isEmpty) i,
-    ]);
-  }
+  ) => withFullReferencesOf(refsByCandidate, [
+    for (final MapEntry(key: candidate, value: refs) in refsByCandidate.entries)
+      if (_probed.contains(candidate) && spans.liveAmong(refs).isEmpty)
+        candidate,
+  ]);
 
   /// Whether the server failed to find the full references of the probed
   /// [candidate], which leaves it with the uses that the probe found.
@@ -77,31 +64,23 @@ final class ProbedReferences {
       _unfetched.contains(candidate);
 
   /// Returns [refsByCandidate] with its full references added to each
-  /// probed candidate among [indices], and to its namesakes, or `null` when
-  /// none of [indices] is a probed candidate whose references haven't been
+  /// probed candidate among [candidates], and to its namesakes, or `null` when
+  /// none of [candidates] is a probed candidate whose references haven't been
   /// fetched yet.
-  Future<List<List<Location>>?> withFullReferencesOf(
-    List<List<Location>> refsByCandidate,
-    Iterable<int> indices,
+  Future<Map<Candidate, List<Location>>?> withFullReferencesOf(
+    Map<Candidate, List<Location>> refsByCandidate,
+    Iterable<Candidate> candidates,
   ) async {
-    final unsure = <Candidate, int>{
-      for (final i in indices)
-        if (_probed.contains(_candidates[i])) _candidates[i]: i,
-    };
+    final unsure = candidates.where(_probed.contains).toList();
     if (unsure.isEmpty) {
       return null;
     }
-    _probed.removeAll(unsure.keys);
+    _probed.removeAll(unsure);
     final fetched = await _fetch.references(
-      _client,
-      unsure.keys.toList(),
-      totalFiles: unsure.keys.map((c) => c.path).toSet().length,
-      rootPath: _rootPath,
+      unsure,
+      totalFiles: unsure.map((c) => c.path).toSet().length,
     );
-    _unfetched.addAll(unsure.keys.whereNot(fetched.checked.contains));
-    return _late.withAdded(refsByCandidate, {
-      for (final (j, candidate) in fetched.checked.indexed)
-        unsure[candidate]!: fetched.refs[j],
-    });
+    _unfetched.addAll(unsure.whereNot(fetched.containsKey));
+    return _late.withAdded(refsByCandidate, fetched);
   }
 }

@@ -49,20 +49,16 @@ final class ReferenceRecovery {
   /// references of a declaration whose sibling has none are looked up too.
   Future<CrossLibraryReferences> recover(
     LspClient client,
-    List<Candidate> candidates,
-    List<List<Location>> liveRefs,
-    List<List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> liveRefs,
+    Map<Candidate, List<Location>> refsByCandidate,
   ) {
     final unsure = [
-      for (final (i, candidate) in candidates.indexed)
-        if (_classifier.externalRefs(candidate, liveRefs[i]).isEmpty &&
-            candidate.symbol.kind != .class$ &&
-            !candidate.isExtension)
-          candidate,
+      for (final MapEntry(key: candidate, value: refs) in liveRefs.entries)
+        if (_lacksReferences(candidate, refs)) candidate,
     ];
     final emptyRefNames = <String>{
       for (final candidate in unsure) ...[
-        _simpleName(candidate.symbol.name),
+        simpleName(candidate.symbol.name),
         // An unnamed constructor is spelled by the class name at an
         // ordinary `Foo(…)` site but as `new` at a dot-shorthand one
         // (`.new(…)`), so probe for both spellings.
@@ -78,34 +74,37 @@ final class ReferenceRecovery {
     return CrossLibraryReferences.resolve(
       client: client,
       sources: _sources,
-      candidates: candidates,
+      candidates: refsByCandidate.keys,
       emptyRefNames: emptyRefNames,
       reportedRefs: [
-        for (final (i, candidate) in candidates.indexed)
-          if (!siblings.mayShareSitesWith(candidate)) ...refsByCandidate[i],
+        for (final MapEntry(key: candidate, value: refs)
+            in refsByCandidate.entries)
+          if (!siblings.mayShareSitesWith(candidate)) ...refs,
       ],
       concurrency: _concurrency,
     );
   }
 
+  /// Whether the check covers [candidate] and none of [refs] is outside its own
+  /// span.
+  bool _lacksReferences(Candidate candidate, List<Location> refs) =>
+      candidate.symbol.kind != .class$ &&
+      !candidate.isExtension &&
+      _classifier.externalRefs(candidate, refs).isEmpty;
+
   /// One warning per declaration the secondary check kept alive: it had no
   /// reported references outside itself, yet a use resolved back to it.
   List<RecoveredReference> warnings(
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> refsByCandidate,
     CrossLibraryReferences crossLib,
     String rootPath,
     String analysisRoot,
   ) {
     final warnings = <RecoveredReference>[];
-    for (final (i, candidate) in candidates.indexed) {
-      if (_classifier.externalRefs(candidate, refsByCandidate[i]).isNotEmpty ||
-          candidate.symbol.kind == .class$ ||
-          candidate.isExtension) {
-        continue;
-      }
-      final usage = crossLib.recoveredUsage(candidate);
-      if (usage == null) {
+    for (final MapEntry(key: candidate, value: refs)
+        in refsByCandidate.entries) {
+      final usage = crossLib.recoveredUsages(candidate).firstOrNull;
+      if (usage == null || !_lacksReferences(candidate, refs)) {
         continue;
       }
       final start = candidate.symbol.selectionRange.start;
@@ -117,8 +116,8 @@ final class ReferenceRecovery {
           line: start.line + 1,
           column: start.character + 1,
           usageFilePath: relativeUsagePosix(usage.path, rootPath, analysisRoot),
-          usageLine: usage.line + 1,
-          usageColumn: usage.character + 1,
+          usageLine: usage.position.line + 1,
+          usageColumn: usage.position.character + 1,
         ),
       );
     }
@@ -142,11 +141,6 @@ final class ReferenceRecovery {
       );
     }
   }
-
-  /// The last-segment name — `bar` for a constructor reported as `Foo.bar` —
-  /// which is the identifier a usage site spells.
-  static String _simpleName(String name) =>
-      name.contains('.') ? name.split('.').last : name;
 }
 
 /// The candidates with no live reference, by the declarations that may share
@@ -169,10 +163,8 @@ final class _Siblings {
   final Map<({String? container, String name}), Set<Candidate>> _byName;
   final Set<String> _containers;
 
-  static ({String? container, String name}) _nameIn(Candidate candidate) => (
-    container: candidate.container,
-    name: ReferenceRecovery._simpleName(candidate.symbol.name),
-  );
+  static ({String? container, String name}) _nameIn(Candidate candidate) =>
+      (container: candidate.container, name: simpleName(candidate.symbol.name));
 
   /// Whether a candidate other than [candidate] may use its sites.
   bool mayShareSitesWith(Candidate candidate) =>

@@ -1,10 +1,11 @@
+import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/source/clause_entries.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
 
 /// The source `--remove` would delete: each removable finding's
 /// [UnusedDeclaration.fullRange] and its coupled removals. A reference inside
@@ -30,7 +31,7 @@ final class DeadSpans {
       byPath
           .putIfAbsent(absoluteUnder(finding.filePath, rootPath), () => [])
           .add((
-            range: finding.fullRange,
+            range: finding.fullRange.toRange,
             owner: finding,
             isClauseEntry: false,
           ));
@@ -41,7 +42,7 @@ final class DeadSpans {
         byPath
             .putIfAbsent(absoluteUnder(coupled.filePath, rootPath), () => [])
             .add((
-              range: coupled.fullRange,
+              range: coupled.fullRange.toRange,
               owner: finding,
               isClauseEntry: coupled.kind == clauseCutKind,
             ));
@@ -65,6 +66,15 @@ final class DeadSpans {
   bool covers(String path, Position position) =>
       ownerOf(path, position) != null;
 
+  /// Returns [refs] without the ones inside these spans.
+  List<Location> liveAmong(List<Location> refs) => isEmpty
+      ? refs
+      : refs
+            .whereNot(
+              (loc) => covers(SourceIndex.pathOf(loc.uri), loc.range.start),
+            )
+            .toList();
+
   /// The outermost finding whose removal deletes [position] in [path]. The
   /// name of a type at the start of its own clause entry, like `C` in
   /// `class A with C<T> {}`, has no owner.
@@ -78,8 +88,8 @@ final class DeadSpans {
       // `--remove` deletes `C` with its entry, but if the name didn't count as
       // a reference, `C` would be reported as unused, and `--remove` would
       // leave the entry.
-      if (_contains(span.range, position) &&
-          !(span.isClauseEntry && position == _start(span.range)) &&
+      if (span.range.contains(position) &&
+          !(span.isClauseEntry && position == span.range.start) &&
           (outermost == null || _isOutside(span.range, outermost.range))) {
         outermost = span;
       }
@@ -93,7 +103,7 @@ final class DeadSpans {
   Iterable<UnusedDeclaration> ownersOf(String path, Position position) => {
     if (_byPath[path] case final spans?)
       for (final span in spans)
-        if (_contains(span.range, position)) span.owner,
+        if (span.range.contains(position)) span.owner,
   };
 
   /// The findings whose removal deletes one of [refs], in source order. A
@@ -102,14 +112,10 @@ final class DeadSpans {
     if (isEmpty) {
       return const [];
     }
-    final owners = <UnusedDeclaration>[];
-    for (final loc in refs) {
-      final owner = ownerOf(SourceIndex.pathOf(loc.uri), loc.range.start);
-      if (owner != null && owners.none((seen) => identical(seen, owner))) {
-        owners.add(owner);
-      }
-    }
-    owners.sort(compareByLocation);
+    final owners = {
+      for (final loc in refs)
+        ?ownerOf(SourceIndex.pathOf(loc.uri), loc.range.start),
+    }.sorted(compareByLocation);
     return [
       for (final owner in owners)
         (
@@ -121,34 +127,29 @@ final class DeadSpans {
   }
 
   /// Whether another finding's removal deletes [finding] too.
-  bool enclosesInAnother(UnusedDeclaration finding, String rootPath) {
-    final spans = _byPath[absoluteUnder(finding.filePath, rootPath)];
-    if (spans == null) {
-      return false;
-    }
-    final start = _start(finding.fullRange);
-    return spans.any(
-      (span) => !identical(span.owner, finding) && _contains(span.range, start),
-    );
-  }
+  bool enclosesInAnother(UnusedDeclaration finding, String rootPath) =>
+      ownersOf(
+        absoluteUnder(finding.filePath, rootPath),
+        finding.fullRange.toRange.start,
+      ).whereNot((owner) => identical(owner, finding)).isNotEmpty;
 
-  /// Removes from [unused] each member reported only because its class is
+  /// Returns [findings] without each member reported only because its class is
   /// unused. Removing the class removes the member, so the member is not
   /// reported separately.
-  static void dropEnclosedInDead(
-    List<UnusedDeclaration> unused,
-    DeadSpans deadSpans,
+  Map<Candidate, UnusedDeclaration> withoutEnclosed(
+    Map<Candidate, UnusedDeclaration> findings,
     String rootPath,
   ) {
-    if (deadSpans.isEmpty) {
-      return;
+    if (isEmpty) {
+      return findings;
     }
-    final removable = DeadSpans.of(unused, rootPath);
-    unused.removeWhere(
-      (finding) =>
-          finding.onlyReferencedFrom.isNotEmpty &&
-          removable.enclosesInAnother(finding, rootPath),
-    );
+    final removable = DeadSpans.of(findings.values, rootPath);
+    return {
+      for (final MapEntry(key: candidate, value: finding) in findings.entries)
+        if (finding.onlyReferencedFrom.isEmpty ||
+            !removable.enclosesInAnother(finding, rootPath))
+          candidate: finding,
+    };
   }
 
   /// Whether [other] deletes the same source.
@@ -160,26 +161,13 @@ final class DeadSpans {
     values: UnorderedIterableEquality(EqualityBy((span) => span.range)),
   );
 
-  static bool _contains(DeclarationRange range, Position position) =>
-      _start(range).atOrBefore(position) && position.atOrBefore(_end(range));
-
   /// Whether [a] is the outer of two spans that both contain a position: it
   /// starts earlier, or starts at the same place and ends later.
-  static bool _isOutside(DeclarationRange a, DeclarationRange b) =>
-      _start(a).isBefore(_start(b)) ||
-      (_start(a) == _start(b) && _end(b).isBefore(_end(a)));
-
-  static Position _start(DeclarationRange range) =>
-      .new(line: range.startLine, character: range.startColumn);
-
-  static Position _end(DeclarationRange range) =>
-      .new(line: range.endLine, character: range.endColumn);
+  static bool _isOutside(Range a, Range b) =>
+      a.start.isBefore(b.start) ||
+      (a.start == b.start && b.end.isBefore(a.end));
 }
 
 /// `isClauseEntry` is true for the span of a type's entry in a `with` or
 /// `implements` clause, which starts with the type's name.
-typedef _Span = ({
-  DeclarationRange range,
-  UnusedDeclaration owner,
-  bool isClauseEntry,
-});
+typedef _Span = ({Range range, UnusedDeclaration owner, bool isClauseEntry});

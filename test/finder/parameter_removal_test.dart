@@ -9,9 +9,10 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/dart_analyze.dart';
 import '../support/temp_package.dart';
@@ -20,30 +21,27 @@ import '../support/temp_package.dart';
 /// call needs them. The scenario in `unused_parameters_test.dart` covers the
 /// other reasons.
 void main() {
-  /// Runs `--remove` on a package with [files], checks that the code still
+  /// Runs `--remove` on the package at [root], checks that the code still
   /// compiles, and returns each unused parameter with whether it was kept.
-  Future<Map<String, bool>> remove(Map<String, String> files) async {
-    final root = writeTempPackage('parameters', files).path;
+  Future<Map<String, bool>> removeIn(String root) async {
     final unused = (await Ciach(
       .new(rootPath: root, kinds: const {parameterKind}),
     ).run()).unused;
 
     removeDeclarations(unused, root);
 
-    final analysis = await dartAnalyze(root);
-    expect(
-      analysis.exitCode,
-      0,
-      reason: '${analysis.stdout}\n${analysis.stderr}',
-    );
+    await checkAnalyzes(root);
     return {
       for (final finding in unused)
         finding.qualifiedName: finding.removalBlocked,
     };
   }
 
+  Future<Map<String, bool>> remove(Map<String, String> files) =>
+      removeIn(writeTempPackage('parameters', files).path);
+
   test('keeps a parameter that a subclass passes on as `super.x`', () async {
-    expect(
+    check(
       await remove({
         'lib/a.dart': '''
 class Named {
@@ -90,20 +88,19 @@ void main() {
 }
 ''',
       }),
-      {
-        'Named.of.passed': true,
-        'Named.of.unused': false,
-        'Unnamed.new.unused': false,
-        'Positional.new.passed': true,
-        'Positional.new.unused': false,
-      },
-    );
+    ).deepEquals({
+      'Named.of.passed': true,
+      'Named.of.unused': false,
+      'Unnamed.new.unused': false,
+      'Positional.new.passed': true,
+      'Positional.new.unused': false,
+    });
   });
 
   test(
     'keeps a parameter only when an argument for it may have a side effect',
     () async {
-      expect(
+      check(
         await remove({
           'lib/a.dart': '''
 enum Mode { light }
@@ -137,18 +134,17 @@ void main() => _named(
 );
 ''',
         }),
-        {
-          '_named.mode': false,
-          '_named.type': false,
-          '_named.list': false,
-          '_named.constant': false,
-          '_named.function': false,
-          '_named.callInList': true,
-          '_named.constantInSet': true,
-          '_named.getter': true,
-          '_named.sum': true,
-        },
-      );
+      ).deepEquals({
+        '_named.mode': false,
+        '_named.type': false,
+        '_named.list': false,
+        '_named.constant': false,
+        '_named.function': false,
+        '_named.callInList': true,
+        '_named.constantInSet': true,
+        '_named.getter': true,
+        '_named.sum': true,
+      });
     },
   );
 
@@ -196,13 +192,10 @@ ${multiline(
 }
 ''',
       }).path;
-      final unused = (await Ciach(
-        .new(rootPath: root, kinds: const {parameterKind}),
-      ).run()).unused;
 
-      removeDeclarations(unused, root);
+      await removeIn(root);
 
-      expect(File(p.join(root, 'bin/main.dart')).readAsStringSync(), r'''
+      check(File(p.join(root, 'bin/main.dart')).readAsStringSync()).equals(r'''
 import 'package:parameters/a.dart';
 
 int next() => 1;
@@ -226,41 +219,77 @@ ${multiline(
   print('${sideEffect(1, next())}');
 }
 ''');
-      final analysis = await dartAnalyze(root);
-      expect(analysis.exitCode, 0, reason: '${analysis.stdout}');
     },
   );
 
+  test('removes a parameter that is a function, as `int f(int)` is', () async {
+    check(
+      await remove({
+        'lib/a.dart': '''
+int twice(int x) => 2 * x;
+
+void called(int f(int x), int unused(int x)) => print(f(1));
+void nullable(int f(int x)?, int unused(int x)?) => print(f?.call(1));
+void generic(T f<T>(T x), T unused<T>(T x)) => print(f(1));
+void named({int f(int x) = twice, int unused(int x) = twice}) => print(f(1));
+void sameName(int x, int unused(int x)) => print(x);
+
+T same<T>(T x) => x;
+
+void main() {
+  called(twice, twice);
+  nullable(twice, twice);
+  generic(same, same);
+  named(f: twice, unused: twice);
+  sameName(1, twice);
+}
+''',
+      }),
+    ).deepEquals({
+      'called.unused': false,
+      'nullable.unused': false,
+      'generic.unused': false,
+      'named.unused': false,
+      'sameName.unused': false,
+    });
+  });
+
   test('keeps a parameter in a list or a call that has comments', () async {
-    expect(
+    check(
       await remove({
         'lib/a.dart': '''
 void inList(int x, /* unused */ int unused) => print(x);
 void inOptional(int x, {/* unused */ int unused = 1}) => print(x);
 void inCall(int x, int unused) => print(x);
+void withDocComment(int x, int unused) => print(x);
 void clean(int x, int unused) => print(x);
 
 void main() {
   inList(1, 2);
   inOptional(1, unused: 2);
   inCall(1, /* unused */ 2);
+  withDocComment(
+    1,
+    /// Unused.
+    2,
+  );
   clean(1, 2);
 }
 ''',
       }),
-      {
-        'inList.unused': true,
-        'inOptional.unused': true,
-        'inCall.unused': true,
-        'clean.unused': false,
-      },
-    );
+    ).deepEquals({
+      'inList.unused': true,
+      'inOptional.unused': true,
+      'inCall.unused': true,
+      'withDocComment.unused': true,
+      'clean.unused': false,
+    });
   });
 
   test(
     'keeps the parameters that the variants of a conditional import share',
     () async {
-      expect(
+      check(
         await remove({
           'lib/stub.dart': '''
 part 'stub_part.dart';
@@ -307,15 +336,14 @@ void main() {
 }
 ''',
         }),
-        {
-          'open.mode': true,
-          'open.unused': true,
-          'close.code': true,
-          '_log.level': false,
-          'Handle.new.id': true,
-          'Handle._.secret': false,
-        },
-      );
+      ).deepEquals({
+        'open.mode': true,
+        'open.unused': true,
+        'close.code': true,
+        '_log.level': false,
+        'Handle.new.id': true,
+        'Handle._.secret': false,
+      });
     },
   );
 }

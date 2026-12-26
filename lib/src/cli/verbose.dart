@@ -2,8 +2,8 @@ import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/ci.dart';
 import 'package:ciach/src/cli/config.dart';
 import 'package:ciach/src/cli/options.dart';
-import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:collection/collection.dart';
 import 'package:config/config.dart';
@@ -61,48 +61,38 @@ List<String> describeCi(
     ];
   }
   final how = ci == detected ? '${ci.variable} is set' : '--ci';
-  final defaults = ci.defaults;
-  final changes = [
-    '--set-exit-if-changed defaults to ${_onOff(defaults.setExitIfChanged)}',
-    '--verbose to ${_onOff(defaults.verbose)}',
-    'progress to ${_onOff(defaults.showProgress)}',
-    if (defaults.format case final format?) '--format to $format',
+  final format =
+      ci.annotationFormat?.let((format) => ', --format to $format') ?? '';
+  return [
+    'On ${ci.label} ($how): --set-exit-if-changed defaults to on, --verbose to on, progress to off$format.',
   ];
-  return ['On ${ci.label} ($how): ${changes.join(', ')}.'];
 }
-
-String _onOff(bool value) => value ? 'on' : 'off';
 
 /// The `--verbose` rundown of the run's settings: one line per config key, each
 /// naming the layer its value came from.
 ///
-/// [resolved] supplies the values, [configuration] their layers, [options] the
-/// normalized paths the run will use, and [analysisRoot] and [dartExecutable]
-/// the directory and the `dart` only the caller can resolve.
+/// [resolved] supplies the values, [configuration] their layers, and
+/// [analysisRoot] and [dartExecutable] the directory and the `dart` only the
+/// caller can resolve.
 List<String> describeSettings(
   CiachConfiguration configuration,
-  ResolvedOptions resolved,
-  FinderOptions options, {
+  ResolvedOptions resolved, {
   required String analysisRoot,
   required String dartExecutable,
 }) => [
   'Settings for this run:',
   for (final option in CiachOption.values)
     if (option.configKey case final key?)
-      '  $key: ${_setting(option, resolved, options, analysisRoot, dartExecutable)} (${_source(configuration.valueSourceType(option))})${_detected(option, resolved)}',
+      '  $key: ${_setting(option, configuration, resolved, analysisRoot, dartExecutable)} (${_source(configuration.valueSourceType(option))})${_detected(option, resolved)}',
 ];
 
 /// Returns the values that the project config adds to [option], formatted for
 /// the list of settings. Returns an empty string when the project config adds
 /// no values.
 String _detected(CiachOption<dynamic> option, ResolvedOptions resolved) {
-  final detected = resolved.detected;
   final values = switch (option) {
-    .entryPoints => detected.entryPoints,
-    .generatedGlob =>
-      resolved.unusedTranslations
-          ? detected.generatedGlobsExceptTranslations
-          : detected.generatedGlobs,
+    .entryPoints => resolved.detectedEntryPoints,
+    .generatedGlob => resolved.detectedGeneratedGlobs,
     _ => const <Object>[],
   };
   return values.isEmpty ? '' : '; ${_value(values)} (project config)';
@@ -112,40 +102,41 @@ String _detected(CiachOption<dynamic> option, ResolvedOptions resolved) {
 /// kinds as labels, and the auto-detected flags as they settled.
 String _setting(
   CiachOption<dynamic> option,
+  CiachConfiguration configuration,
   ResolvedOptions resolved,
-  FinderOptions options,
   String analysisRoot,
   String dartExecutable,
 ) => switch (option) {
-  .path => options.rootPath,
+  .path => resolved.finder.rootPath,
   .analysisRoot => analysisRoot,
-  .public => '${resolved.includePublic}',
-  .exportedPackages => _value(resolved.exportedPackages),
-  .generated => '${resolved.includeGenerated}',
-  .projectConfig => '${resolved.projectConfig}',
-  .unusedTranslations => '${resolved.unusedTranslations}',
+  .exportedPackages => _value(resolved.finder.exportedPackages),
   .also => _value([
-    if (resolved.overrides) 'overrides',
-    if (resolved.reportToJson) 'tojson',
-    if (resolved.unusedUnionMembers) 'union-members',
+    if (!resolved.finder.skipOverrides) 'overrides',
+    if (resolved.finder.reportToJson) 'tojson',
+    if (resolved.finder.unusedUnionMembers) 'union-members',
   ]),
-  .transitive => '${resolved.transitive}',
   .setExitIfChanged => '${resolved.setExitIfChanged}',
   .ci => '${resolved.ci != null}',
-  .remove => '${resolved.remove}',
-  .force => '${resolved.force}',
-  .exclude => _value(resolved.excludeGlobs),
-  .include => _value(resolved.includeGlobs),
+  .exclude => _value(resolved.finder.excludeGlobs),
+  .include => _value(resolved.finder.includeGlobs),
   .generatedGlob => _value(resolved.additionalGeneratedGlobs),
   .entryPoints => _value(resolved.entryPoints),
-  .rangeComments => _value(resolved.rangeComments),
-  .kinds => _kinds(resolved.kinds),
+  .kinds => _kinds(resolved.finder.kinds),
   .format => resolved.format,
   .color => resolved.color?.toString() ?? 'auto',
   .progress => '${resolved.showProgress}',
   .verbose => '${resolved.verbose}',
-  .concurrency => '${resolved.concurrency}',
   .dart => dartExecutable,
+  // Used as they were set.
+  .public ||
+  .generated ||
+  .projectConfig ||
+  .unusedTranslations ||
+  .transitive ||
+  .remove ||
+  .force ||
+  .rangeComments ||
+  .concurrency => _value(configuration.value(option)),
   // No config key, so never listed; spelled out so a new option must be too.
   .version || .config || .noConfig => '',
 };

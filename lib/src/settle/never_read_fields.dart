@@ -18,7 +18,6 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/probed_references.dart';
-import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/field_references.dart';
@@ -115,17 +114,15 @@ final class NeverReadFields {
         false,
   );
 
-  /// Returns the fields among [candidates] that are never read, given the
-  /// references of each one in [refsByCandidate]. The findings are
-  /// report-only.
+  /// Returns the fields among the candidates of [refsByCandidate] that are
+  /// never read. The findings are report-only.
   ///
   /// A field that [reported] covers is left out, alone or as part of its type.
   /// References in [deadSpans] don't count. A field that [probedRefs] holds is
   /// reported only once its full references are fetched.
   Future<List<NeverReadField>> among(
     LspClient client,
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate, {
+    Map<Candidate, List<Location>> refsByCandidate, {
     required List<UnusedDeclaration> reported,
     required DeadSpans deadSpans,
     required ProbedReferences probedRefs,
@@ -138,29 +135,28 @@ final class NeverReadFields {
       withReportOnly: true,
     );
     var refs = refsByCandidate;
-    var unread = await _withoutReads(client, candidates, refs, deadSpans, [
-      for (final (i, candidate) in candidates.indexed)
-        if (_isCheckable(candidate) &&
+    var unread = _withoutReads(
+      refs,
+      deadSpans,
+      refs.keys.where(
+        (candidate) =>
+            _isCheckable(candidate) &&
             !reportedSpans.covers(
               candidate.path,
               candidate.symbol.selectionRange.start,
-            ))
-          i,
-    ]);
+            ),
+      ),
+    );
     if (await probedRefs.withFullReferencesOf(refs, unread.keys)
         case final fullRefs?) {
       refs = fullRefs;
-      await _fetch.semanticTokensFor(client, [
-        for (final i in unread.keys) refs[i],
+      await _fetch.semanticTokensFor([
+        for (final field in unread.keys) refs[field]!,
       ]);
-      unread = await _withoutReads(
-        client,
-        candidates,
+      unread = _withoutReads(
         refs,
         deadSpans,
-        unread.keys
-            .whereNot((i) => probedRefs.fullReferencesFailed(candidates[i]))
-            .toList(),
+        unread.keys.whereNot(probedRefs.fullReferencesFailed),
       );
     }
     final hierarchies = HierarchyLookup(client);
@@ -170,43 +166,33 @@ final class NeverReadFields {
       fetch: _fetch,
       hierarchies: hierarchies,
     );
+    final fields = unread.keys.toList();
     final hidden = await mapPooled(
-      unread.keys.toList(),
+      fields,
       _concurrency,
-      (i) => _mayHaveHiddenRead(
-        candidates[i],
-        hierarchies,
-        annotations,
-        dynamicUses,
-      ),
+      (field) =>
+          _mayHaveHiddenRead(field, hierarchies, annotations, dynamicUses),
     );
     final visible = [
-      for (final (j, i) in unread.keys.indexed)
-        if (!hidden[j]) (field: candidates[i], setters: unread[i]!),
+      for (final (i, field) in fields.indexed)
+        if (!hidden[i]) field,
     ];
     // The reference search of some SDKs misses uses, so look for reads that it
     // didn't report.
     final missed = await CrossLibraryReferences.resolve(
       client: client,
       sources: _sources,
-      candidates: [for (final (:field, setters: _) in visible) field],
-      emptyRefNames: {
-        for (final (:field, setters: _) in visible) field.symbol.name,
-      },
-      reportedRefs: refs.flattened,
+      candidates: visible,
+      emptyRefNames: {for (final field in visible) field.symbol.name},
+      reportedRefs: refs.values.flattened,
       concurrency: _concurrency,
     );
     return [
-      for (final (:field, :setters) in visible)
+      for (final field in visible)
         if (!missed.isRecovered(field))
           (
-            finding: _verdict.finding(
-              field,
-              rootPath,
-              removalBlocked: true,
-              hint: hint,
-            ),
-            setters: setters,
+            finding: _verdict.finding(field, removalBlocked: true, hint: hint),
+            setters: unread[field]!,
           ),
     ];
   }
@@ -218,48 +204,36 @@ final class NeverReadFields {
   bool _isCheckable(Candidate candidate) =>
       candidate.reportedKind == .field &&
       candidate.container != null &&
-      candidate.containerOutline?.element.kind != .extensionType &&
+      candidate.parent?.outline.element.kind != .extensionType &&
       !_conditionalImports.contains(candidate.path);
 
-  /// Returns the references that set each of the fields [indices] that code
-  /// sets and never reads, as far as the references outside [deadSpans] show.
-  Future<Map<int, Set<Location>>> _withoutReads(
-    LspClient client,
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
+  /// Returns the references that set each of [fields] that code sets and never
+  /// reads, as far as the references outside [deadSpans] show.
+  Map<Candidate, Set<Location>> _withoutReads(
+    Map<Candidate, List<Location>> refsByCandidate,
     DeadSpans deadSpans,
-    List<int> indices,
-  ) async {
-    final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, deadSpans);
-    final possible = {
-      for (final i in indices)
-        if (liveRefs[i].whereNot(_sources.isDocReference).toList()
-            case final refs
-            when refs.isNotEmpty && refs.every(_sources.maySetOrCopyField))
-          i: refs,
-    };
-    await _fetch.fetchSelectionRangesAt(client, [
-      for (final MapEntry(key: i, value: refs) in possible.entries) ...[
-        (
-          path: candidates[i].path,
-          position: candidates[i].symbol.selectionRange.start,
-        ),
-        for (final ref in refs)
-          (path: SourceIndex.pathOf(ref.uri), position: ref.range.start),
-      ],
-    ]);
-    return {
-      for (final MapEntry(key: i, value: refs) in possible.entries)
-        if (refs.where(_sources.setsField).toSet() case final setters
-            when setters.isNotEmpty &&
-                !_sources.isExternalField(candidates[i]) &&
-                refs.every(
-                  (ref) =>
-                      setters.contains(ref) ||
-                      _sources.copiesField(ref, setters),
-                ))
-          i: setters,
-    };
+    Iterable<Candidate> fields,
+  ) => {
+    for (final field in fields)
+      if (_settersAmong(
+            deadSpans
+                .liveAmong(refsByCandidate[field]!)
+                .whereNot(_sources.isDocReference),
+          )
+          case final setters?
+          when setters.isNotEmpty && !_sources.isExternalField(field))
+        field: setters,
+  };
+
+  /// Returns the references of [refs], which are those of one field, that set
+  /// it, or `null` when one of the others reads it.
+  Set<Location>? _settersAmong(Iterable<Location> refs) {
+    final setters = refs.where(_sources.setsField).toSet();
+    return refs.every(
+          (ref) => setters.contains(ref) || _sources.copiesField(ref, setters),
+        )
+        ? setters
+        : null;
   }
 
   /// Whether something that leaves no reference may read [field]. That is also
@@ -271,19 +245,16 @@ final class NeverReadFields {
     AnnotationTypes annotations,
     DynamicUses dynamicUses,
   ) async {
-    final Candidate(:uri, :path, :symbol, :containerSymbol) = field;
-    final name = symbol.selectionRange;
-    final location = Location(uri: '$uri', range: name);
-    final type = Location(uri: '$uri', range: containerSymbol!.selectionRange);
+    final Candidate(:path, :symbol, :nameLocation) = field;
     try {
       // A subtype inherits the field itself too.
       return !_hasAllParts[path] ||
           ((await hierarchies.relatedTo(
-                location,
+                nameLocation,
                 .of(symbol),
-              ))?.any((member) => member != location) ??
+              ))?.any((member) => member != nameLocation) ??
               true) ||
-          await annotations.contains(type) ||
+          await annotations.contains(field.parent!.nameLocation) ||
           (_sources.isUsableThroughDynamic(field) &&
               await dynamicUses.hasUseOf(symbol.name));
     } on LspRequestException catch (e) {
@@ -291,7 +262,7 @@ final class NeverReadFields {
         _uncheckedField,
         e,
         path: path,
-        position: name.start,
+        position: nameLocation.range.start,
         name: symbol.name,
       );
       return true;

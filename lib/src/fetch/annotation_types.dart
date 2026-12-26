@@ -12,7 +12,7 @@ import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:pro_lsp/pro_lsp.dart'
-    show DocumentSymbol, Location, Range, SymbolKind;
+    show DocumentSymbol, Location, Position, Range, SymbolKind;
 
 /// The types whose instances annotate declarations. A code generator reads the
 /// fields of an annotation by their names, which leaves no reference.
@@ -36,11 +36,7 @@ final class AnnotationTypes {
 
   /// The references to each name, which the searches for several types need.
   late final _refs = CachedMap<Location, Future<List<Location>>>(
-    (name) => _fetch.referencesWithSyntax(
-      _client,
-      .parse(name.uri),
-      name.range.start,
-    ),
+    (name) => _fetch.referencesWithTokens(.parse(name.uri), name.range.start),
   );
 
   /// Whether an instance of [type] or of a subtype is used as an annotation or
@@ -139,13 +135,13 @@ final class AnnotationTypes {
           .constructor,
           .field,
         }.contains(member?.kind) &&
-        (_sources
-                .textOf(
-                  path,
-                  .new(start: declaration.range.start, end: ref.range.start),
-                )
-                ?.contains(RegExp('[=:]')) ??
-            false) &&
+        _hasValueBetween(path, declaration.range.start, ref.range.start) &&
         (_sources.hasKeyword('const', path: path, range: type.range) ?? false);
   }
+
+  /// Whether a `=` or `:` is between [start] and [end] in [path].
+  bool _hasValueBetween(String path, Position start, Position end) => _sources
+      .tokens(path)
+      .between(_sources.offsetOf(path, start)!, _sources.offsetOf(path, end)!)
+      .any((token) => token.isAny(const {'=', ':'}));
 }

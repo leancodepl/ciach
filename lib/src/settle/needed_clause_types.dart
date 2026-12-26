@@ -73,35 +73,28 @@ final class NeededClauseTypes {
   bool keeps(Candidate type) => _kept.contains(type);
 
   /// Keeps each type among the removable findings without which a class would
-  /// lose a supertype that is still used, and returns those types.
-  /// [candidateOf] maps each finding to its index in [candidates], whose
-  /// references are [refsByCandidate] and [crossLib].
+  /// lose a supertype that is still used, and returns those types. The
+  /// references of the candidates are [refsByCandidate] and [crossLib].
   ///
   /// When two types give a class the same supertype, only one is kept.
   Future<Set<Candidate>> keepIn(
-    List<Candidate> candidates,
-    Map<UnusedDeclaration, int> candidateOf,
-    List<List<Location>> refsByCandidate,
+    Map<Candidate, UnusedDeclaration> findings,
+    Map<Candidate, List<Location>> refsByCandidate,
     CrossLibraryReferences crossLib,
   ) async {
     final entriesOf = {
-      for (final MapEntry(key: finding, value: i) in candidateOf.entries)
+      for (final MapEntry(key: candidate, value: finding) in findings.entries)
         if (_entriesOf(finding) case final entries when entries.isNotEmpty)
-          candidates[i]: entries,
+          candidate: entries,
     };
     if (entriesOf.isEmpty) {
       return const {};
     }
-    final removed = DeadSpans.of(candidateOf.keys, _rootPath);
-    final unusedTypes = _unusedTypes(
-      candidates,
-      refsByCandidate,
-      crossLib,
-      removed,
-    );
+    final removed = DeadSpans.of(findings.values, _rootPath);
+    final unusedTypes = _unusedTypes(refsByCandidate, crossLib, removed);
     final removedTypes = {
-      for (final i in removableIndices(candidateOf))
-        if (candidates[i].isType) candidates[i].namePosition,
+      for (final candidate in removableIn(findings))
+        if (candidate.isType) candidate.namePosition,
     };
     final kept = <Candidate>{};
     for (final MapEntry(key: type, value: entries) in entriesOf.entries) {
@@ -122,14 +115,13 @@ final class NeededClauseTypes {
     return kept;
   }
 
-  /// Returns the names of the types among [candidates] that no code outside
+  /// Returns the names of the types among the candidates that no code outside
   /// [removed] uses, by name or through a member. `a.go()` uses the `Base` that
   /// declares `go`, though it doesn't name `Base`. A type with a member that
   /// isn't a candidate, such as one that `--kinds` leaves out, isn't returned,
   /// because ciach doesn't know the uses of that member.
   Set<DeclarationPosition> _unusedTypes(
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> refsByCandidate,
     CrossLibraryReferences crossLib,
     DeadSpans removed,
   ) {
@@ -139,22 +131,23 @@ final class NeededClauseTypes {
     // A type pattern counts here also with `--also union-members`: whether it
     // matches an object depends on the supertypes of its class.
     final unused = {
-      for (final (i, candidate) in candidates.indexed)
+      for (final MapEntry(key: candidate, value: refs)
+          in refsByCandidate.entries)
         if (!_hasUnknownReferences(candidate) &&
             !_verdict.isExemptToJson(candidate) &&
             !leftCrossLib.isRecovered(candidate) &&
             _classifier
-                .externalRefs(candidate, refsByCandidate[i])
+                .externalRefs(candidate, refs)
                 .every(
                   (ref) =>
                       _sources.isDocReference(ref) ||
                       isRemoved(SourceIndex.pathOf(ref.uri), ref.range.start),
                 ))
-          i,
+          candidate,
     };
-    final members = removableMembers(candidates, unused);
+    final members = removableMembers(unused);
     return {
-      for (final type in unused.map((i) => candidates[i]))
+      for (final type in unused)
         if (type.isType &&
             (type.symbol.children?.length ?? 0) ==
                 (members[type.key]?.removable ?? 0))
@@ -268,21 +261,13 @@ final class NeededClauseTypes {
   Future<Set<DeclarationPosition>> _onTypesAfter(
     DeclarationPosition entry,
     Set<DeclarationPosition> removedTypes,
-  ) async {
-    final (:path, :name) = entry;
-    final clause = _sources.selectionRangeAt(path, name)?.parent?.range;
-    if (clause == null || _sources.clauseKeyword(path, clause) != 'with') {
-      return const {};
-    }
-    return {
-      for (final later in _sources.namesInClause(path, clause))
-        if (name.isBefore(later))
-          if (await _typeAt[(path: path, name: later)] case final mixin?
-              when !removedTypes.contains(mixin.position) &&
-                  await _hasOnClause(mixin))
-            ...await _withSupertypes(mixin),
-    };
-  }
+  ) async => {
+    for (final later in _sources.mixinsAfter(entry.path, entry.name))
+      if (await _typeAt[(path: entry.path, name: later)] case final mixin?
+          when !removedTypes.contains(mixin.position) &&
+              await _hasOnClause(mixin))
+        ...await _withSupertypes(mixin),
+  };
 
   /// Whether [type] may have an `on` clause. Also true for a mixin whose body
   /// has `on` in a `try` statement.

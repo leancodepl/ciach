@@ -12,17 +12,25 @@ paths:
   `package:collection`, `package:path`, `Uri`, `package:xml` and
   `package_config`, in a library's own constants (pro_lsp's `RequestMethod`),
   and in LeanCode's packages (`jaspr_class_scope`). Search sorted data with
-  `lastStartingAtOrBefore` in `lib/src/source/symbols.dart` or
-  `firstIndexAtOrAfter` in `lib/src/lsp/semantic_tokens.dart`.
+  `firstIndexWhereNot` in `lib/src/util/extensions.dart`, or with
+  `lastStartingAtOrBefore` in `lib/src/source/symbols.dart`.
 - When the same expression or hand-written pattern appears a second time,
   give it a helper and replace every copy; share a function, not a regex
   constant. This covers a filter on a general helper's result:
   `directive.keyword == 'import'` became `Directive.importsIn`.
-- Read Dart source through the analysis server (outline, selection ranges,
-  semantic tokens, hover), not with regexes, text matching or a hand-written
-  tokenizer: text matching mistakes a parameter named `required` for the
-  keyword. A regex over Dart source needs a comment that says why. Check what
-  is already cached before you call a server request too costly.
+- Read Dart source through the analysis server (outline, semantic tokens,
+  hover) when the answer depends on what a name means, and through the tokens
+  of `SourceIndex.tokenAt` when it depends only on the brackets, the commas or
+  the neighbors of a name. A file with an unclosed bracket has no such tokens;
+  make that answer keep the code. Matching text mistakes a parameter named
+  `required` for the keyword. Check what is already cached before you call a
+  server request too costly.
+- Parse text with `package:petitparser`, not with a `RegExp`, which
+  `test/layout_test.dart` forbids in `lib/` and `tool/`. Search a string with
+  `parser.toPattern()`. Unlike a regex, a choice never tries its second parser
+  after the first one succeeded, so put the longer one first. Use only the API
+  of petitparser 7.0, the newest version for the oldest Dart that ciach
+  supports.
 - Keep each default, rule and fact in one place. When a type takes over a
   check, delete the old copy, or have both places call one predicate, such as
   `analysisRootContains` in `lib/src/util/paths.dart`. Put matching logic on

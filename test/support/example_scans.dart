@@ -30,12 +30,12 @@ Future<FinderResult> runFinder({
   bool includePublic = true,
   bool skipOverrides = true,
   Set<SymbolKind>? kinds,
-  // The scenario fixtures under lib/scenarios/ are scanned only by their
-  // dedicated tests; exclude them from the default-run assertions.
-  List<String> exclude = const ['lib/scenarios/**'],
+  List<String>? exclude,
   List<String> include = const [],
   List<EntryPoint> entryPoints = const [],
   bool transitive = false,
+  bool unusedUnionMembers = false,
+  bool reportToJson = false,
   List<String> exportedPackages = const [],
 }) => _scans.putIfAbsent(
   [
@@ -46,6 +46,8 @@ Future<FinderResult> runFinder({
     include,
     entryPoints,
     transitive,
+    unusedUnionMembers,
+    reportToJson,
     exportedPackages,
   ],
   () => Ciach(
@@ -55,10 +57,14 @@ Future<FinderResult> runFinder({
       exportedPackages: exportedPackages,
       skipOverrides: skipOverrides,
       kinds: kinds ?? FinderOptions.defaultKinds,
-      excludeGlobs: exclude,
+      // A scan of the whole package leaves out the scenario fixtures, each of
+      // which has its own test.
+      excludeGlobs: exclude ?? [if (include.isEmpty) 'lib/scenarios/**'],
       includeGlobs: include,
       entryPoints: entryPoints,
       transitive: transitive,
+      unusedUnionMembers: unusedUnionMembers,
+      reportToJson: reportToJson,
     ),
   ).run(),
 );
@@ -67,7 +73,7 @@ Future<Set<String>> findUnused({
   bool includePublic = true,
   bool skipOverrides = true,
   Set<SymbolKind>? kinds,
-  List<String> exclude = const ['lib/scenarios/**'],
+  List<String>? exclude,
   List<String> include = const [],
 }) async {
   final result = await runFinder(
@@ -78,11 +84,6 @@ Future<Set<String>> findUnused({
     include: include,
   );
   return result.unused.map((d) => d.qualifiedName).toSet();
-}
-
-Future<Set<String>> findDocOnly() async {
-  final result = await runFinder();
-  return result.docOnly.map((d) => d.qualifiedName).toSet();
 }
 
 UnusedDeclaration? findByQualified(FinderResult result, String qualified) =>

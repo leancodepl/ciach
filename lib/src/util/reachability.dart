@@ -1,7 +1,7 @@
 /// A use of `target`, written inside each of `containers` (a method and its
 /// class, say). Removing any container removes the use, so it counts only
 /// once all of them are live. No containers: a use from live code.
-typedef Use = ({int target, Iterable<int> containers});
+typedef Use<T> = ({T target, Iterable<T> containers});
 
 /// The [dead] nodes that stay dead: each starts dead, and a use whose
 /// containers are all live revives its target. Unlike the `transitive`
@@ -11,18 +11,18 @@ typedef Use = ({int target, Iterable<int> containers});
 /// each use is the clause "containers live -> target live", and each use
 /// keeps a count of its containers still dead. It runs in time linear in the
 /// uses and their containers, and its result doesn't depend on their order.
-Set<int> unreached(Set<int> dead, Iterable<Use> uses) {
+Set<T> unreached<T>(Set<T> dead, Iterable<Use<T>> uses) {
   final stillDead = {...dead};
   // Revived nodes whose uses are not counted yet.
-  final revived = <int>[];
-  void revive(int node) {
+  final revived = <T>[];
+  void revive(T node) {
     if (stillDead.remove(node)) {
       revived.add(node);
     }
   }
 
   // For each dead node, the uses written inside it.
-  final usesInside = {for (final node in dead) node: <_ContainedUse>[]};
+  final usesInside = {for (final node in dead) node: <_ContainedUse<T>>[]};
   for (final (:target, :containers) in uses) {
     if (!stillDead.contains(target)) {
       continue;
@@ -52,10 +52,10 @@ Set<int> unreached(Set<int> dead, Iterable<Use> uses) {
 }
 
 /// A use of [target] with [deadContainers] containers not revived yet.
-final class _ContainedUse {
+final class _ContainedUse<T> {
   _ContainedUse(this.target, this.deadContainers);
 
-  final int target;
+  final T target;
   int deadContainers;
 }
 

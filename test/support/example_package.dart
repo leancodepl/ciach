@@ -10,12 +10,23 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+
+import 'checks.dart';
+import 'copy_tree.dart';
+import 'temp_dir.dart';
 
 /// The absolute path of `example/`, a real package with a known mix of used
 /// and unused declarations that doubles as the test fixture.
 final examplePath = p.join(Directory.current.path, 'example');
+
+/// Returns a copy of `example/`, which is deleted after the test.
+Directory copyExample() {
+  final copy = createTempDir();
+  copyTree(.new(examplePath), copy);
+  return copy;
+}
 
 /// Runs `dart pub get` in `example/` unless it has a package config: the
 /// analysis server needs it to resolve the `package:` imports there.
@@ -29,5 +40,5 @@ Future<void> resolveExample() async {
     'pub',
     'get',
   ], workingDirectory: examplePath);
-  expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+  checkProcess(result).exitCode.equals(0);
 }

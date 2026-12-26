@@ -36,18 +36,15 @@ final class NeededConstructors {
   String? hintFor(Candidate constructor) => _hints[constructor];
 
   /// Keeps each constructor among the removable findings that a field needs,
-  /// and returns those constructors. [candidateOf] maps each finding to its
-  /// index in [candidates].
+  /// and returns those constructors.
   Future<Iterable<Candidate>> keepIn(
-    List<Candidate> candidates,
-    Map<UnusedDeclaration, int> candidateOf,
+    Map<Candidate, UnusedDeclaration> findings,
   ) async {
-    final removed = DeadSpans.of(candidateOf.keys, _rootPath);
+    final removed = DeadSpans.of(findings.values, _rootPath);
     final fieldsOf = <DeclKey, List<String>>{};
     final kept = <Candidate, String>{};
-    for (final i in removableIndices(candidateOf)) {
-      final candidate = candidates[i];
-      if ((candidate.containerKey, candidate.containerOutline) case (
+    for (final candidate in removableIn(findings)) {
+      if ((candidate.containerKey, candidate.parent?.outline) case (
         final key?,
         final type?,
       ) when candidate.symbol.kind == .constructor) {

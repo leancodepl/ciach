@@ -4,10 +4,13 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/runner.dart';
 import 'package:config/config.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/checks.dart';
 
 void main() {
   late StringBuffer out;
@@ -32,17 +35,13 @@ void main() {
   test('`--help` prints the usage and scans nothing', () async {
     final result = await runner.run(['--help'], env: const {});
 
-    expect(result, isNull);
-    expect(scannedPaths, isEmpty);
-    expect(
-      out.toString(),
-      allOf(
-        startsWith('ciach '),
-        contains('Usage: ciach [options] [path]'),
-        contains('--[no-]public'),
-        contains('Declaration kinds (-k, --kinds):'),
-      ),
-    );
+    check(result).isNull;
+    check(scannedPaths).isEmpty;
+    check('$out')
+      ..startsWith('ciach ')
+      ..contains('Usage: ciach [options] [path]')
+      ..contains('--[no-]public')
+      ..contains('Declaration kinds (-k, --kinds):');
   });
 
   test(
@@ -50,14 +49,10 @@ void main() {
     () async {
       await runner.run(['--help'], env: const {});
 
-      expect(
-        out.toString(),
-        allOf(
-          contains('\n--version '),
-          isNot(contains('no-]version')),
-          isNot(contains('{/entry-points}')),
-        ),
-      );
+      check('$out')
+        ..contains('\n--version ')
+        ..doesNotContain('no-]version')
+        ..doesNotContain('{/entry-points}');
     },
   );
 
@@ -66,23 +61,18 @@ void main() {
     () async {
       final result = await runner.run(['lib', '--no-public'], env: const {});
 
-      expect(result, 1);
-      expect(scannedPaths, ['lib']);
+      check(result).equals(1);
+      check(scannedPaths).deepEquals(['lib']);
     },
   );
 
   test('`--config` with `--no-config` is a usage error', () async {
-    await expectLater(
+    await check(
       runner.run(['--config', 'c.yaml', '--no-config'], env: const {}),
-      throwsA(
-        isA<UsageException>().having(
-          (e) => e.message,
-          'message',
-          contains('mutually exclusive: --config, --no-config'),
-        ),
-      ),
+    ).throws<UsageException>(
+      .it()..message.contains('mutually exclusive: --config, --no-config'),
     );
-    expect(scannedPaths, isEmpty);
-    expect(err.toString(), contains('Usage: ciach [options] [path]'));
+    check(scannedPaths).isEmpty;
+    check('$err').contains('Usage: ciach [options] [path]');
   });
 }

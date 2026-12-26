@@ -118,9 +118,21 @@
   ([#256](https://github.com/leancodepl/ciach/pull/256))
 - `--exported-packages` now also works in such a scan.
   ([#256](https://github.com/leancodepl/ciach/pull/256))
+- Report the unused members of an enum that is used only through `values`,
+  instead of the whole enum as unsafe to remove.
+  ([#260](https://github.com/leancodepl/ciach/pull/260))
+- Fix `--remove` deleting a class that a package exports by a URI in several
+  strings, such as `export 'src/' 'a.dart';`.
+  ([#258](https://github.com/leancodepl/ciach/pull/258))
+- Stop naming the config file and the key twice in the error for an annotation
+  under `entry-points` without a valid `package`.
+  ([#266](https://github.com/leancodepl/ciach/pull/266))
+- Report unused parameters that are declared as functions, such as
+  `int callback(int x)`.
+  ([#267](https://github.com/leancodepl/ciach/pull/267))
 - Fix `--remove` deleting used code when a file such as `package_config.json`
   changed during the scan, as `dart pub get` does. ciach now scans again.
-  ([#257](https://github.com/leancodepl/ciach/pull/257))
+  ([#273](https://github.com/leancodepl/ciach/pull/273))
 
 ## 0.8.0
 

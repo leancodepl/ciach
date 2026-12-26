@@ -16,7 +16,7 @@
 /// |-------------------|-----------------------------------------------------------------------|
 /// | `model/`          | The options a run takes and the findings and results it returns.      |
 /// | `workspace/`      | The package on disk: Dart files, pubspecs, directives, public API.    |
-/// | `source/`         | Source text and the server's view of it: tokens, shapes, markers.     |
+/// | `source/`         | Source text and its tokens, as written and from the server.           |
 /// | `lsp/`            | The analysis server session and what can go wrong with it.            |
 /// | `conventions/`    | Framework rules that keep declarations alive: Flutter, freezed, l10n. |
 /// | `project_config/` | Entry points and generated files read from the project's own config.  |
@@ -36,7 +36,6 @@ import 'package:ciach/src/collect/candidate_collector.dart';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
-import 'package:ciach/src/conventions/freezed.dart';
 import 'package:ciach/src/fetch/candidate_references.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
@@ -59,6 +58,7 @@ import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/concurrency.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
@@ -76,7 +76,7 @@ final _log = Logger('ciach.finder');
 /// Finds declarations that are never referenced by driving the Dart analysis
 /// server over LSP.
 ///
-/// For every declaration reported by `textDocument/documentSymbol`, a
+/// For every declaration in the outline that the server publishes, a
 /// `textDocument/references` query is issued at the declaration's name, with
 /// `includeDeclaration: false`. An empty result means the declaration is unused.
 ///
@@ -105,9 +105,6 @@ class Ciach {
   /// are opened.
   final _directiveOnly = <String>[];
 
-  /// Freezed-union tracking, fed as candidates are collected.
-  final _freezed = FreezedUnions();
-
   late final _classifier = ReferenceClassifier(
     _sources,
     unusedUnionMembers: options.unusedUnionMembers,
@@ -123,46 +120,14 @@ class Ciach {
   late final String analysisRoot =
       options.analysisRootPath ?? defaultAnalysisRoot(options.rootPath);
 
-  /// The variants of the conditional imports under the analysis root.
-  late final _conditionalImports = ConditionalImports.scan(
+  /// The Dart files under the analysis root, also those that aren't scanned.
+  late final _dartFiles = dartFilesUnder(
     rootPath: options.rootPath,
     analysisRoot: analysisRoot,
   );
 
-  late final _collector = CandidateCollector(
-    options: options,
-    sources: _sources,
-    freezed: _freezed,
-    publicApi: _publicApi,
-    conditionalImports: _conditionalImports,
-  );
-
-  late final _fetch = ReferenceFetch(options: options, sources: _sources);
-
-  late final _references = CandidateReferences(
-    sources: _sources,
-    fetch: _fetch,
-    publicApi: _publicApi,
-    rootPath: options.rootPath,
-    concurrency: options.concurrency,
-  );
-
-  late final _unusedParameters = UnusedParameters(
-    sources: _sources,
-    fetch: _fetch,
-    conditionalImports: _conditionalImports,
-    concurrency: options.concurrency,
-  );
-
-  late final _settler = Settler(
-    options: options,
-    fetch: _fetch,
-    conditionalImports: _conditionalImports,
-    sources: _sources,
-    freezed: _freezed,
-    classifier: _classifier,
-    verdict: .new(options: options, sources: _sources, classifier: _classifier),
-  );
+  /// The variants of the conditional imports under the analysis root.
+  late final _conditionalImports = ConditionalImports.scan(_dartFiles);
 
   /// Runs the analysis and returns the declarations that are never referenced.
   ///
@@ -260,6 +225,7 @@ class Ciach {
     );
 
     final Settled settled;
+    final List<UnusedDeclaration> parameters;
     final int declarationsChecked;
     final ({List<String> files, List<String> variants}) empty;
     try {
@@ -285,7 +251,11 @@ class Ciach {
         Directory(analysisRoot).uri,
         unsavedEdits: {
           ...analysisOptions,
-          ...editsWithPath(rootPath: rootPath, analysisRoot: analysisRoot),
+          ...editsWithPath(
+            rootPath: rootPath,
+            analysisRoot: analysisRoot,
+            dartFiles: _dartFiles,
+          ),
         },
       );
       _log.info('Waiting for initial analysis to complete…');
@@ -305,11 +275,7 @@ class Ciach {
           if (_openFile(client, path, checkEmpty: true)) path,
       };
       _openOtherLibraryFiles(client, files, opened);
-      final paths = dartFilesUnder(
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
-      );
-      await _analyzeDotDirs(client, paths, opened);
+      await _analyzeDotDirs(client, opened);
       empty = _emptyFiles();
 
       // Phase 1: collect candidate declarations, concurrently.
@@ -317,24 +283,25 @@ class Ciach {
         'Collecting declarations from ${plural(files.length, 'file', 'files')}…',
       );
       final exposedTypes = ExposedTypes(client, _sources);
+      final collector = CandidateCollector(
+        options: options,
+        client: client,
+        sources: _sources,
+        exposedTypes: exposedTypes,
+        publicApi: _publicApi,
+        conditionalImports: _conditionalImports,
+      );
       final perFile = await mapPooled(
         files,
         options.concurrency,
         (path) => opened.contains(path)
-            ? _collector.collect(client, exposedTypes, path, rootPath)
+            ? collector.collect(path)
             : .value(const <Candidate>[]),
       );
-      // With the kind `parameter`, the collector also returns the functions,
-      // methods and constructors of the kinds that the options leave out.
-      final parameterOwners = options.kinds.contains(parameterKind)
-          ? perFile.flattened
-                .where(_unusedParameters.reportsParametersOf)
-                .toList()
-          : const <Candidate>[];
       final collected = perFile.flattened
           .where((c) => options.kinds.contains(c.reportedKind))
           .toList();
-      _collector.reportSkipped();
+      collector.reportSkipped();
       final scannedPaths = files.where(opened.contains).toSet();
       final allCandidates = perFile.flattened.toList();
       final mixinApplications = MixinApplications(
@@ -350,94 +317,105 @@ class Ciach {
         candidates: allCandidates,
         concurrency: options.concurrency,
       );
-      _fetch.unreportedUses = [
-        await redirectingFactories.usesIn(paths),
-        await mixinApplications.usesIn(paths),
-      ];
+      final fetch = ReferenceFetch(
+        client: client,
+        options: options,
+        sources: _sources,
+        unreportedUses: [
+          await redirectingFactories.usesIn(_dartFiles),
+          await mixinApplications.usesIn(_dartFiles),
+        ],
+      );
 
       // Phase 2: check references for every candidate through a single global
       // pool, so the server stays saturated instead of stalling between files.
-      final fetched = await _references.of(
-        client,
+      final references = CandidateReferences(
+        client: client,
+        sources: _sources,
+        fetch: fetch,
+        publicApi: _publicApi,
+        concurrency: options.concurrency,
+      );
+      final fetched = await references.of(
         exposedTypes,
         collected,
         scannedPaths: scannedPaths,
         totalFiles: files.length,
       );
-      final withImplicitUses = await _fetch.withImplicitUses(
-        client,
-        fetched.candidates,
+      final withImplicitUses = await fetch.withImplicitUses(
         fetched.refsByCandidate,
-        paths: paths,
+        paths: _dartFiles,
         analysisRoot: analysisRoot,
       );
-      final (:candidates, :refsByCandidate) = _conditionalImports.share(
-        withImplicitUses.checked,
-        withImplicitUses.refs,
-        _collector.declaredInVariants,
+      final refsByCandidate = _conditionalImports.share(
+        withImplicitUses,
+        collector.declaredInVariants,
         _classifier,
         onDropped: _logDropped,
       );
-      declarationsChecked = candidates.length;
-      await _fetch.selectionRanges(client, candidates, refsByCandidate);
+      declarationsChecked = refsByCandidate.length;
 
       final dynamicUses = DynamicUses(
         client: client,
         sources: _sources,
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
+        files: _dartFiles,
         concurrency: options.concurrency,
       );
 
       // Phase 3: settle the verdicts; with `transitive`, in rounds. The fields
       // that code sets but never reads come last.
-      final declarations = await _settler.settle(
-        client,
-        candidates,
-        refsByCandidate,
-        scannedPaths: scannedPaths,
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
+      final settler = Settler(
+        options: options,
+        client: client,
+        sources: _sources,
+        classifier: _classifier,
+        fetch: fetch,
+        conditionalImports: _conditionalImports,
         dynamicUses: dynamicUses,
         enumIndexReads: .new(
           client: client,
           sources: _sources,
-          analyzedFiles: paths,
+          analyzedFiles: _dartFiles,
           dynamicUses: dynamicUses,
           concurrency: options.concurrency,
         ),
         superclasses: .new(client, mixinApplications),
-        probed: fetched.probed,
+        fetched: (refsByCandidate: refsByCandidate, probed: fetched.probed),
+        scannedPaths: scannedPaths,
+        analysisRoot: analysisRoot,
       );
+      settled = await settler.settle();
 
       // Phase 4: the parameters that the bodies never read, and those that no
       // call passes.
-      final parameters = await _unusedParameters.findings(
+      final unusedParameters = UnusedParameters(
+        sources: _sources,
+        fetch: fetch,
+        conditionalImports: _conditionalImports,
+        concurrency: options.concurrency,
+      );
+      parameters = await unusedParameters.findings(
         client,
-        parameterOwners,
-        [...declarations.unused, ...declarations.docOnly],
+        // With the kind `parameter`, the collector also returns the functions,
+        // methods and constructors of the kinds that the options leave out.
+        options.kinds.contains(parameterKind)
+            ? allCandidates.where(unusedParameters.reportsParametersOf).toList()
+            : const [],
+        [...settled.unused, ...settled.docOnly],
         rootPath,
         dynamicUses: dynamicUses,
         scannedPaths: scannedPaths,
       );
       await client.checkAnalysisNotRestarted();
-      settled = (
-        unused: [
-          ...declarations.unused,
-          ...withParameters(declarations.neverRead, parameters, rootPath),
-        ].sorted(compareByLocation),
-        docOnly: declarations.docOnly,
-        testOnly: declarations.testOnly,
-        neverRead: declarations.neverRead,
-        recovered: declarations.recovered,
-        emptied: declarations.emptied,
-      );
     } finally {
       await client.dispose();
     }
 
     return .new(
-      unused: settled.unused,
+      unused: [
+        ...settled.unused,
+        ...withParameters(settled.neverRead, parameters, rootPath),
+      ].sorted(compareByLocation),
       docOnly: settled.docOnly,
       testOnly: settled.testOnly,
       filesScanned: files.length,
@@ -496,19 +474,15 @@ class Ciach {
     }
   }
 
-  /// Makes the server analyze the files among [paths] that are in a dot
+  /// Makes the server analyze the files among [_dartFiles] that are in a dot
   /// directory of the [analysisRoot]. The server finds no uses in such a file
   /// until a request makes it analyze the file. The uses in an excluded file
   /// don't count. Under the scanned path, a file that is not among the [opened]
   /// ones is excluded.
-  Future<void> _analyzeDotDirs(
-    LspClient client,
-    Set<String> paths,
-    Set<String> opened,
-  ) {
+  Future<void> _analyzeDotDirs(LspClient client, Set<String> opened) {
     final isExcluded = excludedBy(options);
     return mapPooled(
-      paths
+      _dartFiles
           .where((path) => isInDotDir(relativePosix(path, analysisRoot)))
           .where(
             (path) =>
@@ -534,7 +508,7 @@ class Ciach {
       return false;
     }
     client.ensureOpen(File(path).uri, content);
-    _sources.cacheLines(path, content.split('\n'));
+    _sources.cacheContent(path, content);
     if (checkEmpty && isDirectiveOnly(content)) {
       _directiveOnly.add(path);
     }

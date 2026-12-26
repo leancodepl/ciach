@@ -1,9 +1,9 @@
-import 'dart:io';
-
 import 'package:ciach/src/project_config/project_files.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 
 final _log = Logger('ciach.finder');
@@ -35,35 +35,16 @@ List<String> pathDependentsOutside(String rootPath, String analysisRoot) {
   if (readPubspec(rootPath).yaml == null) {
     return const [];
   }
-  final repository = _repositoryOf(rootPath);
-  if (repository == null ||
-      p.equals(analysisRoot, repository) ||
-      p.isWithin(analysisRoot, repository)) {
+  final repository = selfAndAncestors(
+    rootPath,
+  ).firstWhereOrNull(isRepositoryRoot);
+  if (repository == null || analysisRootContains(analysisRoot, repository)) {
     return const [];
   }
-  return [
-    for (final libDir in scanPackageTree(
-      repository,
-      skipUnlistable: true,
-    ).libDirs.toList()..sort())
-      if (p.dirname(libDir) case final dir
-          when !p.equals(dir, analysisRoot) &&
-              !p.isWithin(analysisRoot, dir) &&
-              _dependsByPath(dir, rootPath))
-        dir,
-  ];
-}
-
-/// The nearest directory at or above [dir] with a `.git`.
-String? _repositoryOf(String dir) {
-  for (var current = dir; ; current = p.dirname(current)) {
-    if (FileSystemEntity.typeSync(p.join(current, '.git')) != .notFound) {
-      return current;
-    }
-    if (p.dirname(current) == current) {
-      return null;
-    }
-  }
+  return scanPackageTree(repository, skipUnlistable: true).packages
+      .whereNot((dir) => analysisRootContains(analysisRoot, dir))
+      .where((dir) => _dependsByPath(dir, rootPath))
+      .sorted();
 }
 
 /// Whether the pubspec in [dir] depends on the package at [target] by

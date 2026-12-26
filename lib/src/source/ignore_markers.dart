@@ -1,9 +1,11 @@
 /// `// ciach:ignore` comments, which keep declarations from being reported.
 library;
 
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/line_starts.dart';
+import 'package:ciach/src/util/parsers.dart';
 import 'package:collection/collection.dart';
+import 'package:petitparser/petitparser.dart';
 
 /// The marker comment that keeps the declaration on the next line, or on its
 /// own line when it trails code.
@@ -18,7 +20,9 @@ const ignoreEndMarker = 'ciach:ignore-end';
 
 /// A `// ciach:<word>` comment; the word is checked against the markers, and
 /// anything after it is free text.
-final _marker = RegExp(r'^//\s*(?<marker>ciach:[\w-]+)');
+final _marker = (string('ciach:') & wordOr('-').plus()).flatten().skip(
+  before: string('//') & whitespace().star(),
+);
 
 /// A marker comment and its zero-based line.
 typedef MarkerAt = ({int line, String marker});
@@ -49,18 +53,19 @@ final class IgnoreMarkers {
     final ranges = <(int, int)>[];
     final issues = <MarkerIssue>[];
     int? openedAt;
-    final lines = _Lines(content);
-    for (final (:offset, :text) in lineComments(content)) {
-      final (:line, :ownLine) = lines.at(offset);
-      final marker = text.startsWith('///')
-          ? null
-          : _marker.firstMatch(text)?.namedGroup('marker');
-      switch (marker) {
+    final lineStarts = lineStartsOf(content);
+    for (final (:offset, :text) in DartTokens.of(content).lineComments) {
+      final line = positionIn(lineStarts, offset).line;
+      final isOnOwnLine = content
+          .substring(lineStarts[line], offset)
+          .trim()
+          .isEmpty;
+      switch (_marker.valueIn(text)) {
         case null:
           continue;
         case ignoreFileMarker:
           ignoresFile = true;
-        case ignoreMarker when ownLine:
+        case ignoreMarker when isOnOwnLine:
           nextLine.add(line);
         case ignoreMarker:
           sameLine.add(line);
@@ -85,7 +90,7 @@ final class IgnoreMarkers {
             ranges.add((openedAt, line));
             openedAt = null;
           }
-        default:
+        case final marker:
           issues.add((
             line: line,
             message:
@@ -94,7 +99,7 @@ final class IgnoreMarkers {
       }
     }
     if (openedAt != null) {
-      ranges.add((openedAt, lines.count));
+      ranges.add((openedAt, lineStarts.length));
       issues.add((
         line: openedAt,
         message:
@@ -166,25 +171,4 @@ final class IgnoreMarkers {
     for (final line in _sameLine) (line: line, marker: ignoreMarker),
     for (final (open, _) in _ranges) (line: open, marker: ignoreStartMarker),
   ];
-}
-
-/// The lines of a file, for placing a comment by its offset.
-final class _Lines {
-  _Lines(this._content) : _starts = lineStartsOf(_content);
-
-  final String _content;
-  final List<int> _starts;
-
-  /// How many lines there are.
-  int get count => _starts.length;
-
-  /// The zero-based line of [offset], and whether only whitespace comes
-  /// before it on that line.
-  ({int line, bool ownLine}) at(int offset) {
-    final line = positionIn(_starts, offset).line;
-    return (
-      line: line,
-      ownLine: _content.substring(_starts[line], offset).trim().isEmpty,
-    );
-  }
 }

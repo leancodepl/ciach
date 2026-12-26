@@ -14,7 +14,9 @@ library;
 
 import 'package:ciach/src/cli/option_values.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/parsers.dart';
 import 'package:collection/collection.dart';
+import 'package:petitparser/petitparser.dart';
 
 /// What a removed option became: the values for the option with the config
 /// key `key` to take. No values set it to an empty list.
@@ -82,12 +84,22 @@ Replacement? _replacementFor(String key, Object? value) =>
     };
 
 /// [value], single-quoted when a shell or YAML would read it otherwise.
-String _quoted(String value) =>
-    RegExp(r'^[\w.-]+$').hasMatch(value) ? value : "'$value'";
+String _quoted(String value) => _plainValue.accept(value) ? value : "'$value'";
 
-final _longOption = RegExp(
-  r'^--(?<negation>no-)?(?<name>[\w-]+)(?:=(?<value>.*))?$',
-);
+final _plainValue = wordOr('.-').plus().end();
+
+final _longOption =
+    seq3(
+          string('no-').optional(),
+          wordOr('-').plusString(),
+          any().starString().skip(before: char('=')).optional(),
+        )
+        .map3(
+          (negation, name, value) =>
+              (isNegated: negation != null, name: name, value: value),
+        )
+        .skip(before: string('--'))
+        .end();
 
 /// Why the first removed option in [arguments] is gone and what to do
 /// instead, or `null` when they name none.
@@ -96,16 +108,16 @@ String? removedOptionMessage(List<String> arguments) {
     if (argument == '--') {
       break;
     }
-    final match = _longOption.firstMatch(argument);
-    final key = match?.namedGroup('name');
-    if (match == null || key == null) {
+    final option = _longOption.valueIn(argument);
+    if (option == null) {
       continue;
     }
+    final (:isNegated, name: key, value: ownValue) = option;
     // The values of `--also` may be the next argument.
     final alsoValues = key == 'also'
-        ? match.namedGroup('value') ?? arguments.elementAtOrNull(i + 1)
+        ? ownValue ?? arguments.elementAtOrNull(i + 1)
         : null;
-    if (splitAlso([?alsoValues]).contains('operators')) {
+    if (splitValues([?alsoValues]).contains('operators')) {
       return '`--also operators` was removed: $operatorsReported, so drop it.';
     }
     if (!removedKeys.contains(key)) {
@@ -113,9 +125,8 @@ String? removedOptionMessage(List<String> arguments) {
     }
     final Object? value = switch (key) {
       // The value of `--generated-suffix` may be the next argument.
-      'generated-suffix' =>
-        match.namedGroup('value') ?? arguments.elementAtOrNull(i + 1),
-      _ => match.namedGroup('negation') == null,
+      'generated-suffix' => ownValue ?? arguments.elementAtOrNull(i + 1),
+      _ => !isNegated,
     };
     return '`${argument.split('=').first}` was removed: ${removedOptionAdvice(key, value, inConfig: false)}.';
   }

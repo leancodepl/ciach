@@ -7,14 +7,12 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer/error/error.dart';
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/avoid_empty_collection_fallback.dart';
 import 'package:ciach_lints/src/avoid_empty_string_fallback.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
+import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -23,36 +21,14 @@ void main() {
   });
 }
 
-/// Checks that [code] gets one diagnostic of [test]'s rule per snippet in
-/// [flagged], and that [MoveFallbackToChainEnd] turns [code] into [fixed],
-/// which compiles with no diagnostics.
-Future<void> _assertRewrites(
-  AnalysisRuleTest test,
-  LintCode code,
-  String source,
-  List<String> flagged, {
-  required String fixed,
-}) async {
-  final spans = <(int, int)>[];
-  var from = 0;
-  for (final snippet in flagged) {
-    final start = source.indexOf(snippet, from);
-    spans.add((start, snippet.length));
-    from = start + snippet.length;
-  }
-  await test.assertDiagnostics(source, [
-    for (final (start, length) in spans) test.lint(start, length),
-  ]);
-  expect(
-    await test.applyFixes(source, code, MoveFallbackToChainEnd.new),
-    fixed,
-  );
-  final file = test.newFile('${test.testPackageLibPath}/fixed.dart', fixed);
-  expect((await test.resolveFile(file.path)).diagnostics, isEmpty);
+/// Tests of [MoveFallbackToChainEnd], which fixes two rules.
+abstract class _ChainEndTest() extends FixTest {
+  @override
+  FixProducer get fix => MoveFallbackToChainEnd.new;
 }
 
 @reflectiveTest
-class AvoidEmptyStringFallbackTest() extends AnalysisRuleTest {
+class AvoidEmptyStringFallbackTest() extends _ChainEndTest {
   @override
   void setUp() {
     rule = AvoidEmptyStringFallback();
@@ -60,15 +36,12 @@ class AvoidEmptyStringFallbackTest() extends AnalysisRuleTest {
   }
 
   Future<void> test_eachMember() async {
-    await _assertRewrites(
-      this,
-      AvoidEmptyStringFallback.code,
+    await assertFixes(
       '''
-bool f(String? s) => (s ?? '').isEmpty;
-bool g(String? s) => (s ?? "").isNotEmpty;
-int h(String? s) => (s ?? '').length;
+bool f(String? s) => /*[0*/(s ?? '').isEmpty/*0]*/;
+bool g(String? s) => /*[1*/(s ?? "").isNotEmpty/*1]*/;
+int h(String? s) => /*[2*/(s ?? '').length/*2]*/;
 ''',
-      ["(s ?? '').isEmpty", '(s ?? "").isNotEmpty', "(s ?? '').length"],
       fixed: '''
 bool f(String? s) => s?.isEmpty ?? true;
 bool g(String? s) => s?.isNotEmpty ?? false;
@@ -78,30 +51,22 @@ int h(String? s) => s?.length ?? 0;
   }
 
   Future<void> test_messageShowsTheReplacement() async {
-    await assertDiagnostics(
+    await assertDiagnosticsInRanges(
       '''
-bool f(String? s) => (s ?? '').isEmpty;
+bool f(String? s) => [!(s ?? '').isEmpty!];
 ''',
-      [lint(21, 17, correctionContains: "'s?.isEmpty ?? true'")],
+      correctionContains: ["'s?.isEmpty ?? true'"],
     );
   }
 
   Future<void> test_codeAroundThatBindsTighterKeepsParentheses() async {
-    await _assertRewrites(
-      this,
-      AvoidEmptyStringFallback.code,
+    await assertFixes(
       '''
-bool f(String? s) => !(s ?? '').isEmpty;
-int g(String? s) => (s ?? '').length + 1;
-bool h(String? s, bool b) => (s ?? '').isNotEmpty && b;
-bool i(String? s) => (s ?? '').length.isEven;
+bool f(String? s) => !/*[0*/(s ?? '').isEmpty/*0]*/;
+int g(String? s) => /*[1*/(s ?? '').length/*1]*/ + 1;
+bool h(String? s, bool b) => /*[2*/(s ?? '').isNotEmpty/*2]*/ && b;
+bool i(String? s) => /*[3*/(s ?? '').length/*3]*/.isEven;
 ''',
-      [
-        "(s ?? '').isEmpty",
-        "(s ?? '').length",
-        "(s ?? '').isNotEmpty",
-        "(s ?? '').length",
-      ],
       fixed: '''
 bool f(String? s) => !(s?.isEmpty ?? true);
 int g(String? s) => (s?.length ?? 0) + 1;
@@ -112,13 +77,10 @@ bool i(String? s) => (s?.length ?? 0).isEven;
   }
 
   Future<void> test_lowPrecedenceValueGetsParentheses() async {
-    await _assertRewrites(
-      this,
-      AvoidEmptyStringFallback.code,
+    await assertFixes(
       '''
-bool f(String? a, String? b) => (a ?? b ?? '').isEmpty;
+bool f(String? a, String? b) => [!(a ?? b ?? '').isEmpty!];
 ''',
-      ["(a ?? b ?? '').isEmpty"],
       fixed: '''
 bool f(String? a, String? b) => (a ?? b)?.isEmpty ?? true;
 ''',
@@ -126,18 +88,15 @@ bool f(String? a, String? b) => (a ?? b)?.isEmpty ?? true;
   }
 
   Future<void> test_propertyChainValue() async {
-    await _assertRewrites(
-      this,
-      AvoidEmptyStringFallback.code,
+    await assertFixes(
       '''
 class A {
   String? name;
 }
 void f(A a) {
-  print((a.name ?? '').length);
+  print([!(a.name ?? '').length!]);
 }
 ''',
-      ["(a.name ?? '').length"],
       fixed: '''
 class A {
   String? name;
@@ -187,7 +146,7 @@ bool f(List<int>? xs) => (xs ?? const []).isEmpty;
 /// [MoveFallbackToChainEnd] on the reads that `avoid_empty_collection_fallback`
 /// reports.
 @reflectiveTest
-class EmptyCollectionFallbackReadTest() extends AnalysisRuleTest {
+class EmptyCollectionFallbackReadTest() extends _ChainEndTest {
   @override
   void setUp() {
     rule = AvoidEmptyCollectionFallback();
@@ -195,16 +154,13 @@ class EmptyCollectionFallbackReadTest() extends AnalysisRuleTest {
   }
 
   Future<void> test_eachEmptyCollection() async {
-    await _assertRewrites(
-      this,
-      AvoidEmptyCollectionFallback.code,
+    await assertFixes(
       '''
-bool f(List<int>? xs) => (xs ?? []).isEmpty;
-bool g(List<int>? xs) => (xs ?? const <int>[]).isNotEmpty;
-int h(Set<int>? xs) => (xs ?? {}).length;
-int i(Map<String, int>? m) => (m ?? const {}).length;
+bool f(List<int>? xs) => /*[0*/(xs ?? [])/*0]*/.isEmpty;
+bool g(List<int>? xs) => /*[1*/(xs ?? const <int>[])/*1]*/.isNotEmpty;
+int h(Set<int>? xs) => /*[2*/(xs ?? {})/*2]*/.length;
+int i(Map<String, int>? m) => /*[3*/(m ?? const {})/*3]*/.length;
 ''',
-      ['(xs ?? [])', '(xs ?? const <int>[])', '(xs ?? {})', '(m ?? const {})'],
       fixed: '''
 bool f(List<int>? xs) => xs?.isEmpty ?? true;
 bool g(List<int>? xs) => xs?.isNotEmpty ?? false;
@@ -215,18 +171,10 @@ int i(Map<String, int>? m) => m?.length ?? 0;
   }
 
   Future<void> test_lengthAssignmentIsNotFixed() async {
-    const code = '''
+    await assertFixes('''
 void f(List<int?>? xs) {
-  (xs ?? []).length = 2;
+  [!(xs ?? [])!].length = 2;
 }
-''';
-    expect(
-      await applyFixes(
-        code,
-        AvoidEmptyCollectionFallback.code,
-        MoveFallbackToChainEnd.new,
-      ),
-      isNull,
-    );
+''', fixed: null);
   }
 }

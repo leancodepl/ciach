@@ -98,7 +98,7 @@ final class KeptDeclarations {
     relativePath: relativePath,
     symbol: candidate.symbol,
     container: candidate.container,
-    inEnum: candidate.containerSymbol?.kind == .enum$,
+    inEnum: candidate.parent?.symbol.kind == .enum$,
     outlineKind: candidate.outline.element.kind,
     leadingMetadata: leadingMetadata,
     tokensBeforeName: tokensBeforeName,

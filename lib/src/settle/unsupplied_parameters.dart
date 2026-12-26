@@ -6,99 +6,58 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
-import 'package:ciach/src/fetch/reference_fetch.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/concurrency.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
-
-/// A function, method or constructor with some of its optional parameters,
-/// and with every call of it that has a reference.
-typedef OptionalParameters = ({
-  Candidate owner,
-  List<OptionalParameter> parameters,
-  List<Location> calls,
-});
 
 /// Finds the optional parameters that no call passes, so that they always
 /// have their default value.
 ///
-/// A parameter is left out when a call may pass it that ciach can't see or
-/// can't read: a call through `dynamic`, or a call whose arguments the server
-/// doesn't tell apart. A function that nothing calls has none of these
+/// A parameter is left out when a call through `dynamic`, which ciach can't
+/// see, may pass it. A function that nothing calls has none of these
 /// parameters, because something else must be using it.
 final class UnsuppliedParameters {
   UnsuppliedParameters({
-    required LspClient client,
     required SourceIndex sources,
-    required ReferenceFetch fetch,
     required FunctionCalls functionCalls,
     required DynamicUses dynamicUses,
     required int concurrency,
-  }) : _client = client,
-       _sources = sources,
-       _fetch = fetch,
+  }) : _sources = sources,
        _functionCalls = functionCalls,
        _dynamicUses = dynamicUses,
        _concurrency = concurrency;
 
-  final LspClient _client;
   final SourceIndex _sources;
-  final ReferenceFetch _fetch;
   final FunctionCalls _functionCalls;
   final DynamicUses _dynamicUses;
   final int _concurrency;
 
   /// Returns [functions], each with only those of its parameters that no call
   /// passes.
-  Future<List<OptionalParameters>> among(
-    List<OptionalParameters> functions,
-  ) async {
+  Future<List<CalledFunction>> among(List<CalledFunction> functions) async {
     final called = functions.where((f) => f.calls.isNotEmpty).toList();
-    await _fetch.fetchArguments(_client, [
-      for (final function in called) ...function.calls,
-    ]);
     return await mapPooled(
       called,
       _concurrency,
       (function) async => (
         owner: function.owner,
+        list: function.list,
         parameters: await _unsupplied(function),
         calls: function.calls,
       ),
     );
   }
 
-  Future<List<OptionalParameter>> _unsupplied(
-    OptionalParameters function,
-  ) async {
-    final (:owner, :parameters, :calls) = function;
-    // `null` where the arguments of a call can't be read.
-    final arguments = [
-      for (final call in calls)
-        (
-          names: _sources.argumentNamesOf(call),
-          positionalCount: _sources
-              .argumentsOf(call, ignoresComments: true)
-              ?.positional
-              .length,
-        ),
-    ];
+  Future<List<Parameter>> _unsupplied(CalledFunction function) async {
+    final (:owner, list: _, :parameters, :calls) = function;
     final unsupplied = parameters
         .where(
-          (parameter) => arguments.every(
-            (call) => parameter.isNamed
-                ? call.names?.contains(parameter.label) == false
-                : call.positionalCount?.let(
-                        (count) => count <= parameter.index,
-                      ) ??
-                      false,
-          ),
+          (parameter) =>
+              calls.every((call) => call.argumentOf(parameter) == null),
         )
         .toList();
     if (unsupplied.isEmpty) {
@@ -122,13 +81,13 @@ final class UnsuppliedParameters {
   /// [owner] only passes it to `super(…)`. A failed request counts as yes.
   Future<bool> _isPassedBetweenConstructors(
     Candidate owner,
-    OptionalParameter parameter,
+    Parameter parameter,
   ) async {
     final refs = await _functionCalls.referencesToParameter(
       owner,
       parameter.name,
     );
-    return refs == null || await _isOnlyPassedToSuper(owner, parameter, refs);
+    return refs == null || _isOnlyPassedToSuper(owner, parameter, refs);
   }
 
   /// Whether the constructor [owner] does nothing with [parameter] but pass it
@@ -137,11 +96,11 @@ final class UnsuppliedParameters {
   ///
   /// The references [refs] to [parameter] tell its reads from those of another
   /// parameter with its name in the class body.
-  Future<bool> _isOnlyPassedToSuper(
+  bool _isOnlyPassedToSuper(
     Candidate owner,
-    OptionalParameter parameter,
+    Parameter parameter,
     List<Location> refs,
-  ) async {
+  ) {
     final path = owner.path;
     final referenced = {
       for (final ref in refs)
@@ -151,9 +110,6 @@ final class UnsuppliedParameters {
         .readsOf(path, _sources.parameterScopeOf(owner), parameter.name)!
         .where((read) => referenced.contains(read.start))
         .toList();
-    await _fetch.fetchSelectionRangesAt(_client, [
-      for (final read in reads) (path: path, position: read.start),
-    ]);
     return reads.isNotEmpty &&
         reads.every((read) => _sources.isPassedToSuper(path, read));
   }

@@ -5,7 +5,7 @@
  */
 
 import 'package:ciach/src/util/log.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 /// Returns the list that the messages of the `ciach.finder` logger at
 /// [level] or above go to until the test ends.

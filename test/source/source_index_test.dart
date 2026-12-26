@@ -4,29 +4,30 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   // Nothing exists at this path, so its content reads as empty.
   final path = p.join(p.rootPrefix(p.current), 'ciach_missing', 'a.dart');
 
-  test('`cacheLines` replaces the content and line starts read before', () {
+  test('`cacheContent` replaces the content and line starts read before', () {
     final sources = SourceIndex();
-    expect(sources.content(path), '');
-    expect(sources.lineStarts(path), [0]);
+    check(sources.content(path)).equals('');
+    check(sources.lineStarts(path)).deepEquals([0]);
 
-    sources.cacheLines(path, ['ab', 'c']);
+    sources.cacheContent(path, 'ab\nc');
 
-    expect(sources.content(path), 'ab\nc');
-    expect(sources.lineStarts(path), [0, 3]);
+    check(sources.content(path)).equals('ab\nc');
+    check(sources.lineStarts(path)).deepEquals([0, 3]);
   });
 
   test(
     '`offsetOf` is the offset of a position up to the end of the content, and `null` outside it',
     () {
-      final sources = SourceIndex()..cacheLines(path, ['ab', 'c']);
+      final sources = SourceIndex()..cacheContent(path, 'ab\nc');
 
       const expected = {
         (0, 0): 0,
@@ -36,13 +37,13 @@ void main() {
         (0, -1): null,
         (-1, 0): null,
       };
-      expect({
+      check({
         for (final (line, character) in expected.keys)
           (line, character): sources.offsetOf(
             path,
             .new(line: line, character: character),
           ),
-      }, expected);
+      }).deepEquals(expected);
     },
   );
 }

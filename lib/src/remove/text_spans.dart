@@ -4,9 +4,9 @@ library;
 
 import 'dart:math';
 
-import 'package:ciach/src/model/unused_declaration.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/tool_comments.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/whitespace.dart';
 import 'package:collection/collection.dart';
 
 /// A `[start, end)` character-offset span within a file's content.
@@ -25,18 +25,11 @@ List<Span> mergeSpans(List<Span> spans) {
   return merged;
 }
 
-/// The start of [fullRange], moved to the start of its line when only
-/// indentation precedes it.
-int startWithIndentation(
-  DeclarationRange fullRange,
-  List<String> lines,
-  int Function(int line, int column) offsetOf,
-) {
-  final prefix = lines[fullRange.startLine].substring(0, fullRange.startColumn);
-  return offsetOf(
-    fullRange.startLine,
-    prefix.trim().isEmpty ? 0 : fullRange.startColumn,
-  );
+/// [start], moved to the start of its line when only indentation precedes it.
+int startWithIndentation(String content, int start) {
+  final before = content.substring(0, start);
+  final lineStart = before.lastIndexOf('\n') + 1;
+  return before.substring(lineStart).trim().isEmpty ? lineStart : start;
 }
 
 /// If nothing but whitespace, or a `//` comment, follows [end] on its line,

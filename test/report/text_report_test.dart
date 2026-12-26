@@ -4,10 +4,12 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/report/style.dart';
 import 'package:ciach/src/report/text_report.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/findings.dart';
 
 void main() {
@@ -22,20 +24,17 @@ void main() {
           ),
         ]),
       );
-      expect(
-        out,
-        contains(
-          '  3:5  function  foo  (public)'
-          '  (unsafe to auto-remove â€” remove manually)'
-          '  (a hint)'
-          '  (only referenced from dead _root (lib/a.dart:1) and 1 more)\n',
-        ),
+      check(out).contains(
+        '  3:5  function  foo  (public)'
+        '  (unsafe to auto-remove â€” remove manually)'
+        '  (a hint)'
+        '  (only referenced from dead _root (lib/a.dart:1) and 1 more)\n',
       );
     });
 
     test('adds nothing after the visibility of a plain finding', () {
       final out = textReport(resultWith([decl()]));
-      expect(out, contains('  3:5  function  foo  (public)\n'));
+      check(out).contains('  3:5  function  foo  (public)\n');
     });
 
     test('separates recovered references by file, like findings', () {
@@ -48,17 +47,14 @@ void main() {
           ],
         ),
       );
-      expect(
-        out,
-        contains('''
+      check(out).contains('''
 lib/a.dart
   4:7  A.baz  used at lib/b.dart:9:2
 
 lib/c.dart
   12:7  A.qux  used at lib/b.dart:9:2
 
-'''),
-      );
+''');
     });
 
     test('lists doc-only findings in a separate, labeled section', () {
@@ -68,19 +64,19 @@ lib/c.dart
           docOnly: [decl(name: 'onlyLinkedFromDocs')],
         ),
       );
-      expect(out, contains('trulyDead'));
-      expect(out, contains('onlyLinkedFromDocs'));
-      expect(out, contains('not counted, never removed'));
-      // The doc-only entry appears after the "not counted..." label, not
-      // mixed into the unused listing above it.
-      expect(out.indexOf('not counted'), greaterThan(out.indexOf('trulyDead')));
+      check(out)
+        ..contains('onlyLinkedFromDocs')
+        ..contains('not counted, never removed')
+        // The doc-only entry appears after the "not counted..." label, not
+        // mixed into the unused listing above it.
+        ..containsInOrder(['trulyDead', 'not counted']);
     });
 
     test(
       'omits the doc-only section entirely when there is nothing to show',
       () {
         final out = textReport(resultWith([decl()]));
-        expect(out, isNot(contains('doc comment')));
+        check(out).doesNotContain('doc comment');
       },
     );
 
@@ -88,14 +84,11 @@ lib/c.dart
       final out = textReport(
         resultWith([decl(), decl(name: 'Bar', kind: .class$, line: 9)]),
       );
-      expect(
-        out,
-        contains('''
+      check(out).contains('''
 lib/a.dart
   3:5  function  foo  (public)
   9:5  class     Bar  (public)
-'''),
-      );
+''');
     });
 
     test("pads the positions of one file's recovered references", () {
@@ -108,28 +101,25 @@ lib/a.dart
           ],
         ),
       );
-      expect(
-        out,
-        contains('''
+      check(out).contains('''
 lib/a.dart
   4:7   A.baz  used at lib/b.dart:9:2
   12:7  A.qux  used at lib/b.dart:9:2
-'''),
-      );
+''');
     });
 
     test('counts the files that the findings are in', () {
       final out = textReport(
         resultWith([decl(), decl(name: 'bar', filePath: 'lib/b.dart')]),
       );
-      expect(out, contains('Found 2 unused declarations in 2 files'));
+      check(out).contains('Found 2 unused declarations in 2 files');
     });
 
     test('gives the run time in seconds, to one decimal', () {
       final out = textReport(
         resultWith(const [], elapsed: const .new(minutes: 1)),
       );
-      expect(out, endsWith(', 60.0s)'));
+      check(out).endsWith(', 60.0s)');
     });
   });
 
@@ -169,8 +159,7 @@ lib/a.dart
           ],
         ),
       );
-      expect(
-        text,
+      check(text).equals(
         '''
 lib/a.dart
   3:5   function  dangling  (public)
@@ -210,8 +199,7 @@ Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) Â
 
     test('leaves out the sections with nothing in them', () {
       final text = textReport(resultWith(const []));
-      expect(
-        text,
+      check(text).equals(
         'No unused declarations found (scanned 3 files, 10 declarations, 1.0s)',
       );
     });
@@ -224,16 +212,18 @@ Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) Â
           problems: [for (var i = 1; i <= 3; i++) problem(line: i)],
         );
         final short = textReport(result, maxListed: 2);
-        expect(short, contains('      2:5  A.foo'));
-        expect(short, isNot(contains('      3:5  A.foo')));
-        expect(short, contains('    â€¦ and 1 more (-v lists them all)'));
-        expect(short, contains('-v shows the stack traces'));
+        check(short)
+          ..contains('      2:5  A.foo')
+          ..doesNotContain('      3:5  A.foo')
+          ..contains('    â€¦ and 1 more (-v lists them all)')
+          ..contains('-v shows the stack traces');
 
         final verbose = textReport(result, verbose: true, maxListed: 2);
-        expect(verbose, contains('      3:5  A.foo'));
-        expect(verbose, contains('    Stack trace of the first:'));
-        expect(verbose, contains('      #0      Foo.bar'));
-        expect(verbose, isNot(contains('-v')));
+        check(verbose)
+          ..contains('      3:5  A.foo')
+          ..contains('    Stack trace of the first:')
+          ..contains('      #0      Foo.bar')
+          ..doesNotContain('-v');
       },
     );
 
@@ -246,14 +236,11 @@ Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) Â
             problems: [problem(column: null), problem(line: 65, column: 11)],
           ),
         );
-        expect(
-          text,
-          contains('''
+        check(text).contains('''
     lib/a.dart
       3:1    A.foo
       65:11  A.foo
-'''),
-        );
+''');
       },
     );
 
@@ -261,7 +248,7 @@ Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) Â
       final text = textReport(
         resultWith(const [], problems: [problem(detail: null)]),
       );
-      expect(text, isNot(contains('stack traces')));
+      check(text).doesNotContain('stack traces');
     });
 
     test(
@@ -275,36 +262,26 @@ Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) Â
           ),
           style: const .new(enabled: true),
         );
-        expect(text, startsWith('\x1b[1mEmpty files (1)\x1b[22m '));
-        expect(
-          text,
-          contains('\x1b[33m\x1b[1mRecovered references (1)\x1b[22m\x1b[39m'),
-        );
+        check(text)
+          ..startsWith('\x1b[1mEmpty files (1)\x1b[22m ')
+          ..contains('\x1b[33m\x1b[1mRecovered references (1)\x1b[22m\x1b[39m');
       },
     );
 
     test('colors by role', () {
       const style = Style(enabled: true);
-      expect(
-        textReport(resultWith(const []), style: style),
-        startsWith(
-          '\x1b[32mNo unused declarations found\x1b[39m \x1b[2m(scanned',
-        ),
+      check(textReport(resultWith(const []), style: style)).startsWith(
+        '\x1b[32mNo unused declarations found\x1b[39m \x1b[2m(scanned',
       );
       final text = textReport(
         resultWith([decl()], problems: [problem()]),
         style: style,
       );
       // A caution heading, a failure's cause, the findings as attention.
-      expect(text, contains('\x1b[33m\x1b[1mNot analyzed (1)\x1b[22m\x1b[39m'));
-      expect(
-        text,
-        contains('\x1b[31mNull check operator used on a null value\x1b[39m'),
-      );
-      expect(
-        text,
-        contains('\x1b[1m\x1b[33mFound 1 unused declaration in 1 file'),
-      );
+      check(text)
+        ..contains('\x1b[33m\x1b[1mNot analyzed (1)\x1b[22m\x1b[39m')
+        ..contains('\x1b[31mNull check operator used on a null value\x1b[39m')
+        ..contains('\x1b[1m\x1b[33mFound 1 unused declaration in 1 file');
     });
   });
 
@@ -319,7 +296,7 @@ Found 2 unused declarations in 1 file (scanned 3 files, 10 declarations, 1.0s) Â
         blocked: 1,
         notes: ['Foo._: prefer `abstract final class`'],
       );
-      expect(text, '''
+      check(text).equals('''
 Removed 3 unused declarations from 2 files. 1 left in place â€” unsafe to auto-remove. Run `dart format` to tidy up spacing.
 Deleted 1 empty file:
   lib/empty.dart
@@ -331,8 +308,7 @@ Note: Foo._: prefer `abstract final class`''');
         const .new(filesChanged: 1, deletedFiles: []),
         removed: 1,
       );
-      expect(
-        text,
+      check(text).equals(
         'Removed 1 unused declaration from 1 file. Run `dart format` to tidy up spacing.',
       );
     });
@@ -344,7 +320,7 @@ Note: Foo._: prefer `abstract final class`''');
           deletedFiles: [(filePath: 'lib/blank.dart', unlinkedFrom: [])],
         ),
       );
-      expect(text, '''
+      check(text).equals('''
 Run `dart format` to tidy up spacing.
 Deleted 1 empty file:
   lib/blank.dart''');
@@ -364,7 +340,7 @@ Deleted 1 empty file:
         ),
         removed: 1,
       );
-      expect(text, '''
+      check(text).equals('''
 Removed 1 unused declaration from 1 file. Run `dart format` to tidy up spacing.
 Kept 1 empty file because files outside the scanned package name it in an import, export or doc import:
   lib/dead.dart
@@ -383,7 +359,7 @@ Kept 1 empty file because files outside the scanned package name it in an import
         ),
         removed: 1,
       );
-      expect(text, '''
+      check(text).equals('''
 Removed 1 unused declaration from 1 file. Run `dart format` to tidy up spacing.
 Kept 1 empty file because deferred imports name it. To delete it, remove those imports and all uses of their prefixes, such as `loadLibrary()`:
   lib/dead.dart
@@ -399,7 +375,7 @@ Kept 1 empty file because deferred imports name it. To delete it, remove those i
           (filePath: 'lib/b.dart', name: 'Parsing'),
         ],
       );
-      expect(text, '''
+      check(text).equals('''
 Removed 2 unused declarations from 2 files. Run `dart format` to tidy up spacing.
 Left 2 declarations empty because other code still uses them:
   Painter (lib/a.dart)
@@ -418,7 +394,7 @@ Left 2 declarations empty because other code still uses them:
         ),
         removed: 2,
       );
-      expect(text, '''
+      check(text).equals('''
 Removed 2 unused declarations from 1 file. Run `dart format` to tidy up spacing.
 Kept 2 comments that sat right above removed code. Check whether each still belongs:
   lib/a.dart:3
@@ -426,7 +402,7 @@ Kept 2 comments that sat right above removed code. Check whether each still belo
     });
 
     test('says so when the user declined', () {
-      expect(removalReport(null), 'Skipped removal.');
+      check(removalReport(null)).equals('Skipped removal.');
     });
   });
 }

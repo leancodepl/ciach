@@ -7,9 +7,7 @@
 // test_reflective_loader discovers tests by their `test_` prefix.
 // ignore_for_file: non_constant_identifier_names
 
-import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/avoid_redundant_pattern_field_names.dart';
-import 'package:test/test.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
@@ -35,43 +33,28 @@ class Token {
 ''';
 
 @reflectiveTest
-class AvoidRedundantPatternFieldNamesTest() extends AnalysisRuleTest {
+class AvoidRedundantPatternFieldNamesTest() extends FixTest {
   @override
   void setUp() {
     rule = AvoidRedundantPatternFieldNames();
     super.setUp();
   }
 
-  /// Checks that [snippet], after [_types], gets one diagnostic on each
-  /// field name in [flagged], whose correction suggests the matching
-  /// [replacements], and that the fix turns it into [fixed], which compiles
-  /// and leaves nothing for the lint to flag.
+  @override
+  FixProducer get fix => RemovePatternFieldName.new;
+
+  /// Checks that the name of a field that is marked in [snippet], after
+  /// [_types], is flagged with [replacement] in the correction, and that the
+  /// fix turns [snippet] into [fixed].
   Future<void> assertRemoves(
-    String snippet,
-    List<String> flagged, {
-    required List<String> replacements,
+    String snippet, {
+    required String replacement,
     required String fixed,
-  }) async {
-    final code = '$_types\n$snippet';
-    await assertDiagnostics(code, [
-      for (final (i, name) in flagged.indexed)
-        lint(
-          code.indexOf(name),
-          name.length,
-          correctionContains: "'${replacements[i]}'",
-        ),
-    ]);
-    expect(
-      await applyFixes(
-        code,
-        AvoidRedundantPatternFieldNames.code,
-        RemovePatternFieldName.new,
-      ),
-      '$_types\n$fixed',
-    );
-    final file = newFile('$testPackageLibPath/fixed.dart', '$_types\n$fixed');
-    expect((await resolveFile(file.path)).diagnostics, isEmpty);
-  }
+  }) => assertFixes(
+    '$_types\n$snippet',
+    correctionContains: ["'$replacement'"],
+    fixed: '$_types\n$fixed',
+  );
 
   Future<void> assertKeeps(String snippet) =>
       assertNoDiagnostics('$_types\n$snippet');
@@ -81,12 +64,11 @@ class AvoidRedundantPatternFieldNamesTest() extends AnalysisRuleTest {
       '''
 void f(({int a, int b}) r) {
   int a, b;
-  (a: a, :b) = r;
+  ([!a:!] a, :b) = r;
   print(a + b);
 }
 ''',
-      ['a:'],
-      replacements: [':a'],
+      replacement: ':a',
       fixed: '''
 void f(({int a, int b}) r) {
   int a, b;
@@ -101,11 +83,10 @@ void f(({int a, int b}) r) {
     await assertRemoves(
       '''
 void f(Token t) {
-  if (t case Token(text: final text?)) print(text.length);
+  if (t case Token([!text:!] final text?)) print(text.length);
 }
 ''',
-      ['text:'],
-      replacements: [':final text?'],
+      replacement: ':final text?',
       fixed: '''
 void f(Token t) {
   if (t case Token(:final text?)) print(text.length);
@@ -118,12 +99,11 @@ void f(Token t) {
     await assertRemoves(
       '''
 void f(Token t) {
-  final Token(text: text!) = t;
+  final Token([!text:!] text!) = t;
   print(text.length);
 }
 ''',
-      ['text:'],
-      replacements: [':text!'],
+      replacement: ':text!',
       fixed: '''
 void f(Token t) {
   final Token(:text!) = t;
@@ -137,12 +117,11 @@ void f(Token t) {
     await assertRemoves(
       '''
 void f((Object, {Object y}) r) {
-  final (_, y: y as int) = r;
+  final (_, [!y:!] y as int) = r;
   print(y + 1);
 }
 ''',
-      ['y:'],
-      replacements: [':y as int'],
+      replacement: ':y as int',
       fixed: '''
 void f((Object, {Object y}) r) {
   final (_, :y as int) = r;
@@ -156,11 +135,10 @@ void f((Object, {Object y}) r) {
     await assertRemoves(
       '''
 void f(Token t) {
-  if (t case Token(text: /* nullable */ final text?)) print(text.length);
+  if (t case Token([!text:!] /* nullable */ final text?)) print(text.length);
 }
 ''',
-      ['text:'],
-      replacements: [':final text?'],
+      replacement: ':final text?',
       fixed: '''
 void f(Token t) {
   if (t case Token(: /* nullable */ final text?)) print(text.length);
@@ -173,11 +151,10 @@ void f(Token t) {
     await assertRemoves(
       '''
 void f(({String? name}) r) {
-  if (r case (name: (final name?))) print(name.length);
+  if (r case ([!name:!] (final name?))) print(name.length);
 }
 ''',
-      ['name:'],
-      replacements: [':(final name?)'],
+      replacement: ':(final name?)',
       fixed: '''
 void f(({String? name}) r) {
   if (r case (:(final name?))) print(name.length);

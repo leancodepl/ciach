@@ -4,10 +4,10 @@ import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
-import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Location, Position;
 
@@ -100,7 +100,7 @@ final class SuperclassChecks {
   /// tokens so a parameter named `required` does not count. `true` when the
   /// file cannot be read.
   Future<bool> _hasRequiredNamed(Uri uri, DocumentSymbol ctor) async {
-    final content = SourceIndex.readFile(uri.toFilePath());
+    final content = readSource(uri.toFilePath());
     if (content == null) {
       return true;
     }
@@ -141,15 +141,10 @@ enum ParameterListShape {
 }
 
 /// The shape of the parameter list a document symbol's [detail] spells out.
-ParameterListShape parameterListShape(String? detail) {
-  final trimmed = detail?.trim() ?? '';
-  final inner = trimmed.startsWith('(') && trimmed.endsWith(')')
-      ? trimmed.substring(1, trimmed.length - 1).trim()
-      : trimmed;
-  return switch (inner) {
-    '' => .none,
-    _ when inner.startsWith('[') => .optionalPositional,
-    _ when inner.startsWith('{') => .named,
-    _ => .positional,
-  };
-}
+ParameterListShape parameterListShape(String? detail) =>
+    switch (parametersIn(detail)) {
+      '' => .none,
+      final first when first.startsWith('[') => .optionalPositional,
+      final first when first.startsWith('{') => .named,
+      _ => .positional,
+    };

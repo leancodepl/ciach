@@ -12,12 +12,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ciach/src/lsp/analysis_markers.dart';
 import 'package:ciach/src/lsp/custom_method.dart';
 import 'package:ciach/src/lsp/dart_executable.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/idle_waiters.dart';
 import 'package:ciach/src/lsp/logged_errors.dart';
-import 'package:ciach/src/lsp/marker_folder.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/published_outlines.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
@@ -73,7 +73,7 @@ class LspClient {
   bool _analyzing = false;
 
   /// Set by [initialize]. [dispose] deletes it.
-  MarkerFolder? _markerFolder;
+  AnalysisMarkers? _markers;
 
   final _outlines = PublishedOutlines();
 
@@ -102,8 +102,12 @@ class LspClient {
   final _stderrBuffer = StringBuffer();
   bool _shuttingDown = false;
 
-  /// The legend for `semanticTokens` responses. Empty until [initialize].
-  SemanticTokensLegend _semanticTokensLegend = .empty;
+  /// The names of the token types and modifiers that a `semanticTokens`
+  /// response indexes into. Empty until [initialize].
+  lsp.SemanticTokensLegend _semanticTokensLegend = const .new(
+    tokenTypes: [],
+    tokenModifiers: [],
+  );
 
   Version? _serverVersion;
 
@@ -173,20 +177,20 @@ class LspClient {
   /// [unsavedEdits] maps a path to the content the server uses instead of the
   /// file on disk, for this session only; [ensureOpen] keeps that content. The
   /// server reads analysis options and package configs when it sets up a
-  /// folder. So the server starts in a [MarkerFolder], gets the new content,
-  /// and only then gets [rootUri].
+  /// folder. So the server starts in the folder of [AnalysisMarkers], gets the
+  /// new content, and only then gets [rootUri].
   Future<void> initialize(
     Uri rootUri, {
     Map<String, String> unsavedEdits = const {},
   }) async {
-    final markerFolder = _markerFolder = .create();
-    final startUri = markerFolder.uri.toString();
+    final markers = _markers = .create();
+    final startUri = markers.startUri.toString();
     final result = await _guard(
       lsp.RequestMethod.initialize.value,
       () => _client.start(
         clientInfo: const .new(name: 'ciach', version: ciachVersion),
         rootUri: startUri,
-        workspaceFolders: [.new(uri: startUri, name: 'marker')],
+        workspaceFolders: [.new(uri: startUri, name: 'root')],
         initializationOptions: const {'outline': true},
         // Hierarchical document symbols yield nested `DocumentSymbol[]` rather
         // than flat `SymbolInformation`; semantic tokens make the server send its
@@ -205,9 +209,15 @@ class LspClient {
         ),
       ),
     );
-    _semanticTokensLegend = .fromCapabilities(result.capabilities.toJson());
+    final tokens = result.capabilities.semanticTokensProvider;
+    if (tokens?.asSemanticTokensOptions case final options?) {
+      _semanticTokensLegend = options.legend;
+    }
     _serverVersion = result.serverInfo?.version?.let(parsedVersion);
-    for (final MapEntry(key: path, value: text) in unsavedEdits.entries) {
+    for (final MapEntry(key: path, value: text) in {
+      markers.addTo(rootUri).path: AnalysisMarkers.content,
+      ...unsavedEdits,
+    }.entries) {
       final uri = File(path).uri.toString();
       _editedUris.add(uri);
       _client.server.textDocument.didOpen(
@@ -223,7 +233,7 @@ class LspClient {
     }
     await waitForAnalysisComplete();
     _client.server.workspace.didChangeWorkspaceFolders(
-      markerFolder.add(rootUri),
+      markers.replaceStartFolderWith(rootUri),
     );
   }
 
@@ -290,15 +300,15 @@ class LspClient {
 
   void _onAnalyzerStatus(Object? params) {
     _analyzing = params is Map && params['isAnalyzing'] == true;
-    if (_markerFolder case final folder? when !_analyzing && folder.isCurrent) {
-      folder.noteIdle();
+    if (_markers case final markers? when !_analyzing && markers.isCurrent) {
+      markers.noteIdle();
       _idleWaiters.complete();
     }
   }
 
   void _onPublishDiagnostics(lsp.PublishDiagnosticsParams params) {
-    if (_markerFolder case final folder? when folder.isMarker(params.uri)) {
-      if (folder.restartedWith(params.diagnostics)) {
+    if (_markers case final markers? when markers.isMarker(params.uri)) {
+      if (markers.restartedWith(params.uri, params.diagnostics)) {
         _fail(const AnalysisRestartedException());
       }
     } else {
@@ -382,10 +392,10 @@ class LspClient {
   /// uses out.
   ///
   /// The server answers this request about the marker only while it has the
-  /// folders, and it reports a restart before it has them again.
+  /// folder, and it reports a restart before it has the folder again.
   Future<void> checkAnalysisNotRestarted() async {
     try {
-      await hover(_markerFolder!.marker, const .new(line: 0, character: 0));
+      await hover(_markers!.userMarker, const .new(line: 0, character: 0));
     } on LspRequestException {
       throw const AnalysisRestartedException();
     }
@@ -529,37 +539,40 @@ class LspClient {
 
   /// Resolves the declaration(s) the symbol at [position] in [uri] points to,
   /// via `textDocument/definition` (forward resolution).
-  Future<List<lsp.Location>> definition(Uri uri, lsp.Position position) async {
-    final result = await _guard(
-      lsp.RequestMethod.definition.value,
-      () => _client.server.textDocument.definition(
-        .new(
-          textDocument: .new(uri: uri.toString()),
-          position: position,
-        ),
-      ),
-    );
-    return _locationsOf(result.asDefinition);
-  }
+  Future<List<lsp.Location>> definition(Uri uri, lsp.Position position) =>
+      _locationsAt(.definition, uri, position);
 
   /// The declaration of the static type of the expression at [at] in [uri],
   /// via `textDocument/typeDefinition`. Empty when the server doesn't find one,
   /// as after a call such as `f()`.
-  Future<List<lsp.Location>> typeDefinition(Uri uri, lsp.Position at) async {
-    final result = await _guard(
-      lsp.RequestMethod.typeDefinition.value,
-      () => _client.server.textDocument.typeDefinition(
-        .new(
-          textDocument: .new(uri: uri.toString()),
-          position: at,
-        ),
-      ),
-    );
-    return _locationsOf(result.asDefinition);
+  Future<List<lsp.Location>> typeDefinition(Uri uri, lsp.Position at) =>
+      _locationsAt(.typeDefinition, uri, at);
+
+  /// Sends [method], whose result is a [lsp.Definition], for the symbol at
+  /// [position] in [uri].
+  Future<List<lsp.Location>> _locationsAt(
+    lsp.RequestMethod method,
+    Uri uri,
+    lsp.Position position,
+  ) async {
+    final json = await _requestAt(method.value, uri, position);
+    final definition = json?.let(lsp.Definition.fromJson);
+    return definition?.asLocationList ?? [?definition?.asLocation];
   }
 
-  static List<lsp.Location> _locationsOf(lsp.Definition? definition) =>
-      definition?.asLocationList ?? [?definition?.asLocation];
+  /// Sends [method], a request about the symbol at [position] in [uri], and
+  /// returns the JSON of the result.
+  Future<Object?> _requestAt(String method, Uri uri, lsp.Position position) =>
+      _guard(
+        method,
+        () => _client.connection.sendCustomRequest(
+          method,
+          lsp.TextDocumentPositionParams(
+            textDocument: .new(uri: uri.toString()),
+            position: position,
+          ).toJson(),
+        ),
+      );
 
   /// The hover text at [position] in [uri]: the element's signature as the
   /// analyzer resolved it, then its docs. `null` when there is none.
@@ -600,22 +613,11 @@ class LspClient {
 
   /// The superclass, super constructor or overridden member of the element at
   /// [position] in [uri]. `null` when there is none.
-  Future<lsp.Location?> superOf(Uri uri, lsp.Position position) async {
-    final result = await _guard(
-      _superMethod,
-      () => _client.connection.sendCustomRequest(
-        _superMethod,
-        lsp.TextDocumentPositionParams(
-          textDocument: .new(uri: uri.toString()),
-          position: position,
-        ).toJson(),
-      ),
-    );
-    return switch (result) {
-      final Map<String, Object?> json => .fromJson(json),
-      _ => null,
-    };
-  }
+  Future<lsp.Location?> superOf(Uri uri, lsp.Position position) async =>
+      switch (await _requestAt(_superMethod, uri, position)) {
+        final Map<String, Object?> json => .fromJson(json),
+        _ => null,
+      };
 
   /// The type at [position] in [uri], via `textDocument/prepareTypeHierarchy`.
   /// At a constructor call this is the class that the constructor creates.
@@ -685,45 +687,8 @@ class LspClient {
 
   /// The members that override the member at [position] in [uri], via
   /// `textDocument/implementation`. Empty when nothing overrides it.
-  Future<List<lsp.Location>> implementations(
-    Uri uri,
-    lsp.Position position,
-  ) async {
-    final result = await _guard(
-      lsp.RequestMethod.implementation.value,
-      () => _client.server.textDocument.implementation(
-        .new(
-          textDocument: .new(uri: uri.toString()),
-          position: position,
-        ),
-      ),
-    );
-    return _locationsOf(result.asDefinition);
-  }
-
-  /// The syntax nodes enclosing each of [positions] in [uri], innermost first.
-  /// `null` where the server has no answer.
-  Future<List<lsp.SelectionRange?>> selectionRanges(
-    Uri uri,
-    List<lsp.Position> positions,
-  ) async {
-    if (positions.isEmpty) {
-      return const [];
-    }
-    final result = await _guard(
-      lsp.RequestMethod.selectionRange.value,
-      () => _client.server.textDocument.selectionRange(
-        .new(
-          textDocument: .new(uri: uri.toString()),
-          positions: positions,
-        ),
-      ),
-    );
-    if (result == null || result.length != positions.length) {
-      return .filled(positions.length, null);
-    }
-    return result;
-  }
+  Future<List<lsp.Location>> implementations(Uri uri, lsp.Position position) =>
+      _locationsAt(.implementation, uri, position);
 
   /// Gracefully shuts the server down and terminates the process.
   Future<void> dispose() async {
@@ -740,6 +705,6 @@ class LspClient {
     } on TimeoutException {
       _process.kill(.sigkill);
     }
-    _markerFolder?.delete();
+    _markers?.delete();
   }
 }

@@ -12,35 +12,25 @@
 /// superclass that the factory uses.
 library;
 
-import 'dart:io';
-
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/problems.dart';
+import 'package:ciach/src/source/constructor_syntax.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/concurrency.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location, Range;
+import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// A name in the target of a redirecting factory, and the texts of all the
 /// names in that target, with `new`, the name of an unnamed constructor.
 typedef _TargetName = ({
-  String path,
+  Location location,
   String text,
-  Range range,
   Set<String> targetNames,
 });
-
-/// The target of a redirecting factory: what follows `=` after the parameter
-/// list, in code without comments. In a file with a `factory`, this also
-/// matches the right side of an assignment such as `(a, b) = c;`, whose names
-/// are uses too.
-final _target = RegExp(r'(?<=\)\s*=)(?![=>])[^;]*');
-
-final _identifier = RegExp(r'[\w$]+');
 
 const _unresolvedTarget =
     'Could not resolve the target of a redirecting factory; the declarations it may name are kept.';
@@ -85,8 +75,8 @@ final class RedirectingFactories {
         recordProblem(
           _unresolvedTarget,
           e,
-          path: name.path,
-          position: name.range.start,
+          path: SourceIndex.pathOf(name.location.uri),
+          position: name.location.range.start,
           name: name.text,
         );
         return _possibleDeclarationsOf(name);
@@ -94,12 +84,8 @@ final class RedirectingFactories {
     });
     final uses = <DeclarationPosition, List<Location>>{};
     for (final (i, name) in names.indexed) {
-      final use = Location(
-        uri: File(name.path).uri.toString(),
-        range: name.range,
-      );
       for (final declaration in declarations[i]) {
-        uses.putIfAbsent(declaration, () => []).add(use);
+        uses.putIfAbsent(declaration, () => []).add(name.location);
       }
     }
     return uses;
@@ -108,19 +94,12 @@ final class RedirectingFactories {
   /// The names in the targets of the redirecting factories in the file at
   /// [path].
   Iterable<_TargetName> _targetNames(String path) sync* {
-    for (final target in _target.allMatches(
-      _sources.codeWithoutComments(path),
-    )) {
-      final names = _identifier.allMatches(target[0]!).toList();
-      final targetNames = {'new', for (final name in names) name[0]!};
+    for (final names in _sources.tokens(path).redirectionTargets) {
+      final targetNames = {'new', for (final name in names) name.lexeme};
       for (final name in names) {
         yield (
-          path: path,
-          text: name[0]!,
-          range: .new(
-            start: _sources.positionOf(path, target.start + name.start),
-            end: _sources.positionOf(path, target.start + name.end),
-          ),
+          location: _sources.locationOf(path, name),
+          text: name.lexeme,
           targetNames: targetNames,
         );
       }
@@ -130,8 +109,8 @@ final class RedirectingFactories {
   /// The declarations that [name] uses.
   Future<Set<DeclarationPosition>> _declarationsOf(_TargetName name) async {
     final definitions = await _client.definition(
-      File(name.path).uri,
-      name.range.start,
+      .parse(name.location.uri),
+      name.location.range.start,
     );
     return {
       for (final definition in definitions) ...[
