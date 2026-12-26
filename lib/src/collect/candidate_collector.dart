@@ -131,7 +131,8 @@ final class CandidateCollector {
       null,
       const [],
       false,
-      .new(outline),
+      // A symbol's `range` is the `codeRange` of its outline.
+      {for (final node in outline.descendants) node.codeRange: node},
       markers,
       exposed,
     ).toList();
@@ -153,7 +154,7 @@ final class CandidateCollector {
     Candidate? containerCandidate,
     List<KeptMembers> containerMembers,
     bool parentIsEnum,
-    _OutlineIndex outlines,
+    Map<Range, Outline> outlines,
     _Markers markers,
     Map<String, ExposedMembers> exposedTypes,
   ) sync* {
@@ -239,10 +240,10 @@ final class CandidateCollector {
   Iterable<({DocumentSymbol symbol, Outline outline})> _declarations(
     String relativePath,
     List<DocumentSymbol> symbols,
-    _OutlineIndex outlines,
+    Map<Range, Outline> outlines,
   ) sync* {
     for (final symbol in symbols) {
-      final outline = outlines[symbol];
+      final outline = outlines[symbol.range];
       if (outline == null) {
         _log.fine(
           'Skipped $relativePath:${symbol.selectionRange.start.line + 1} '
@@ -436,26 +437,3 @@ final class _Markers {
     }
   }
 }
-
-/// Outline nodes by document symbol: a symbol's `range` is its node's
-/// `codeRange`.
-final class _OutlineIndex {
-  _OutlineIndex(Outline root)
-    : _byCodeRange = {
-        for (final node in root.descendants) _key(node.codeRange): node,
-      };
-
-  final Map<_RangeKey, Outline> _byCodeRange;
-
-  Outline? operator [](DocumentSymbol symbol) =>
-      _byCodeRange[_key(symbol.range)];
-
-  static _RangeKey _key(Range range) => (
-    range.start.line,
-    range.start.character,
-    range.end.line,
-    range.end.character,
-  );
-}
-
-typedef _RangeKey = (int, int, int, int);

@@ -18,7 +18,6 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/probed_references.dart';
-import 'package:ciach/src/settle/transitive.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/field_references.dart';
@@ -230,10 +229,12 @@ final class NeverReadFields {
     DeadSpans deadSpans,
     List<int> indices,
   ) async {
-    final liveRefs = TransitiveSweep.liveRefs(refsByCandidate, deadSpans);
     final possible = {
       for (final i in indices)
-        if (liveRefs[i].whereNot(_sources.isDocReference).toList()
+        if (deadSpans
+                .liveAmong(refsByCandidate[i])
+                .whereNot(_sources.isDocReference)
+                .toList()
             case final refs
             when refs.isNotEmpty && refs.every(_sources.maySetOrCopyField))
           i: refs,

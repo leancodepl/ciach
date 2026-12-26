@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
 
@@ -178,19 +179,8 @@ List<SemanticToken> decodeSemanticTokens(
 /// Lookups over a file's tokens, which are ordered by position.
 extension SemanticTokenLookup on List<SemanticToken> {
   /// The index of the first token starting at or after [position].
-  int firstIndexAtOrAfter(Position position) {
-    var lo = 0;
-    var hi = length;
-    while (lo < hi) {
-      final mid = (lo + hi) >> 1;
-      if (this[mid].start.isBefore(position)) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo;
-  }
+  int firstIndexAtOrAfter(Position position) =>
+      firstIndexWhereNot((token) => token.start.isBefore(position));
 
   /// The first token on [line].
   SemanticToken? firstOnLine(int line) {
@@ -222,13 +212,10 @@ extension SemanticTokenLookup on List<SemanticToken> {
   /// `@Preview()`, `@Preview.named()` and `@prefix.Preview()`, a typedef such
   /// as `AliasPreview` in `@AliasPreview()`, and the constants `preview` in
   /// `@preview` and `held` in `@Holder.held`.
-  Iterable<AnnotationName> annotationNames() sync* {
-    for (final (i, t) in indexed) {
-      if (_annotationNameAfter(i) case final name? when t.text == '@') {
-        yield name;
-      }
-    }
-  }
+  Iterable<AnnotationName> annotationNames() => [
+    for (final (i, t) in indexed)
+      if (t.text == '@') ?_annotationNameAfter(i),
+  ];
 
   /// Returns the value of the string literal that is the first argument of
   /// the annotation whose `@` or name is at [index]: `vm:entry-point` in

@@ -9,7 +9,7 @@ import 'dart:io';
 
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/util/cached_map.dart';
-import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/reachability.dart';
 import 'package:ciach/src/workspace/packages.dart';
@@ -54,7 +54,7 @@ Map<String, String> editsWithPath({
   for (final dir in directories) {
     final path = packageConfigFile(dir).path;
     // Without a package config that it can parse, the server finds no package.
-    if (_readJson(path) case final Map<String, Object?> config) {
+    if (readJson(path) case final Map<String, Object?> config) {
       if (_filesThatMayUseCopy(dir, config, opened) case final files?) {
         contents.addAll(files);
         for (final file in files.keys) {
@@ -99,16 +99,6 @@ List<FileSystemEntity> _entitiesIn(String dir) {
     return Directory(dir).listSync();
   } on FileSystemException {
     return const [];
-  }
-}
-
-/// The decoded content of the JSON file at [path], or `null` when it can't be
-/// read or parsed.
-Object? _readJson(String path) {
-  try {
-    return readSource(path)?.let(jsonDecode);
-  } on FormatException {
-    return null;
   }
 }
 
@@ -307,7 +297,7 @@ String _pathOf(String uri) => switch (Uri.parse(uri)) {
 /// The dependencies of each package in the `package_graph.json` that
 /// `dart pub get` writes next to the package config of [dir].
 Map<String, Set<String>> _declaredDependencies(String dir) => {
-  if (_readJson(p.join(dir, '.dart_tool', 'package_graph.json')) case {
+  if (readJson(p.join(dir, '.dart_tool', 'package_graph.json')) case {
     'packages': final List<Object?> packages,
   })
     for (final package in packages)

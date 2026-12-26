@@ -82,7 +82,8 @@ extension FlutterWidgets on SourceIndex {
       // The widget's own `createState` return type is inside the widget and
       // removed with it; only a pairing reference outside the widget points at
       // the separate State subclass.
-      if (path == widget.path && loc.range.start.within(widget.symbol)) {
+      if (path == widget.path &&
+          widget.symbol.range.contains(loc.range.start)) {
         continue;
       }
       final before = out.length;
@@ -90,7 +91,7 @@ extension FlutterWidgets on SourceIndex {
         if (state.symbol.kind != .class$ ||
             state.path != path ||
             identical(state, widget) ||
-            !loc.range.start.within(state.symbol)) {
+            !state.symbol.range.contains(loc.range.start)) {
           continue;
         }
         if (_referencedOnlyWithin(
@@ -125,6 +126,6 @@ extension FlutterWidgets on SourceIndex {
     (loc) =>
         isDocReference(loc) ||
         (SourceIndex.pathOf(loc.uri) == path &&
-            loc.range.start.within(enclosing)),
+            enclosing.range.contains(loc.range.start)),
   );
 }

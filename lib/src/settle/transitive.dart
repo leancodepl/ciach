@@ -11,9 +11,7 @@ import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/removable.dart';
 import 'package:ciach/src/settle/verdict.dart';
-import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/reachability.dart';
-import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 /// With `transitive`, which candidates no live code reaches: every removable
@@ -80,17 +78,5 @@ final class TransitiveSweep {
   static List<List<Location>> liveRefs(
     List<List<Location>> refsByCandidate,
     DeadSpans deadSpans,
-  ) => deadSpans.isEmpty
-      ? refsByCandidate
-      : [
-          for (final refs in refsByCandidate)
-            refs
-                .whereNot(
-                  (loc) => deadSpans.covers(
-                    SourceIndex.pathOf(loc.uri),
-                    loc.range.start,
-                  ),
-                )
-                .toList(),
-        ];
+  ) => [for (final refs in refsByCandidate) deadSpans.liveAmong(refs)];
 }

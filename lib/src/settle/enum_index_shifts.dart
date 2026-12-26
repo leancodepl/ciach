@@ -9,6 +9,7 @@ import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/fetch/enum_index_reads.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/removable.dart';
+import 'package:ciach/src/settle/report_only.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:collection/collection.dart';
@@ -45,13 +46,10 @@ Future<List<UnusedDeclaration>> withReadIndexesKept(
       }
     }
   }
-  return [
-    for (final finding in unused)
-      if (kept.contains(candidateOf[finding]))
-        finding.copyWith(removalBlocked: true, hint: Verdict.enumIndexHint)
-      else
-        finding,
-  ];
+  return unused.reportOnlyWhere(
+    (finding) => kept.contains(candidateOf[finding]),
+    hint: Verdict.enumIndexHint,
+  );
 }
 
 /// The indices of the enum values that `--remove` would delete although a value

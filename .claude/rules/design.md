@@ -12,8 +12,8 @@ paths:
   `package:collection`, `package:path`, `Uri`, `package:xml` and
   `package_config`, in a library's own constants (pro_lsp's `RequestMethod`),
   and in LeanCode's packages (`jaspr_class_scope`). Search sorted data with
-  `lastStartingAtOrBefore` in `lib/src/source/symbols.dart` or
-  `firstIndexAtOrAfter` in `lib/src/lsp/semantic_tokens.dart`.
+  `firstIndexWhereNot` in `lib/src/util/extensions.dart`, or with
+  `lastStartingAtOrBefore` in `lib/src/source/symbols.dart`.
 - When the same expression or hand-written pattern appears a second time,
   give it a helper and replace every copy; share a function, not a regex
   constant. This covers a filter on a general helper's result:
