@@ -28,59 +28,47 @@ class AvoidImmediatelyInvokedAsyncClosuresTest() extends AnalysisRuleTest {
   }
 
   Future<void> test_calledAsyncClosureIsFlagged() async {
-    await assertFlags(
-      '''
-Future<int> f() => () async {
+    await assertDiagnosticsInRanges('''
+Future<int> f() => [!() async {
   return 1;
-}();
-''',
-      '''
-() async {
-  return 1;
-}()''',
-    );
+}()!];
+''');
   }
 
   Future<void> test_calledAsyncClosureInUnawaitedIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 import 'dart:async';
 
 void f() {
-  unawaited(() async {}());
+  unawaited([!() async {}()!]);
 }
-''', '() async {}()');
+''');
   }
 
   Future<void> test_parenthesizedClosureIsFlagged() async {
-    await assertFlags('''
-Future<int> f() => (() async => 1)();
-''', '(() async => 1)()');
+    await assertDiagnosticsInRanges('''
+Future<int> f() => [!(() async => 1)()!];
+''');
   }
 
   Future<void> test_closureCalledWithCallIsFlagged() async {
-    await assertFlags('''
-Future<int> f() => (() async => 1).call();
-''', '(() async => 1).call()');
+    await assertDiagnosticsInRanges('''
+Future<int> f() => [!(() async => 1).call()!];
+''');
   }
 
   Future<void> test_calledAsyncStarClosureIsFlagged() async {
-    await assertFlags(
-      '''
-Stream<int> f() => () async* {
+    await assertDiagnosticsInRanges('''
+Stream<int> f() => [!() async* {
   yield 1;
-}();
-''',
-      '''
-() async* {
-  yield 1;
-}()''',
-    );
+}()!];
+''');
   }
 
   Future<void> test_calledClosureWithArgumentIsFlagged() async {
-    await assertFlags('''
-Future<int> f() => ((int x) async => x)(1);
-''', '((int x) async => x)(1)');
+    await assertDiagnosticsInRanges('''
+Future<int> f() => [!((int x) async => x)(1)!];
+''');
   }
 
   Future<void> test_calledSyncClosureIsKept() async {
