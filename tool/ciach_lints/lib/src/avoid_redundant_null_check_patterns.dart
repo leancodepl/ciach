@@ -10,7 +10,6 @@ import 'package:analyzer/analysis_rule/rule_context.dart';
 import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
@@ -52,14 +51,13 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
     extends SimpleAstVisitor<void> {
   @override
   void visitNullCheckPattern(NullCheckPattern node) {
-    if ((RedundantNullCheck.of(node), context.currentUnit) case (
-      final redundant?,
-      final unit?,
-    )) {
-      rule.reportAtNode(
-        node,
-        arguments: [redundant.kind, redundant.replacementIn(unit.content).code],
-      );
+    if (context.currentUnit case final unit?) {
+      if (RedundantNullCheck.of(node, unit.content) case final redundant?) {
+        rule.reportAtNode(
+          node,
+          arguments: [redundant.kind, redundant.replacement.code],
+        );
+      }
     }
   }
 }
@@ -77,49 +75,45 @@ class RemoveNullCheckPattern({required super.context}) extends ReplacementFix {
   late final replacement = switch (node) {
     final NullCheckPattern pattern => RedundantNullCheck.of(
       pattern,
-    )?.replacementIn(unitResult.content),
+      unitResult.content,
+    )?.replacement,
     _ => null,
   };
 }
 
-/// A null-check [pattern] whose [operand], without the parentheses around
-/// it, never matches `null`. The [kind] of the operand is for the message,
-/// such as "a record pattern".
+/// The [replacement] of a null-check pattern with its operand, which never
+/// matches `null`. The [kind] of the operand is for the message, such as "a
+/// record pattern".
 final class RedundantNullCheck._(
-  final NullCheckPattern pattern,
-  final DartPattern operand,
+  final Replacement replacement,
   final String kind,
 ) {
   /// The redundant null check of [pattern], or `null` when its operand can
-  /// match `null` or the value that it matches can't be `null`.
-  static RedundantNullCheck? of(NullCheckPattern pattern) => switch ((
-    pattern.matchedValueType,
-    _unparenthesized(pattern.pattern),
-  )) {
-    (null, _) => null,
-    (final matched?, _) when _isNonNullable(matched, pattern) => null,
-    (_, final RecordPattern operand) => ._(
-      pattern,
-      operand,
-      'a record pattern',
-    ),
-    (_, final ListPattern operand) => ._(pattern, operand, 'a list pattern'),
-    (_, final MapPattern operand) => ._(pattern, operand, 'a map pattern'),
-    (_, ObjectPattern(type: NamedType(:final type?)) && final operand)
-        when _isNonNullable(type, pattern) =>
-      ._(pattern, operand, 'an object pattern of a non-nullable type'),
-    _ => null,
-  };
-
-  /// The replacement of [pattern] with [operand] in [content], the file's
-  /// text.
-  Replacement replacementIn(String content) =>
-      .new(range: range.node(pattern), code: sourceOf(operand, content));
+  /// match `null` or the value that it matches can't be `null`. [content] is
+  /// the file's text.
+  static RedundantNullCheck? of(NullCheckPattern pattern, String content) {
+    final typeSystem = libraryOf(pattern).typeSystem;
+    final operand = _unparenthesized(pattern.pattern);
+    final kind = switch ((pattern.matchedValueType, operand)) {
+      (null, _) => null,
+      (final matched?, _) when typeSystem.isNonNullable(matched) => null,
+      (_, RecordPattern()) => 'a record pattern',
+      (_, ListPattern()) => 'a list pattern',
+      (_, MapPattern()) => 'a map pattern',
+      (_, ObjectPattern(type: NamedType(:final type?)))
+          when typeSystem.isNonNullable(type) =>
+        'an object pattern of a non-nullable type',
+      _ => null,
+    };
+    if (kind == null) {
+      return null;
+    }
+    return ._(
+      .new(range: range.node(pattern), code: sourceOf(operand, content)),
+      kind,
+    );
+  }
 }
-
-/// Whether [type], the type of a value that [pattern] matches, excludes `null`.
-bool _isNonNullable(DartType type, DartPattern pattern) =>
-    libraryOf(pattern).typeSystem.isNonNullable(type);
 
 /// [pattern] without the parentheses around it.
 DartPattern _unparenthesized(DartPattern pattern) => switch (pattern) {

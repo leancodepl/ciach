@@ -4,7 +4,6 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -14,11 +13,10 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer/source/source_range.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/promotion.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
 import 'package:ciach_lints/src/source_text.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
 import 'package:collection/collection.dart';
@@ -77,42 +75,24 @@ class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
 }
 
 /// Merges the run of arms that starts before the flagged arm.
-class MergeSwitchArms({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class MergeSwitchArms({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.mergeSwitchArms',
     DartFixKindPriority.standard,
     '{0}',
   );
 
-  late final _run = switch (node.thisOrAncestorMatching(
+  @override
+  late final replacement = switch (node.thisOrAncestorMatching(
     (node) => node is SwitchExpression || node is SwitchStatement,
   )) {
-    final AstNode switchNode => ArmRun.allIn(
-      switchNode,
-    ).where((run) => run.arms[1].node == node).firstOrNull,
+    final AstNode switchNode =>
+      ArmRun.allIn(switchNode)
+          .firstWhereOrNull((run) => run.arms[1].node == node)
+          ?.replacement(utils.getNodeText),
     _ => null,
   };
-
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [?_run?.fixTitle];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_run case final run?) {
-      await builder.addDartFileEdit(file, (builder) {
-        for (final edit in run.edits) {
-          builder.addSimpleReplacement(edit.range, edit.code);
-        }
-      });
-    }
-  }
 }
 
 /// A variable that a pattern binds.
@@ -262,29 +242,22 @@ final class ArmRun._(final List<_Arm> arms) {
       ? 'removing the arms before the last one, which matches what they match'
       : 'joining the patterns into $_joined';
 
-  /// The title of the fix.
-  String get fixTitle => _endsWithCatchAll
-      ? 'Remove the arms that the last arm covers'
-      : 'Join the patterns into $_joined';
-
-  /// The edits that merge the run.
-  Iterable<({SourceRange range, String code})> get edits sync* {
-    if (_endsWithCatchAll) {
-      yield (
-        range: range.startStart(arms.first.node, arms.last.node),
-        code: '',
-      );
-    } else {
-      for (final (i, arm) in arms.indexed.skip(1)) {
-        // Every arm but the last of a run has a pattern, and this run has no
-        // `default`, which is only ever last.
-        yield (
-          range: range.endStart(arms[i - 1].pattern!, arm.pattern!),
-          code: ' || ',
+  /// The replacement that merges the run, with [text] giving a node's source.
+  /// Its preview is the title of the fix.
+  Replacement replacement(String Function(AstNode node) text) =>
+      _endsWithCatchAll
+      ? .new(
+          range: range.startStart(arms.first.node, arms.last.node),
+          code: '',
+          preview: 'Remove the arms that the last arm covers',
+        )
+      : .new(
+          // Only the last arm of a run can have no pattern, and then it
+          // matches everything.
+          range: range.startEnd(arms.first.pattern!, arms.last.pattern!),
+          code: arms.map((arm) => text(arm.pattern!)).join(' || '),
+          preview: 'Join the patterns into $_joined',
         );
-      }
-    }
-  }
 }
 
 /// Whether [body] assigns the variable that is all of [switched] in an arm

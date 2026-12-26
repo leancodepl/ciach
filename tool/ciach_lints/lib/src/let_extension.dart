@@ -20,3 +20,26 @@ bool callsLet(MethodInvocation node) => switch (node.methodName.element) {
 
 /// The library that declares `let`.
 final letLibrary = Uri.parse('package:ciach/src/util/extensions.dart');
+
+/// Returns the function that [body] calls with one argument, its tear-off,
+/// and that argument: `int.parse` and `v` for `int.parse(v)`, or `null` for
+/// any other [body].
+({Element? function, String tearOff, Expression argument})? tearOffIn(
+  Expression body,
+) => switch (body) {
+  MethodInvocation(
+    typeArguments: null,
+    isCascaded: false,
+    argumentList: ArgumentList(arguments: [final Expression argument]),
+    target: (null ||
+            Identifier(element: InterfaceElement() || PrefixElement())) &&
+        final target,
+    :final methodName,
+  ) =>
+    (
+      function: methodName.element,
+      tearOff: [?target?.toSource(), methodName.name].join('.'),
+      argument: argument,
+    ),
+  _ => null,
+};

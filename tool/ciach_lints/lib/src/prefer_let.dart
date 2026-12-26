@@ -333,8 +333,9 @@ Replacement? letRewriteOf(Expression node, String Function(AstNode node) text) {
         : '$receiver?${text(body).substring(root.length)}';
     sketch = code;
     usesLet = false;
-  } else if (_tearOff(body, variable, aliases, text) case final function?) {
-    code = '$receiver?.let($function)';
+  } else if (tearOffIn(body) case (:final tearOff, :final argument, function: _)
+      when _isVariable(argument, variable, aliases)) {
+    code = '$receiver?.let($tearOff)';
     sketch = code;
     usesLet = true;
   } else {
@@ -430,32 +431,6 @@ Expression? _chainRoot(Expression body, List<Expression> aliases) {
 /// of the [aliases].
 bool _isVariable(Expression node, String variable, List<Expression> aliases) =>
     node is SimpleIdentifier && node.name == variable || aliases.contains(node);
-
-/// The function [body] calls with the variable, called [variable] or one of
-/// the [aliases], as its only argument, `int.parse(v)` or `f(v)`, as a
-/// tear-off; `null` for any other body.
-String? _tearOff(
-  Expression body,
-  String variable,
-  List<Expression> aliases,
-  String Function(AstNode node) text,
-) => switch (body) {
-  MethodInvocation(
-    typeArguments: null,
-    isCascaded: false,
-    argumentList: ArgumentList(arguments: [final Expression argument]),
-    :final target,
-    :final methodName,
-  )
-      when _isVariable(argument, variable, aliases) =>
-    switch (target) {
-      null => methodName.name,
-      Identifier(element: InterfaceElement() || PrefixElement()) =>
-        '${text(target)}.${methodName.name}',
-      _ => null,
-    },
-  _ => null,
-};
 
 /// Applies [letRewriteOf] to the flagged expression, importing the extension
 /// when `let` is used and the file lacks it.

@@ -166,8 +166,9 @@ class LetSelectors._({
     if (chain == body) {
       return .new(range: replaced, code: head);
     }
-    if (_tearOff(textOf) case final function?) {
-      return .new(range: replaced, code: '$head.let($function)');
+    if (tearOffIn(body) case (:final function, :final tearOff, :final argument)
+        when argument == chain && _isPlainFunction(function)) {
+      return .new(range: replaced, code: '$head.let($tearOff)');
     }
     final name = _newParameterName;
     final read = bracedInterpolationOf(chain) ?? chain;
@@ -193,27 +194,6 @@ class LetSelectors._({
     body.accept(references);
     return references.found ? parameter : name;
   }
-
-  /// The function that [body] calls with the value of [chain] as its only
-  /// argument, as a tear-off: `f` for `f(v.y)` and `int.parse` for
-  /// `int.parse(v.y)`; `null` for any other [body].
-  String? _tearOff(String Function(SourceRange range) textOf) => switch (body) {
-    MethodInvocation(
-      typeArguments: null,
-      isCascaded: false,
-      argumentList: ArgumentList(arguments: [final argument]),
-      :final target,
-      :final methodName,
-    )
-        when argument == chain && _isPlainFunction(methodName.element) =>
-      switch (target) {
-        null => methodName.name,
-        Identifier(element: InterfaceElement() || PrefixElement()) =>
-          '${textOf(range.node(target))}.${methodName.name}',
-        _ => null,
-      },
-    _ => null,
-  };
 
   /// Whether [element] can be torn off without inferring type arguments: a
   /// function or method that has no type parameters.

@@ -4,6 +4,7 @@
  *   harness: Claude Code
  */
 
+import 'package:analysis_server_plugin/edit/correction_utils.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -70,7 +71,7 @@ class SkipNullCollection({required super.context}) extends ReplacementFix {
   late final replacement = switch (node) {
     final Expression expression => EmptyFallback.of(
       expression.unParenthesized,
-    )?.rewrite(utils.getLinePrefix, getRangeText),
+    )?.rewrite(utils),
     _ => null,
   };
 }
@@ -185,13 +186,8 @@ class EmptyFallback({
 
   /// The replacement that the fix makes, or `null` when it can't make one. Its
   /// preview is the title of the fix.
-  /// [linePrefix] gives the whitespace before an offset's line, and
-  /// [textOf] the source of a range.
-  Replacement? rewrite(
-    String Function(int offset) linePrefix,
-    String Function(SourceRange range) textOf,
-  ) {
-    final leftSource = textOf(range.node(left));
+  Replacement? rewrite(CorrectionUtils utils) {
+    final leftSource = utils.getNodeText(left);
     String wrapTitle(_Guard guard) =>
         "Wrap the loop in 'if (${guard.condition(left.toSource())})'";
     return switch ((use, _enclosing, _guard)) {
@@ -203,18 +199,12 @@ class EmptyFallback({
       (.loopElement, final loop?, final guard?) => .new(
         range: range.node(loop),
         code:
-            'if (${guard.condition(leftSource)}) ${_loopWith(loop, guard.iterable(leftSource), textOf)}',
+            'if (${guard.condition(leftSource)}) ${_loopWith(loop, guard.iterable(leftSource), utils)}',
         preview: wrapTitle(guard),
       ),
       (.loopStatement, final loop?, final guard?) => .new(
         range: range.node(loop),
-        code: _wrapped(
-          loop,
-          guard,
-          leftSource,
-          linePrefix(loop.offset),
-          textOf,
-        ),
+        code: _wrapped(loop, guard, leftSource, utils),
         preview: wrapTitle(guard),
       ),
       _ => null,
@@ -222,12 +212,8 @@ class EmptyFallback({
   }
 
   /// The source of [loop] with [iterable] as its iterable.
-  String _loopWith(
-    AstNode loop,
-    String iterable,
-    String Function(SourceRange range) textOf,
-  ) =>
-      '${textOf(range.startStart(loop, expression))}$iterable${textOf(range.endEnd(expression, loop))}';
+  String _loopWith(AstNode loop, String iterable, CorrectionUtils utils) =>
+      '${utils.getRangeText(range.startStart(loop, expression))}$iterable${utils.getRangeText(range.endEnd(expression, loop))}';
 
   /// [loop] inside the `if` of [guard], with its lines indented one step
   /// more, except those that start inside a multi-line string.
@@ -235,18 +221,18 @@ class EmptyFallback({
     AstNode loop,
     _Guard guard,
     String leftSource,
-    String indent,
-    String Function(SourceRange range) textOf,
+    CorrectionUtils utils,
   ) {
+    final indent = utils.getLinePrefix(loop.offset);
     final strings = _MultilineStrings();
     loop.accept(strings);
     final before = _indented(
-      textOf(range.startStart(loop, expression)),
+      utils.getRangeText(range.startStart(loop, expression)),
       loop.offset,
       strings.ranges,
     );
     final after = _indented(
-      textOf(range.endEnd(expression, loop)),
+      utils.getRangeText(range.endEnd(expression, loop)),
       expression.end,
       strings.ranges,
     );

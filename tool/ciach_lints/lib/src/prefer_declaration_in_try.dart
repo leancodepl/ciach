@@ -79,7 +79,8 @@ class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
 /// the `try` block that holds the first use.
 class MoveDeclarationIntoTry({required super.context})
     extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.moveDeclarationIntoTry',
     DartFixKindPriority.standard,
     "Move the declaration into the 'try' block as '{0}'",
@@ -92,9 +93,6 @@ class MoveDeclarationIntoTry({required super.context})
 
   @override
   CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
 
   @override
   List<String> get fixArguments => [?_move?.replacement];
