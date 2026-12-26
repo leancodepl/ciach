@@ -188,6 +188,11 @@ final class DartTokens {
   factory DartTokens.of(String content, {int start = 0}) =>
       _Linker().link(_grammar.parse(content, start: start).value);
 
+  /// Reads the tokens of [content] before its first `{` outside other brackets.
+  /// Every directive comes before it.
+  factory DartTokens.beforeBrace(String content) =>
+      _Linker().link(_beforeBrace.parse(content).value);
+
   final List<Token> all;
 
   /// The comments after the last token.
@@ -237,6 +242,10 @@ extension StringLiteralTokens on Iterable<Token> {
 
 final _grammar = _DartGrammar().build();
 
+final _beforeBrace = _DartGrammar().let(
+  (grammar) => grammar.buildFrom(grammar.beforeBrace()),
+);
+
 /// Splits Dart source into tokens and comments, and pairs its brackets.
 ///
 /// After a parser fails, the next one reads the same text again. So a parser
@@ -244,8 +253,15 @@ final _grammar = _DartGrammar().build();
 /// otherwise the time would double with each level of nesting.
 final class _DartGrammar extends GrammarDefinition<List<_Node>> {
   @override
-  Parser<List<_Node>> start() => _list(
-    [ref0(node), ref0(unpaired)].toChoiceParser(),
+  Parser<List<_Node>> start() =>
+      _file([ref0(node), ref0(unpaired)].toChoiceParser());
+
+  Parser<List<_Node>> beforeBrace() => _file(
+    [ref0(node), ref0(unpaired)].toChoiceParser().skip(before: char('{').not()),
+  );
+
+  static Parser<List<_Node>> _file(Parser<_Node> node) => _list(
+    node,
   ).skip(before: (string('#!') & pattern('^\n\r').star()).optional());
 
   /// Tokens, comments and groups with whitespace between them.

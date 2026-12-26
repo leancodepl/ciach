@@ -52,6 +52,28 @@ a(); // one
     });
   });
 
+  test('`beforeBrace` ends at the first `{` outside other brackets', () {
+    const expected = {
+      'a b { c }': ['a', 'b'],
+      '#!/bin/{x}\na {': ['a'],
+      '/* { */ a // {\n{': ['a'],
+      'a({b}) c {': ['a', '(', '{', 'b', '}', ')', 'c'],
+      r"'${{1}}' a {": ['', r'${', '{', '1', '}', '}', '', 'a'],
+      'a < b {': ['a', '<', 'b'],
+      'a ( b {': ['a', '(', 'b'],
+      '} a {': ['}', 'a'],
+      '{': <String>[],
+      'a;': ['a', ';'],
+    };
+
+    check({
+      for (final source in expected.keys)
+        source: [
+          for (final token in DartTokens.beforeBrace(source).all) token.lexeme,
+        ],
+    }).deepEquals(expected);
+  });
+
   test(
     '`isBalanced` is false for a bracket, string or comment without an end',
     () {
