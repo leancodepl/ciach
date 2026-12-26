@@ -67,10 +67,10 @@ void main() {
   });
 
   test('selects an enum and a `const` top-level variable', () {
-    check((
-      rule.matches(declaration(.enum$, keywords: const {'enum'})),
+    check(rule.matches(declaration(.enum$, keywords: const {'enum'}))).isTrue;
+    check(
       rule.matches(declaration(.topLevelVariable, keywords: const {'const'})),
-    )).equals((true, true));
+    ).isTrue;
   });
 
   test('leaves out what Pigeon skips', () {

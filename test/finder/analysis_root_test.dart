@@ -187,10 +187,15 @@ void main() => greet();
       analysisRootPath: 'pkgs/core/..',
     );
 
-    check((options.rootPath, options.analysisRootPath)).equals((
-      p.join(Directory.current.path, 'pkgs', 'core'),
-      p.join(Directory.current.path, 'pkgs'),
-    ));
+    check(options)
+      ..has(
+        'rootPath',
+        (o) => o.rootPath,
+      ).equals(p.join(Directory.current.path, 'pkgs', 'core'))
+      ..has(
+        'analysisRootPath',
+        (o) => o.analysisRootPath,
+      ).equals(p.join(Directory.current.path, 'pkgs'));
   });
 
   test('an analysis root beside the scanned one is rejected', () {
