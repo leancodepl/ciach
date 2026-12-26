@@ -102,11 +102,9 @@ void main() {
     }
 
     test('is unknown without a checkout, or outside it', () {
-      check((
-        checkoutRoot('repo/pkg', checkoutDir: null),
-        checkoutRoot('repo/pkg', checkoutDir: ''),
-        rootOf('other', checkout: 'repo'),
-      )).equals((null, null, null));
+      check(checkoutRoot('repo/pkg', checkoutDir: null)).isNull;
+      check(checkoutRoot('repo/pkg', checkoutDir: '')).isNull;
+      check(rootOf('other', checkout: 'repo')).isNull;
     });
 
     test('is the checkout of a plain clone', () {

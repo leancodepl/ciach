@@ -101,15 +101,14 @@ void main() {
       (finding) => finding.qualifiedName == 'log.level',
     );
 
-    check((
-      log.kind.label,
-      log.filePath,
-      log.line,
-      log.column,
-      log.isPrivate,
-      log.removalBlocked,
-      log.hint,
-    )).equals(('parameter', fixture, 23, 30, false, false, null));
+    check(log)
+      ..has('kind.label', (d) => d.kind.label).equals('parameter')
+      ..has('filePath', (d) => d.filePath).equals(fixture)
+      ..has('line', (d) => d.line).equals(23)
+      ..has('column', (d) => d.column).equals(30)
+      ..has('isPrivate', (d) => d.isPrivate).isFalse
+      ..removalBlocked.isFalse
+      ..hint.isNull;
   });
 
   test(
