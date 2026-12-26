@@ -11,6 +11,7 @@
 /// The `//` comments that tools other than the compiler read.
 library;
 
+import 'package:ciach/src/util/parsers.dart';
 import 'package:petitparser/petitparser.dart';
 
 /// Whether [comment] applies to the next line only: an analyzer
@@ -39,7 +40,7 @@ bool isToolDirective(String comment) => _toolDirective.accept(comment);
 final _toolDirective =
     _slashes &
     [
-      pattern('a-zA-Z0-9_.-').plus() & char(':') & whitespace().neg(),
+      wordOr('.-').plus() & char(':') & whitespace().neg(),
       string('dart format') & word().not(),
     ].toChoiceParser();
 
@@ -123,8 +124,7 @@ final class RangeComments {
   final Parser<void> _opening;
   final Parser<void> _closing;
 
-  late final _openingAnywhere = (_opening & pattern('a-zA-Z0-9_-').not())
-      .toPattern();
+  late final _openingAnywhere = (_opening & wordOr('-').not()).toPattern();
   late final _openingComment = (_slashes & _opening & whitespace().star())
       .end();
   late final _closingComment = (_closing & whitespace().star()).end();

@@ -20,9 +20,9 @@ const ignoreEndMarker = 'ciach:ignore-end';
 
 /// A `// ciach:<word>` comment; the word is checked against the markers, and
 /// anything after it is free text.
-final _marker = (string('ciach:') & pattern('a-zA-Z0-9_-').plus())
-    .flatten()
-    .skip(before: string('//') & whitespace().star());
+final _marker = (string('ciach:') & wordOr('-').plus()).flatten().skip(
+  before: string('//') & whitespace().star(),
+);
 
 /// A marker comment and its zero-based line.
 typedef MarkerAt = ({int line, String marker});
