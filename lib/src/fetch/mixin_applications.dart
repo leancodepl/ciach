@@ -202,6 +202,6 @@ final class MixinApplications {
   Iterable<Candidate> constructorsOf(Location type) => _constructors.where(
     (candidate) =>
         candidate.path == SourceIndex.pathOf(type.uri) &&
-        candidate.containerSymbol!.selectionRange.contains(type.range.start),
+        candidate.parent!.symbol.selectionRange.contains(type.range.start),
   );
 }

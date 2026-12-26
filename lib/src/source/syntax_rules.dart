@@ -50,7 +50,7 @@ extension StructuralChecks on SourceIndex {
       !const <OutlineKind>{
         .extension,
         .extensionType,
-      }.contains(member.containerOutline?.element.kind);
+      }.contains(member.parent?.outline.element.kind);
 
   /// Whether [field] is `external`, as the fields of an FFI struct are: native
   /// code or JavaScript can read it. Also true when its syntax is unknown, so
@@ -70,7 +70,7 @@ extension StructuralChecks on SourceIndex {
   /// constructor (`class const Point._(…)`) or a declaring parameter
   /// (`var int x`). Removing either alone breaks the type.
   bool isDeclaredInTypeHeader(Candidate candidate) =>
-      candidate.containerOutline != null &&
+      candidate.parent != null &&
       isNameInTypeHeader(candidate.path, candidate.symbol.selectionRange.start);
 
   /// The part of the file that can read the parameters of [function]. Those
@@ -78,7 +78,7 @@ extension StructuralChecks on SourceIndex {
   /// initializers, and in its own `this` body.
   Range parameterScopeOf(Candidate function) =>
       (function.symbol.kind == .constructor && isDeclaredInTypeHeader(function)
-          ? function.containerOutline?.codeRange
+          ? function.parent?.outline.codeRange
           : null) ??
       function.outline.codeRange;
 

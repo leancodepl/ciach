@@ -4,36 +4,8 @@ import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/parsers.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
-
-/// The token type and modifier names a `semanticTokens` response indexes into.
-final class SemanticTokensLegend {
-  const SemanticTokensLegend({
-    required this.tokenTypes,
-    required this.tokenModifiers,
-  });
-
-  /// The legend from the server's `initialize` capabilities, or [empty].
-  factory SemanticTokensLegend.fromCapabilities(Map<String, Object?> json) =>
-      switch (json['semanticTokensProvider']) {
-        {
-          'legend': {
-            'tokenTypes': final List<Object?> types,
-            'tokenModifiers': final List<Object?> modifiers,
-          },
-        } =>
-          .new(
-            tokenTypes: [for (final t in types) '$t'],
-            tokenModifiers: [for (final m in modifiers) '$m'],
-          ),
-        _ => empty,
-      };
-
-  static const empty = SemanticTokensLegend(tokenTypes: [], tokenModifiers: []);
-
-  final List<String> tokenTypes;
-  final List<String> tokenModifiers;
-}
+import 'package:pro_lsp/pro_lsp.dart'
+    show Position, Range, SemanticTokensLegend;
 
 /// A token on one line of a file, as classified by the analysis server. A
 /// multi-line comment or string arrives as one token per line. A `[Foo]` link

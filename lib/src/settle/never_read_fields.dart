@@ -204,7 +204,7 @@ final class NeverReadFields {
   bool _isCheckable(Candidate candidate) =>
       candidate.reportedKind == .field &&
       candidate.container != null &&
-      candidate.containerOutline?.element.kind != .extensionType &&
+      candidate.parent?.outline.element.kind != .extensionType &&
       !_conditionalImports.contains(candidate.path);
 
   /// Returns the references that set each of [fields] that code sets and never
@@ -245,11 +245,7 @@ final class NeverReadFields {
     AnnotationTypes annotations,
     DynamicUses dynamicUses,
   ) async {
-    final Candidate(:path, :symbol, :containerSymbol, :nameLocation) = field;
-    final type = Location(
-      uri: nameLocation.uri,
-      range: containerSymbol!.selectionRange,
-    );
+    final Candidate(:path, :symbol, :nameLocation) = field;
     try {
       // A subtype inherits the field itself too.
       return !_hasAllParts[path] ||
@@ -258,7 +254,7 @@ final class NeverReadFields {
                 .of(symbol),
               ))?.any((member) => member != nameLocation) ??
               true) ||
-          await annotations.contains(type) ||
+          await annotations.contains(field.parent!.nameLocation) ||
           (_sources.isUsableThroughDynamic(field) &&
               await dynamicUses.hasUseOf(symbol.name));
     } on LspRequestException catch (e) {
