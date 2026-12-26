@@ -171,18 +171,23 @@ void main() {
           reason: 'shown',
         );
 
+        bool matches(String name, {String? argument, String? supertype}) =>
+            rule.matches(
+              declaration([
+                annotationClass(
+                  name,
+                  argument: argument,
+                  supertypes: [?supertype],
+                ),
+              ]),
+            );
+
+        check(matches('Story', argument: 'shown')).isTrue;
         check(
-          [
-            annotationClass('Story', argument: 'shown'),
-            annotationClass(
-              'DarkStory',
-              supertypes: ['Story'],
-              argument: 'shown',
-            ),
-            annotationClass('Story', argument: 'hidden'),
-            annotationClass('Story'),
-          ].map((it) => rule.matches(declaration([it]))),
-        ).deepEquals([true, true, false, false]);
+          matches('DarkStory', argument: 'shown', supertype: 'Story'),
+        ).isTrue;
+        check(matches('Story', argument: 'hidden')).isFalse;
+        check(matches('Story')).isFalse;
       },
     );
 
