@@ -118,6 +118,9 @@
   ([#256](https://github.com/leancodepl/ciach/pull/256))
 - `--exported-packages` now also works in such a scan.
   ([#256](https://github.com/leancodepl/ciach/pull/256))
+- Report the unused members of an enum that is used only through `values`,
+  instead of the whole enum as unsafe to remove.
+  ([#260](https://github.com/leancodepl/ciach/pull/260))
 
 ## 0.8.0
 
