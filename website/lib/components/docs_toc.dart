@@ -18,11 +18,8 @@ class const DocsToc({
   /// Absolute path of the page the sections live on, e.g. `/docs`.
   required final String path,
 
-  /// Section element ids, in page order.
-  required final List<String> ids,
-
-  /// Link labels, parallel to [ids].
-  required final List<String> labels,
+  /// The link label of each section by the id of its element, in page order.
+  required final Map<String, String> sections,
   super.key,
 }) extends StatefulComponent {
   static const _class = _$DocsTocScope;
@@ -37,6 +34,10 @@ class const DocsToc({
 class _DocsTocState() extends State<DocsToc> {
   String? _active;
   JSFunction? _listener;
+
+  /// The window events after which another section can be in view.
+  static const _events = ['scroll', 'resize', 'hashchange', 'load'];
+
   bool _scheduled = false;
 
   @override
@@ -46,10 +47,9 @@ class _DocsTocState() extends State<DocsToc> {
       return;
     }
     _listener = ((web.Event _) => _schedule()).toJS;
-    web.window.addEventListener('scroll', _listener);
-    web.window.addEventListener('resize', _listener);
-    web.window.addEventListener('hashchange', _listener);
-    web.window.addEventListener('load', _listener);
+    for (final event in _events) {
+      web.window.addEventListener(event, _listener);
+    }
     _update();
     // Once more after layout settles, e.g. after the browser scrolled to a
     // fragment on a fresh load.
@@ -59,10 +59,9 @@ class _DocsTocState() extends State<DocsToc> {
   @override
   void dispose() {
     if (_listener case final listener?) {
-      web.window.removeEventListener('scroll', listener);
-      web.window.removeEventListener('resize', listener);
-      web.window.removeEventListener('hashchange', listener);
-      web.window.removeEventListener('load', listener);
+      for (final event in _events) {
+        web.window.removeEventListener(event, listener);
+      }
     }
     super.dispose();
   }
@@ -86,8 +85,9 @@ class _DocsTocState() extends State<DocsToc> {
   /// one once the page is scrolled to the bottom.
   void _update() {
     final threshold = web.window.innerHeight * 0.3;
-    String? active = component.ids.firstOrNull;
-    for (final id in component.ids) {
+    final ids = component.sections.keys;
+    var active = ids.firstOrNull;
+    for (final id in ids) {
       final element = web.document.getElementById(id);
       if (element == null) {
         continue;
@@ -99,8 +99,8 @@ class _DocsTocState() extends State<DocsToc> {
     final atBottom =
         web.window.scrollY + web.window.innerHeight >=
         web.document.documentElement!.scrollHeight - 2;
-    if (atBottom && component.ids.isNotEmpty) {
-      active = component.ids.last;
+    if (atBottom) {
+      active = ids.lastOrNull;
     }
     if (active != _active && mounted) {
       setState(() => _active = active);
@@ -110,13 +110,13 @@ class _DocsTocState() extends State<DocsToc> {
   @override
   Component build(BuildContext context) {
     return ul([
-      for (final (index, id) in component.ids.indexed)
+      for (final MapEntry(key: id, value: label) in component.sections.entries)
         li([
           a(
             href: '${component.path}#$id',
             classes: id == _active ? DocsToc.active.name : null,
             attributes: id == _active ? const {'aria-current': 'true'} : null,
-            [.text(component.labels[index])],
+            [.text(label)],
           ),
         ]),
     ]);
