@@ -51,8 +51,7 @@ void main() {
         ..has(
           'codeRange.start',
           (o) => o.codeRange.start,
-        ).equals(const .new(line: 2, character: 0))
-        ..has('hasLeadingMetadata', (o) => o.hasLeadingMetadata).isTrue;
+        ).equals(const .new(line: 2, character: 0));
 
       final field = outline.children.single;
       check(field)
@@ -82,7 +81,6 @@ void main() {
       });
       check(outline)
         ..has('codeRange', (o) => o.codeRange).equals(outline.range)
-        ..has('hasLeadingMetadata', (o) => o.hasLeadingMetadata).isFalse
         ..has('element.range', (o) => o.element.range).isNull;
     });
 

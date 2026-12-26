@@ -19,8 +19,8 @@ import 'package:ciach/src/fetch/unsaved_changes.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/lsp/versioned_workarounds.dart';
+import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
@@ -115,7 +115,7 @@ Future<Map<Candidate, List<Location>>> _usesFromErrors(
 ) async {
   final renamedContentOf = {
     for (final hierarchy in hierarchies)
-      hierarchy: ?await _renamedContent(client, sources, hierarchy.members),
+      hierarchy: ?_renamedContent(sources, hierarchy.members),
   };
   // Each hierarchy gets its own round: once `a + b` is an error, the server
   // reports no error at the `*` of `(a + b) * c`.
@@ -137,25 +137,20 @@ Future<Map<Candidate, List<Location>>> _usesFromErrors(
 /// Returns the content of the files that declare [members], with each
 /// `operator` keyword replaced by [_renamedKeyword] and each name by spaces.
 /// Returns `null` when a name doesn't follow an `operator` keyword.
-Future<Map<String, String>?> _renamedContent(
-  LspClient client,
+Map<String, String>? _renamedContent(
   SourceIndex sources,
   Set<Location> members,
-) async {
+) {
   final replacements = <String, List<({int offset, String text})>>{};
   for (final member in members) {
     final path = SourceIndex.pathOf(member.uri);
-    final tokens = await sources.semanticTokensOf(client, path);
     if ((
-          tokens.lastNonCommentBefore(member.range.start),
+          sources.tokenAtRef(member)?.previous,
           sources.offsetsOf(path, member.range),
         )
-        case (
-          SemanticToken(isKeyword: true, text: 'operator', :final start),
-          final name?,
-        )) {
+        case (Token(lexeme: 'operator', :final offset), final name?)) {
       (replacements[path] ??= []).addAll([
-        (offset: sources.offsetOf(path, start)!, text: _renamedKeyword),
+        (offset: offset, text: _renamedKeyword),
         (offset: name.start, text: ' ' * (name.end - name.start)),
       ]);
     } else {

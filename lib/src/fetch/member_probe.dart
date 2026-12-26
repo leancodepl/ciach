@@ -21,7 +21,8 @@ typedef ProbedMembers = ({
 
 /// Splits [members] into those that a definition lookup finds used, with the
 /// uses that it found, and the rest. [filesByType] holds the files that name
-/// each type, where the uses of its members are looked for.
+/// each type, where the uses of its members are looked for. The semantic tokens
+/// of these files have to be cached.
 ///
 /// The lookup of a member stops at its first use. A use that only sets a field
 /// doesn't stop it, which saves fetching the full references of the field to
@@ -36,7 +37,6 @@ Future<ProbedMembers> probeMembers({
   final files = {
     for (final member in members) ...?filesByType[member.containerKey],
   };
-  await _cacheSemanticTokens(client, sources, files, concurrency);
   final mentionsByFile = _mentionsByFile(
     sources,
     files,
@@ -107,17 +107,6 @@ Future<ProbedMembers> probeMembers({
     ],
   );
 }
-
-Future<void> _cacheSemanticTokens(
-  LspClient client,
-  SourceIndex sources,
-  Set<String> files,
-  int concurrency,
-) => mapPooled(
-  files.whereNot(sources.hasSemanticTokens).toList(),
-  concurrency,
-  (path) => sources.semanticTokensOf(client, path),
-);
 
 /// Where each of [names] is written in code, per file, from the server's
 /// tokens.

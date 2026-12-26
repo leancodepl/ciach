@@ -92,66 +92,53 @@ extension StructuralChecks on SourceIndex {
   /// (not `static`). Such a field relies on a constructor to be initialized, so
   /// removing the class's sole constructor would strand it
   /// (`final_not_initialized`).
-  bool classHasFinalInstanceField(Candidate classCandidate) => _instanceFields(
-    classCandidate.path,
-    classCandidate.outline,
-  ).any((field) => field.modifiers.contains('final'));
+  bool classHasFinalInstanceField(Candidate classCandidate) {
+    final path = classCandidate.path;
+    return classCandidate.outline.children.any(
+      (member) =>
+          member.element.kind == .field &&
+          !(_hasModifier('static', path, member) ?? false) &&
+          (_hasModifier('final', path, member) ?? true),
+    );
+  }
 
   /// Returns the instance fields of [type] in [path] that have no value until a
   /// constructor sets them, or that start as `null`: those without an
-  /// initializer that aren't `late`, `external` or `abstract`.
+  /// initializer that aren't `late`, `external` or `abstract`. A field counts as
+  /// `final` when its syntax is unknown, so that ciach keeps the constructor
+  /// that sets it.
   Iterable<({Outline field, bool isFinal})> fieldsWithoutValue(
     String path,
     Outline type,
   ) => [
-    for (final (:field, :modifiers) in _instanceFields(path, type))
-      if (field.codeRange.end == field.element.range?.end &&
-          modifiers.none(const {'late', 'external', 'abstract'}.contains))
-        (field: field, isFinal: modifiers.contains('final')),
+    for (final field in type.children)
+      if (field.element.kind == .field &&
+          field.codeRange.end == field.element.range?.end &&
+          const {
+            'static',
+            'late',
+            'external',
+            'abstract',
+          }.none((modifier) => _hasModifier(modifier, path, field) ?? false))
+        (field: field, isFinal: _hasModifier('final', path, field) ?? true),
   ];
 
-  /// Returns the instance fields of [type] in [path], each with the keywords
-  /// that its statement starts with, such as `late` and `final`.
-  ///
-  /// Only the first declarator's outline range includes the statement's
-  /// modifiers (`b` in `final int a, b;` starts at its name), so the modifiers
-  /// are read from that range. A field counts as `final` when its tokens are
-  /// unknown, so that ciach keeps the constructor that sets it.
-  Iterable<({Outline field, Set<String> modifiers})> _instanceFields(
-    String path,
-    Outline type,
-  ) sync* {
-    var modifiers = const <String>{};
-    for (final member in type.children) {
-      if (member.element.kind != .field) {
-        continue;
-      }
-      if (member.hasLeadingMetadata) {
-        final tokens = leadingMetadata(path, member);
-        modifiers = tokens.isEmpty
-            ? const {'final'}
-            : {
-                for (final token in tokens)
-                  if (token.isKeyword) token.text,
-              };
-      }
-      if (!modifiers.contains('static')) {
-        yield (field: member, modifiers: modifiers);
-      }
-    }
-  }
+  /// Whether [constructor] in [path] is a `factory`. Also true when its syntax
+  /// is unknown, so that ciach doesn't count on it to set fields.
+  bool isFactory(String path, Outline constructor) =>
+      _hasModifier('factory', path, constructor) ?? true;
 
-  /// Whether [constructor] in [path] is a `factory`. Also true when the tokens
-  /// of [path] are unknown, so that ciach doesn't count on it to set fields.
-  bool isFactory(String path, Outline constructor) {
-    final start = constructor.codeRange.start;
-    // `factory() => …` has the keyword in place of a name.
-    final end = constructor.element.range?.end ?? constructor.codeRange.end;
-    final tokens = semanticTokens(path)?.between(start, end);
-    return tokens == null ||
-        tokens.isEmpty ||
-        tokens.any((token) => token.isKeywordNamed('factory'));
-  }
+  /// Whether [modifier] is before the name of [member] in [path], or `null`
+  /// when its syntax is unknown.
+  bool? _hasModifier(String modifier, String path, Outline member) =>
+      tokenAt(path, member.nameStart)?.let(
+        (name) => isInTypeHeader(name)
+            ? name.previousSiblings
+                  .skip(1)
+                  .takeWhile((token) => token.lexeme != ',')
+                  .any((token) => token.lexeme == modifier)
+            : declarationOf(path, name).hasInHeader(modifier),
+      );
 
   /// Whether [enumCandidate] uses a bare `values` inside its body, as in
   /// `values.any(…)`. A references query on the enum does not see that use;

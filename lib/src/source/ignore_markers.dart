@@ -53,15 +53,19 @@ final class IgnoreMarkers {
     final ranges = <(int, int)>[];
     final issues = <MarkerIssue>[];
     int? openedAt;
-    final lines = _Lines(content);
+    final lineStarts = lineStartsOf(content);
     for (final (:offset, :text) in DartTokens.of(content).lineComments) {
-      final (:line, :ownLine) = lines.at(offset);
+      final line = positionIn(lineStarts, offset).line;
+      final isOnOwnLine = content
+          .substring(lineStarts[line], offset)
+          .trim()
+          .isEmpty;
       switch (_marker.valueIn(text)) {
         case null:
           continue;
         case ignoreFileMarker:
           ignoresFile = true;
-        case ignoreMarker when ownLine:
+        case ignoreMarker when isOnOwnLine:
           nextLine.add(line);
         case ignoreMarker:
           sameLine.add(line);
@@ -95,7 +99,7 @@ final class IgnoreMarkers {
       }
     }
     if (openedAt != null) {
-      ranges.add((openedAt, lines.count));
+      ranges.add((openedAt, lineStarts.length));
       issues.add((
         line: openedAt,
         message:
@@ -167,25 +171,4 @@ final class IgnoreMarkers {
     for (final line in _sameLine) (line: line, marker: ignoreMarker),
     for (final (open, _) in _ranges) (line: open, marker: ignoreStartMarker),
   ];
-}
-
-/// The lines of a file, for placing a comment by its offset.
-final class _Lines {
-  _Lines(this._content) : _starts = lineStartsOf(_content);
-
-  final String _content;
-  final List<int> _starts;
-
-  /// How many lines there are.
-  int get count => _starts.length;
-
-  /// The zero-based line of [offset], and whether only whitespace comes
-  /// before it on that line.
-  ({int line, bool ownLine}) at(int offset) {
-    final line = positionIn(_starts, offset).line;
-    return (
-      line: line,
-      ownLine: _content.substring(_starts[line], offset).trim().isEmpty,
-    );
-  }
 }
