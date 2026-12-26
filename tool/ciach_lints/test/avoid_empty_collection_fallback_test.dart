@@ -30,16 +30,15 @@ class AvoidEmptyCollectionFallbackTest() extends FixTest {
   FixProducer get fix => SkipNullCollection.new;
 
   Future<void> test_loopOverParameter() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(List<int>? xs) {
-  for (final x in xs ?? const []) {
+  for (final x in [!xs ?? const []!]) {
     print(x);
   }
 }
 ''',
-      'xs ?? const []',
-      correctionContains: "'if (xs != null)' around the loop",
+      correctionContains: ["'if (xs != null)' around the loop"],
       fixed: '''
 void f(List<int>? xs) {
   if (xs != null) {
@@ -53,18 +52,17 @@ void f(List<int>? xs) {
   }
 
   Future<void> test_loopOverProperty() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 class A {
   List<int>? items;
 }
 
 void f(A a) {
-  for (final x in a.items ?? <int>[]) print(x);
+  for (final x in [!a.items ?? <int>[]!]) print(x);
 }
 ''',
-      'a.items ?? <int>[]',
-      correctionContains: "'if (a.items case final items?)' around the loop",
+      correctionContains: ["'if (a.items case final items?)' around the loop"],
       fixed: '''
 class A {
   List<int>? items;
@@ -80,18 +78,17 @@ void f(A a) {
   }
 
   Future<void> test_loopOverPrivatePropertyBindsItWithoutUnderscores() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 class A {
   List<int>? _items;
 }
 
 void f(A a) {
-  for (final x in a._items ?? <int>[]) print(x);
+  for (final x in [!a._items ?? <int>[]!]) print(x);
 }
 ''',
-      'a._items ?? <int>[]',
-      correctionContains: "'if (a._items case final items?)' around the loop",
+      correctionContains: ["'if (a._items case final items?)' around the loop"],
       fixed: '''
 class A {
   List<int>? _items;
@@ -107,16 +104,15 @@ void f(A a) {
   }
 
   Future<void> test_loopWithPattern() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(List<(int, int)>? pairs) {
-  for (final (a, b) in pairs ?? const <(int, int)>[]) {
+  for (final (a, b) in [!pairs ?? const <(int, int)>[]!]) {
     print(a + b);
   }
 }
 ''',
-      'pairs ?? const <(int, int)>[]',
-      correctionContains: "'if (pairs != null)' around the loop",
+      correctionContains: ["'if (pairs != null)' around the loop"],
       fixed: '''
 void f(List<(int, int)>? pairs) {
   if (pairs != null) {
@@ -130,17 +126,16 @@ void f(List<(int, int)>? pairs) {
   }
 
   Future<void> test_loopKeepsMultilineStrings() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       r"""
 void f(List<int>? xs) {
-  for (final x in xs ?? const []) {
+  for (final x in [!xs ?? const []!]) {
     print('''
 $x''');
   }
 }
 """,
-      'xs ?? const []',
-      correctionContains: "'if (xs != null)' around the loop",
+      correctionContains: ["'if (xs != null)' around the loop"],
       fixed: r"""
 void f(List<int>? xs) {
   if (xs != null) {
@@ -155,12 +150,11 @@ $x''');
   }
 
   Future<void> test_loopElement() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
-List<int> f(List<int>? xs) => [for (final x in xs ?? const <int>[]) x + 1];
+List<int> f(List<int>? xs) => [for (final x in [!xs ?? const <int>[]!]) x + 1];
 ''',
-      'xs ?? const <int>[]',
-      correctionContains: "'if (xs != null)' around the loop",
+      correctionContains: ["'if (xs != null)' around the loop"],
       fixed: '''
 List<int> f(List<int>? xs) => [if (xs != null) for (final x in xs) x + 1];
 ''',
@@ -168,16 +162,15 @@ List<int> f(List<int>? xs) => [if (xs != null) for (final x in xs) x + 1];
   }
 
   Future<void> test_parenthesized() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(Set<int>? xs) {
-  for (final x in (xs ?? {})) {
+  for (final x in [!(xs ?? {})!]) {
     print(x);
   }
 }
 ''',
-      '(xs ?? {})',
-      correctionContains: "'if (xs != null)' around the loop",
+      correctionContains: ["'if (xs != null)' around the loop"],
       fixed: '''
 void f(Set<int>? xs) {
   if (xs != null) {
@@ -191,12 +184,11 @@ void f(Set<int>? xs) {
   }
 
   Future<void> test_spread() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
-List<int> f(List<int>? xs) => [0, ...(xs ?? [])];
+List<int> f(List<int>? xs) => [0, ...[!(xs ?? [])!]];
 ''',
-      '(xs ?? [])',
-      correctionContains: "'...?xs'",
+      correctionContains: ["'...?xs'"],
       fixed: '''
 List<int> f(List<int>? xs) => [0, ...?xs];
 ''',
@@ -204,12 +196,11 @@ List<int> f(List<int>? xs) => [0, ...?xs];
   }
 
   Future<void> test_spreadOfMap() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
-Map<String, int> f(Map<String, int>? m) => {...(m ?? const {})};
+Map<String, int> f(Map<String, int>? m) => {...[!(m ?? const {})!]};
 ''',
-      '(m ?? const {})',
-      correctionContains: "'...?m'",
+      correctionContains: ["'...?m'"],
       fixed: '''
 Map<String, int> f(Map<String, int>? m) => {...?m};
 ''',
@@ -217,59 +208,55 @@ Map<String, int> f(Map<String, int>? m) => {...?m};
   }
 
   Future<void> test_callTargetHasNoFix() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
-Iterable<int> f(List<int>? xs) => (xs ?? const []).map((x) => x + 1);
+Iterable<int> f(List<int>? xs) => [!(xs ?? const [])!].map((x) => x + 1);
 ''',
-      '(xs ?? const [])',
-      correctionContains: "a null-aware call on 'xs'",
+      correctionContains: ["a null-aware call on 'xs'"],
       fixed: null,
     );
   }
 
   Future<void> test_propertyTargetHasNoFix() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
-int f(List<int>? xs) => (xs ?? const []).length;
+int f(List<int>? xs) => [!(xs ?? const [])!].length;
 ''',
-      '(xs ?? const [])',
-      correctionContains: "a null-aware call on 'xs'",
+      correctionContains: ["a null-aware call on 'xs'"],
       fixed: null,
     );
   }
 
   Future<void> test_loopThatReadsTheNameHasNoFix() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 class A {
   List<int>? items;
 }
 
 void f(A a, List<int> items) {
-  for (final x in a.items ?? const <int>[]) {
+  for (final x in [!a.items ?? const <int>[]!]) {
     items.add(x);
   }
 }
 ''',
-      'a.items ?? const <int>[]',
-      correctionContains: "'if (a.items case final items?)' around the loop",
+      correctionContains: ["'if (a.items case final items?)' around the loop"],
       fixed: null,
     );
   }
 
   Future<void> test_loopOverFieldNamedOnlyWithUnderscoresHasNoFix() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 class A {
   List<int>? __;
 
   void f() {
-    for (final x in __ ?? const <int>[]) print(x);
+    for (final x in [!__ ?? const <int>[]!]) print(x);
   }
 }
 ''',
-      '__ ?? const <int>[]',
-      correctionContains: "'if (… case final name?)' around the loop",
+      correctionContains: ["'if (… case final name?)' around the loop"],
       fixed: null,
     );
   }
@@ -277,7 +264,7 @@ class A {
   Future<void> test_loopThatReadsTheFieldHasNoFix() async {
     // A call in the loop can change `items`, which the bound `items` would
     // hide.
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 class A {
   List<int>? items;
@@ -285,31 +272,29 @@ class A {
   void clear() => items = null;
 
   void f() {
-    for (final x in items ?? const <int>[]) {
+    for (final x in [!items ?? const <int>[]!]) {
       clear();
       print(items?.length ?? x);
     }
   }
 }
 ''',
-      'items ?? const <int>[]',
-      correctionContains: "'if (items case final items?)' around the loop",
+      correctionContains: ["'if (items case final items?)' around the loop"],
       fixed: null,
     );
   }
 
   Future<void> test_loopThatAssignsTheParameter() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(List<int>? xs) {
-  for (final x in xs ?? const []) {
+  for (final x in [!xs ?? const []!]) {
     xs = null;
     print(x);
   }
 }
 ''',
-      'xs ?? const []',
-      correctionContains: "'if (xs != null)' around the loop",
+      correctionContains: ["'if (xs != null)' around the loop"],
       fixed: '''
 void f(List<int>? xs) {
   if (xs != null) {
@@ -324,32 +309,30 @@ void f(List<int>? xs) {
   }
 
   Future<void> test_labeledLoopHasNoFix() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(List<int>? xs) {
   outer:
-  for (final x in xs ?? const []) {
+  for (final x in [!xs ?? const []!]) {
     if (x > 0) continue outer;
   }
 }
 ''',
-      'xs ?? const []',
-      correctionContains: "'if (xs != null)' around the loop",
+      correctionContains: ["'if (xs != null)' around the loop"],
       fixed: null,
     );
   }
 
   Future<void> test_unnamedIterableHasNoFix() async {
-    await assertFlagsAndFixes(
+    await assertFixes(
       '''
 void f(List<List<int>?> xss) {
-  for (final x in xss[0] ?? const []) {
+  for (final x in [!xss[0] ?? const []!]) {
     print(x);
   }
 }
 ''',
-      'xss[0] ?? const []',
-      correctionContains: "an 'if (… case final name?)' around the loop",
+      correctionContains: ["an 'if (… case final name?)' around the loop"],
       fixed: null,
     );
   }

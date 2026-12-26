@@ -11,7 +11,6 @@ import 'package:ciach_lints/src/prefer_min_max.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/fixes.dart';
-import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -42,11 +41,7 @@ class PreferMinMaxTest() extends FixTest {
     String signature,
     String flagged,
     String replacement,
-  ) => assertReplaces(
-    '$_imported$signature => $flagged;\n',
-    flagged,
-    replacement,
-  );
+  ) => assertReplaces('$_imported$signature => [!$flagged!];\n', replacement);
 
   /// Checks that [flagged], returned by a function with [signature], is
   /// flagged with [replacement] as the suggestion and a message that says when
@@ -55,20 +50,17 @@ class PreferMinMaxTest() extends FixTest {
     String signature,
     String flagged,
     String replacement,
-  ) async {
-    final code = '$signature => $flagged;\n';
-    await assertFlags(
-      code,
-      flagged,
-      messageContainsAll: ["'$replacement'", "'NaN'"],
-    );
-    await assertFix(code, null);
-  }
+  ) => assertFixes(
+    '$signature => [!$flagged!];\n',
+    messageContainsAll: [
+      ["'$replacement'", "'NaN'"],
+    ],
+    fixed: null,
+  );
 
   Future<void> test_smallerOfTwoNamesBecomesMinAndImportsDartMath() async {
     await assertReplaces(
-      'int f(int a, int b) => a < b ? a : b;\n',
-      'a < b ? a : b',
+      'int f(int a, int b) => [!a < b ? a : b!];\n',
       'min(a, b)',
       addedImport: _import,
     );
@@ -99,16 +91,12 @@ class PreferMinMaxTest() extends FixTest {
   }
 
   Future<void> test_prefixedImportGivesThePrefix() async {
-    await assertReplaces(
-      '''
+    await assertReplaces('''
 import 'dart:math' as math;
 
 final tau = 2 * math.pi;
-int f(int a, int b) => a > b ? a : b;
-''',
-      'a > b ? a : b',
-      'math.max(a, b)',
-    );
+int f(int a, int b) => [!a > b ? a : b!];
+''', 'math.max(a, b)');
   }
 
   /// For `a = double.nan` and `b = 1.0`, `a < b ? a : b` is `1.0`, but

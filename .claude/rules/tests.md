@@ -40,6 +40,12 @@ paths:
   from the same keys. A failure then names the input, as in
   `at ['(1, 1)'] is <5> which does not equal <4>`. A list of results names
   only an index, and a loop of `check`s stops at the first failure.
+- In the tests of `tool/ciach_lints`, mark the code that a rule flags in the
+  snippet itself, with the markers of the analyzer's `TestCode`: `[!…!]` for a
+  single range, and `/*[0*/…/*0]*/` for the first of several. Don't repeat the
+  flagged code in a second argument, and don't search the snippet for it.
+  Before you make up a format for the input of a test, look for the one that
+  the analyzer or `leancode_lint` uses in its own tests.
 - One test pins what each default does to a run; other tests and group names
   don't restate it. Don't add a test that only reads back a default or a
   constant, such as `check(options.reportToJson).isFalse` or the full list

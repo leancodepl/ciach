@@ -47,8 +47,7 @@ class PreferIterableWhereTest() extends FixTest {
     String replacement, {
     String addedImport = '',
   }) => assertReplaces(
-    '$predicates$signature => $flagged;\n',
-    flagged,
+    '$predicates$signature => [!$flagged!];\n',
     replacement,
     addedImport: addedImport,
   );
