@@ -31,10 +31,12 @@ void main() {
     String remove(String source, Set<int> removed) {
       final file = ParsedFile(source);
       final list = listIn(file);
-      final cuts = list.removalRanges(removed);
+      final entries = {for (final i in removed) list.entries[i]};
+      final cuts = list.removalRanges(entries);
       return file.withoutCuts({
-        for (final i in removed)
-          list.entries[i].toDeclarationRange: cuts[i]!.toDeclarationRange,
+        for (final entry in entries)
+          list.rangeOf(entry).toDeclarationRange:
+              cuts[entry]!.toDeclarationRange,
       });
     }
 

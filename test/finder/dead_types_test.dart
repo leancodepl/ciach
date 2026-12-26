@@ -33,7 +33,6 @@ void main() {
         () async {
           final result = await runFinder(
             include: fixture,
-            exclude: const [],
             transitive: transitive,
           );
           check([
@@ -69,7 +68,6 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/private_types.dart'],
-        exclude: const [],
       );
       check([
         for (final d in result.unused) (d.qualifiedName, d.isPrivate),
@@ -110,7 +108,6 @@ void main() {
     final result = await runFinder(
       includePublic: false,
       include: const ['lib/scenarios/private_types.dart'],
-      exclude: const [],
     );
     check(result.unused).qualifiedNames.deepEquals([
       '_Settings.new',
@@ -136,7 +133,6 @@ void main() {
           exportedPackages: const ['**'],
           includePublic: includePublic,
           include: const ['lib/scenarios/private_types_leaked.dart'],
-          exclude: const [],
         );
         check(result.unused).qualifiedNames.deepEquals(['_Tool._spare']);
       },

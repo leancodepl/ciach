@@ -13,19 +13,18 @@ import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
-/// The arguments of a call in `path`: the index of each named one by its name,
-/// and the indices of the positional ones in order.
+/// The arguments of a call: the named ones by their names, and the positional
+/// ones in order.
 typedef Arguments = ({
-  String path,
   ListEntries list,
-  Map<String, int> named,
-  List<int> positional,
+  Map<String, TokenRange> named,
+  List<TokenRange> positional,
 });
 
 extension ArgumentOf on Arguments {
-  /// Returns the index of the argument that passes [parameter], or `null` when
-  /// the call passes none.
-  int? argumentOf(Parameter parameter) => parameter.isNamed
+  /// Returns the argument that passes [parameter], or `null` when the call
+  /// passes none.
+  TokenRange? argumentOf(Parameter parameter) => parameter.isNamed
       ? named[parameter.label]
       : positional.elementAtOrNull(parameter.index);
 }
@@ -37,23 +36,20 @@ extension CallArguments on SourceIndex {
   ///
   /// Also returns `null` when the syntax of the file is unknown.
   Arguments? argumentsOf(Location ref) {
-    final path = SourceIndex.pathOf(ref.uri);
     final open = _argumentListAfter(ref);
     if (open == null) {
       return null;
     }
-    final labels = [
-      for (final argument in splitAtCommas(open.inside, areExpressions: true))
-        labelOf(argument)?.lexeme,
-    ];
+    final list = argumentEntriesOf(SourceIndex.pathOf(ref.uri), open);
     return (
-      path: path,
-      list: argumentEntriesOf(path, open),
-      named: {for (final (i, label) in labels.indexed) ?label: i},
-      positional: [
-        for (final (i, label) in labels.indexed)
-          if (label == null) i,
-      ],
+      list: list,
+      named: {
+        for (final argument in list.entries)
+          ?labelOf(argument)?.lexeme: argument,
+      },
+      positional: list.entries
+          .where((argument) => labelOf(argument) == null)
+          .toList(),
     );
   }
 

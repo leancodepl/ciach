@@ -430,3 +430,11 @@ void main() => Counter();
     });
   });
 }
+
+extension AnalysisProblemsChecks on Subject<List<AnalysisProblem>> {
+  Subject<Iterable<({String? name, String location})>> get namesAndLocations =>
+      has(
+        'namesAndLocations',
+        (ps) => ps.map((p) => (name: p.name, location: p.location)),
+      );
+}

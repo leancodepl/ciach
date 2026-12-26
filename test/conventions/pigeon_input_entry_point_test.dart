@@ -8,7 +8,6 @@ import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/outline.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 import 'package:test/scaffolding.dart';
 
@@ -32,14 +31,7 @@ void main() {
     tokensBeforeName: keywordTokens(keywords),
     leadingMetadata: [
       for (final annotation in annotations)
-        SemanticToken(
-          line: 0,
-          character: 1,
-          length: annotation.length,
-          type: 'class',
-          modifiers: const {'annotation'},
-          text: annotation,
-        ),
+        token('class', annotation, modifiers: const {'annotation'}),
     ],
   );
 

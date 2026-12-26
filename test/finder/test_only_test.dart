@@ -29,7 +29,6 @@ void main() {
       () async {
         final result = await runFinder(
           include: const ['lib/scenarios/test_only*.dart'],
-          exclude: const [],
           transitive: transitive,
         );
 

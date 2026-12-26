@@ -251,7 +251,13 @@ class D(int a) implements C;
   test('`argumentsOf` tells the named arguments from the positional ones', () {
     final file = ParsedFile('final x = f(1, b: 2, 3, c: [b, 4]);');
     check(file.sources.argumentsOf(file.reference('f'))).isNotNull()
-      ..has('named', (a) => a.named).deepEquals({'b': 1, 'c': 3})
-      ..has('positional', (a) => a.positional).deepEquals([0, 2]);
+      ..has(
+        'named',
+        (a) => a.named.map((name, value) => .new(name, value.first.lexeme)),
+      ).deepEquals({'b': 'b', 'c': 'c'})
+      ..has(
+        'positional',
+        (a) => a.positional.map((value) => value.first.lexeme),
+      ).deepEquals(['1', '3']);
   });
 }

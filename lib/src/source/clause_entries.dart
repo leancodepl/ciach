@@ -22,18 +22,9 @@ import 'package:pro_lsp/pro_lsp.dart'
 /// other entries too.
 const clauseCutKind = SymbolKind.typeParameter;
 
-/// A type named in a `with` or `implements` clause.
-///
-/// `path` is the file and `clause` the range of the clause, keyword included.
-/// `name` is the position of the type's name. `keepsOne` is true for the
-/// `with` clause of a mixin application class, like `class A = B with M;`,
-/// which must keep at least one mixin.
-typedef ClauseEntry = ({
-  String path,
-  Range clause,
-  Position name,
-  bool keepsOne,
-});
+/// A type named in a `with` or `implements` clause, by its file and the
+/// position of its name.
+typedef ClauseEntry = ({String path, Position name});
 
 extension ClauseEntries on SourceIndex {
   /// Returns the clause entry at [loc] if [loc] names an entry of a `with` or
@@ -44,37 +35,21 @@ extension ClauseEntries on SourceIndex {
   /// `extends` or `on` clause, `p.M`, or a type argument like the `M` in
   /// `implements List<M>`.
   ClauseEntry? clauseEntryAt(Location loc) {
-    final path = SourceIndex.pathOf(loc.uri);
-    return switch (_clauseWith(path, loc.range.start)) {
-      (:final clause, :final declaration, index: _)
-          when clause.keyword.isAny(const {'with', 'implements'}) =>
-        (
-          path: path,
-          clause: rangeBetween(
-            path,
-            clause.keyword.offset,
-            clause.types.last.last.end,
-          ),
-          name: loc.range.start,
-          keepsOne:
-              clause.keyword.lexeme == 'with' &&
-              declaration.headerEnd?.lexeme == '=',
-        ),
-      _ => null,
-    };
+    final entry = (path: SourceIndex.pathOf(loc.uri), name: loc.range.start);
+    final keyword = _clauseWith(entry)?.clause.keyword;
+    return keyword?.isAny(const {'with', 'implements'}) ?? false ? entry : null;
   }
 
-  /// Returns the clause in [path] with a type that starts at [name], and the
-  /// index of the type in it.
+  /// Returns the clause with a type that starts at [entry], and the index of
+  /// the type in it.
   ({TypeClause clause, int index, DeclarationTokens declaration})? _clauseWith(
-    String path,
-    Position name,
+    ClauseEntry entry,
   ) {
-    final token = tokenAt(path, name);
+    final token = tokenAt(entry.path, entry.name);
     if (token == null || token.opener != null) {
       return null;
     }
-    final declaration = declarationOf(path, token);
+    final declaration = declarationOf(entry.path, token);
     for (final clause in declaration.clauses) {
       final index = clause.types.indexWhere((type) => type.first == token);
       // The `p` of `p.M` is a prefix.
@@ -89,7 +64,7 @@ extension ClauseEntries on SourceIndex {
   /// [name] in its `with` clause in [path]. There are none when [name] is in
   /// another clause.
   Iterable<Position> mixinsAfter(String path, Position name) =>
-      switch (_clauseWith(path, name)) {
+      switch (_clauseWith((path: path, name: name))) {
         (:final clause, :final index, declaration: _)
             when clause.keyword.lexeme == 'with' =>
           clause.types
@@ -109,7 +84,8 @@ extension ClauseEntries on SourceIndex {
     Iterable<ClauseEntry> entries,
     String rootPath,
   ) => {
-    for (final clause in entries.groupListsBy((e) => (e.path, e.clause)).values)
+    for (final clause
+        in entries.groupListsBy((e) => _clauseWith(e)!.clause.keyword).values)
       ..._cutsInClause(clause, rootPath),
   };
 
@@ -121,38 +97,35 @@ extension ClauseEntries on SourceIndex {
     List<ClauseEntry> removed,
     String rootPath,
   ) {
-    final (:path, clause: _, :name, :keepsOne) = removed.first;
-    final clause = _clauseWith(path, name)!.clause;
-    final all = [
-      for (final type in clause.types)
-        rangeBetween(path, type.first.offset, type.last.end),
-    ];
+    final path = removed.first.path;
+    final (:clause, :declaration, index: _) = _clauseWith(removed.first)!;
+    final keepsOne =
+        clause.keyword.lexeme == 'with' && declaration.headerEnd?.lexeme == '=';
     final whole = _withSpaceBefore(path, clause);
     final filePath = relativePosix(path, rootPath);
-    final byName = {for (final entry in removed) entry.name: entry};
-    final cuts = <ClauseEntry, CoupledRemoval>{};
-    for (final (:start, :end, :cut) in listCuts(
-      all,
-      (entry) => byName.containsKey(entry.start),
-    )) {
-      // A mixin application class needs at least one mixin: `class A = B;`
-      // doesn't compile. So when every mixin of one would go, none does.
-      if (cut == null && keepsOne) {
-        continue;
-      }
-      final deleted = (cut ?? whole).toDeclarationRange;
-      for (final entry in all.sublist(start, end)) {
-        final range = entry.toDeclarationRange;
-        cuts[byName[entry.start]!] = (
-          filePath: filePath,
-          kind: clauseCutKind,
-          range: range,
-          fullRange: range,
-          cut: deleted,
-        );
-      }
-    }
-    return cuts;
+    final byName = {
+      for (final entry in removed) tokenAt(path, entry.name): entry,
+    };
+    Range rangeOf(TokenRange type) =>
+        rangeBetween(path, type.first.offset, type.last.end);
+    return {
+      for (final (removed: types, :cut) in listCuts(
+        clause.types,
+        rangeOf: rangeOf,
+        isRemoved: (type) => byName.containsKey(type.first),
+      ))
+        // A mixin application class needs at least one mixin: `class A = B;`
+        // doesn't compile. So when every mixin of one would go, none does.
+        if (cut != null || !keepsOne)
+          for (final type in types)
+            byName[type.first]!: (
+              filePath: filePath,
+              kind: clauseCutKind,
+              range: rangeOf(type).toDeclarationRange,
+              fullRange: rangeOf(type).toDeclarationRange,
+              cut: (cut ?? whole).toDeclarationRange,
+            ),
+    };
   }
 
   /// Returns the range of [clause] with the whitespace before it, so that
