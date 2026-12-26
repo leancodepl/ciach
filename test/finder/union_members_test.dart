@@ -23,7 +23,6 @@ void main() {
   // analyzes the whole package regardless of the candidate filter.
   Future<FinderResult> run({required bool unusedUnionMembers}) => runFinder(
     include: const ['lib/scenarios/unions.dart'],
-    exclude: const [],
     transitive: true,
     unusedUnionMembers: unusedUnionMembers,
   );

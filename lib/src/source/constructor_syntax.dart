@@ -68,11 +68,6 @@ extension ConstructorSyntax on DartTokens {
         ).where((token) => token.isWord && token.lexeme != 'new').toList(),
       );
 
-  /// Whether the type named at [offset] is followed by the name of a
-  /// constructor, as in `Mix.named` and `Mix<int>.named`.
-  bool isConstructorNameAfter(int offset) =>
-      at(offset)?.next?.afterTypeArguments?.lexeme == '.';
-
   /// The declarations in the bodies of types.
   Iterable<DeclarationTokens> get _declarationsInTypes => all
       .where((token) => token.lexeme == '{' && token.opener == null)

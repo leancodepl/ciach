@@ -8,6 +8,7 @@
  *     - mark-ai-provenance
  */
 
+import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/report/annotations.dart';
 import 'package:collection/collection.dart';
 import 'package:petitparser/petitparser.dart';
@@ -18,9 +19,14 @@ import 'package:xml/xml.dart';
 /// `warning` for each unused finding and empty file, an `info` for each
 /// doc-only or test-only one.
 ///
+/// [pathPrefix] is prepended to each path, as in `githubReport`.
+///
 /// [Checkstyle]: https://checkstyle.org
-String checkstyleReport(Iterable<Annotation> annotations) {
-  final byFile = annotations.groupListsBy((annotation) => annotation.file);
+String checkstyleReport(FinderResult result, {String pathPrefix = '.'}) {
+  final byFile = annotationsOf(
+    result,
+    pathPrefix,
+  ).groupListsBy((annotation) => annotation.file);
   // xml 7.4.0 renamed this class to `XmlNodeBuilder`, which the versions of xml
   // that support older Dart SDKs don't have.
   // ignore: deprecated_member_use
@@ -29,12 +35,13 @@ String checkstyleReport(Iterable<Annotation> annotations) {
     'checkstyle',
     attributes: {'version': '4.3'},
     nest: () {
-      for (final MapEntry(key: file, value: inFile) in byFile.entries) {
+      for (final MapEntry(key: file, value: annotations) in byFile.entries) {
         builder.element(
           'file',
           attributes: {'name': _xmlText(file)},
           nest: () {
-            for (final (:check, file: _, :line, :column, :message) in inFile) {
+            for (final (:check, file: _, :line, :column, :message)
+                in annotations) {
               builder.element(
                 'error',
                 attributes: {

@@ -10,6 +10,7 @@
 
 import 'dart:convert';
 
+import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/report/annotations.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/version.dart';
@@ -19,8 +20,10 @@ import 'package:ciach/src/version.dart';
 /// for each unused finding and empty file, a `note` for each doc-only or
 /// test-only one.
 ///
+/// [pathPrefix] is prepended to each path, as in `githubReport`.
+///
 /// [SARIF 2.1.0]: https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html
-String sarifReport(Iterable<Annotation> annotations) {
+String sarifReport(FinderResult result, {String pathPrefix = '.'}) {
   const encoder = JsonEncoder.withIndent('  ');
   return encoder.convert({
     r'$schema': 'https://json.schemastore.org/sarif-2.1.0.json',
@@ -42,7 +45,10 @@ String sarifReport(Iterable<Annotation> annotations) {
           },
         },
         'results': [
-          for (final (:check, :file, :line, :column, :message) in annotations)
+          for (final (:check, :file, :line, :column, :message) in annotationsOf(
+            result,
+            pathPrefix,
+          ))
             {
               'ruleId': check.id,
               'ruleIndex': check.index,

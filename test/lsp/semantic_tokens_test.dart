@@ -10,6 +10,8 @@ import 'package:pro_lsp/pro_lsp.dart'
     show Location, Position, SemanticTokensLegend;
 import 'package:test/scaffolding.dart';
 
+import '../support/declarations.dart';
+
 /// The legend the Dart server sends.
 const legend = SemanticTokensLegend(
   tokenTypes: [
@@ -288,15 +290,6 @@ void f() {}
       check(sources.tokensBeforeName(path, outline(withName: false))).isEmpty;
     });
   });
-
-  SemanticToken token(String type, String text) => .new(
-    line: 0,
-    character: 0,
-    length: text.length,
-    type: type,
-    modifiers: const {},
-    text: text,
-  );
 
   test(
     '`stringValue` is the text of a string literal without escapes or interpolations',

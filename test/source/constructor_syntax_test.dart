@@ -44,22 +44,4 @@ class A {
       ['p', 'B', 'C', 'named'],
     ]);
   });
-
-  test('`isConstructorNameAfter` reads past type arguments', () {
-    const expected = {
-      'final a = Mix.named();': true,
-      'final a = Mix<List<int>, (int, {int b})>.named();': true,
-      'final a = Mix /* a */ .named();': true,
-      'final a = Mix();': false,
-      'final a = Mix<int>();': false,
-      'final a = Mix < b;': false,
-    };
-
-    check({
-      for (final source in expected.keys)
-        source: DartTokens.of(
-          source,
-        ).isConstructorNameAfter(source.indexOf('Mix')),
-    }).deepEquals(expected);
-  });
 }

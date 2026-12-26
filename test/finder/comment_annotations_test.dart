@@ -22,7 +22,6 @@ void main() {
       check(
         await findUnused(
           include: const ['lib/scenarios/comment_annotations.dart'],
-          exclude: const [],
         ),
       ).deepEquals({
         'deadAfterHeaderBlock',
