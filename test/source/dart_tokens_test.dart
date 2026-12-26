@@ -6,9 +6,14 @@
 
 import 'package:checks/checks.dart';
 import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:petitparser/reflection.dart';
 import 'package:test/scaffolding.dart';
 
 void main() {
+  test("petitparser's linter finds nothing in the grammar", () {
+    check(linter(dartGrammar)).isEmpty;
+  });
+
   group('`lineComments`', () {
     test('lists the `//` comments outside strings and block comments', () {
       const src = '''
