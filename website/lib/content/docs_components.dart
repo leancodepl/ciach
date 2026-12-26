@@ -81,18 +81,13 @@ Component _codeBlock(
           match.namedGroup('quoted') ?? match.namedGroup('bare') ?? '',
   };
   final lang = Language.values.byName(language);
-  final copy = switch (options['copy']) {
-    'false' => '',
-    final copy? => copy,
-    null => lang == .console ? '' : null,
-  };
   return CodeBlock(
     source: source.endsWith('\n')
         ? source.substring(0, source.length - 1)
         : source,
     language: lang,
     title: options['title'],
-    copyText: copy,
+    copyText: options['copy'] == 'false' ? '' : options['copy'],
     wrap: options['wrap'] != 'false',
   );
 }
