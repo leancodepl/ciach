@@ -8,13 +8,16 @@ import 'package:checks/checks.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/findings.dart';
 
 void main() {
   group('copyWith', () {
     test('replaces whether removal is blocked, and the hint', () {
       final blocked = decl().copyWith(removalBlocked: true, hint: 'a hint');
-      check((blocked.removalBlocked, blocked.hint)).equals((true, 'a hint'));
+      check(blocked)
+        ..removalBlocked.isTrue
+        ..hint.equals('a hint');
     });
 
     test('keeps whether removal is blocked, and the hint, when not given', () {
@@ -22,7 +25,9 @@ void main() {
         removalBlocked: true,
         hint: 'a hint',
       ).copyWith(coupledRemovals: const []);
-      check((kept.removalBlocked, kept.hint)).equals((true, 'a hint'));
+      check(kept)
+        ..removalBlocked.isTrue
+        ..hint.equals('a hint');
     });
 
     test('replaces the cut', () {
