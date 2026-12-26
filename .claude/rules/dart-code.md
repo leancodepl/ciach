@@ -17,6 +17,7 @@ it wants. These rules cover what they can't check.
   asked; when a literal gets busy, give its predicate a named local.
 - Keep an `Iterable` lazy when it is read once or in part, and use a `Set`
   when duplicates mean nothing.
+- Copy a collection with a spread, `[...waiters]`, not with `List.of(waiters)`.
 - Prefer `package:collection` equalities to comparison loops, and memoize with
   `CachedMap`.
 - A type that has its own name and meaning, such as `QualifiedMember`, is a

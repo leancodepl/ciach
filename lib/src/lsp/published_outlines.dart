@@ -37,7 +37,7 @@ final class PublishedOutlines {
   }
 
   void fail(Object error) {
-    final waiters = List.of(_waiters.values);
+    final waiters = [..._waiters.values];
     _waiters.clear();
     for (final waiter in waiters) {
       waiter.completeError(error);

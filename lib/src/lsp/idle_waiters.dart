@@ -36,7 +36,7 @@ final class IdleWaiters {
   }
 
   List<Completer<void>> _removeAll() {
-    final waiters = List.of(_waiters);
+    final waiters = [..._waiters];
     _waiters.clear();
     return waiters;
   }
