@@ -45,65 +45,63 @@ class UnnecessaryTypeArgumentLetTest() extends FixTest {
   @override
   FixProducer get fix => RemoveTypeArgument.new;
 
-  /// Checks that each `<Location>` in [code], after [_prelude], is flagged,
-  /// and that the fix removes it.
-  Future<void> assertRemovesTypeArguments(String code) async {
-    const flagged = '<Location>';
-    final source = '$_prelude$code';
-    final count = flagged.allMatches(source).length;
-    await assertFlagsAll(source, .filled(count, flagged));
-    await assertFix(source, source.replaceAll(flagged, ''));
-  }
+  /// Checks that the type arguments that are marked in [content], after
+  /// [_prelude], are flagged, and that the fix removes them.
+  Future<void> assertRemoves(String content) => assertFixes(
+    '$_prelude$content',
+    fixed: '$_prelude${replaceRanges(content, '')}',
+  );
 
   Future<void> test_eachKindOfDotShorthand() async {
-    await assertRemovesTypeArguments('''
-Location? f(int? n) => n?.let<Location>((n) => .new(n));
-Location? g(int? n) => n?.let<Location>((n) => .at(n));
-Location? h(int? n) => n?.let<Location>((n) => .first);
-Location i(int n) => n.let<Location>((n) => .start());
+    await assertRemoves('''
+Location? f(int? n) => n?.let/*[0*/<Location>/*0]*/((n) => .new(n));
+Location? g(int? n) => n?.let/*[1*/<Location>/*1]*/((n) => .at(n));
+Location? h(int? n) => n?.let/*[2*/<Location>/*2]*/((n) => .first);
+Location i(int n) => n.let/*[3*/<Location>/*3]*/((n) => .start());
 ''');
   }
 
   Future<void> test_messageNamesTheTypeArgument() async {
-    await assertFlags(
+    await assertDiagnosticsInRanges(
       '''
-${_prelude}Location? f(int? n) => n?.let<Location>((n) => .new(n));
+${_prelude}Location? f(int? n) => n?.let[!<Location>!]((n) => .new(n));
 ''',
-      '<Location>',
-      messageContainsAll: ["'<Location>'"],
-      correctionContains: "'<Location>'",
+      messageContainsAll: [
+        ["'<Location>'"],
+      ],
+      correctionContains: ["'<Location>'"],
     );
   }
 
   Future<void> test_eachContext() async {
-    await assertRemovesTypeArguments('''
+    await assertRemoves('''
 class Lines {
-  Location? first(int? n) => n?.let<Location>((n) => .new(n));
-  Location? get last => 1.let<Location>((n) => .new(n));
+  Location? first(int? n) => n?.let/*[0*/<Location>/*0]*/((n) => .new(n));
+  Location? get last => 1.let/*[1*/<Location>/*1]*/((n) => .new(n));
 }
 Location? f(int? n) {
-  return n?.let<Location>((n) => .new(n));
+  return n?.let/*[2*/<Location>/*2]*/((n) => .new(n));
 }
 void g(int? n, void Function(Location?, {Location? named}) use) {
-  Location? local(int? n) => n?.let<Location>((n) => .new(n));
-  final Location? declared = n?.let<Location>((n) => .new(n));
-  use(n?.let<Location>((n) => .new(n)));
-  use(null, named: n?.let<Location>((n) => .new(n)));
+  Location? local(int? n) => n?.let/*[3*/<Location>/*3]*/((n) => .new(n));
+  final Location? declared = n?.let/*[4*/<Location>/*4]*/((n) => .new(n));
+  use(n?.let/*[5*/<Location>/*5]*/((n) => .new(n)));
+  use(null, named: n?.let/*[6*/<Location>/*6]*/((n) => .new(n)));
   print([local, declared]);
 }
 void h(int? n, List<Location?> list) {
-  list.add(n?.let<Location>((n) => .new(n)));
+  list.add(n?.let/*[7*/<Location>/*7]*/((n) => .new(n)));
 }
 ''');
   }
 
   Future<void> test_eachKindOfVariable() async {
-    await assertRemovesTypeArguments('''
-Location? topLevel = 1.let<Location>((n) => .new(n));
+    await assertRemoves('''
+Location? topLevel = 1.let/*[0*/<Location>/*0]*/((n) => .new(n));
 void f(int n, int? m) {
-  final Location? finalLocal = n.let<Location>((n) => .new(n));
-  Location? nullAware = m?.let<Location>((n) => .new(n));
-  Location nonNullable = n.let<Location>((n) => .new(n));
+  final Location? finalLocal = n.let/*[1*/<Location>/*1]*/((n) => .new(n));
+  Location? nullAware = m?.let/*[2*/<Location>/*2]*/((n) => .new(n));
+  Location nonNullable = n.let/*[3*/<Location>/*3]*/((n) => .new(n));
   print([finalLocal?.line, nullAware?.line, nonNullable.line]);
 }
 ''');
@@ -143,14 +141,14 @@ Future<Location?> g(int? n) async => n?.let<Location>((n) => .new(n));
   }
 
   Future<void> test_eachKindOfFunction() async {
-    await assertRemovesTypeArguments('''
-Location? f(int? n) => n?.let<Location>((n) => Location(n));
-Location? g(int? n) => n?.let<Location>((n) => .new(n).let((l) => l));
-Location? h(int? n) => n?.let<Location>((n) {
+    await assertRemoves('''
+Location? f(int? n) => n?.let/*[0*/<Location>/*0]*/((n) => Location(n));
+Location? g(int? n) => n?.let/*[1*/<Location>/*1]*/((n) => .new(n).let((l) => l));
+Location? h(int? n) => n?.let/*[2*/<Location>/*2]*/((n) {
   return Location(n);
 });
 Location? i(int? n, Location Function(int) create) =>
-    n?.let<Location>(create);
+    n?.let/*[3*/<Location>/*3]*/(create);
 ''');
   }
 

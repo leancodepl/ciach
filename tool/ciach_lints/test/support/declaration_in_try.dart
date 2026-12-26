@@ -19,24 +19,18 @@ abstract class DeclarationInTryTest() extends FixTest {
   @override
   FixProducer get fix => MoveDeclarationIntoTry.new;
 
-  /// Checks that the variables that are the keys of [replacements] are
-  /// flagged where [code] first names them, with the values as the
-  /// suggestions, and that the fix turns [code] into [fixed], as [assertFix]
-  /// does.
+  /// Checks that the variables that are marked in [content] are flagged with
+  /// [replacements] as the suggestions, and that the fix turns the code into
+  /// [fixed], as [assertFixes] does.
   Future<void> assertMoves(
-    String code,
-    Map<String, String> replacements, {
+    String content,
+    List<String> replacements, {
     required String? fixed,
-  }) async {
-    await assertDiagnostics(code, [
-      for (final MapEntry(key: name, value: replacement)
-          in replacements.entries)
-        lint(
-          code.indexOf(' $name') + 1,
-          name.length,
-          messageContainsAll: ["'$replacement'"],
-        ),
-    ]);
-    await assertFix(code, fixed);
-  }
+  }) => assertFixes(
+    content,
+    messageContainsAll: [
+      for (final replacement in replacements) ["'$replacement'"],
+    ],
+    fixed: fixed,
+  );
 }
