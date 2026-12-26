@@ -35,7 +35,7 @@ List<Object> useMixinApplications() => [
   AliasedSuperCallSubclass(1),
   ComparingMixinApplication(1),
   ImplicitSuperCallSubclass(),
-  NamedCallMixinApplication<int>.named(),
+  NamedCallMixinApplication<List<(int, {int b})>>.named(),
   OuterNamedCallMixinApplication.named(),
   (Object object) => object is UncalledSubclass,
 ];

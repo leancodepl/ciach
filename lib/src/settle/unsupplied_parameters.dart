@@ -7,6 +7,7 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/settle/function_calls.dart';
+import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
@@ -55,11 +56,8 @@ final class UnsuppliedParameters {
     final (:owner, list: _, :parameters, :calls) = function;
     final unsupplied = parameters
         .where(
-          (parameter) => calls.every(
-            (call) => parameter.isNamed
-                ? !call.named.containsKey(parameter.label)
-                : call.positional.length <= parameter.index,
-          ),
+          (parameter) =>
+              calls.every((call) => call.argumentOf(parameter) == null),
         )
         .toList();
     if (unsupplied.isEmpty) {

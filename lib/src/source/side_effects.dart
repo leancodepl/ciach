@@ -9,9 +9,7 @@ import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/declarator_cuts.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Range;
 
 /// Tells which expressions can be deleted without a change to what the program
 /// does.
@@ -29,14 +27,8 @@ extension SideEffects on SourceIndex {
   /// parameter or an object such as `const A()` there can run code. Reading a
   /// variable or a getter can run code too, and the server doesn't tell a
   /// constant from them.
-  bool hasNoSideEffect(String path, Range argument) {
-    final open = tokenAt(path, argument.start)?.opener;
-    final end = offsetOf(path, argument.end);
-    return splitAtCommas(open?.inside, areExpressions: true)
-            .firstWhereOrNull((entry) => entry.last.end == end)
-            ?.let((entry) => _isValue(path, _valueOf(entry))) ??
-        false;
-  }
+  bool hasNoSideEffect(String path, TokenRange argument) =>
+      _isValue(path, _valueOf(argument));
 
   /// Whether creating an object runs the initializer of the field [variable],
   /// and that may have a side effect.
