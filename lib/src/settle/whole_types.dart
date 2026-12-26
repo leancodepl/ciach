@@ -6,13 +6,14 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/settle/removable.dart';
 import 'package:ciach/src/settle/remove_safety.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:collection/collection.dart';
 
 /// The types reported once, as report-only, instead of their members, by key,
-/// with their candidate index and hint.
-typedef ReportOnlyTypes = Map<DeclKey, ({int type, String hint})>;
+/// with their hint.
+typedef ReportOnlyTypes = Map<DeclKey, ({Candidate type, String hint})>;
 
 /// Reports a type once, instead of a finding for each of its members: a dead
 /// type takes its members with it, and a report-only type keeps them all.
@@ -31,16 +32,15 @@ final class WholeTypes {
   /// A member in [removableBefore], which an earlier round found removable,
   /// doesn't count.
   ReportOnlyTypes reportOnly(
-    List<Candidate> candidates,
-    List<RefStatus> statuses,
-    Set<int> reported,
-    Set<int> removableBefore,
+    Map<Candidate, RefStatus> statuses,
+    Set<Candidate> reported,
+    Set<Candidate> removableBefore,
     RemoveSafety safety,
   ) {
     final types = {
-      for (final (i, candidate) in candidates.indexed)
+      for (final MapEntry(key: candidate, value: status) in statuses.entries)
         if (candidate.isType)
-          if (switch ((statuses[i], candidate.symbol.kind)) {
+          if (switch ((status, candidate.symbol.kind)) {
                 (.docOnly, _) => Verdict.docOnlyTypeHint,
                 (.used, .enum$)
                     when safety.emptiedEnums.contains(candidate.key) =>
@@ -48,18 +48,19 @@ final class WholeTypes {
                 _ => null,
               }
               case final hint?)
-            candidate.key: (type: i, hint: hint),
+            candidate.key: (type: candidate, hint: hint),
     };
     return {
       for (final key
           in reported
               .whereNot(removableBefore.contains)
-              .map((i) => candidates[i].containerKey))
+              .map((member) => member.containerKey))
         ?key: ?types[key],
     };
   }
 
-  /// Reports a type once, instead of a finding for each of its members.
+  /// Returns [findings] with one finding for a type, instead of one for each of
+  /// its members.
   ///
   /// - A type in [reportOnlyTypes] gets one report-only finding with its hint.
   ///   Its members are not reported, so `--remove` keeps them all.
@@ -69,65 +70,44 @@ final class WholeTypes {
   ///
   /// Members of other types are still reported, and so is a member in
   /// [removableBefore], which an earlier round found removable.
-  void report(
-    List<UnusedDeclaration> unused,
-    List<Candidate> candidates,
-    Map<UnusedDeclaration, int> candidateOf,
+  Map<Candidate, UnusedDeclaration> report(
+    Map<Candidate, UnusedDeclaration> findings,
     ReportOnlyTypes reportOnlyTypes,
-    Set<int> removableBefore,
-    String rootPath,
+    Set<Candidate> removableBefore,
   ) {
-    Candidate candidateFor(UnusedDeclaration finding) =>
-        candidates[candidateOf[finding]!];
     final deadTypes = {
-      for (final finding in unused)
-        if (candidateFor(finding) case final candidate
-            when !finding.removalBlocked && candidate.container == null)
-          candidate.key,
+      for (final candidate in removableIn(findings))
+        if (candidate.container == null) candidate.key,
     };
-    bool goesWithType(UnusedDeclaration finding) {
-      final key = candidateFor(finding).containerKey;
-      return deadTypes.contains(key) ||
-          (reportOnlyTypes.containsKey(key) &&
-              !removableBefore.contains(candidateOf[finding]));
-    }
+    bool goesWithType(Candidate candidate) =>
+        deadTypes.contains(candidate.containerKey) ||
+        (reportOnlyTypes.containsKey(candidate.containerKey) &&
+            !removableBefore.contains(candidate));
 
-    final removalsOf = unused
-        .where(
-          (finding) =>
-              goesWithType(finding) &&
-              deadTypes.contains(candidateFor(finding).containerKey) &&
-              !finding.removalBlocked,
-        )
-        .groupFoldBy<DeclKey?, List<CoupledRemoval>>(
-          (member) => candidateFor(member).containerKey,
-          (removals, member) =>
-              (removals ?? [])..addAll(member.coupledRemovals),
+    final removalsOf = <DeclKey?, Set<CoupledRemoval>>{};
+    for (final member in removableIn(findings)) {
+      if (deadTypes.contains(member.containerKey)) {
+        (removalsOf[member.containerKey] ??= {}).addAll(
+          findings[member]!.coupledRemovals,
         );
-    unused.removeWhere(goesWithType);
-    for (final (j, finding) in unused.indexed.toList()) {
-      final candidate = candidateFor(finding);
-      if (candidate.container != null) {
-        continue;
-      }
-      if (removalsOf[candidate.key] case final removals?
-          when removals.isNotEmpty) {
-        final folded = finding.copyWith(
-          coupledRemovals: {...finding.coupledRemovals, ...removals}.toList(),
-        );
-        unused[j] = folded;
-        candidateOf[folded] = candidateOf[finding]!;
       }
     }
-    for (final (:type, :hint) in reportOnlyTypes.values) {
-      final finding = _verdict.finding(
-        candidates[type],
-        rootPath,
-        removalBlocked: true,
-        hint: hint,
-      );
-      unused.add(finding);
-      candidateOf[finding] = type;
-    }
+    return {
+      for (final MapEntry(key: candidate, value: finding) in findings.entries)
+        if (!goesWithType(candidate))
+          candidate: switch (removalsOf[candidate.key]) {
+            final removals?
+                when candidate.container == null && removals.isNotEmpty =>
+              finding.copyWith(
+                coupledRemovals: {
+                  ...finding.coupledRemovals,
+                  ...removals,
+                }.toList(),
+              ),
+            _ => finding,
+          },
+      for (final (:type, :hint) in reportOnlyTypes.values)
+        type: _verdict.finding(type, removalBlocked: true, hint: hint),
+    };
   }
 }

@@ -38,8 +38,8 @@ final class TestOnlyDeclarations {
   final bool _transitive;
   final _testFiles = TestFiles();
 
-  /// Returns the findings for the [used] candidates, by index, that only
-  /// tests use, sorted by location.
+  /// Returns the findings for the [used] candidates that only tests use, sorted
+  /// by location.
   ///
   /// A use is a reference in [refsByCandidate] outside [deadSpans], or a
   /// use that [crossLib] recovered. The uses of a candidate that
@@ -47,9 +47,8 @@ final class TestOnlyDeclarations {
   /// its full references are fetched before it is reported, and it is not
   /// reported when the server fails to find them.
   Future<List<UnusedDeclaration>> findings(
-    List<Candidate> candidates,
-    List<int> used,
-    List<List<Location>> refsByCandidate,
+    List<Candidate> used,
+    Map<Candidate, List<Location>> refsByCandidate,
     DeadSpans deadSpans,
     CrossLibraryReferences crossLib,
     ProbedReferences probedRefs,
@@ -62,7 +61,6 @@ final class TestOnlyDeclarations {
     while (true) {
       final liveRefs = TransitiveSweep.liveRefs(refs, deadSpans);
       final testOnly = _testOnly(
-        candidates,
         used,
         liveRefs,
         crossLib,
@@ -71,48 +69,47 @@ final class TestOnlyDeclarations {
       );
       final fullRefs = await probedRefs.withFullReferencesOf(refs, testOnly);
       if (fullRefs == null) {
-        return _report(candidates, testOnly, liveRefs, crossLib, rootPath);
+        return _report(testOnly, liveRefs, crossLib, rootPath);
       }
       refs = fullRefs;
     }
   }
 
-  /// Returns the [used] candidates, by index, that tests reach and no code
-  /// outside the tests reaches, from the uses among [liveRefs] and those that
-  /// [crossLib] recovered.
+  /// Returns the [used] candidates that tests reach and no code outside the
+  /// tests reaches, from the uses among [liveRefs] and those that [crossLib]
+  /// recovered.
   ///
   /// The candidates that can't be test-only count as code outside the tests.
   /// So do all candidates without `transitive`, so that only a use from a
   /// test file makes a candidate test-only.
-  Set<int> _testOnly(
-    List<Candidate> candidates,
-    List<int> used,
-    List<List<Location>> liveRefs,
+  Set<Candidate> _testOnly(
+    List<Candidate> used,
+    Map<Candidate, List<Location>> liveRefs,
     CrossLibraryReferences crossLib,
     ProbedReferences probedRefs,
     String rootPath,
   ) {
     final candidateOf = {
-      for (final i in used)
-        if (_canBeTestOnly(candidates[i], probedRefs))
-          _verdict.finding(candidates[i], rootPath): i,
+      for (final candidate in used)
+        if (_canBeTestOnly(candidate, probedRefs))
+          _verdict.finding(candidate): candidate,
     };
     final spans = _transitive
         ? DeadSpans.of(candidateOf.keys, rootPath)
         : DeadSpans.empty;
-    final fromTests = <Use>[];
-    final fromOtherCode = <Use>[];
-    for (final i in candidateOf.values) {
+    final fromTests = <Use<Candidate>>[];
+    final fromOtherCode = <Use<Candidate>>[];
+    for (final candidate in candidateOf.values) {
       for (final (:path, :position) in _classifier.usesOf(
-        candidates[i],
-        liveRefs[i],
+        candidate,
+        liveRefs[candidate]!,
         crossLib,
       )) {
         if (_testFiles.contains(path)) {
-          fromTests.add((target: i, containers: const []));
+          fromTests.add((target: candidate, containers: const []));
         } else {
           fromOtherCode.add((
-            target: i,
+            target: candidate,
             containers: [
               for (final owner in spans.ownersOf(path, position))
                 candidateOf[owner]!,
@@ -121,46 +118,45 @@ final class TestOnlyDeclarations {
         }
       }
     }
-    final indices = candidateOf.values.toSet();
+    final possible = candidateOf.values.toSet();
     // A use inside a candidate counts for tests too, so that tests reach
     // what a test-only candidate uses.
-    final unreachedFromTests = unreached(indices, [
+    final unreachedFromTests = unreached(possible, [
       ...fromTests,
       ...fromOtherCode.where((use) => use.containers.isNotEmpty),
     ]);
-    return unreached(indices, fromOtherCode).difference(unreachedFromTests);
+    return unreached(possible, fromOtherCode).difference(unreachedFromTests);
   }
 
   /// Returns a finding for each of [testOnly], except the members of a
   /// test-only type. A finding that no test uses names the test-only
   /// findings that use it.
   List<UnusedDeclaration> _report(
-    List<Candidate> candidates,
-    Set<int> testOnly,
-    List<List<Location>> liveRefs,
+    Set<Candidate> testOnly,
+    Map<Candidate, List<Location>> liveRefs,
     CrossLibraryReferences crossLib,
     String rootPath,
   ) {
     final types = {
-      for (final i in testOnly)
-        if (candidates[i].isType) candidates[i].key,
+      for (final candidate in testOnly)
+        if (candidate.isType) candidate.key,
     };
     final reported = {
-      for (final i in testOnly)
-        if (!types.contains(candidates[i].containerKey))
-          _verdict.finding(candidates[i], rootPath): i,
+      for (final candidate in testOnly)
+        if (!types.contains(candidate.containerKey))
+          candidate: _verdict.finding(candidate),
     };
-    final spans = DeadSpans.of(reported.keys, rootPath);
+    final spans = DeadSpans.of(reported.values, rootPath);
     return [
-      for (final MapEntry(key: finding, value: i) in reported.entries)
+      for (final MapEntry(key: candidate, value: finding) in reported.entries)
         if (_classifier
-            .usesOf(candidates[i], liveRefs[i], crossLib)
+            .usesOf(candidate, liveRefs[candidate]!, crossLib)
             .any((use) => _testFiles.contains(use.path)))
           finding
         else
           finding.copyWith(
             onlyReferencedFrom: spans.referrersAmong(
-              _classifier.externalRefs(candidates[i], liveRefs[i]),
+              _classifier.externalRefs(candidate, liveRefs[candidate]!),
             ),
           ),
     ]..sort(compareByLocation);

@@ -58,10 +58,9 @@ final class FunctionCalls {
   /// its name, as its superclass.
   late final _mixinApplicationSuperclasses =
       CachedMap<({Uri uri, Position name}), Future<bool>>(
-        (type) async =>
-            (await _fetch.referencesWithTokens(_client, type.uri, type.name))
-                .whereNot(_sources.isDocReference)
-                .any(_sources.isMixinApplicationSuperclass),
+        (type) async => (await _fetch.referencesWithTokens(type.uri, type.name))
+            .whereNot(_sources.isDocReference)
+            .any(_sources.isMixinApplicationSuperclass),
       );
 
   /// Returns the arguments of each call of [owner], or `null` when something
@@ -88,7 +87,6 @@ final class FunctionCalls {
         return null;
       }
       final uses = (await _fetch.referencesWithTokens(
-        _client,
         owner.uri,
         name,
       )).whereNot(_sources.isDocReference).toList();
@@ -116,7 +114,7 @@ final class FunctionCalls {
   ) async {
     try {
       final refs = await _client.references(owner.uri, parameter.start);
-      await _fetch.semanticTokensFor(_client, [refs]);
+      await _fetch.semanticTokensFor([refs]);
       return refs.any(_sources.isSuperParameter) ? null : refs;
     } on LspRequestException catch (e) {
       recordProblem(

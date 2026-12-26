@@ -30,53 +30,51 @@ final class TransitiveSweep {
   /// The spans of every candidate no live code reaches, all of them assumed
   /// dead to begin with.
   DeadSpans allUnreached(
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> refsByCandidate,
     String rootPath,
-  ) {
-    final allDead = {
-      for (final (i, candidate) in candidates.indexed)
-        _verdict.finding(candidate, rootPath): i,
-    };
-    return sweep(candidates, refsByCandidate, .empty, allDead, rootPath);
-  }
+  ) => sweep(refsByCandidate, .empty, {
+    for (final candidate in refsByCandidate.keys)
+      candidate: _verdict.finding(candidate),
+  }, rootPath);
 
-  /// The removable findings no live reference reaches. [candidateOf] maps
-  /// each finding to its candidate's index. [crossLib] sites count as
-  /// references.
+  /// The spans of the removable [findings] no live reference reaches.
+  /// [crossLib] sites count as references.
   DeadSpans sweep(
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> refsByCandidate,
     CrossLibraryReferences crossLib,
-    Map<UnusedDeclaration, int> candidateOf,
+    Map<Candidate, UnusedDeclaration> findings,
     String rootPath,
   ) {
-    final spans = DeadSpans.of(candidateOf.keys, rootPath);
-    final removable = removableIndices(candidateOf);
+    final spans = DeadSpans.of(findings.values, rootPath);
+    final candidateOf = {
+      for (final MapEntry(key: candidate, value: finding) in findings.entries)
+        finding: candidate,
+    };
+    final removable = removableIn(findings);
     // A type's own entry in a clause counts as one of its containers, so
     // that the entry doesn't keep the type alive.
-    Iterable<int> containers(String path, Position position) => [
+    Iterable<Candidate> containers(String path, Position position) => [
       for (final owner in spans.ownersOf(path, position)) candidateOf[owner]!,
     ];
     final uses = [
-      for (final i in removable)
+      for (final candidate in removable)
         for (final (:path, :position) in _classifier.usesOf(
-          candidates[i],
-          refsByCandidate[i],
+          candidate,
+          refsByCandidate[candidate]!,
           crossLib,
         ))
-          (target: i, containers: containers(path, position)),
+          (target: candidate, containers: containers(path, position)),
     ];
     final dead = unreached(removable, uses);
-    return .of([
-      for (final MapEntry(key: finding, value: i) in candidateOf.entries)
-        if (dead.contains(i)) finding,
-    ], rootPath);
+    return .of(dead.map((candidate) => findings[candidate]!), rootPath);
   }
 
   /// [refsByCandidate] less the references inside [deadSpans].
-  static List<List<Location>> liveRefs(
-    List<List<Location>> refsByCandidate,
+  static Map<Candidate, List<Location>> liveRefs(
+    Map<Candidate, List<Location>> refsByCandidate,
     DeadSpans deadSpans,
-  ) => [for (final refs in refsByCandidate) deadSpans.liveAmong(refs)];
+  ) => {
+    for (final MapEntry(key: candidate, value: refs) in refsByCandidate.entries)
+      candidate: deadSpans.liveAmong(refs),
+  };
 }

@@ -38,14 +38,12 @@ extension FlutterWidgets on SourceIndex {
   /// the widget `blocked`.
   ({List<CoupledRemoval> removals, bool blocked}) pairedStateRemovals(
     Candidate widget,
-    List<Location> widgetRefs,
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> refsByCandidate,
     String rootPath,
   ) {
     final out = <CoupledRemoval>[];
     var blocked = false;
-    for (final loc in widgetRefs) {
+    for (final loc in refsByCandidate[widget]!) {
       if (!isStatePairingReference(loc)) {
         continue;
       }
@@ -58,18 +56,14 @@ extension FlutterWidgets on SourceIndex {
         continue;
       }
       final before = out.length;
-      for (final (j, state) in candidates.indexed) {
+      for (final MapEntry(key: state, value: refs) in refsByCandidate.entries) {
         if (state.symbol.kind != .class$ ||
             state.path != path ||
             identical(state, widget) ||
             !state.symbol.range.contains(loc.range.start)) {
           continue;
         }
-        if (_referencedOnlyWithin(
-          refsByCandidate[j],
-          widget.symbol,
-          widget.path,
-        )) {
+        if (_referencedOnlyWithin(refs, widget.symbol, widget.path)) {
           out.add((
             filePath: relativePosix(state.path, rootPath),
             kind: state.symbol.kind,

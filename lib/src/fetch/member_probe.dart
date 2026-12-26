@@ -15,8 +15,7 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 /// The members that a lookup finds used, with the uses that it found of each
 /// one, and the rest.
 typedef ProbedMembers = ({
-  List<Candidate> used,
-  List<List<Location>> refs,
+  Map<Candidate, List<Location>> used,
   List<Candidate> rest,
 });
 
@@ -97,18 +96,16 @@ Future<ProbedMembers> probeMembers({
     return uses;
   });
 
-  final used = <Candidate>[];
-  final refs = <List<Location>>[];
-  final rest = <Candidate>[];
-  for (final (i, member) in members.indexed) {
-    if (uses[i].isEmpty) {
-      rest.add(member);
-    } else {
-      used.add(member);
-      refs.add(uses[i]);
-    }
-  }
-  return (used: used, refs: refs, rest: rest);
+  return (
+    used: {
+      for (final (i, member) in members.indexed)
+        if (uses[i].isNotEmpty) member: uses[i],
+    },
+    rest: [
+      for (final (i, member) in members.indexed)
+        if (uses[i].isEmpty) member,
+    ],
+  );
 }
 
 Future<void> _cacheSemanticTokens(

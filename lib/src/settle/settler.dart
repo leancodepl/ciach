@@ -2,6 +2,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/conventions/freezed.dart';
+import 'package:ciach/src/fetch/candidate_references.dart';
 import 'package:ciach/src/fetch/cross_library_refs.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/enum_index_reads.dart';
@@ -50,26 +51,57 @@ final _log = Logger('ciach.finder');
 final class Settler {
   Settler({
     required this.options,
+    required LspClient client,
     required SourceIndex sources,
     required FreezedUnions freezed,
     required ReferenceClassifier classifier,
-    required Verdict verdict,
     required ReferenceFetch fetch,
     required ConditionalImports conditionalImports,
-  }) : _sources = sources,
+    required DynamicUses dynamicUses,
+    required EnumIndexReads enumIndexReads,
+    required SuperclassChecks superclasses,
+    required FetchedCandidates fetched,
+    required Set<String> scannedPaths,
+    required String analysisRoot,
+  }) : _client = client,
+       _sources = sources,
        _freezed = freezed,
        _classifier = classifier,
-       _verdict = verdict,
        _fetch = fetch,
-       _conditionalImports = conditionalImports;
+       _conditionalImports = conditionalImports,
+       _dynamicUses = dynamicUses,
+       _enumIndexReads = enumIndexReads,
+       _superclasses = superclasses,
+       _fetched = fetched,
+       _scannedPaths = scannedPaths,
+       _analysisRoot = analysisRoot;
 
   final FinderOptions options;
+  final LspClient _client;
   final SourceIndex _sources;
   final FreezedUnions _freezed;
   final ReferenceClassifier _classifier;
-  final Verdict _verdict;
   final ReferenceFetch _fetch;
   final ConditionalImports _conditionalImports;
+  final DynamicUses _dynamicUses;
+  final EnumIndexReads _enumIndexReads;
+  final SuperclassChecks _superclasses;
+
+  /// The candidates with the server's first references. The references of the
+  /// probed candidates are the uses `probeMembers` found, to which a round adds
+  /// their full references before calling one dead.
+  final FetchedCandidates _fetched;
+
+  final Set<String> _scannedPaths;
+  final String _analysisRoot;
+
+  String get _rootPath => options.rootPath;
+
+  late final _verdict = Verdict(
+    options: options,
+    sources: _sources,
+    classifier: _classifier,
+  );
 
   late final _recovery = ReferenceRecovery(
     sources: _sources,
@@ -104,90 +136,77 @@ final class Settler {
     concurrency: options.concurrency,
   );
 
+  late final _overrides = OverrideRemovals(
+    _client,
+    _sources,
+    scannedPaths: _scannedPaths,
+    rootPath: _rootPath,
+    skipOverrides: options.skipOverrides,
+  );
+
+  late final _late = LateReferences(
+    candidates: _fetched.refsByCandidate.keys,
+    classifier: _classifier,
+    conditionalImports: _conditionalImports,
+  );
+
+  late final _probedRefs = ProbedReferences(
+    fetch: _fetch,
+    late: _late,
+    probed: _fetched.probed,
+  );
+
+  late final _inheritedUses = InheritedUses(
+    client: _client,
+    fetch: _fetch,
+    late: _late,
+    classifier: _classifier,
+    candidates: _fetched.refsByCandidate.keys,
+    concurrency: options.concurrency,
+  );
+
+  late final _needed = NeededDeclarations(
+    constructors: .new(
+      signatures: .new(_client),
+      sources: _sources,
+      rootPath: _rootPath,
+    ),
+    clauseTypes: .new(
+      client: _client,
+      sources: _sources,
+      classifier: _classifier,
+      verdict: _verdict,
+      hasUnknownReferences: _hasUnknownReferences,
+      rootPath: _rootPath,
+    ),
+  );
+
   /// The candidates that an earlier round found removable, except the members
   /// of a type that was removable in the same round. A group guard (every value
   /// of an enum, every constructor of a class) doesn't block them later: the
   /// members that joined the group since stay blocked, so the group isn't
   /// emptied, and removing these alone was safe. Otherwise blocking one would
   /// revive what only it referenced, unblock it, and so on every other round.
-  final _removableBefore = <int>{};
+  final _removableBefore = <Candidate>{};
 
   /// Only a guard: each round deletes more of a finite source than the last,
   /// so the rounds end on their own.
   static const _maxRounds = 16;
 
-  /// The findings for [candidates], from the server's [refsByCandidate].
-  /// The references of the [probed] candidates are the uses `probeMembers`
-  /// found, to which a round adds their full references before calling one
-  /// dead.
-  Future<Settled> settle(
-    LspClient client,
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate, {
-    required Set<String> scannedPaths,
-    required String rootPath,
-    required String analysisRoot,
-    required DynamicUses dynamicUses,
-    required EnumIndexReads enumIndexReads,
-    required SuperclassChecks superclasses,
-    Set<Candidate> probed = const {},
-  }) async {
-    final overrides = OverrideRemovals(
-      client,
-      _sources,
-      scannedPaths: scannedPaths,
-      rootPath: rootPath,
-      skipOverrides: options.skipOverrides,
-    );
+  /// Whether a lookup of the references of [candidate] failed, so that it
+  /// counts as used.
+  bool _hasUnknownReferences(Candidate candidate) =>
+      _inheritedUses.keeps(candidate) ||
+      _probedRefs.fullReferencesFailed(candidate);
 
-    final late = LateReferences(
-      candidates: candidates,
-      classifier: _classifier,
-      conditionalImports: _conditionalImports,
-    );
-    final probedRefs = ProbedReferences(
-      fetch: _fetch,
-      late: late,
-      client: client,
-      candidates: candidates,
-      rootPath: rootPath,
-      probed: probed,
-    );
-    final inheritedUses = InheritedUses(
-      client: client,
-      fetch: _fetch,
-      late: late,
-      classifier: _classifier,
-      candidates: candidates,
-      concurrency: options.concurrency,
-    );
-    // A candidate for which a lookup failed counts as used.
-    bool hasUnknownReferences(Candidate candidate) =>
-        inheritedUses.keeps(candidate) ||
-        probedRefs.fullReferencesFailed(candidate);
-    final needed = NeededDeclarations(
-      constructors: .new(
-        signatures: .new(client),
-        sources: _sources,
-        rootPath: rootPath,
-      ),
-      clauseTypes: .new(
-        client: client,
-        sources: _sources,
-        classifier: _classifier,
-        verdict: _verdict,
-        hasUnknownReferences: hasUnknownReferences,
-        rootPath: rootPath,
-      ),
-    );
-    var refs = refsByCandidate;
-
+  /// The findings for the candidates.
+  Future<Settled> settle() async {
+    var refs = _fetched.refsByCandidate;
     var crossLib = CrossLibraryReferences.empty;
-    DeadSpans firstSpans() => options.transitive
-        ? _transitive.allUnreached(candidates, refs, rootPath)
-        : .empty;
+    DeadSpans firstSpans() =>
+        options.transitive ? _transitive.allUnreached(refs, _rootPath) : .empty;
     var deadSpans = firstSpans();
-    if (await inheritedUses.withUses(refs, deadSpans) case final withUses?) {
+    if (await _inheritedUses.withUses(refs, deadSpans) case final withUses?) {
       refs = withUses;
       deadSpans = firstSpans();
     }
@@ -197,39 +216,28 @@ final class Settler {
       );
     }
     RoundVerdicts settled;
-    Map<UnusedDeclaration, int> candidateOf;
     for (var round = 1; ; round++) {
       final liveRefs = TransitiveSweep.liveRefs(refs, deadSpans);
       crossLib = crossLib.merged(
-        await _recovery.recover(client, candidates, liveRefs, refs),
+        await _recovery.recover(_client, liveRefs, refs),
       );
-      final result = await _round(
-        candidates,
+      settled = await _round(
         refs,
         liveRefs,
         crossLib.whereNot(deadSpans.covers),
         deadSpans,
-        superclasses,
-        needed,
-        overrides,
-        hasUnknownReferences,
-        enumIndexReads,
-        scannedPaths,
-        rootPath,
-        analysisRoot,
       );
-      settled = result.settled;
-      candidateOf = result.candidateOf;
+      final unused = settled.unused;
       DeadSpans sweep(
-        List<List<Location>> refs,
-        Map<UnusedDeclaration, int> candidateOf,
-      ) => _transitive.sweep(candidates, refs, crossLib, candidateOf, rootPath);
+        Map<Candidate, List<Location>> refs,
+        Map<Candidate, UnusedDeclaration> findings,
+      ) => _transitive.sweep(refs, crossLib, findings, _rootPath);
       if (options.transitive) {
         final (refs: withLateRefs, spans: next) = await withLateReferences(
           refs,
-          (refs) => sweep(refs, result.candidateOf),
-          probedRefs,
-          inheritedUses,
+          (refs) => sweep(refs, unused),
+          _probedRefs,
+          _inheritedUses,
         );
         refs = withLateRefs ?? refs;
         // When a lookup adds references to a member or keeps it, this round
@@ -246,7 +254,7 @@ final class Settler {
         }
         _logLastRound(round, isSettled: isSettled);
       }
-      final rest = await needed.keepIn(candidates, candidateOf, refs, crossLib);
+      final rest = await _needed.keepIn(unused, refs, crossLib);
       if (rest == null) {
         break;
       }
@@ -258,30 +266,28 @@ final class Settler {
     }
     ReferenceRecovery.logKept(settled.recovered);
     final testOnly = await _testOnly.findings(
-      candidates,
       settled.used,
       refs,
       deadSpans,
       crossLib.whereNot(deadSpans.covers),
-      probedRefs,
-      rootPath,
+      _probedRefs,
+      _rootPath,
     );
     return (
-      unused: settled.unused.sorted(compareByLocation),
+      unused: settled.unused.values.sorted(compareByLocation),
       docOnly: settled.docOnly.sorted(compareByLocation),
       testOnly: testOnly,
       neverRead: await _neverReadFields.among(
-        client,
-        candidates,
+        _client,
         refs,
-        reported: [...settled.unused, ...settled.docOnly, ...testOnly],
+        reported: [...settled.unused.values, ...settled.docOnly, ...testOnly],
         deadSpans: deadSpans,
-        probedRefs: probedRefs,
-        dynamicUses: dynamicUses,
-        rootPath: rootPath,
+        probedRefs: _probedRefs,
+        dynamicUses: _dynamicUses,
+        rootPath: _rootPath,
       ),
       recovered: settled.recovered,
-      emptied: emptiedContainers(candidates, candidateOf, rootPath),
+      emptied: emptiedContainers(settled.unused, _rootPath),
     );
   }
 
@@ -295,85 +301,61 @@ final class Settler {
     }
   }
 
-  /// One round, classifying from [liveRefs], with each unused finding's
-  /// candidate index. [refsByCandidate] still holds the references into
-  /// [deadSpans], for [DeadSpans.referrersAmong].
-  Future<({RoundVerdicts settled, Map<UnusedDeclaration, int> candidateOf})>
-  _round(
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
-    List<List<Location>> liveRefs,
+  /// One round, classifying from [liveRefs]. [refsByCandidate] still holds the
+  /// references into [deadSpans], for [DeadSpans.referrersAmong].
+  Future<RoundVerdicts> _round(
+    Map<Candidate, List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> liveRefs,
     CrossLibraryReferences crossLib,
     DeadSpans deadSpans,
-    SuperclassChecks superclasses,
-    NeededDeclarations needed,
-    OverrideRemovals overrides,
-    bool Function(Candidate candidate) hasUnknownReferences,
-    EnumIndexReads enumIndexReads,
-    Set<String> scannedPaths,
-    String rootPath,
-    String analysisRoot,
   ) async {
-    final statuses = [
-      for (final (i, candidate) in candidates.indexed)
-        if (hasUnknownReferences(candidate))
-          RefStatus.used
-        else
-          _classifier.classify(candidate, liveRefs[i], crossLib),
-    ];
+    final statuses = {
+      for (final MapEntry(key: candidate, value: refs) in liveRefs.entries)
+        candidate: _hasUnknownReferences(candidate)
+            ? RefStatus.used
+            : _classifier.classify(candidate, refs, crossLib),
+    };
 
     final recovered = _recovery.warnings(
-      candidates,
       liveRefs,
       crossLib,
-      rootPath,
-      analysisRoot,
+      _rootPath,
+      _analysisRoot,
     );
 
     // A deser-only union arm reads zero references but is a live serialization
     // member.
     final freezedUnionArms = _freezed.deserializationOnlyArms(
-      candidates,
       statuses,
       _sources,
     );
 
-    final deadClassNames = Verdict.deadClassNames(candidates, statuses);
-
     final safety = await RemoveSafety.analyze(
       _sources,
-      candidates,
       statuses,
       liveRefs,
-      deadClassNames,
-      superclasses.needsConstructorArguments,
+      _superclasses.needsConstructorArguments,
     );
 
     // `--remove` keeps a type that only doc comments mention, or whose
     // references the server failed to find, and its members.
     final keptTypes = [
       ..._fetch.uncheckedTypes,
-      for (final (i, candidate) in candidates.indexed)
-        if (statuses[i] == .docOnly && candidate.isType) candidate,
+      for (final MapEntry(key: candidate, value: status) in statuses.entries)
+        if (status == .docOnly && candidate.isType) candidate,
     ];
 
-    bool isSuppressed(int i) => _verdict.isSuppressed(
-      candidates[i],
-      i,
-      freezedUnionArms,
-      deadClassNames,
-      safety,
-    );
+    bool isSuppressed(Candidate candidate) =>
+        _verdict.isSuppressed(candidate, freezedUnionArms, safety);
 
-    Iterable<int> unsuppressed(RefStatus wanted) => [
-      for (final (i, status) in statuses.indexed)
-        if (status == wanted && !isSuppressed(i)) i,
+    List<Candidate> unsuppressed(RefStatus wanted) => [
+      for (final MapEntry(key: candidate, value: status) in statuses.entries)
+        if (status == wanted && !isSuppressed(candidate)) candidate,
     ];
 
     final reported = unsuppressed(.unused).toSet();
 
     final reportOnlyTypes = _wholeTypes.reportOnly(
-      candidates,
       statuses,
       reported,
       _removableBefore,
@@ -382,147 +364,104 @@ final class Settler {
 
     // Remove a dead member's overrides with it. If an override has to stay,
     // for example because it is in a doc-only type, keep the member too.
-    final overridden = await overrides.couple(
-      candidates,
-      reported
-          .where((index) => _verdict.canBeOverridden(candidates[index]))
-          .toList(),
+    final overridden = await _overrides.couple(
+      reported.where(_verdict.canBeOverridden).toList(),
       kept: .of([
-        for (final type in keptTypes) _verdict.finding(type, rootPath),
-      ], rootPath),
+        for (final type in keptTypes) _verdict.finding(type),
+      ], _rootPath),
       concurrency: options.concurrency,
     );
 
-    final unused = <UnusedDeclaration>[];
-    final candidateOf = <UnusedDeclaration, int>{};
-    final docOnly = <UnusedDeclaration>[];
-    for (final (i, candidate) in candidates.indexed) {
-      switch (statuses[i]) {
-        case .unused when reported.contains(i):
-          final finding = _unusedFinding(
-            i,
-            candidates: candidates,
-            refsByCandidate: refsByCandidate,
-            liveRefs: liveRefs,
-            overridden: overridden[i],
-            safety: safety,
-            neededHint: needed.constructors.hintFor(candidate),
-            deadSpans: deadSpans,
-            rootPath: rootPath,
-          );
-          unused.add(finding);
-          candidateOf[finding] = i;
-        // An extension with a used member is used. A doc-only type is reported
-        // once, without its members, by [WholeTypes.report].
-        case .docOnly
-            when safety.isUsedExtension(candidate) ||
-                reportOnlyTypes.containsKey(candidate.key) ||
-                reportOnlyTypes.containsKey(candidate.containerKey):
-          break;
-        case .docOnly:
-          docOnly.add(_verdict.finding(candidate, rootPath));
-        case .unused || .used:
-          break;
-      }
-    }
+    final unused = {
+      for (final candidate in reported)
+        candidate: _unusedFinding(
+          candidate,
+          refsByCandidate: refsByCandidate,
+          liveRefs: liveRefs,
+          overridden: overridden[candidate],
+          safety: safety,
+          neededHint: _needed.constructors.hintFor(candidate),
+          deadSpans: deadSpans,
+        ),
+    };
+    // An extension with a used member is used. A doc-only type is reported
+    // once, without its members, by [WholeTypes.report].
+    final docOnly = [
+      for (final MapEntry(key: candidate, value: status) in statuses.entries)
+        if (status == .docOnly &&
+            !safety.isUsedExtension(candidate) &&
+            !reportOnlyTypes.containsKey(candidate.key) &&
+            !reportOnlyTypes.containsKey(candidate.containerKey))
+          _verdict.finding(candidate),
+    ];
     // Make the findings `--remove` can't delete report-only now, so that the
     // next `--transitive` round keeps alive what they reference, and a class
     // that keeps one isn't listed as left empty.
     final withIndexesKept = await withReadIndexesKept(
       unused,
-      candidateOf,
-      candidates,
+      statuses.keys,
       _conditionalImports,
-      enumIndexReads,
+      _enumIndexReads,
     );
-    final withKept = await overrides.withOverridesKept(
-      withEffectsKept(_sources, withIndexesKept, rootPath),
-      [for (final finding in unused) candidates[candidateOf[finding]!]],
+    final withKept = await _overrides.withOverridesKept(
+      withEffectsKept(_sources, withIndexesKept, _rootPath),
     );
-    final cut = withVariableCuts(_sources, withKept, rootPath);
-    final cutCandidateOf = {
-      for (final (k, finding) in cut.indexed) finding: candidateOf[unused[k]]!,
-    };
+    final cut = withVariableCuts(_sources, withKept, _rootPath);
     // Members of a type reported once as report-only aren't reported, so
     // `--remove` must not count them as removed.
-    final removable = removableIndices(cutCandidateOf)
+    final removable = removableIn(cut)
       ..removeWhere(
-        (i) => reportOnlyTypes.containsKey(candidates[i].containerKey),
+        (candidate) => reportOnlyTypes.containsKey(candidate.containerKey),
       );
-    _removableBefore.addAll(removableWhileTypeStays(candidates, removable));
-    for (final (:candidate, :finding) in _clauseOnly.findings(
-      candidates,
+    _removableBefore.addAll(removableWhileTypeStays(removable));
+    final clauseOnly = _clauseOnly.findings(
       statuses,
       refsByCandidate,
       liveRefs,
       removable,
       deadSpans,
-      scannedPaths,
-      rootPath,
-      isNeeded: needed.clauseTypes.keeps,
-    )) {
-      cut.add(finding);
-      cutCandidateOf[finding] = candidate;
-    }
-    _wholeTypes.report(
-      cut,
-      candidates,
-      cutCandidateOf,
+      _scannedPaths,
+      _rootPath,
+      isNeeded: _needed.clauseTypes.keeps,
+    );
+    final withWholeTypes = _wholeTypes.report(
+      {...cut, ...clauseOnly},
       reportOnlyTypes,
       _removableBefore,
-      rootPath,
     );
 
-    DeadSpans.dropEnclosedInDead(cut, deadSpans, rootPath);
-
     return (
-      settled: (
-        unused: cut,
-        docOnly: docOnly,
-        recovered: recovered,
-        used: unsuppressed(.used).toList(),
-      ),
-      candidateOf: {
-        for (final finding in cut) finding: cutCandidateOf[finding]!,
-      },
+      unused: deadSpans.withoutEnclosed(withWholeTypes, _rootPath),
+      docOnly: docOnly,
+      recovered: recovered,
+      used: unsuppressed(.used),
     );
   }
 
   UnusedDeclaration _unusedFinding(
-    int i, {
-    required List<Candidate> candidates,
-    required List<List<Location>> refsByCandidate,
-    required List<List<Location>> liveRefs,
+    Candidate candidate, {
+    required Map<Candidate, List<Location>> refsByCandidate,
+    required Map<Candidate, List<Location>> liveRefs,
     required OverriddenMember? overridden,
     required RemoveSafety safety,
     required String? neededHint,
     required DeadSpans deadSpans,
-    required String rootPath,
   }) {
-    final candidate = candidates[i];
-    final refs = liveRefs[i];
     final blockedByOverride = overridden?.blocked ?? false;
     final pairedState = candidate.symbol.kind == .class$
-        ? _sources.pairedStateRemovals(
-            candidate,
-            refs,
-            candidates,
-            liveRefs,
-            rootPath,
-          )
+        ? _sources.pairedStateRemovals(candidate, liveRefs, _rootPath)
         : null;
     final blockedByState = pairedState?.blocked ?? false;
     return _verdict.finding(
       candidate,
-      rootPath,
       coupledRemovals:
           pairedState?.removals ?? overridden?.removals ?? const [],
       removalBlocked:
           _verdict.isRemovalBlocked(
             candidate,
-            refs,
+            liveRefs[candidate]!,
             safety,
-            groupGuards: !_removableBefore.contains(i),
+            groupGuards: !_removableBefore.contains(candidate),
           ) ||
           neededHint != null ||
           blockedByOverride ||
@@ -533,7 +472,7 @@ final class Settler {
           (blockedByOverride ? Verdict.overriddenHint : null) ??
           (blockedByState ? Verdict.pairedStateHint : null),
       onlyReferencedFrom: deadSpans.referrersAmong(
-        _classifier.externalRefs(candidate, refsByCandidate[i]),
+        _classifier.externalRefs(candidate, refsByCandidate[candidate]!),
       ),
     );
   }

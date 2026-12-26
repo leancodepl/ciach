@@ -34,42 +34,40 @@ final class ClauseOnlyTypes {
   final ReferenceClassifier _classifier;
   final Verdict _verdict;
 
-  /// Returns a finding, with its candidate index, for each such type whose
-  /// members are all in [removable], the candidate indexes of the round's
-  /// removable findings. A type with a clause entry that can't be removed, or
-  /// one that [isNeeded] accepts, gets no finding. [refsByCandidate] still holds
-  /// the references into [deadSpans], which name what a type is only referenced
-  /// from.
-  List<({int candidate, UnusedDeclaration finding})> findings(
-    List<Candidate> candidates,
-    List<RefStatus> statuses,
-    List<List<Location>> refsByCandidate,
-    List<List<Location>> liveRefs,
-    Set<int> removable,
+  /// Returns a finding for each such type whose members are all in [removable],
+  /// the round's removable candidates. A type with a clause entry that can't be
+  /// removed, or one that [isNeeded] accepts, gets no finding. [refsByCandidate]
+  /// still holds the references into [deadSpans], which name what a type is only
+  /// referenced from.
+  Map<Candidate, UnusedDeclaration> findings(
+    Map<Candidate, RefStatus> statuses,
+    Map<Candidate, List<Location>> refsByCandidate,
+    Map<Candidate, List<Location>> liveRefs,
+    Set<Candidate> removable,
     DeadSpans deadSpans,
     Set<String> scannedPaths,
     String rootPath, {
     required bool Function(Candidate type) isNeeded,
   }) {
-    final members = removableMembers(candidates, removable);
-    final entriesOf = <int, List<ClauseEntry>>{};
-    for (final (i, candidate) in candidates.indexed) {
+    final members = removableMembers(removable);
+    final entriesOf = <Candidate, List<ClauseEntry>>{};
+    for (final MapEntry(key: candidate, value: status) in statuses.entries) {
       final outline = candidate.outline.element;
-      if (statuses[i] != .used ||
+      if (status != .used ||
           isNeeded(candidate) ||
           !const <OutlineKind>{.class$, .mixin}.contains(outline.kind) ||
           (candidate.symbol.children?.length ?? 0) !=
               (members[candidate.key]?.removable ?? 0)) {
         continue;
       }
-      final refs = _classifier.externalRefs(candidate, liveRefs[i]);
+      final refs = _classifier.externalRefs(candidate, liveRefs[candidate]!);
       final entries = [
         for (final loc in refs)
           if (scannedPaths.contains(SourceIndex.pathOf(loc.uri)))
             ?_sources.clauseEntryAt(loc),
       ];
       if (entries.length == refs.length) {
-        entriesOf[i] = entries;
+        entriesOf[candidate] = entries;
       }
     }
     // Drop a type if any of its clause entries gets no removal, because it
@@ -83,20 +81,16 @@ final class ClauseOnlyTypes {
       entriesOf.removeWhere((_, entries) => lacksCut(entries));
       cuts = _sources.clauseCuts(entriesOf.values.flattened, rootPath);
     }
-    return [
-      for (final MapEntry(key: i, value: entries) in entriesOf.entries)
-        (
-          candidate: i,
-          finding: _verdict.finding(
-            candidates[i],
-            rootPath,
-            coupledRemovals: [for (final entry in entries) cuts[entry]!],
-            hint: Verdict.namedOnlyInClausesHint,
-            onlyReferencedFrom: deadSpans.referrersAmong(
-              _classifier.externalRefs(candidates[i], refsByCandidate[i]),
-            ),
+    return {
+      for (final MapEntry(key: type, value: entries) in entriesOf.entries)
+        type: _verdict.finding(
+          type,
+          coupledRemovals: [for (final entry in entries) cuts[entry]!],
+          hint: Verdict.namedOnlyInClausesHint,
+          onlyReferencedFrom: deadSpans.referrersAmong(
+            _classifier.externalRefs(type, refsByCandidate[type]!),
           ),
         ),
-    ];
+    };
   }
 }
