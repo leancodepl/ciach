@@ -16,8 +16,8 @@ class const CodeBlock({
   /// Shown in the frame's title bar, e.g. a file name.
   final String? title,
 
-  /// What the copy button copies. Defaults to [source]; pass `''` to hide the
-  /// button.
+  /// What the copy button copies, or `''` for no button. Defaults to [source],
+  /// and to `''` for console output.
   final String? copyText,
 
   /// 1-based lines to render struck through as dead code.
@@ -26,12 +26,14 @@ class const CodeBlock({
   /// Whether console output wraps like a terminal. Pass false for a report
   /// with aligned columns, which scrolls instead.
   final bool wrap = true,
-  final ClassName? classes,
+
+  /// Reveal lines sequentially with a CSS animation (respects
+  /// `prefers-reduced-motion`).
+  final bool animated = false,
   super.key,
 }) extends StatelessComponent {
   static const _class = _$CodeBlockScope;
 
-  // The frame, shared with [Terminal].
   static final _root = _class.root;
   static final _bar = _class('bar');
   static final _dots = _class('dots');
@@ -180,13 +182,13 @@ class const CodeBlock({
 
   @override
   Component build(BuildContext context) {
-    final copy = copyText ?? source;
+    final copy = copyText ?? (language == .console ? '' : source);
     return figure(
       classes: [
         _root.name,
         // Console output wraps like a terminal unless its columns matter.
         if (language == .console && wrap) _terminal.name,
-        ?classes?.name,
+        if (animated) _animated.name,
       ].join(' '),
       [
         div(classes: _bar.name, [
@@ -206,58 +208,13 @@ class const CodeBlock({
           [
             code(
               classes: 'language-${language.name}',
-              highlight(source, language, deadLines: deadLines),
+              highlight(
+                source,
+                language,
+                deadLines: deadLines,
+                animated: animated,
+              ),
             ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// A terminal transcript whose lines appear one after another.
-class const Terminal({
-  required final String transcript,
-  final String title = 'zsh',
-
-  /// Reveal lines sequentially with a CSS animation (respects
-  /// `prefers-reduced-motion`).
-  final bool animated = false,
-  super.key,
-}) extends StatelessComponent {
-  @override
-  Component build(BuildContext context) {
-    return figure(
-      classes: [
-        CodeBlock._root.name,
-        CodeBlock._terminal.name,
-        if (animated) CodeBlock._animated.name,
-      ].join(' '),
-      [
-        div(classes: CodeBlock._bar.name, [
-          span(
-            classes: CodeBlock._dots.name,
-            attributes: const {'aria-hidden': 'true'},
-            const [span([]), span([]), span([])],
-          ),
-          figcaption(classes: CodeBlock._title.name, [.text(title)]),
-        ]),
-        pre(
-          attributes: const {'tabindex': '0'},
-          [
-            code([
-              for (final (index, line) in highlightLines(
-                transcript,
-                .console,
-              ).indexed) ...[
-                if (index > 0) const .text('\n'),
-                span(
-                  classes: Highlight.line.name,
-                  styles: animated ? .new(raw: {'--i': '$index'}) : null,
-                  line,
-                ),
-              ],
-            ]),
           ],
         ),
       ],

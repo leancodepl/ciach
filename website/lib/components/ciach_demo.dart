@@ -143,7 +143,11 @@ class const CiachDemo({super.key}) extends StatelessComponent {
             ),
           ]),
           div(classes: _terminal.name, const [
-            Terminal(transcript: _removeTranscript, title: 'ciach --remove'),
+            CodeBlock(
+              source: _removeTranscript,
+              language: .console,
+              title: 'ciach --remove',
+            ),
           ]),
         ]),
         const DemoTrigger(targetId: 'remove-demo'),

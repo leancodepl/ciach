@@ -97,7 +97,6 @@ class const OutputFormats({super.key}) extends StatelessComponent {
   static const _class = _$OutputFormatsScope;
 
   static final _tabs = _class('tabs');
-  static final _input = _class('input');
   static final _list = _class('list');
   static final _tab = _class('tab');
   static final _panels = _class('panels');
@@ -109,15 +108,6 @@ class const OutputFormats({super.key}) extends StatelessComponent {
   @css
   static List<StyleRule> get styles => [
     css(_tabs.selector).styles(position: const .relative()),
-    css(_input.selector).styles(
-      position: const .absolute(),
-      width: 1.px,
-      height: 1.px,
-      margin: .all((-1).px),
-      opacity: 0,
-      overflow: .hidden,
-      raw: {'clip': 'rect(0 0 0 0)'},
-    ),
     css(_list.selector).styles(
       display: .inlineFlex,
       padding: .all(0.3.rem),
@@ -190,7 +180,7 @@ class const OutputFormats({super.key}) extends StatelessComponent {
               type: .radio,
               name: 'format',
               id: 'format-${format.id}',
-              classes: _input.name,
+              classes: Utility.srOnly.name,
               checked: index == 0 ? true : null,
             ),
           div(

@@ -19,7 +19,6 @@ class const Section({
   required final String heading,
   required final List<Component> children,
   final String? lead,
-  final ClassName? classes,
   super.key,
 }) extends StatelessComponent {
   static const _class = _$SectionScope;
@@ -51,7 +50,7 @@ class const Section({
     final headingId = '$id-heading';
     return section(
       id: id,
-      classes: (_root + classes).name,
+      classes: _root.name,
       attributes: {'aria-labelledby': headingId},
       [
         div(classes: Utility.container.name, [
@@ -95,11 +94,7 @@ class const DocSection({
       css('& h3').styles(fontSize: 1.15.rem),
       css('& p')
           .styles(color: text2Color, lineHeight: const .expression('1.7')),
-      css('& p a, & li a').styles(
-        color: accentColor,
-        textDecoration: underlined,
-        raw: {'text-underline-offset': '0.15em'},
-      ),
+      css('& p a, & li a').combine(textLink(accentColor)),
     ]),
   ];
 
@@ -213,11 +208,7 @@ abstract final class Prose() {
       margin: .only(top: 1.5.rem),
       fontWeight: .w500,
     ),
-    css('${more.selector} a').styles(
-      color: accentColor,
-      textDecoration: underlined,
-      raw: {'text-underline-offset': '0.15em'},
-    ),
+    css('${more.selector} a').combine(textLink(accentColor)),
     css(checklist.selector, [
       css('&').styles(display: .grid, gap: .all(0.6.rem)),
       css('& li', [
