@@ -25,7 +25,7 @@ class PreferDeclarationInTryMovedTest() extends DeclarationInTryTest {
     await assertMoves(
       '''
 void f(bool ready, int Function() read) {
-  int? value;
+  int? [!value!];
   try {
     if (ready) {
       value = read();
@@ -36,7 +36,7 @@ void f(bool ready, int Function() read) {
   }
 }
 ''',
-      {'value': 'int? value;'},
+      ['int? value;'],
       fixed: '''
 void f(bool ready, int Function() read) {
   try {
@@ -57,7 +57,7 @@ void f(bool ready, int Function() read) {
     await assertMoves(
       '''
 void f(int? Function(int?) read) {
-  int? value;
+  int? [!value!];
   try {
     value = read(value);
     print(value);
@@ -66,7 +66,7 @@ void f(int? Function(int?) read) {
   }
 }
 ''',
-      {'value': 'int? value;'},
+      ['int? value;'],
       fixed: '''
 void f(int? Function(int?) read) {
   try {
@@ -85,7 +85,7 @@ void f(int? Function(int?) read) {
     await assertMoves(
       '''
 void f(int Function() read) {
-  int first, second;
+  int /*[0*/first/*0]*/, /*[1*/second/*1]*/;
   print('reading');
   try {
     print('started');
@@ -97,7 +97,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'first': 'int first, second;', 'second': 'int first, second;'},
+      ['int first, second;', 'int first, second;'],
       fixed: '''
 void f(int Function() read) {
   print('reading');
@@ -121,7 +121,7 @@ void f(int Function() read) {
 const start = 0;
 
 void f(int Function() read) {
-  var count = start;
+  var [!count!] = start;
   try {
     count += read();
     print(count);
@@ -130,7 +130,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'count': 'var count = start;'},
+      ['var count = start;'],
       fixed: '''
 const start = 0;
 

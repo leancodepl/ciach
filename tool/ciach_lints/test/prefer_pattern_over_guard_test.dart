@@ -23,12 +23,17 @@ class PreferPatternOverGuardTest() extends PatternOverGuardTest {
     await assertMoves(
       r'''
 String f(Object o) => switch (o) {
-  final v when v is int => 'int $v',
+  final v [!when v is int!] => 'int $v',
   _ => 'other',
 };
 ''',
-      'final v when v is int',
       'final int v',
+      fixed: r'''
+String f(Object o) => switch (o) {
+  final int v => 'int $v',
+  _ => 'other',
+};
+''',
     );
   }
 
@@ -36,11 +41,15 @@ String f(Object o) => switch (o) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case var v when v is String) print(v);
+  if (o case var v [!when v is String!]) print(v);
 }
 ''',
-      'var v when v is String',
       'String v',
+      fixed: '''
+void f(Object o) {
+  if (o case String v) print(v);
+}
+''',
     );
   }
 
@@ -48,11 +57,15 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case final num v when v is int) print(v);
+  if (o case final num v [!when v is int!]) print(v);
 }
 ''',
-      'final num v when v is int',
       'final int v',
+      fixed: '''
+void f(Object o) {
+  if (o case final int v) print(v);
+}
+''',
     );
   }
 
@@ -60,11 +73,15 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(Map<String, int> m) {
-  if (m['k'] case final v when v != null) print(v);
+  if (m['k'] case final v [!when v != null!]) print(v);
 }
 ''',
-      'final v when v != null',
       'final v?',
+      fixed: '''
+void f(Map<String, int> m) {
+  if (m['k'] case final v?) print(v);
+}
+''',
     );
   }
 
@@ -72,11 +89,15 @@ void f(Map<String, int> m) {
     await assertMoves(
       '''
 void f(Map<String, int> m) {
-  if (m['k'] case final v when null != v) print(v);
+  if (m['k'] case final v [!when null != v!]) print(v);
 }
 ''',
-      'final v when null != v',
       'final v?',
+      fixed: '''
+void f(Map<String, int> m) {
+  if (m['k'] case final v?) print(v);
+}
+''',
     );
   }
 
@@ -84,11 +105,15 @@ void f(Map<String, int> m) {
     await assertMoves(
       '''
 void f(Token t) {
-  if (t case Token(:final text) when text != null) print(text);
+  if (t case Token(:final text) [!when text != null!]) print(text);
 }
 ''',
-      'Token(:final text) when text != null',
       'Token(:final text?)',
+      fixed: '''
+void f(Token t) {
+  if (t case Token(:final text?)) print(text);
+}
+''',
     );
   }
 
@@ -96,11 +121,15 @@ void f(Token t) {
     await assertMoves(
       '''
 void f(int n) {
-  if (n case final count when count > 0) print(count);
+  if (n case final count [!when count > 0!]) print(count);
 }
 ''',
-      'final count when count > 0',
       'final count && > 0',
+      fixed: '''
+void f(int n) {
+  if (n case final count && > 0) print(count);
+}
+''',
     );
   }
 
@@ -108,11 +137,15 @@ void f(int n) {
     await assertMoves(
       '''
 void f(int n) {
-  if (n case final count when count >= 2) print('many');
+  if (n case final count [!when count >= 2!]) print('many');
 }
 ''',
-      'final count when count >= 2',
       '>= 2',
+      fixed: '''
+void f(int n) {
+  if (n case >= 2) print('many');
+}
+''',
     );
   }
 
@@ -120,11 +153,15 @@ void f(int n) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case final int v when v > 0) print('positive');
+  if (o case final int v [!when v > 0!]) print('positive');
 }
 ''',
-      'final int v when v > 0',
       'int() && > 0',
+      fixed: '''
+void f(Object o) {
+  if (o case int() && > 0) print('positive');
+}
+''',
     );
   }
 
@@ -132,11 +169,15 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(int n) {
-  if (n case final int v when v > 0) print('positive');
+  if (n case final int v [!when v > 0!]) print('positive');
 }
 ''',
-      'final int v when v > 0',
       '> 0',
+      fixed: '''
+void f(int n) {
+  if (n case > 0) print('positive');
+}
+''',
     );
   }
 
@@ -144,11 +185,15 @@ void f(int n) {
     await assertMoves(
       '''
 void f((int, int) pair) {
-  if (pair case (final a, final b) when a > 0) print(b);
+  if (pair case (final a, final b) [!when a > 0!]) print(b);
 }
 ''',
-      '(final a, final b) when a > 0',
       '(> 0, final b)',
+      fixed: '''
+void f((int, int) pair) {
+  if (pair case (> 0, final b)) print(b);
+}
+''',
     );
   }
 
@@ -156,11 +201,15 @@ void f((int, int) pair) {
     await assertMoves(
       '''
 void f(int n) {
-  if (n case final count when 0 < count) print('some');
+  if (n case final count [!when 0 < count!]) print('some');
 }
 ''',
-      'final count when 0 < count',
       '> 0',
+      fixed: '''
+void f(int n) {
+  if (n case > 0) print('some');
+}
+''',
     );
   }
 
@@ -168,11 +217,15 @@ void f(int n) {
     await assertMoves(
       '''
 void f(int n) {
-  if (n case final count when count != -1) print(count);
+  if (n case final count [!when count != -1!]) print(count);
 }
 ''',
-      'final count when count != -1',
       'final count && != -1',
+      fixed: '''
+void f(int n) {
+  if (n case final count && != -1) print(count);
+}
+''',
     );
   }
 
@@ -182,11 +235,17 @@ void f(int n) {
 const limit = 3;
 
 void f(Token t) {
-  if (t case Token(:final text) when text == 'x') print(limit);
+  if (t case Token(:final text) [!when text == 'x'!]) print(limit);
 }
 ''',
-      "Token(:final text) when text == 'x'",
       "Token(text: 'x')",
+      fixed: '''
+const limit = 3;
+
+void f(Token t) {
+  if (t case Token(text: 'x')) print(limit);
+}
+''',
     );
   }
 
@@ -194,12 +253,17 @@ void f(Token t) {
     await assertMoves(
       '''
 bool f(Token t) => switch (t) {
-  Token(:final kind) when kind == .a => true,
+  Token(:final kind) [!when kind == .a!] => true,
   _ => false,
 };
 ''',
-      'Token(:final kind) when kind == .a',
       'Token(kind: .a)',
+      fixed: '''
+bool f(Token t) => switch (t) {
+  Token(kind: .a) => true,
+  _ => false,
+};
+''',
     );
   }
 
@@ -209,12 +273,19 @@ bool f(Token t) => switch (t) {
 const limit = 3;
 
 bool f(int n) => switch (n) {
-  final v when v == limit => true,
+  final v [!when v == limit!] => true,
   _ => false,
 };
 ''',
-      'final v when v == limit',
       'limit',
+      fixed: '''
+const limit = 3;
+
+bool f(int n) => switch (n) {
+  limit => true,
+  _ => false,
+};
+''',
     );
   }
 
@@ -222,12 +293,17 @@ bool f(int n) => switch (n) {
     await assertMoves(
       '''
 int f(Token t) => switch (t) {
-  Token(:final flag) when flag => 1,
+  Token(:final flag) [!when flag!] => 1,
   _ => 0,
 };
 ''',
-      'Token(:final flag) when flag',
       'Token(flag: true)',
+      fixed: '''
+int f(Token t) => switch (t) {
+  Token(flag: true) => 1,
+  _ => 0,
+};
+''',
     );
   }
 
@@ -235,12 +311,17 @@ int f(Token t) => switch (t) {
     await assertMoves(
       '''
 int f(Token t) => switch (t) {
-  Token(:final flag) when !flag => 1,
+  Token(:final flag) [!when !flag!] => 1,
   _ => 0,
 };
 ''',
-      'Token(:final flag) when !flag',
       'Token(flag: false)',
+      fixed: '''
+int f(Token t) => switch (t) {
+  Token(flag: false) => 1,
+  _ => 0,
+};
+''',
     );
   }
 
@@ -248,11 +329,15 @@ int f(Token t) => switch (t) {
     await assertMoves(
       '''
 void f(Object o) {
-  if (o case final v as int when v > 0) print(v);
+  if (o case final v as int [!when v > 0!]) print(v);
 }
 ''',
-      'final v as int when v > 0',
       'final v as int && > 0',
+      fixed: '''
+void f(Object o) {
+  if (o case final v as int && > 0) print(v);
+}
+''',
     );
   }
 
@@ -262,12 +347,19 @@ void f(Object o) {
 const unknown = '';
 
 String? f(String? s) => switch (s) {
-  final path? when path != unknown => path,
+  final path? [!when path != unknown!] => path,
   _ => null,
 };
 ''',
-      'final path? when path != unknown',
       'final path? && != unknown',
+      fixed: '''
+const unknown = '';
+
+String? f(String? s) => switch (s) {
+  final path? && != unknown => path,
+  _ => null,
+};
+''',
     );
   }
 
@@ -275,11 +367,15 @@ String? f(String? s) => switch (s) {
     await assertMoves(
       '''
 void f(int? n) {
-  if (n case final v? when v > 0) print('positive');
+  if (n case final v? [!when v > 0!]) print('positive');
 }
 ''',
-      'final v? when v > 0',
       '(> 0)?',
+      fixed: '''
+void f(int? n) {
+  if (n case (> 0)?) print('positive');
+}
+''',
     );
   }
 
@@ -287,11 +383,15 @@ void f(int? n) {
     await assertMoves(
       '''
 void f(Token t) {
-  if (t case Token(:final text?) when text != 'x') print(text);
+  if (t case Token(:final text?) [!when text != 'x'!]) print(text);
 }
 ''',
-      "Token(:final text?) when text != 'x'",
       "Token(text: final text? && != 'x')",
+      fixed: '''
+void f(Token t) {
+  if (t case Token(text: final text? && != 'x')) print(text);
+}
+''',
     );
   }
 
@@ -299,11 +399,15 @@ void f(Token t) {
     await assertMoves(
       '''
 void f(Token t) {
-  if (t case Token(:final text?) when text != 'x') print('not x');
+  if (t case Token(:final text?) [!when text != 'x'!]) print('not x');
 }
 ''',
-      "Token(:final text?) when text != 'x'",
       "Token(text: (!= 'x')?)",
+      fixed: '''
+void f(Token t) {
+  if (t case Token(text: (!= 'x')?)) print('not x');
+}
+''',
     );
   }
 

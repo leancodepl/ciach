@@ -32,17 +32,11 @@ class PromotionTest() extends AnalysisRuleTest {
     super.setUp();
   }
 
-  /// Checks that [isPromotable] returns [expected] for the argument, without
-  /// parentheses, of the one `check(…)` call in [code].
-  Future<void> assertPromotable(String code, {bool expected = true}) async {
-    final source = '$code\nvoid check(Object? value) {}\n';
-    final unit = await resolveWithoutDiagnostics(source);
-    final start = source.indexOf('check(') + 'check('.length;
-    final argument = unit.unit.nodeCovering(
-      offset: start,
-      length: source.indexOf(')', start) - start,
-    );
-    check(isPromotable(argument! as Expression)).equals(expected);
+  /// Checks that [isPromotable] returns [expected] for the expression that is
+  /// marked in [content].
+  Future<void> assertPromotable(String content, {bool expected = true}) async {
+    final expression = await markedNode(content) as Expression;
+    check(isPromotable(expression)).equals(expected);
   }
 
   Future<void> assertNotPromotable(String code) =>
@@ -71,7 +65,7 @@ class PromotionTest() extends AnalysisRuleTest {
     await assertPromotable('''
 void f(List<List<int>?> lists) {
   final xs = lists.first;
-  check(xs);
+  [!xs!];
 }
 ''');
   }
@@ -79,7 +73,7 @@ void f(List<List<int>?> lists) {
   Future<void> test_parameterIsPromotable() async {
     await assertPromotable('''
 void f(List<int>? xs) {
-  check(xs);
+  [!xs!];
 }
 ''');
   }
@@ -87,7 +81,7 @@ void f(List<int>? xs) {
   Future<void> test_namedParameterIsPromotable() async {
     await assertPromotable('''
 void f({List<int>? xs}) {
-  check(xs);
+  [!xs!];
 }
 ''');
   }
@@ -96,7 +90,7 @@ void f({List<int>? xs}) {
     await assertPromotable('''
 void f(List<int>? xs) {
   xs = xs?.toList();
-  check(xs);
+  [!xs!];
 }
 ''');
   }
@@ -105,7 +99,7 @@ void f(List<int>? xs) {
     await assertNotPromotable('''
 void f(List<int>? xs) {
   void reset() => xs = null;
-  check(xs);
+  [!xs!];
   reset();
 }
 ''');
@@ -116,7 +110,7 @@ void f(List<int>? xs) {
     await assertNotPromotable('''
 void f(List<int>? xs, List<int>? ys) {
   void reset() => (xs, ys) = (null, null);
-  check(xs);
+  [!xs!];
   reset();
 }
 ''');
@@ -125,7 +119,7 @@ void f(List<int>? xs, List<int>? ys) {
   Future<void> test_parameterReadInAClosureIsPromotable() async {
     await assertPromotable('''
 void f(List<int>? xs) {
-  void g() => check(xs);
+  void g() => [!xs!];
   g();
 }
 ''');
@@ -135,7 +129,7 @@ void f(List<int>? xs) {
   test_parameterReadInAClosureAndAssignedByItsFunctionIsPromotable() async {
     await assertPromotable('''
 void f(List<int>? xs) {
-  void g() => check(xs);
+  void g() => [!xs!];
   xs = null;
   g();
 }
@@ -148,7 +142,7 @@ void f(List<int>? xs) {
 void f(List<int>? xs) {
   void g() {
     xs = xs?.toList();
-    check(xs);
+    [!xs!];
   }
 
   g();
@@ -161,7 +155,7 @@ void f(List<int>? xs) {
 void f(List<List<int>?> lists) {
   lists.forEach((xs) {
     xs = xs?.toList();
-    check(xs);
+    [!xs!];
   });
 }
 ''');
@@ -172,7 +166,7 @@ void f(List<List<int>?> lists) {
 class A {
   void f(List<int>? xs) {
     xs = xs?.toList();
-    check(xs);
+    [!xs!];
   }
 }
 ''');
@@ -184,7 +178,7 @@ class A {
 class A {
   A(List<int>? xs) {
     xs = xs?.toList();
-    check(xs);
+    [!xs!];
   }
 }
 ''');
@@ -197,7 +191,7 @@ class A {
 
   final List<int>? _items;
 
-  void f() => check(_items);
+  void f() => [!_items!];
 }
 ''');
   }
@@ -209,7 +203,7 @@ class A {
 
   final List<int>? _items;
 
-  void f() => check(this._items);
+  void f() => [!this._items!];
 }
 ''');
   }
@@ -228,7 +222,7 @@ class A {
   final B _b;
 }
 
-void f(A a) => check(a._b._items);
+void f(A a) => [!a._b._items!];
 ''');
   }
 
@@ -243,7 +237,7 @@ class A {
 
 void f(A a) {
   void reset() => a = A(null);
-  check(a._items);
+  [!a._items!];
   reset();
 }
 ''');
@@ -263,7 +257,7 @@ class A {
   final B b;
 }
 
-void f(A a) => check(a.b._items);
+void f(A a) => [!a.b._items!];
 ''');
   }
 
@@ -272,7 +266,7 @@ void f(A a) => check(a.b._items);
 class A {
   List<int>? _items;
 
-  void f() => check(_items);
+  void f() => [!_items!];
 }
 ''');
   }
@@ -282,7 +276,7 @@ class A {
 class A {
   List<int>? get _items => null;
 
-  void f() => check(_items);
+  void f() => [!_items!];
 }
 ''');
   }
@@ -295,7 +289,7 @@ class A {
   final List<int>? items;
 }
 
-void f(A a) => check(a.items);
+void f(A a) => [!a.items!];
 ''');
   }
 
@@ -306,7 +300,7 @@ class A {
 
   final List<int>? items;
 
-  void f() => check(this.items);
+  void f() => [!this.items!];
 }
 ''');
   }
@@ -319,7 +313,7 @@ class A {
   final List<int>? _items;
 }
 
-void f(A? a) => check(a?._items);
+void f(A? a) => [!a?._items!];
 ''');
   }
 }
