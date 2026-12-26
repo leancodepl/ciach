@@ -229,7 +229,7 @@ void f() {}
   group('SourceIndex with cached tokens', () {
     final path = p.absolute('a.dart');
     final sources = SourceIndex()
-      ..cacheLines(path, lines)
+      ..cacheContent(path, lines.join('\n'))
       ..cacheSemanticTokens(path, decodeSemanticTokens(data, legend, lines));
 
     Location at(String path, int line, int character) => .new(
@@ -249,7 +249,7 @@ void f() {}
 
     test('a file without tokens yields no doc references', () {
       final other = p.absolute('b.dart');
-      sources.cacheLines(other, ['/// [Foo]', '']);
+      sources.cacheContent(other, '/// [Foo]\n');
       check(sources.isDocReference(at(other, 0, 5))).isFalse;
     });
 

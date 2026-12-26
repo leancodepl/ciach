@@ -161,10 +161,16 @@ final class Candidate {
 
   /// Whether [location], such as a definition that the server returns, points
   /// at this candidate's name.
-  bool isNamedAt(Location location) => Location(
-    uri: uri.toString(),
-    range: symbol.selectionRange,
-  ).covers(location);
+  bool isNamedAt(Location location) => nameLocation.covers(location);
+
+  /// The location of this declaration's name.
+  Location get nameLocation =>
+      .new(uri: uri.toString(), range: symbol.selectionRange);
+
+  /// The location of the name of the type that declares this member.
+  Location? get containerLocation => containerSymbol?.let(
+    (type) => .new(uri: uri.toString(), range: type.selectionRange),
+  );
 
   /// The kind that a finding for this declaration is reported with.
   SymbolKind get reportedKind => symbol.reportedKind(

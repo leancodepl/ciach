@@ -14,6 +14,8 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
+import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/side_effects.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -94,7 +96,8 @@ final class ParameterRemoval {
         list.hasCommentBetween ||
         !calls.every(
           (call) =>
-              scannedPaths.contains(call.path) && !call.list.hasCommentBetween,
+              scannedPaths.contains(call.list.path) &&
+              !call.list.hasCommentBetween,
         )) {
       return const {};
     }
@@ -109,23 +112,21 @@ final class ParameterRemoval {
           !_namesInferredTypeParameter(
             owner,
             list.range,
-            list.entries[parameter.index],
+            list.rangeOf(parameter.entry),
           ) &&
           calls.every(
             (call) =>
                 call
                     .argumentOf(parameter)
                     ?.let(
-                      (i) => _sources.hasNoSideEffect(
-                        call.path,
-                        call.list.entries[i],
-                      ),
+                      (argument) =>
+                          _sources.hasNoSideEffect(call.list.path, argument),
                     ) ??
                 true,
           );
     }).toList();
     final parameterCuts = list.removalRanges({
-      for (final parameter in removed) parameter.index,
+      for (final parameter in removed) parameter.entry,
     });
     final argumentCuts = [
       for (final call in calls)
@@ -136,12 +137,12 @@ final class ParameterRemoval {
     return {
       for (final parameter in removed)
         parameter.name: (
-          cut: parameterCuts[parameter.index]!.toDeclarationRange,
+          cut: parameterCuts[parameter.entry]!.toDeclarationRange,
           arguments: [
             for (final (i, call) in calls.indexed)
               if (call.argumentOf(parameter) case final argument?)
                 _argumentRemoval(
-                  call,
+                  call.list,
                   argument,
                   argumentCuts[i][argument]!,
                   rootPath,
@@ -208,14 +209,14 @@ final class ParameterRemoval {
       false;
 
   CoupledRemoval _argumentRemoval(
-    Arguments call,
-    int argument,
+    ListEntries list,
+    TokenRange argument,
     Range cut,
     String rootPath,
   ) {
-    final range = call.list.entries[argument].toDeclarationRange;
+    final range = list.rangeOf(argument).toDeclarationRange;
     return (
-      filePath: relativePosix(call.path, rootPath),
+      filePath: relativePosix(list.path, rootPath),
       kind: parameterKind,
       range: range,
       fullRange: range,

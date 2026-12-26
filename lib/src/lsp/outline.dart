@@ -1,4 +1,4 @@
-import 'package:pro_lsp/pro_lsp.dart' show Range;
+import 'package:pro_lsp/pro_lsp.dart' show Position, Range;
 
 /// A declaration in the outline the server publishes for a file
 /// (`dart/textDocument/publishOutline`).
@@ -40,11 +40,9 @@ final class Outline {
 
   final List<Outline> children;
 
-  /// Whether the declaration has a doc comment or annotations.
-  bool get hasLeadingMetadata =>
-      range.start.line < codeRange.start.line ||
-      (range.start.line == codeRange.start.line &&
-          range.start.character < codeRange.start.character);
+  /// Where the name starts, or the `factory` of `factory() => …`, which has no
+  /// name.
+  Position get nameStart => element.range?.start ?? codeRange.start;
 
   /// This node and every node nested in it.
   Iterable<Outline> get descendants sync* {

@@ -229,12 +229,18 @@ ${multiline(
 void inList(int x, /* unused */ int unused) => print(x);
 void inOptional(int x, {/* unused */ int unused = 1}) => print(x);
 void inCall(int x, int unused) => print(x);
+void documented(int x, int unused) => print(x);
 void clean(int x, int unused) => print(x);
 
 void main() {
   inList(1, 2);
   inOptional(1, unused: 2);
   inCall(1, /* unused */ 2);
+  documented(
+    1,
+    /// Goes with the argument.
+    2,
+  );
   clean(1, 2);
 }
 ''',
@@ -243,6 +249,7 @@ void main() {
       'inList.unused': true,
       'inOptional.unused': true,
       'inCall.unused': true,
+      'documented.unused': false,
       'clean.unused': false,
     });
   });

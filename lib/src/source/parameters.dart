@@ -39,6 +39,7 @@ enum ParameterKind {
 final class Parameter {
   const Parameter(
     this.name, {
+    required this.entry,
     required this.index,
     required this.kind,
     required this.isNamed,
@@ -48,6 +49,9 @@ final class Parameter {
 
   /// The token of the name.
   final SemanticToken name;
+
+  /// All of the parameter, with its annotations and its default value.
+  final TokenRange entry;
 
   /// The index in the parameter list.
   final int index;
@@ -83,16 +87,16 @@ extension Parameters on SourceIndex {
       return null;
     }
     final list = parameterEntriesOf(path, open);
-    final required = list.group?.first ?? list.entries.length;
     final isPrimary = _isPrimaryConstructor(function, open);
     return (
       list: list,
       parameters: [
-        for (final (i, range) in list.entries.indexed)
-          if (_parameterAt(path, range) case (:final tokens, :final name))
+        for (final (i, entry) in list.entries.indexed)
+          if (_parameterIn(entry) case (:final tokens, :final name))
             if (semanticTokenOf(path, name) case final token?)
               .new(
                 token,
+                entry: entry,
                 index: i,
                 kind: switch (name.previous) {
                   Token(lexeme: '.', previous: Token(lexeme: 'super')) =>
@@ -108,22 +112,21 @@ extension Parameters on SourceIndex {
                 },
                 isNamed: name.opener?.lexeme == '{',
                 isOptional:
-                    i >= required &&
+                    entry.first.opener != open &&
                     tokens.none((token) => token.lexeme == 'required'),
-                startLine: range.start.line,
+                startLine: list.rangeOf(entry).start.line,
               ),
       ],
     );
   }
 
-  /// Returns the tokens and the name of the parameter at [range] in [path], or
-  /// `null` when it has no name, as `int Function()` has none.
-  ({List<Token> tokens, Token name})? _parameterAt(String path, Range range) {
-    final (:start, :end) = offsetsOf(path, range)!;
-    final first = afterMetadata(tokens(path).from(start)!);
-    final parameter = first.siblings
-        .takeWhile((token) => token.offset < end && token.lexeme != '=')
-        .toList();
+  /// Returns the tokens and the name of the parameter [entry], or `null` when
+  /// it has no name, as `int Function()` has none.
+  static ({List<Token> tokens, Token name})? _parameterIn(TokenRange entry) {
+    final parameter = TokenRange(
+      afterMetadata(entry.first),
+      entry.last,
+    ).tokens.takeWhile((token) => token.lexeme != '=').toList();
     var last = parameter.last;
     // `int f(int)` declares a parameter `f` that is a function.
     if (last.lexeme == '?') {
@@ -165,11 +168,7 @@ extension Parameters on SourceIndex {
 
   /// The `(` of the parameter list that [function] in [path] declares.
   Token? _parametersOf(String path, Outline function) {
-    final name = tokenAt(
-      path,
-      // `factory() => …` has no name.
-      function.element.range?.start ?? function.codeRange.start,
-    );
+    final name = tokenAt(path, function.nameStart);
     if (name == null) {
       return null;
     }

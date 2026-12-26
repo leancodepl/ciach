@@ -137,10 +137,7 @@ final class FunctionCalls {
   Future<bool> _isInheritedAlongWithAnother(Candidate owner) async =>
       owner.isClassOrMixinMember &&
       ((await _hierarchies.inheritedAlongWith(
-            .new(
-              uri: owner.uri.toString(),
-              range: owner.containerSymbol!.selectionRange,
-            ),
+            owner.containerLocation!,
             .of(owner.symbol),
           ))?.isNotEmpty ??
           true);

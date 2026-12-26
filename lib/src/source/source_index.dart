@@ -28,40 +28,39 @@ import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
 const _noSemanticTokens =
     'Could not read comments and annotations; findings may be missed.';
 
-/// Per-file view of the source under analysis: its lines, content, line starts
-/// and syntax, plus the server's semantic tokens, each cached on first use.
+/// The text of a file, with what is read from it on first use.
+final class _SourceFile {
+  _SourceFile(this.content);
+
+  final String content;
+
+  late final tokens = DartTokens.of(content);
+  late final ignoreMarkers = IgnoreMarkers.parse(content);
+  late final lineStarts = lineStartsOf(content);
+
+  /// The declarations with each bracket around them, or those of the file for
+  /// `null`.
+  late final declarationsIn = CachedMap<Token?, List<DeclarationTokens>>(
+    (body) => [
+      ...DeclarationTokens.from(switch (body) {
+        Token(:final inside) => inside,
+        null => tokens.all.firstOrNull,
+      }),
+    ],
+  );
+}
+
+/// Per-file view of the source under analysis: its content, line starts and
+/// syntax, plus the server's semantic tokens, each cached on first use.
 class SourceIndex {
-  final _lines = CachedMap<String, List<String>>(
-    (path) => readSource(path)?.split('\n') ?? const [],
+  final _files = CachedMap<String, _SourceFile>(
+    (path) => .new(readSource(path) ?? ''),
   );
   final _semanticTokens = <String, List<SemanticToken>>{};
 
   /// The requests for semantic tokens that have not answered yet, so that
   /// two callers that need the same file's tokens send one request.
   final _pendingSemanticTokens = <String, Future<List<SemanticToken>>>{};
-  late final _content = CachedMap<String, String>(
-    (path) => lines(path).join('\n'),
-  );
-  late final _tokens = CachedMap<String, DartTokens>(
-    (path) => .of(content(path)),
-  );
-  late final _declarations =
-      CachedMap<String, CachedMap<Token?, List<DeclarationTokens>>>(
-        (path) => .new(
-          (body) => [
-            ...DeclarationTokens.from(switch (body) {
-              Token(:final inside) => inside,
-              null => tokens(path).all.firstOrNull,
-            }),
-          ],
-        ),
-      );
-  late final _ignoreMarkers = CachedMap<String, IgnoreMarkers>(
-    (path) => .parse(content(path)),
-  );
-  late final _lineStarts = CachedMap<String, List<int>>(
-    (path) => lineStartsOf(content(path)),
-  );
   final _scanned = <String>{};
 
   /// The absolute file path a reference [uri] points at.
@@ -73,11 +72,8 @@ class SourceIndex {
     uri,
   ).let((uri) => uri.isScheme('file') ? uri.toFilePath() : null);
 
-  /// The files opened for this run — every path passed to [cacheLines].
+  /// The files opened for this run — every path passed to [cacheContent].
   Iterable<String> get scannedPaths => _scanned;
-
-  /// The lines of the file at [path], read (and cached) on demand.
-  List<String> lines(String path) => _lines[path];
 
   void cacheSemanticTokens(String path, List<SemanticToken> tokens) {
     _semanticTokens[path] = tokens;
@@ -105,7 +101,10 @@ class SourceIndex {
   ) async {
     var tokens = const <SemanticToken>[];
     try {
-      tokens = await client.semanticTokens(File(path).uri, lines(path));
+      tokens = await client.semanticTokens(
+        File(path).uri,
+        content(path).split('\n'),
+      );
     } on LspRequestException catch (e) {
       recordProblem(_noSemanticTokens, e, path: path);
     }
@@ -131,24 +130,18 @@ class SourceIndex {
       )?.between(outline.range.start, outline.codeRange.start) ??
       const [];
 
-  /// Records the [lines] of a file already opened in the analysis server, so
-  /// its content isn't re-read from disk, and marks the file as scanned.
-  void cacheLines(String path, List<String> lines) {
-    _lines[path] = lines;
-    _content.invalidate(path);
-    _tokens.invalidate(path);
-    _declarations.invalidate(path);
-    _ignoreMarkers.invalidate(path);
-    _lineStarts.invalidate(path);
+  /// Records the [content] of a file already opened in the analysis server, so
+  /// that it isn't read from disk again, and marks the file as scanned.
+  void cacheContent(String path, String content) {
+    _files[path] = .new(content);
     _scanned.add(path);
   }
 
-  /// The full text of [path], reconstructed from the cached lines so it matches
-  /// the document content the analysis server resolved positions against.
-  String content(String path) => _content[path];
+  /// The full text of [path], read (and cached) on demand.
+  String content(String path) => _files[path].content;
 
   /// The tokens of the file at [path].
-  DartTokens tokens(String path) => _tokens[path];
+  DartTokens tokens(String path) => _files[path].tokens;
 
   /// Returns the token that starts at [position] in [path].
   ///
@@ -168,7 +161,7 @@ class SourceIndex {
   /// The declarations in [path] with the bracket [body] around them, or those
   /// of the file when it is `null`.
   List<DeclarationTokens> declarationsIn(String path, Token? body) =>
-      _declarations[path][body];
+      _files[path].declarationsIn[body];
 
   /// The declaration in [path] that has [token] in it but not in a bracket.
   DeclarationTokens declarationOf(String path, Token token) => declarationsIn(
@@ -180,14 +173,20 @@ class SourceIndex {
   Range rangeBetween(String path, int start, int end) =>
       .new(start: positionOf(path, start), end: positionOf(path, end));
 
+  /// The location of [token] in [path].
+  Location locationOf(String path, Token token) => .new(
+    uri: File(path).uri.toString(),
+    range: rangeBetween(path, token.offset, token.end),
+  );
+
   /// The semantic token of [token], an identifier in the file at [path].
   SemanticToken? semanticTokenOf(String path, Token token) =>
       semanticTokens(path)?.startingAt(positionOf(path, token.offset));
 
   /// The `// ciach:` markers of the file at [path].
-  IgnoreMarkers ignoreMarkers(String path) => _ignoreMarkers[path];
+  IgnoreMarkers ignoreMarkers(String path) => _files[path].ignoreMarkers;
 
-  List<int> lineStarts(String path) => _lineStarts[path];
+  List<int> lineStarts(String path) => _files[path].lineStarts;
 
   /// The LSP position of [offset] in [path]'s content.
   Position positionOf(String path, int offset) =>

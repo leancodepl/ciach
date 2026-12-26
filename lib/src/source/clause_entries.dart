@@ -123,36 +123,31 @@ extension ClauseEntries on SourceIndex {
   ) {
     final (:path, clause: _, :name, :keepsOne) = removed.first;
     final clause = _clauseWith(path, name)!.clause;
-    final all = [
-      for (final type in clause.types)
-        rangeBetween(path, type.first.offset, type.last.end),
-    ];
     final whole = _withSpaceBefore(path, clause);
     final filePath = relativePosix(path, rootPath);
-    final byName = {for (final entry in removed) entry.name: entry};
-    final cuts = <ClauseEntry, CoupledRemoval>{};
-    for (final (:start, :end, :cut) in listCuts(
-      all,
-      (entry) => byName.containsKey(entry.start),
-    )) {
-      // A mixin application class needs at least one mixin: `class A = B;`
-      // doesn't compile. So when every mixin of one would go, none does.
-      if (cut == null && keepsOne) {
-        continue;
-      }
-      final deleted = (cut ?? whole).toDeclarationRange;
-      for (final entry in all.sublist(start, end)) {
-        final range = entry.toDeclarationRange;
-        cuts[byName[entry.start]!] = (
-          filePath: filePath,
-          kind: clauseCutKind,
-          range: range,
-          fullRange: range,
-          cut: deleted,
-        );
-      }
-    }
-    return cuts;
+    final byName = {
+      for (final entry in removed) tokenAt(path, entry.name): entry,
+    };
+    Range rangeOf(TokenRange type) =>
+        rangeBetween(path, type.first.offset, type.last.end);
+    return {
+      for (final (removed: types, :cut) in listCuts(
+        clause.types,
+        rangeOf: rangeOf,
+        isRemoved: (type) => byName.containsKey(type.first),
+      ))
+        // A mixin application class needs at least one mixin: `class A = B;`
+        // doesn't compile. So when every mixin of one would go, none does.
+        if (cut != null || !keepsOne)
+          for (final type in types)
+            byName[type.first]!: (
+              filePath: filePath,
+              kind: clauseCutKind,
+              range: rangeOf(type).toDeclarationRange,
+              fullRange: rangeOf(type).toDeclarationRange,
+              cut: (cut ?? whole).toDeclarationRange,
+            ),
+    };
   }
 
   /// Returns the range of [clause] with the whitespace before it, so that

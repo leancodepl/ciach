@@ -210,7 +210,7 @@ final class UnusedParameters {
           isPrivateName(ownerName) ||
           (owner.container?.let(isPrivateName) ?? false),
       container: owner.parameterContainer,
-      range: list.entries[parameter.index].toDeclarationRange,
+      range: list.rangeOf(parameter.entry).toDeclarationRange,
       cut: cut?.cut,
       coupledRemovals: cut?.arguments ?? const [],
       removalBlocked: cut == null,
