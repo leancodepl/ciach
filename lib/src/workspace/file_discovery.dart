@@ -219,7 +219,7 @@ Parser<void> _bannerParser() {
       string(text, ignoreCase: true) & word().not();
   // Up to 200 characters, so that both parts are about the same thing.
   Parser<void> near(Parser<void> first, Parser<void> second) {
-    final next = pattern('^a-zA-Z0-9_') & second;
+    final next = word().neg() & second;
     return first & any().repeatLazy(next, 0, 199) & next;
   }
 
