@@ -21,7 +21,6 @@ void main() {
 
       final result = await runFinder(
         include: const ['lib/scenarios/ffi_struct_fields.dart'],
-        exclude: const [],
         transitive: true,
       );
 

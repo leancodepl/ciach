@@ -18,6 +18,7 @@ import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
 import '../support/dart_executable.dart';
+import '../support/server_messages.dart';
 import '../support/temp_package.dart';
 
 void main() {
@@ -52,34 +53,13 @@ void main() {
     check(
       result.unused,
     ).qualifiedNames.unorderedEquals(['f0.x', 'f1.x', 'f2.x']);
-    final requests = _referencesRequestsIn(log.readAsBytesSync()).toList();
+    final requests = [
+      await for (final message in messagesIn(log.openRead()))
+        if (message['method'] == 'textDocument/references')
+          jsonEncode(message['params']),
+    ];
     check(requests)
       ..isNotEmpty
       ..deepEquals(requests.toSet().toList());
   });
-}
-
-/// The parameters, as JSON, of each references request in [log], which holds
-/// what a client wrote to the server.
-Iterable<String> _referencesRequestsIn(List<int> log) sync* {
-  const separator = '\r\n\r\n';
-  final text = latin1.decode(log);
-  var start = 0;
-  while (true) {
-    final headerEnd = text.indexOf(separator, start);
-    if (headerEnd < 0) {
-      return;
-    }
-    final length = int.parse(
-      text.substring(start, headerEnd).split('Content-Length: ').last.trim(),
-    );
-    final bodyStart = headerEnd + separator.length;
-    start = bodyStart + length;
-    final message =
-        jsonDecode(utf8.decode(log.sublist(bodyStart, start)))
-            as Map<String, Object?>;
-    if (message['method'] == 'textDocument/references') {
-      yield jsonEncode(message['params']);
-    }
-  }
 }

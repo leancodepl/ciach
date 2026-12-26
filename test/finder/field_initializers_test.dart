@@ -29,7 +29,6 @@ void main() {
 
       final result = await runFinder(
         include: const ['lib/scenarios/field_initializers*.dart'],
-        exclude: const [],
         transitive: true,
       );
 

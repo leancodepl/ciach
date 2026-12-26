@@ -4,9 +4,9 @@
  *   harness: Claude Code
  */
 
-/// The messages of an analysis server, for the programs that stand in for one. A server that a test writes
-/// to a temporary directory imports this file by its path, so this file may
-/// import only `dart:` libraries.
+/// The messages of an analysis server, for the programs that stand in for one.
+/// A server that a test writes to a temporary directory imports this file by its
+/// path, so this file may import only `dart:` libraries.
 library;
 
 import 'dart:convert';

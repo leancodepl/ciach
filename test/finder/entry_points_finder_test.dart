@@ -28,11 +28,7 @@ void main() {
 
     Future<FinderResult> runEntryPoints({
       List<EntryPoint> entryPoints = const [],
-    }) => runFinder(
-      include: fixture,
-      exclude: const [],
-      entryPoints: entryPoints,
-    );
+    }) => runFinder(include: fixture, entryPoints: entryPoints);
 
     /// Returns the names of the findings in each file.
     Map<String, Set<String>> namesByFile(FinderResult result) => {
@@ -134,7 +130,6 @@ void main() {
       () async {
         final result = await runFinder(
           include: const [file],
-          exclude: const [],
           kinds: {.constructor},
           entryPoints: [.fromConfig('ParkedCard'), .fromConfig('ParkedSlot')],
         );

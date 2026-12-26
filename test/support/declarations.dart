@@ -44,15 +44,21 @@ ResolvedDeclaration member(
   tokensBeforeName: keywordTokens(keywords),
 );
 
-/// The tokens of [keywords]. Their positions are irrelevant to the rules.
+/// The tokens of [keywords].
 List<SemanticToken> keywordTokens(Iterable<String> keywords) => [
-  for (final keyword in keywords)
-    .new(
-      line: 0,
-      character: 0,
-      length: keyword.length,
-      type: 'keyword',
-      modifiers: const {},
-      text: keyword,
-    ),
+  for (final keyword in keywords) token('keyword', keyword),
 ];
+
+/// A token whose position is irrelevant to the rules.
+SemanticToken token(
+  String type,
+  String text, {
+  Set<String> modifiers = const {},
+}) => .new(
+  line: 0,
+  character: 0,
+  length: text.length,
+  type: type,
+  modifiers: modifiers,
+  text: text,
+);

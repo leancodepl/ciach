@@ -30,9 +30,7 @@ Future<FinderResult> runFinder({
   bool includePublic = true,
   bool skipOverrides = true,
   Set<SymbolKind>? kinds,
-  // The scenario fixtures under lib/scenarios/ are scanned only by their
-  // dedicated tests; exclude them from the default-run assertions.
-  List<String> exclude = const ['lib/scenarios/**'],
+  List<String>? exclude,
   List<String> include = const [],
   List<EntryPoint> entryPoints = const [],
   bool transitive = false,
@@ -59,7 +57,9 @@ Future<FinderResult> runFinder({
       exportedPackages: exportedPackages,
       skipOverrides: skipOverrides,
       kinds: kinds ?? FinderOptions.defaultKinds,
-      excludeGlobs: exclude,
+      // A scan of the whole package leaves out the scenario fixtures, each of
+      // which has its own test.
+      excludeGlobs: exclude ?? [if (include.isEmpty) 'lib/scenarios/**'],
       includeGlobs: include,
       entryPoints: entryPoints,
       transitive: transitive,
@@ -73,7 +73,7 @@ Future<Set<String>> findUnused({
   bool includePublic = true,
   bool skipOverrides = true,
   Set<SymbolKind>? kinds,
-  List<String> exclude = const ['lib/scenarios/**'],
+  List<String>? exclude,
   List<String> include = const [],
 }) async {
   final result = await runFinder(
