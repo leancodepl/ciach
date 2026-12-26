@@ -28,57 +28,57 @@ class AvoidSwallowingCatchAllTest() extends AnalysisRuleTest {
   }
 
   Future<void> test_onObjectThatReturnsIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 int? f(int Function() read) {
   try {
     return read();
-  } on Object {
+  } [!on Object!] {
     return null;
   }
 }
-''', 'on Object');
+''');
   }
 
   Future<void> test_onObjectWithParametersIsFlaggedUpToTheParenthesis() async {
-    await assertFlags(r'''
+    await assertDiagnosticsInRanges(r'''
 void f(void Function() run) {
   try {
     run();
-  } on Object catch (e, st) {
+  } [!on Object catch (e, st)!] {
     print('$e $st');
   }
 }
-''', 'on Object catch (e, st)');
+''');
   }
 
   Future<void> test_catchWithoutOnIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 void f(void Function() run) {
   try {
     run();
-  } catch (_) {}
+  } [!catch (_)!] {}
 }
-''', 'catch (_)');
+''');
   }
 
   Future<void> test_throwInClosureOfCatchAllIsFlagged() async {
-    await assertFlags(r'''
+    await assertDiagnosticsInRanges(r'''
 void f(void Function() run, void Function(void Function()) later) {
   try {
     run();
-  } on Object catch (e) {
+  } [!on Object catch (e)!] {
     later(() => throw ArgumentError('$e'));
   }
 }
-''', 'on Object catch (e)');
+''');
   }
 
   Future<void> test_throwInLocalFunctionOfCatchAllIsFlagged() async {
-    await assertFlags(r'''
+    await assertDiagnosticsInRanges(r'''
 void f(void Function() run, void Function(void Function()) later) {
   try {
     run();
-  } on Object catch (e) {
+  } [!on Object catch (e)!] {
     void fail() {
       throw ArgumentError('$e');
     }
@@ -86,7 +86,7 @@ void f(void Function() run, void Function(void Function()) later) {
     later(fail);
   }
 }
-''', 'on Object catch (e)');
+''');
   }
 
   Future<void> test_catchAllWithACommentIsNotFlagged() async {
@@ -102,16 +102,16 @@ Future<void> f(Future<void> Function() close) async {
   }
 
   Future<void> test_commentAfterTheCatchAllIsNotItsReason() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 int? f(int Function() read) {
   try {
     return read();
-  } on Object {
+  } [!on Object!] {
     return null;
   }
   // Unreachable.
 }
-''', 'on Object');
+''');
   }
 
   Future<void> test_catchAllThatRethrowsIsNotFlagged() async {

@@ -30,116 +30,81 @@ class PreferVariablePatternFirstTest() extends FixTest {
   @override
   FixProducer get fix => MoveVariablePatternFirst.new;
 
-  /// Checks that the pattern [flagged] in [code] is flagged with
+  /// Checks that the pattern that is marked in [content] is flagged with
   /// [replacement] in the correction, and that the fix replaces it.
-  Future<void> assertMoves(
-    String code,
-    String flagged,
-    String replacement,
-  ) async {
-    await assertFlags(code, flagged, correctionContains: "'$replacement'");
-    await assertFix(code, code.replaceFirst(flagged, replacement));
-  }
+  Future<void> assertMoves(String content, String replacement) => assertFixes(
+    content,
+    correctionContains: ["'$replacement'"],
+    fixed: replaceRanges(content, replacement),
+  );
 
   Future<void> test_relationalPatternBeforeVariable() async {
-    await assertMoves(
-      '''
+    await assertMoves('''
 void f(int n) {
-  if (n case > 0 && final count) print(count);
+  if (n case [!> 0 && final count!]) print(count);
 }
-''',
-      '> 0 && final count',
-      'final count && > 0',
-    );
+''', 'final count && > 0');
   }
 
   Future<void> test_constantPatternBeforeTypedVariable() async {
-    await assertMoves(
-      '''
+    await assertMoves('''
 const unknownPackage = 'unknown';
 
 String f(String package) => switch (package) {
-  != unknownPackage && final String name => name,
+  [!!= unknownPackage && final String name!] => name,
   _ => 'none',
 };
-''',
-      '!= unknownPackage && final String name',
-      'final String name && != unknownPackage',
-    );
+''', 'final String name && != unknownPackage');
   }
 
   Future<void> test_constantPatternBeforeVar() async {
-    await assertMoves(
-      '''
+    await assertMoves('''
 void f(Object o) {
-  if (o case 'a' && var letter) print(letter);
+  if (o case [!'a' && var letter!]) print(letter);
 }
-''',
-      "'a' && var letter",
-      "var letter && 'a'",
-    );
+''', "var letter && 'a'");
   }
 
   Future<void> test_severalTestsBeforeVariable() async {
-    await assertMoves(
-      '''
+    await assertMoves('''
 void f(int n) {
-  if (n case > 0 && < 10 && final digit) print(digit);
+  if (n case [!> 0 && < 10 && final digit!]) print(digit);
 }
-''',
-      '> 0 && < 10 && final digit',
-      'final digit && > 0 && < 10',
-    );
+''', 'final digit && > 0 && < 10');
   }
 
   Future<void> test_testsOnBothSidesOfVariable() async {
-    await assertMoves(
-      '''
+    await assertMoves('''
 void f(int n) {
-  if (n case > 0 && final digit && < 10) print(digit);
+  if (n case [!> 0 && final digit!] && < 10) print(digit);
 }
-''',
-      '> 0 && final digit',
-      'final digit && > 0',
-    );
+''', 'final digit && > 0');
   }
 
   Future<void> test_nullCheckMovesOntoTheVariable() async {
-    await assertMoves(
-      '''
+    await assertMoves('''
 const unknownPackage = 'unknown';
 
 void f(String? package) {
-  if (package case (!= unknownPackage && final path)?) print(path.length);
+  if (package case [!(!= unknownPackage && final path)?!]) print(path.length);
 }
-''',
-      '(!= unknownPackage && final path)?',
-      'final path? && != unknownPackage',
-    );
+''', 'final path? && != unknownPackage');
   }
 
   Future<void> test_nullCheckOfAnotherPatternStays() async {
-    await assertMoves(
-      '''
+    await assertMoves('''
 void f(List<int>? numbers) {
-  if (numbers case [> 0 && final first]?) print(first);
+  if (numbers case [[!> 0 && final first!]]?) print(first);
 }
-''',
-      '> 0 && final first',
-      'final first && > 0',
-    );
+''', 'final first && > 0');
   }
 
   Future<void> test_nullCheckInsideCastMovesOntoTheVariable() async {
-    await assertMoves(
-      '''
+    await assertMoves('''
 void f(Object o) {
-  if (o case ((> 0 && final count)?) as int?) print(count);
+  if (o case ([!(> 0 && final count)?!]) as int?) print(count);
 }
-''',
-      '(> 0 && final count)?',
-      'final count? && > 0',
-    );
+''', 'final count? && > 0');
   }
 
   Future<void> test_testThatNarrowsTheTypeIsKept() async {

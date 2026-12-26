@@ -32,34 +32,18 @@ class PreferSelectorsBeforeLetTest() extends FixTest {
   @override
   FixProducer get fix => MoveSelectorsBeforeLet.new;
 
-  /// Checks that each statement of [code] that contains one of [flagged], the
-  /// starts of `let` calls, is flagged from there to its `;`, and that the fix
-  /// turns [code] into [fixed]. Both follow the import of `let`.
-  Future<void> assertRewrites(
-    String code,
-    List<String> flagged, {
-    required String fixed,
-  }) async {
-    var end = 0;
-    final calls = [
-      for (final start in flagged)
-        code.substring(
-          end = code.indexOf(start, end),
-          end = code.indexOf(';', end),
-        ),
-    ];
-    await assertFlagsAll('$letImport$code', calls);
-    await assertFix('$letImport$code', '$letImport$fixed');
-  }
+  /// Checks that the `let` calls that are marked in [content] are flagged, and
+  /// that the fix turns the code into [fixed]. Both follow the import of `let`.
+  Future<void> assertRewrites(String content, {required String fixed}) =>
+      assertFixes('$letImport$content', fixed: '$letImport$fixed');
 
   Future<void> test_callOfAFunctionBecomesATearOff() async {
     await assertRewrites(
       '''
 int twice(int n) => n * 2;
-int? f(String? s) => s?.let((v) => twice(v.length));
-int? g(String? s) => s?.let((v) => int.parse(v.toString()));
+int? f(String? s) => /*[0*/s?.let((v) => twice(v.length))/*0]*/;
+int? g(String? s) => /*[1*/s?.let((v) => int.parse(v.toString()))/*1]*/;
 ''',
-      ['s?.let', 's?.let'],
       fixed: '''
 int twice(int n) => n * 2;
 int? f(String? s) => s?.length.let(twice);
@@ -71,9 +55,8 @@ int? g(String? s) => s?.toString().let(int.parse);
   Future<void> test_otherBodyGetsAParameterNamedAfterTheGetter() async {
     await assertRewrites(
       '''
-int? f(String? s) => s?.let((v) => v.length + 1);
+int? f(String? s) => [!s?.let((v) => v.length + 1)!];
 ''',
-      ['s?.let'],
       fixed: '''
 int? f(String? s) => s?.length.let((length) => length + 1);
 ''',
@@ -87,13 +70,12 @@ class A {
   A? next;
   int count = 0;
 }
-int? f(A? a) => a?.let((v) => v.count);
-int? g(A? a) => a?.let((v) => v.next?.count);
-int? h(A? a) => a?.let((v) => v.next!.count);
+int? f(A? a) => /*[0*/a?.let((v) => v.count)/*0]*/;
+int? g(A? a) => /*[1*/a?.let((v) => v.next?.count)/*1]*/;
+int? h(A? a) => /*[2*/a?.let((v) => v.next!.count)/*2]*/;
 // Keeps the import used.
 int? i(A? a) => a?.let((v) => v.count + v.count);
 ''',
-      ['a?.let', 'a?.let', 'a?.let'],
       fixed: '''
 class A {
   A? next;
@@ -121,10 +103,9 @@ class B {
 class C {
   int n = 0;
 }
-int? f(A? a) => a?.let((v) => v.b.c.n + 1);
-int? g(A? a) => a?.let((v) => (v.b.n ?? 0) + 1);
+int? f(A? a) => /*[0*/a?.let((v) => v.b.c.n + 1)/*0]*/;
+int? g(A? a) => /*[1*/a?.let((v) => (v.b.n ?? 0) + 1)/*1]*/;
 ''',
-      ['a?.let', 'a?.let'],
       fixed: '''
 class A {
   B b = B();
@@ -145,9 +126,8 @@ int? g(A? a) => a?.b.let((b) => (b.n ?? 0) + 1);
   Future<void> test_letWithoutQuestionMark() async {
     await assertRewrites(
       '''
-int f(String s) => s.let((v) => v.length + 1);
+int f(String s) => [!s.let((v) => v.length + 1)!];
 ''',
-      ['s.let'],
       fixed: '''
 int f(String s) => s.length.let((length) => length + 1);
 ''',
@@ -160,9 +140,8 @@ int f(String s) => s.length.let((length) => length + 1);
 class A {
   int _count = 0;
 }
-int? f(A? a) => a?.let((v) => v._count + 1);
+int? f(A? a) => [!a?.let((v) => v._count + 1)!];
 ''',
-      ['a?.let'],
       fixed: '''
 class A {
   int _count = 0;
@@ -173,22 +152,22 @@ int? f(A? a) => a?._count.let((count) => count + 1);
   }
 
   Future<void> test_messageShowsTheSelectorsAndTheReplacement() async {
-    await assertFlags(
+    await assertDiagnosticsInRanges(
       '''
-${letImport}int? f(String? s) => s?.let((v) => v.length + 1);
+${letImport}int? f(String? s) => [!s?.let((v) => v.length + 1)!];
 ''',
-      's?.let((v) => v.length + 1)',
-      messageContainsAll: ["'.length'"],
-      correctionContains: "'s?.length.let((length) => …)'",
+      messageContainsAll: [
+        ["'.length'"],
+      ],
+      correctionContains: ["'s?.length.let((length) => …)'"],
     );
   }
 
   Future<void> test_interpolationFollowedByALetterKeepsItsBraces() async {
     await assertRewrites(
       r'''
-String? f(String? s) => s?.let((v) => '${v.length}px');
+String? f(String? s) => [!s?.let((v) => '${v.length}px')!];
 ''',
-      ['s?.let'],
       fixed: r'''
 String? f(String? s) => s?.length.let((length) => '${length}px');
 ''',
@@ -198,9 +177,8 @@ String? f(String? s) => s?.length.let((length) => '${length}px');
   Future<void> test_nameThatTheBodyUsesKeepsTheOldParameterName() async {
     await assertRewrites(
       '''
-int? f(String? s, int length) => s?.let((v) => v.length + length);
+int? f(String? s, int length) => [!s?.let((v) => v.length + length)!];
 ''',
-      ['s?.let'],
       fixed: '''
 int? f(String? s, int length) => s?.length.let((v) => v + length);
 ''',
@@ -215,11 +193,10 @@ class Point {
   final int x;
   final int y;
 }
-(int, int)? f(String? s) => s?.let((v) => (v.length + 1, 0));
-String? g(String? s) => s?.let((v) => 'length ${v.length}, ${1}');
-Point? h(String? s) => s?.let((v) => Point(x: v.length, y: 0));
+(int, int)? f(String? s) => /*[0*/s?.let((v) => (v.length + 1, 0))/*0]*/;
+String? g(String? s) => /*[1*/s?.let((v) => 'length ${v.length}, ${1}')/*1]*/;
+Point? h(String? s) => /*[2*/s?.let((v) => Point(x: v.length, y: 0))/*2]*/;
 ''',
-      ['s?.let', 's?.let', 's?.let'],
       fixed: r'''
 class Point {
   Point({required this.x, required this.y});
