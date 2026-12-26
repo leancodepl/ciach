@@ -205,6 +205,12 @@ class InCascade {
   void call(int x) {}
 }
 
+/// Invoked in a cascade, with type arguments.
+class GenericInCascade {
+  void call<T>(T x) {}
+}
+
 class CascadeHolder {
   final held = InCascade();
+  final generic = GenericInCascade();
 }
