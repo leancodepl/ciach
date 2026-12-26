@@ -4,7 +4,6 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -13,9 +12,9 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
 import 'package:ciach_lints/src/source_text.dart';
 
 /// Flags a logical-and pattern that makes tests before the variable pattern
@@ -55,7 +54,7 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
       if (VariableFirstRewrite.of(node, unit.content) case final rewrite?) {
         rule.reportAtNode(
           rewrite.replaced,
-          arguments: [rewrite.variable.toSource(), rewrite.replacement],
+          arguments: [rewrite.variable.toSource(), rewrite.replacement.code],
         );
       }
     }
@@ -64,42 +63,22 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
 
 /// Moves the variable pattern of the flagged pattern before its tests.
 class MoveVariablePatternFirst({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+    extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.moveVariablePatternFirst',
     DartFixKindPriority.standard,
     "Replace with '{0}'",
   );
 
-  late final _rewrite = switch (node) {
+  @override
+  late final replacement = switch (node) {
     final LogicalAndPattern pattern ||
     NullCheckPattern(
       pattern: ParenthesizedPattern(:final LogicalAndPattern pattern),
-    ) => VariableFirstRewrite.of(pattern, unitResult.content),
+    ) => VariableFirstRewrite.of(pattern, unitResult.content)?.replacement,
     _ => null,
   };
-
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [?_rewrite?.replacement];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_rewrite case final rewrite?) {
-      await builder.addDartFileEdit(
-        file,
-        (builder) => builder.addSimpleReplacement(
-          range.node(rewrite.replaced),
-          rewrite.replacement,
-        ),
-      );
-    }
-  }
 }
 
 /// The rewrite of a logical-and pattern whose [tests] come before its
@@ -144,10 +123,14 @@ final class VariableFirstRewrite._({
         _ => null,
       };
 
-  /// The source that replaces [replaced].
-  String get replacement {
+  /// The replacement of [replaced].
+  Replacement get replacement {
     final nullCheck = replaced is NullCheckPattern ? '?' : '';
-    return '${sourceOf(variable, content)}$nullCheck && ${sourceOf(tests, content)}';
+    return .new(
+      range: range.node(replaced),
+      code:
+          '${sourceOf(variable, content)}$nullCheck && ${sourceOf(tests, content)}',
+    );
   }
 }
 

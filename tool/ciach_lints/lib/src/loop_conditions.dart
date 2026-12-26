@@ -5,11 +5,9 @@
  */
 
 import 'package:analyzer/dart/ast/ast.dart';
-import 'package:analyzer/dart/ast/precedence.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/element/element.dart';
-import 'package:analyzer/dart/element/type_provider.dart';
-import 'package:analyzer/dart/element/type_system.dart';
+import 'package:ciach_lints/src/library_of.dart';
 import 'package:ciach_lints/src/name_chains.dart';
 import 'package:ciach_lints/src/source_text.dart';
 import 'package:collection/collection.dart';
@@ -30,10 +28,9 @@ final class LoopCondition._({
   static LoopCondition? of(
     ForLoop<AstNode> loop,
     Expression condition,
-    TypeSystem typeSystem,
-    TypeProvider typeProvider,
     String content,
   ) {
+    final LibraryElement(:typeSystem, :typeProvider) = libraryOf(condition);
     if (loop
         case ForLoop(
           awaitKeyword: null,
@@ -53,15 +50,12 @@ final class LoopCondition._({
               condition.endToken,
             ).none((token) => token.keyword == .AWAIT)) {
       String predicateOf(Expression body) =>
-          _tearOff(body, variable, typeSystem, typeProvider, content) ??
+          tearOffOf(body, variable, content) ??
           '(${name.lexeme}) => ${sourceOf(body, content)}';
 
-      final iterableCode = sourceOf(iterable, content);
       return ._(
         variable: variable,
-        iterable: iterable.precedence < Precedence.postfix
-            ? '($iterableCode)'
-            : iterableCode,
+        iterable: asReceiver(iterable, sourceOf(iterable, content)),
         predicate: predicateOf(condition),
         predicateOfOperand: switch (condition) {
           PrefixExpression(operator: Token(type: .BANG), :final operand) =>
@@ -86,16 +80,11 @@ final class LoopCondition._({
 }
 
 /// Returns the tear-off of the function that [body] calls when [body] only
-/// passes the loop's [variable] to it, as `seen.contains` for
+/// passes [variable], the element of an iterable, to it, as `seen.contains` for
 /// `seen.contains(x)`, or `null` otherwise. The tear-off must accept the
 /// variable's type and return a `bool`.
-String? _tearOff(
-  Expression body,
-  LocalVariableElement variable,
-  TypeSystem typeSystem,
-  TypeProvider typeProvider,
-  String content,
-) {
+String? tearOffOf(Expression body, VariableElement variable, String content) {
+  final LibraryElement(:typeSystem, :typeProvider) = libraryOf(body);
   if (body
       case MethodInvocation(
         typeArguments: null,
@@ -126,7 +115,7 @@ String? _tearOff(
 /// Whether a tear-off from [target] evaluates the same as calling through it
 /// each time: [target] is absent, `this` or a chain of names that doesn't
 /// start with [variable].
-bool _isPlainReceiver(Expression? target, LocalVariableElement variable) =>
+bool _isPlainReceiver(Expression? target, VariableElement variable) =>
     switch (target) {
       null || ThisExpression() => true,
       _ => isNameChain(target) && rootOf(target) != variable,

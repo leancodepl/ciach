@@ -19,6 +19,7 @@ import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dar
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/promotion.dart';
+import 'package:ciach_lints/src/source_text.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
 import 'package:collection/collection.dart';
 
@@ -200,7 +201,9 @@ final class _Arm({
 
   /// The lexemes of [body], which leave out comments.
   late final List<String> _lexemes = [
-    for (final node in body) ..._lexemesOf(node),
+    for (final node in body)
+      for (final token in tokensFrom(node.beginToken, node.endToken))
+        token.lexeme,
   ];
 
   /// The expressions in [body], in source order.
@@ -280,16 +283,6 @@ final class ArmRun._(final List<_Arm> arms) {
           code: ' || ',
         );
       }
-    }
-  }
-}
-
-/// The lexemes of the tokens of [node], which leave out comments.
-Iterable<String> _lexemesOf(AstNode node) sync* {
-  for (var token = node.beginToken; ; token = token.next!) {
-    yield token.lexeme;
-    if (token == node.endToken) {
-      return;
     }
   }
 }

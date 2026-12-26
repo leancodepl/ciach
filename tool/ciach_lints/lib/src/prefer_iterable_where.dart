@@ -4,7 +4,6 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -12,14 +11,12 @@ import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/type.dart';
-import 'package:analyzer/dart/element/type_provider.dart';
-import 'package:analyzer/dart/element/type_system.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/guard_tests.dart';
 import 'package:ciach_lints/src/loop_conditions.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
 import 'package:ciach_lints/src/source_text.dart';
 
 /// Flags a list or set literal whose one element is
@@ -62,13 +59,7 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
 
   void _check(TypedLiteral node) {
     if (context.currentUnit case final unit?) {
-      if (WhereRewrite.of(
-            node,
-            context.typeSystem,
-            context.typeProvider,
-            unit.content,
-          )
-          case final rewrite?) {
+      if (filterOf(node, unit.content) case final rewrite?) {
         rule.reportAtNode(node, arguments: [rewrite.code]);
       }
     }
@@ -77,101 +68,63 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
 
 /// Replaces the flagged literal with the code that filters the iterable, such
 /// as a call of `where`.
-class ReplaceWithWhere({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class ReplaceWithWhere({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.replaceWithWhere',
     DartFixKindPriority.standard,
     "Replace with '{0}'",
   );
 
-  static final _collection = Uri.parse('package:collection/collection.dart');
-
-  late final _rewrite = switch (node) {
-    final TypedLiteral literal => WhereRewrite.of(
-      literal,
-      typeSystem,
-      typeProvider,
-      unitResult.content,
-    ),
+  @override
+  late final replacement = switch (node) {
+    final TypedLiteral literal => filterOf(literal, unitResult.content),
     _ => null,
   };
-
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [?_rewrite?.code];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_rewrite case final rewrite?) {
-      await builder.addDartFileEdit(file, (builder) {
-        if (rewrite.needsCollection) {
-          builder.importLibrary(_collection);
-        }
-        builder.addSimpleReplacement(range.node(node), rewrite.code);
-      });
-    }
-  }
 }
 
-/// The [code] that builds what a flagged literal builds, and whether it
-/// [needsCollection] for `whereNot`.
-class WhereRewrite._({
-  required final String code,
-  required final bool needsCollection,
-}) {
-  /// The rewrite of [literal], or `null` when [literal] does more than filter
-  /// the elements of an `Iterable`. [content] is the file's text.
-  static WhereRewrite? of(
-    TypedLiteral literal,
-    TypeSystem typeSystem,
-    TypeProvider typeProvider,
-    String content,
-  ) {
-    final elements = switch (literal) {
-      ListLiteral(:final elements) ||
-      SetOrMapLiteral(:final elements) => elements,
-    };
-    if ((elements, literal.staticType)
-        case (
-          [
-            ForElement(
-                  body: IfElement(
-                    caseClause: null,
-                    elseElement: null,
-                    :final expression,
-                    thenElement: SimpleIdentifier(element: final yielded),
-                  ),
-                ) &&
-                final loop,
-          ],
-          InterfaceType(typeArguments: [final elementType]),
-        )
-        when !containsComments(literal.beginToken, literal.endToken)) {
-      if (LoopCondition.of(loop, expression, typeSystem, typeProvider, content)
-          case final condition? when yielded == condition.variable) {
-        final filter = _filterOf(
-          condition,
-          guardTestOf(expression),
-          elementType,
-          typeSystem,
-          content,
+/// The replacement of [literal] with a call that filters an iterable, or
+/// `null` when [literal] does more than filter the elements of an `Iterable`.
+/// [content] is the file's text.
+Replacement? filterOf(TypedLiteral literal, String content) {
+  final elements = switch (literal) {
+    ListLiteral(:final elements) ||
+    SetOrMapLiteral(:final elements) => elements,
+  };
+  if ((elements, literal.staticType)
+      case (
+        [
+          ForElement(
+                body: IfElement(
+                  caseClause: null,
+                  elseElement: null,
+                  :final expression,
+                  thenElement: SimpleIdentifier(element: final yielded),
+                ),
+              ) &&
+              final loop,
+        ],
+        InterfaceType(typeArguments: [final elementType]),
+      )
+      when !containsComments(literal.beginToken, literal.endToken)) {
+    if (LoopCondition.of(loop, expression, content) case final condition?
+        when yielded == condition.variable) {
+      final filter = _filterOf(
+        condition,
+        guardTestOf(expression),
+        elementType,
+        content,
+      );
+      if (filter != null) {
+        return .new(
+          range: range.node(literal),
+          code: '$filter.${literal is ListLiteral ? 'toList' : 'toSet'}()',
+          import: condition.isNegated ? collectionLibrary : null,
         );
-        if (filter != null) {
-          return ._(
-            code: '$filter.${literal is ListLiteral ? 'toList' : 'toSet'}()',
-            needsCollection: condition.isNegated,
-          );
-        }
       }
     }
-    return null;
   }
+  return null;
 }
 
 /// Returns the code that filters the iterable of a loop by [condition], such
@@ -182,10 +135,10 @@ String? _filterOf(
   LoopCondition condition,
   GuardTest? test,
   DartType elementType,
-  TypeSystem typeSystem,
   String content,
 ) {
   final LoopCondition(:variable, :iterable) = condition;
+  final typeSystem = variable.library!.typeSystem;
   return switch (test) {
     TypeTest(variable: SimpleIdentifier(:final element), :final type)
         when element == variable =>
