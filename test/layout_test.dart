@@ -80,7 +80,7 @@ void main() {
 
     check([
       for (final file in sources)
-        if (file.readAsStringSync().contains('RegExp(')) file.path,
+        if (file.readAsStringSync().contains('RegExp')) file.path,
     ]).isEmpty;
   });
 
