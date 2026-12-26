@@ -128,12 +128,13 @@ extension Parameters on SourceIndex {
       entry.last,
     ).tokens.takeWhile((token) => token.lexeme != '=').toList();
     var last = parameter.last;
-    // `int f(int)` declares a parameter `f` that is a function.
+    // `int f(int)`, `int f(int)?` and `T f<T>(T)` declare a parameter `f` that
+    // is a function.
     if (last.lexeme == '?') {
-      last = last.previous!;
+      last = last.previous!.partner ?? last;
     }
-    if (last.lexeme == ')') {
-      last = last.partner!.previous!;
+    if (last.lexeme == '(') {
+      last = last.previous!;
     }
     if (last.lexeme == '>') {
       last = last.partner!.previous!;
