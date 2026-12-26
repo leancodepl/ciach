@@ -9,14 +9,13 @@ import 'package:ciach/src/util/whitespace.dart';
 /// Computes the span to delete for an enum value or a "whole-node" kind
 /// (class, function, method, property, …) whose [DeclarationRange] already
 /// covers the full declaration. Deletion starts at `fullRange`.
-Span? spanFor(
+Span spanFor(
   UnusedDeclaration decl,
   String content,
-  List<String> lines,
-  int Function(int line, int column) offsetOf,
+  Span Function(DeclarationRange range) spanOf,
 ) {
-  var start = startWithIndentation(decl.fullRange, lines, offsetOf);
-  var end = offsetOf(decl.range.endLine, decl.range.endColumn);
+  var start = startWithIndentation(content, spanOf(decl.fullRange).start);
+  var end = spanOf(decl.range).end;
 
   if (decl.isEnumValue) {
     (:start, :end) = _extendEnumValue(content, valueStart: start, baseEnd: end);
@@ -58,10 +57,7 @@ Span? spanFor(
 /// separator and the span is returned unchanged; the same-line guards leave
 /// multi-line enums untouched.
 Span absorbOrphanEnumComma(String content, Span span) {
-  var after = span.end;
-  while (after < content.length && isSpaceOrTab(content[after])) {
-    after++;
-  }
+  final after = skipSameLineBlank(content, span.end);
   if (after >= content.length || content[after] != '}') {
     return span;
   }

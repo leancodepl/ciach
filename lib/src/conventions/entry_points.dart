@@ -40,7 +40,7 @@ sealed class EntryPoint {
   }) = NamedEntryPoint;
 
   EntryPoint._({required List<String> files})
-    : _globs = [for (final file in files) .new(file, context: _posix)];
+    : _globs = [for (final file in files) .new(file, context: p.posix)];
 
   /// Creates a rule that selects every class that has [supertype], from
   /// [package] or from any package when it is `null`, among its supertypes,
@@ -147,7 +147,6 @@ sealed class EntryPoint {
   }
 
   static const _configReason = 'listed under `entry-points` in the config file';
-  static final _posix = p.Context(style: .posix);
   static final _identifier = pattern(r'a-zA-Z_$') & identifierPart().star();
   static final _qualifiedName =
       (_identifier & (char('.') & _identifier).optional()).end();
