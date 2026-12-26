@@ -74,7 +74,7 @@ analysis-root: ..
           progressDefault: false,
           detectedCi: null,
           configDirectory: config.globDirectory,
-        ).finderOptions();
+        ).finder;
       }
 
       final fromFile = options([lib]);

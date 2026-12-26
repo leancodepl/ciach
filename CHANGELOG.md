@@ -124,6 +124,9 @@
 - Fix `--remove` deleting a class that a package exports by a URI in several
   strings, such as `export 'src/' 'a.dart';`.
   ([#258](https://github.com/leancodepl/ciach/pull/258))
+- Stop naming the config file and the key twice in the error for an annotation
+  under `entry-points` without a valid `package`.
+  ([#266](https://github.com/leancodepl/ciach/pull/266))
 
 ## 0.8.0
 

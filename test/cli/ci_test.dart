@@ -45,23 +45,13 @@ void main() {
     });
   });
 
-  test('the defaults are the same for every service, except the format', () {
-    const formats = {
+  test('`annotationFormat` names the format of each service that has one', () {
+    check({
+      for (final runner in CiRunner.values) runner: ?runner.annotationFormat,
+    }).deepEquals({
       CiRunner.githubActions: 'github',
       CiRunner.azurePipelines: 'azure',
       CiRunner.teamCity: 'teamcity',
-    };
-
-    check({
-      for (final runner in CiRunner.values) runner: runner.defaults,
-    }).deepEquals({
-      for (final runner in CiRunner.values)
-        runner: (
-          setExitIfChanged: true,
-          verbose: true,
-          showProgress: false,
-          format: formats[runner],
-        ),
     });
   });
 

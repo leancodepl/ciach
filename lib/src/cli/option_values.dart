@@ -44,9 +44,9 @@ String get kindNames => kindAliases.keys.sorted().join(', ');
 /// source of false positives.
 const alsoNames = ['overrides', 'tojson', 'union-members'];
 
-/// Returns the `also` values in [raw], where each entry can hold several
-/// values separated by commas.
-Set<String> splitAlso(Iterable<String> raw) => {
+/// Returns the values in [raw], where each entry can hold several values
+/// separated by commas.
+Set<String> splitValues(Iterable<String> raw) => {
   for (final entry in raw)
     for (final name in entry.split(','))
       if (name.trim() case final trimmed when trimmed.isNotEmpty) trimmed,
@@ -60,7 +60,7 @@ const operatorsReported = 'operators are reported by default now';
 /// Throws a [FormatException] naming the offending value on an unknown one,
 /// which the command line would catch by itself, but a config file would not.
 Set<String> parseAlso(List<String> raw) {
-  final names = splitAlso(raw);
+  final names = splitValues(raw);
   if (names.contains('operators')) {
     throw const FormatException(
       '`operators` under `also` was removed: $operatorsReported, so drop it.',
@@ -96,13 +96,10 @@ Set<SymbolKind> parseKinds(List<String> raw) {
     return FinderOptions.defaultKinds;
   }
   return {
-    for (final entry in raw)
-      for (final name in entry.split(','))
-        if (name.trim().toLowerCase() case final trimmed
-            when trimmed.isNotEmpty)
-          kindAliases[trimmed] ??
-              (throw FormatException(
-                "Unknown kind '$trimmed'. Valid kinds: $kindNames.",
-              )),
+    for (final name in splitValues(raw).map((name) => name.toLowerCase()))
+      kindAliases[name] ??
+          (throw FormatException(
+            "Unknown kind '$name'. Valid kinds: $kindNames.",
+          )),
   };
 }

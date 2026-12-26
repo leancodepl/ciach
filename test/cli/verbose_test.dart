@@ -138,7 +138,6 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
       return describeSettings(
         configuration,
         resolved,
-        resolved.finderOptions(),
         analysisRoot: '/repo',
         dartExecutable: '/sdk/bin/dart',
       );
