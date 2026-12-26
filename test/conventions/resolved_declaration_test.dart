@@ -6,22 +6,11 @@
 
 import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:test/scaffolding.dart';
 
 import '../support/declarations.dart';
 
 void main() {
-  /// The token of [text], of the [type] that the server gives it.
-  SemanticToken token(String type, String text) => .new(
-    line: 0,
-    character: 0,
-    length: text.length,
-    type: type,
-    modifiers: const {},
-    text: text,
-  );
-
   test('the keywords are those after the last annotation, before the name', () {
     // `@Meta(const []) final int x;`, whose code starts at `x`.
     final declaration = ResolvedDeclaration(

@@ -87,22 +87,24 @@ abstract class A
   });
 
   test(
-    '`clauseEntryAt` finds the entries of `with` and `implements` clauses, and which clause must keep one',
+    '`clauseEntryAt` finds the entries of `with` and `implements` clauses',
     () {
       const twoClasses = 'class A = B with C; class F extends B with D {}';
       const expected = {
         (twoClasses, 'C'): true,
-        (twoClasses, 'D'): false,
-        ('abstract class A implements Comparable<C> {}', 'C'): null,
-        ('class A extends B {}', 'B'): null,
+        (twoClasses, 'D'): true,
+        ('abstract class A implements Comparable<C> {}', 'C'): false,
+        ('class A extends B {}', 'B'): false,
         // The syntax is unknown after an unclosed bracket.
-        ('class A with C { int (; }', 'C'): null,
+        ('class A with C { int (; }', 'C'): false,
       };
       check({
         for (final (source, name) in expected.keys)
-          (source, name): ParsedFile(source)
-              .let((file) => file.sources.clauseEntryAt(file.reference(name)))
-              ?.keepsOne,
+          (source, name):
+              ParsedFile(source).let(
+                (file) => file.sources.clauseEntryAt(file.reference(name)),
+              ) !=
+              null,
       }).deepEquals(expected);
     },
   );

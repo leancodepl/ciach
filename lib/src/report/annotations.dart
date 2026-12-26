@@ -54,18 +54,13 @@ typedef Annotation = ({
   String message,
 });
 
-/// Every finding of [result] as an annotation: unused declarations, empty
-/// files, doc-only findings, test-only findings, recovered references and
-/// problems, in that order.
-///
-/// The tools that read the reports resolve paths from the repository root.
-/// [pathPrefix] (POSIX, `/`-separated) is prepended to each finding's path so
-/// that scans of a sub-directory still point at the right file; it defaults to
-/// `.` (the scan root is the repository root).
+/// Every finding of [result] as an annotation, its path prefixed with
+/// [pathPrefix]: unused declarations, empty files, doc-only findings,
+/// test-only findings, recovered references and problems, in that order.
 Iterable<Annotation> annotationsOf(
-  FinderResult result, {
-  String pathPrefix = '.',
-}) sync* {
+  FinderResult result,
+  String pathPrefix,
+) sync* {
   String file(String filePath) => _annotationFile(filePath, pathPrefix);
   for (final decl in result.unused) {
     yield (

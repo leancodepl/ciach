@@ -8,7 +8,6 @@ import 'dart:convert';
 
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
-import 'package:ciach/src/report/annotations.dart';
 import 'package:ciach/src/report/gitlab_report.dart';
 import 'package:test/scaffolding.dart';
 
@@ -17,8 +16,7 @@ import '../support/findings.dart';
 void main() {
   group('gitlabReport', () {
     List<Map<String, Object?>> issues(FinderResult result) => [
-      ...(jsonDecode(gitlabReport(annotationsOf(result, pathPrefix: 'app')))
-              as List<Object?>)
+      ...(jsonDecode(gitlabReport(result, pathPrefix: 'app')) as List<Object?>)
           .cast(),
     ];
 

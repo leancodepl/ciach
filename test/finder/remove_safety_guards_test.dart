@@ -24,7 +24,6 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/guards.dart'],
-        exclude: const [],
       );
 
       check([
@@ -63,7 +62,6 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/guards.dart'],
-        exclude: const [],
         kinds: const {.enumMember},
       );
 
