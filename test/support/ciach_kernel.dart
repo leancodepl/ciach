@@ -17,16 +17,19 @@ import 'temp_dir.dart';
 ///
 /// `dart <path>` starts in a fraction of a second, while
 /// `dart run bin/ciach.dart` compiles the CLI again on every run.
-Future<String> compileCiachKernel() async {
-  final directory = createTempDir();
-  final kernel = p.join(directory.path, 'ciach.dill');
+Future<String> compileCiachKernel() => compileCiach('kernel', 'ciach.dill');
+
+/// Compiles `bin/ciach.dart` to a file with [name] in the [format] of `dart
+/// compile`, and returns the file's path.
+Future<String> compileCiach(String format, String name) async {
+  final output = p.join(createTempDir().path, name);
   final result = await Process.run(Platform.resolvedExecutable, [
     'compile',
-    'kernel',
+    format,
     p.join('bin', 'ciach.dart'),
     '-o',
-    kernel,
+    output,
   ]);
   checkProcess(result).exitCode.equals(0);
-  return kernel;
+  return output;
 }

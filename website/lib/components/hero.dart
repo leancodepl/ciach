@@ -229,7 +229,6 @@ class const Hero({required final String version, super.key})
             CodeBlock(
               source: heroTranscript,
               language: .console,
-              copyText: '',
               title: 'my_app — ciach',
               animated: true,
             ),

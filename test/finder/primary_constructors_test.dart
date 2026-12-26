@@ -26,7 +26,6 @@ void main() {
           'changes the constructor signature at every call site';
       final result = await runFinder(
         include: ['lib/scenarios/primary_constructors.dart'],
-        exclude: const [],
       );
 
       // The server reports the body part `this : assert(…);` of `Delta` as a
@@ -61,7 +60,6 @@ void main() {
     // is reported on its own.
     final result = await runFinder(
       include: ['lib/scenarios/primary_constructors.dart'],
-      exclude: const [],
       kinds: const {.constructor},
     );
 

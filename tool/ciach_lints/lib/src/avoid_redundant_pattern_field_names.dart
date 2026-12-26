@@ -4,7 +4,6 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -12,9 +11,9 @@ import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
 
 /// Flags the name of a field of an object or record pattern when the
 /// field's variable has the same name, as in `Token(text: final text?)`. The
@@ -53,51 +52,26 @@ class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
     if (RedundantFieldName.of(node) case final redundant?) {
       rule.reportAtNode(
         redundant.name,
-        arguments: [redundant.name.name!.lexeme, redundant.replacement],
+        arguments: [redundant.name.name!.lexeme, redundant.replacement.preview],
       );
     }
   }
 }
 
 /// Leaves out the flagged field name.
-class RemovePatternFieldName({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class RemovePatternFieldName({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.removePatternFieldName',
     DartFixKindPriority.standard,
     "Replace with '{0}'",
   );
 
-  late final _redundant = switch (node.parent) {
-    final PatternField field => RedundantFieldName.of(field),
+  @override
+  late final replacement = switch (node.parent) {
+    final PatternField field => RedundantFieldName.of(field)?.replacement,
     _ => null,
   };
-
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [?_redundant?.replacement];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_redundant case final redundant?) {
-      final name = redundant.name;
-      final pattern = redundant.field.pattern;
-      await builder.addDartFileEdit(file, (builder) {
-        // A comment between the colon and the pattern stays, with the space
-        // around it.
-        if (pattern.beginToken.precedingComments == null) {
-          builder.addSimpleReplacement(range.startStart(name, pattern), ':');
-        } else {
-          builder.addDeletion(range.startStart(name.name!, name.colon));
-        }
-      });
-    }
-  }
 }
 
 /// A [field] whose [name] repeats the name of its variable.
@@ -118,8 +92,18 @@ final class RedundantFieldName._(
         _ => null,
       };
 
-  /// The field without its name: `:final x?` for `x: final x?`.
-  String get replacement => ':${field.pattern.toSource()}';
+  /// The replacement of [field] with `:final x?` for `x: final x?`. A comment
+  /// between the colon and the pattern stays, with the space around it.
+  Replacement get replacement {
+    final pattern = field.pattern;
+    return .new(
+      range: pattern.beginToken.precedingComments == null
+          ? range.startStart(name, pattern)
+          : range.startEnd(name, name.colon),
+      code: ':',
+      preview: ':${pattern.toSource()}',
+    );
+  }
 }
 
 /// The variable pattern of [pattern] when it is one or is inside cast,

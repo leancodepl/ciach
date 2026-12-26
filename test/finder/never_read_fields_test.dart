@@ -51,7 +51,6 @@ void main() {
 
     final result = await runFinder(
       include: const ['lib/scenarios/never_read_fields.dart'],
-      exclude: const [],
       transitive: true,
     );
 
