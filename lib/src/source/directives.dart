@@ -9,7 +9,8 @@ import 'package:collection/collection.dart';
 /// A `library`, `import`, `export`, `part` or `part of` directive.
 extension type Directive._(DeclarationTokens _declaration) {
   /// The directives of the file with [content]. Offsets index [content].
-  static Iterable<Directive> allIn(String content) => amongTokens(.of(content));
+  static Iterable<Directive> allIn(String content) =>
+      amongTokens(.beforeBrace(content));
 
   /// The directives at the start of [tokens].
   static Iterable<Directive> amongTokens(DartTokens tokens) =>

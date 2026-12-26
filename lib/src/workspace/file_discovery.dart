@@ -258,7 +258,7 @@ bool isGeneratedBanner(String source) {
   }
   // On one line, because the text of a banner can continue on the next one.
   final text = [
-    for (final comment in DartTokens.of(source).headerComments)
+    for (final comment in DartTokens.beforeBrace(source).headerComments)
       if (!comment.text.startsWith('///'))
         for (final line in const LineSplitter().convert(comment.text))
           line.trim(),
