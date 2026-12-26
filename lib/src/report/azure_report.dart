@@ -8,6 +8,7 @@
  *     - mark-ai-provenance
  */
 
+import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/report/annotations.dart';
 import 'package:ciach/src/util/extensions.dart';
 
@@ -16,10 +17,15 @@ import 'package:ciach/src/util/extensions.dart';
 /// no severity below a warning, so doc-only and test-only findings are
 /// warnings too.
 ///
+/// [pathPrefix] is prepended to each path, as in `githubReport`.
+///
 /// [Azure Pipelines logging commands]: https://learn.microsoft.com/azure/devops/pipelines/scripts/logging-commands
-String azureReport(Iterable<Annotation> annotations) {
+String azureReport(FinderResult result, {String pathPrefix = '.'}) {
   final buffer = StringBuffer();
-  for (final (:check, :file, :line, :column, :message) in annotations) {
+  for (final (:check, :file, :line, :column, :message) in annotationsOf(
+    result,
+    pathPrefix,
+  )) {
     final properties = [
       'type=warning',
       'sourcepath=${_escapeAzure(file, property: true)}',
