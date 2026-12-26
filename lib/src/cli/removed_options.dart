@@ -86,12 +86,12 @@ Replacement? _replacementFor(String key, Object? value) =>
 /// [value], single-quoted when a shell or YAML would read it otherwise.
 String _quoted(String value) => _plainValue.accept(value) ? value : "'$value'";
 
-final _plainValue = pattern('a-zA-Z0-9_.-').plus().end();
+final _plainValue = wordOr('.-').plus().end();
 
 final _longOption =
     seq3(
           string('no-').optional(),
-          pattern('a-zA-Z0-9_-').plusString(),
+          wordOr('-').plusString(),
           any().starString().skip(before: char('=')).optional(),
         )
         .map3(
