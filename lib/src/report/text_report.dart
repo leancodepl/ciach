@@ -13,7 +13,6 @@ import 'package:ciach/src/model/removal_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/report/annotations.dart';
 import 'package:ciach/src/report/style.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:collection/collection.dart';
 
@@ -25,78 +24,50 @@ String textReport(
   bool verbose = false,
   int maxListed = 10,
 }) {
-  final buffer = StringBuffer();
-  _writeDeclarations(buffer, result.unused, .unused, style);
-
   final empty = result.allEmptyFiles;
-  if (empty.isNotEmpty) {
-    _writeHeading(
-      buffer,
-      'Empty files',
-      empty.length,
-      emptyFileContents,
-      style,
-    );
-    final variants = result.emptyVariants.toSet();
-    for (final file in empty) {
-      buffer.writeln(
+  final variants = result.emptyVariants.toSet();
+  return [
+    ..._declarations(result.unused, .unused, style),
+    ..._section('Empty files', empty.length, emptyFileContents, style, [
+      for (final file in empty)
         [
           style.path(file),
           if (variants.contains(file)) style.caution('($emptyVariantNote)'),
         ].join('  '),
-      );
-    }
-    buffer.writeln();
-  }
-
-  if (result.docOnly.isNotEmpty) {
-    _writeHeading(
-      buffer,
+      '',
+    ]),
+    ..._section(
       'Referenced only from doc comments',
       result.docOnly.length,
       'not counted, never removed',
       style,
-    );
-    _writeDeclarations(buffer, result.docOnly, .docOnly, style);
-  }
-
-  if (result.testOnly.isNotEmpty) {
-    _writeHeading(
-      buffer,
+      _declarations(result.docOnly, .docOnly, style),
+    ),
+    ..._section(
       'Used only in tests',
       result.testOnly.length,
       'not counted, never removed',
       style,
-    );
-    _writeDeclarations(buffer, result.testOnly, .testOnly, style);
-  }
-
-  if (result.recoveredReferences.isNotEmpty) {
-    _writeHeading(
-      buffer,
+      _declarations(result.testOnly, .testOnly, style),
+    ),
+    ..._section(
       'Recovered references',
       result.recoveredReferences.length,
       'missed by find-references; kept',
       style,
+      _recovered(result.recoveredReferences, style),
       caution: true,
-    );
-    _writeRecovered(buffer, result.recoveredReferences, style);
-  }
-
-  if (result.problems.isNotEmpty) {
-    _writeHeading(
-      buffer,
+    ),
+    ..._section(
       'Not analyzed',
       result.problems.length,
       'the analysis failed here',
       style,
+      _problems(result.problems, style, verbose ? null : maxListed),
       caution: true,
-    );
-    _writeProblems(buffer, result.problems, style, verbose, maxListed);
-  }
-
-  buffer.write(_summary(result, style));
-  return buffer.toString();
+    ),
+    _summary(result, style),
+  ].join('\n');
 }
 
 /// What `--remove` did; `null` [removal] means the user declined.
@@ -165,147 +136,126 @@ Iterable<String> _keptFiles(List<KeptFile> kept) => [
   ],
 ];
 
-/// A section heading.
-void _writeHeading(
-  StringBuffer buffer,
+/// Returns a heading with the [count] of the findings in a section, followed by
+/// the [lines] of the section, or nothing when it has no findings.
+Iterable<String> _section(
   String title,
   int count,
   String meaning,
-  Style style, {
+  Style style,
+  Iterable<String> lines, {
   bool caution = false,
 }) {
+  if (count == 0) {
+    return const [];
+  }
   final heading = style.heading('$title ($count)');
-  buffer.writeln(
+  return [
     '${caution ? style.caution(heading) : heading} ${style.note('· $meaning')}',
-  );
+    ...lines,
+  ];
 }
 
-/// Writes one file-grouped, aligned block of [decls], the findings of the
-/// kind [check], to [buffer].
-void _writeDeclarations(
-  StringBuffer buffer,
+/// Returns the aligned lines of [decls], the findings of the kind [check], under
+/// the files that they are in.
+Iterable<String> _declarations(
   List<UnusedDeclaration> decls,
   Check check,
   Style style,
-) {
+) sync* {
   for (final MapEntry(key: file, value: fileDecls)
       in decls.groupListsBy((d) => d.filePath).entries) {
-    buffer.writeln(style.path(file));
+    yield style.path(file);
 
     // Column widths for tidy alignment (each group is non-empty).
     final locWidth = fileDecls.map((d) => '${d.line}:${d.column}'.length).max;
     final kindWidth = fileDecls.map((d) => d.kind.label.length).max;
 
     for (final decl in fileDecls) {
-      final loc = '${decl.line}:${decl.column}'.padRight(locWidth);
-      final kind = decl.kind.label.padRight(kindWidth);
-      final visibility = decl.isPrivate ? 'private' : 'public';
-      final columns = [
-        style.position(loc),
-        style.kind(kind),
+      yield [
+        '  ${style.position('${decl.line}:${decl.column}'.padRight(locWidth))}',
+        style.kind(decl.kind.label.padRight(kindWidth)),
         decl.qualifiedName,
-        style.note('($visibility)'),
+        style.note(decl.isPrivate ? '(private)' : '(public)'),
         ..._notes(decl, check, style),
-      ];
-      buffer.writeln('  ${columns.join('  ')}');
+      ].join('  ');
     }
-    buffer.writeln();
+    yield '';
   }
 }
 
-void _writeRecovered(
-  StringBuffer buffer,
+Iterable<String> _recovered(
   List<RecoveredReference> recovered,
   Style style,
-) {
+) sync* {
   for (final MapEntry(key: file, value: inFile)
       in recovered.groupListsBy((r) => r.filePath).entries) {
-    buffer.writeln(style.path(file));
+    yield style.path(file);
     final locWidth = inFile.map((r) => '${r.line}:${r.column}'.length).max;
     for (final r in inFile) {
-      final loc = '${r.line}:${r.column}'.padRight(locWidth);
-      buffer.writeln(
-        '  ${style.position(loc)}  ${r.qualifiedName}  '
-        '${style.position('used at ${r.usageFilePath}:${r.usageLine}:${r.usageColumn}')}',
-      );
+      yield [
+        '  ${style.position('${r.line}:${r.column}'.padRight(locWidth))}',
+        r.qualifiedName,
+        style.position(
+          'used at ${r.usageFilePath}:${r.usageLine}:${r.usageColumn}',
+        ),
+      ].join('  ');
     }
-    buffer.writeln();
+    yield '';
   }
 }
 
-/// [problems] grouped by summary, cause, then file.
-void _writeProblems(
-  StringBuffer buffer,
+/// Returns [problems] grouped by summary, cause, then file, with at most
+/// [maxListed] of each cause. When [maxListed] is `null`, all of them are
+/// listed, with a stack trace for each cause.
+Iterable<String> _problems(
   List<AnalysisProblem> problems,
   Style style,
-  bool verbose,
-  int maxListed,
-) {
+  int? maxListed,
+) sync* {
   var hasDetail = false;
   for (final MapEntry(key: summary, value: ofSummary)
       in problems.groupListsBy((p) => p.summary).entries) {
-    buffer.writeln('  $summary');
+    yield '  $summary';
     for (final MapEntry(key: cause, value: ofCause)
         in ofSummary.groupListsBy((p) => p.cause).entries) {
-      _writeCause(buffer, cause, ofCause, style, verbose, maxListed);
-      hasDetail |= ofCause.first.detail != null;
+      yield '    ${style.failure(cause)}';
+      final listed = ofCause.take(maxListed ?? ofCause.length).toList();
+      for (final MapEntry(key: file, value: inFile)
+          in listed.groupListsBy((p) => p.filePath).entries) {
+        yield '    ${style.path(file)}';
+        yield* _problemRows(inFile, style);
+      }
+      if (ofCause.length > listed.length) {
+        yield style.note(
+          '    … and ${ofCause.length - listed.length} more (-v lists them all)',
+        );
+      }
+      final detail = ofCause.first.detail;
+      hasDetail |= detail != null;
+      if (detail != null && maxListed == null) {
+        yield style.note('    Stack trace of the first:');
+        yield style.note(
+          detail.split('\n').map((line) => '      $line').join('\n'),
+        );
+      }
     }
   }
-  if (hasDetail && !verbose) {
-    buffer.writeln(
-      style.note('  Likely a Dart SDK bug; -v shows the stack traces.'),
-    );
+  if (hasDetail && maxListed != null) {
+    yield style.note('  Likely a Dart SDK bug; -v shows the stack traces.');
   }
-  buffer.writeln();
+  yield '';
 }
 
-void _writeCause(
-  StringBuffer buffer,
-  String cause,
-  List<AnalysisProblem> ofCause,
-  Style style,
-  bool verbose,
-  int maxListed,
-) {
-  buffer.writeln('    ${style.failure(cause)}');
-  final listed = verbose ? ofCause : ofCause.take(maxListed).toList();
-  for (final MapEntry(key: file, value: inFile)
-      in listed.groupListsBy((p) => p.filePath).entries) {
-    buffer.writeln('    ${style.path(file)}');
-    _writeProblemRows(buffer, inFile, style);
-  }
-  if (ofCause.length > listed.length) {
-    buffer.writeln(
-      style.note(
-        '    … and ${ofCause.length - listed.length} more (-v lists them all)',
-      ),
-    );
-  }
-  if (ofCause.first.detail case final detail? when verbose) {
-    buffer
-      ..writeln(style.note('    Stack trace of the first:'))
-      ..writeln(
-        style.note(detail.split('\n').map((line) => '      $line').join('\n')),
-      );
-  }
-}
-
-void _writeProblemRows(
-  StringBuffer buffer,
-  List<AnalysisProblem> inFile,
-  Style style,
-) {
+Iterable<String> _problemRows(List<AnalysisProblem> inFile, Style style) {
   final rows = inFile.where((p) => p.line != null).toList();
-  if (rows.isEmpty) {
-    return;
-  }
-  final locWidth = rows.map((p) => '${p.line}:${p.column ?? 1}'.length).max;
-  for (final p in rows) {
-    final loc = '${p.line}:${p.column ?? 1}'.padRight(locWidth);
-    buffer.writeln(
-      '      ${style.position(loc)}${p.name?.let((name) => '  $name') ?? ''}',
-    );
-  }
+  final locWidth = rows
+      .map((p) => '${p.line}:${p.column ?? 1}'.length)
+      .maxOrNull;
+  return [
+    for (final p in rows)
+      '      ${[style.position('${p.line}:${p.column ?? 1}'.padRight(locWidth!)), ?p.name].join('  ')}',
+  ];
 }
 
 /// What the text report adds in parentheses after a finding.
