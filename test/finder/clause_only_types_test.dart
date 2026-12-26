@@ -29,7 +29,7 @@ void main() {
     const fixture = ['lib/scenarios/clause_only.dart'];
 
     test("reports exactly the fixture's dead declarations", () async {
-      final result = await runFinder(include: fixture, exclude: const []);
+      final result = await runFinder(include: fixture);
       check(
         result.unused.map((d) => (d.qualifiedName, d.hint)).toSet(),
       ).deepEquals({

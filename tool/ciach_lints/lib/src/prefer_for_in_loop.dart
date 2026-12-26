@@ -77,7 +77,8 @@ class LoopOverElements({required super.context})
     extends ResolvedCorrectionProducer {
   static const _elementGroup = 'element';
 
-  static const kind = FixKind(
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.loopOverElements',
     DartFixKindPriority.standard,
     "Replace with 'for ({0})'",
@@ -90,9 +91,6 @@ class LoopOverElements({required super.context})
 
   @override
   CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
 
   @override
   List<String> get fixArguments => [?_rewrite?.header];

@@ -27,7 +27,6 @@ void main() {
   }) async {
     final result = await runFinder(
       include: ['lib/scenarios/widgets.dart', ...otherFiles],
-      exclude: const [],
       transitive: transitive,
     );
     check(result.unused)

@@ -23,7 +23,6 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/freezed_unions.dart'],
-        exclude: const [],
       );
 
       // The generated `fromJson` builds `Base.contestEvent` and
@@ -42,7 +41,6 @@ void main() {
   group('of the unused serialization hooks', () {
     Future<FinderResult> run({bool reportToJson = false}) => runFinder(
       include: const ['lib/scenarios/serialization.dart'],
-      exclude: const [],
       transitive: true,
       reportToJson: reportToJson,
     );

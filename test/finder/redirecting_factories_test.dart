@@ -20,7 +20,6 @@ void main() {
     Future<Set<String>> unused({Set<SymbolKind>? kinds}) async {
       final result = await runFinder(
         include: const ['lib/scenarios/redirecting_factories*.dart'],
-        exclude: const [],
         kinds: kinds,
         transitive: true,
       );
