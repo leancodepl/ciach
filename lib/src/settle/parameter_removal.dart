@@ -97,7 +97,11 @@ final class ParameterRemoval {
         !calls.every(
           (call) =>
               scannedPaths.contains(call.list.path) &&
-              !call.list.hasCommentBetween,
+              !call.list.hasCommentBetween &&
+              // A `///` comment documents a parameter, but not an argument.
+              call.list.entries.every(
+                (argument) => argument.first.comments.isEmpty,
+              ),
         )) {
       return const {};
     }
