@@ -11,16 +11,14 @@ import 'package:ciach/src/settle/removable.dart';
 import 'package:ciach/src/util/paths.dart';
 
 /// Returns the classes, mixins and extensions that `--remove` leaves with an
-/// empty body: each of their members is a removable finding in [candidateOf],
+/// empty body: each of their members is a removable finding in [findings],
 /// but the declaration itself is not a finding, because other code still
 /// uses it.
 List<EmptiedContainer> emptiedContainers(
-  List<Candidate> candidates,
-  Map<UnusedDeclaration, int> candidateOf,
+  Map<Candidate, UnusedDeclaration> findings,
   String rootPath,
 ) {
-  final removable = removableIndices(candidateOf);
-  final members = removableMembers(candidates, removable);
+  final members = removableMembers(removableIn(findings));
   return [
     for (final MapEntry(key: container, value: (:outline, :removable))
         in members.entries)

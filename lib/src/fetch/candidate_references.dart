@@ -19,11 +19,10 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 final _log = Logger('ciach.finder');
 
-/// The candidates left to check, with the references of each one. The
-/// references of the `probed` candidates are some of their uses, not all.
+/// The references of each candidate left to check. The references of the
+/// `probed` candidates are some of their uses, not all.
 typedef FetchedCandidates = ({
-  List<Candidate> candidates,
-  List<List<Location>> refsByCandidate,
+  Map<Candidate, List<Location>> refsByCandidate,
   Set<Candidate> probed,
 });
 
@@ -35,21 +34,21 @@ typedef FetchedCandidates = ({
 /// first looked up in the files that name their type.
 final class CandidateReferences {
   CandidateReferences({
+    required LspClient client,
     required SourceIndex sources,
     required ReferenceFetch fetch,
     required PublicApi? publicApi,
-    required String rootPath,
     required int concurrency,
-  }) : _sources = sources,
+  }) : _client = client,
+       _sources = sources,
        _fetch = fetch,
        _publicApi = publicApi,
-       _rootPath = rootPath,
        _concurrency = concurrency;
 
+  final LspClient _client;
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
   final PublicApi? _publicApi;
-  final String _rootPath;
   final int _concurrency;
 
   /// Returns the references of [collected], without the candidates that
@@ -58,7 +57,6 @@ final class CandidateReferences {
   /// A member that the lookup finds no use of gets the server's full
   /// references.
   Future<FetchedCandidates> of(
-    LspClient client,
     ExposedTypes exposedTypes,
     List<Candidate> collected, {
     required Set<String> scannedPaths,
@@ -72,16 +70,11 @@ final class CandidateReferences {
         )
         .toSet();
     final first = await _fetchAll(
-      client,
       collected.whereNot(members.contains).toList(),
       totalFiles: totalFiles,
     );
     if (members.isEmpty) {
-      return (
-        candidates: first.checked,
-        refsByCandidate: first.refs,
-        probed: const <Candidate>{},
-      );
+      return (refsByCandidate: first, probed: const <Candidate>{});
     }
 
     final reachable = await _publicApi?.let(
@@ -90,8 +83,7 @@ final class CandidateReferences {
         sources: _sources,
         scannedPaths: scannedPaths,
         api: api,
-        candidates: first.checked,
-        refs: first.refs,
+        refsByCandidate: first,
       ),
     );
     final unsettled = members
@@ -102,48 +94,40 @@ final class CandidateReferences {
       'Looking up uses of ${plural(unsettled.length, 'member', 'members')} of private and unexported types…',
     );
     final probed = await probeMembers(
-      client: client,
+      client: _client,
       sources: _sources,
       members: unsettled,
       filesByType: {
-        for (final (i, type) in first.checked.indexed)
+        for (final MapEntry(key: type, value: refs) in first.entries)
           if (types.contains(type.key))
             type.key: {
               type.path,
-              for (final loc in first.refs[i]) SourceIndex.pathOf(loc.uri),
+              for (final loc in refs) SourceIndex.pathOf(loc.uri),
             },
       },
       concurrency: _concurrency,
     );
     final last = await _fetchAll(
-      client,
       probed.rest,
       totalFiles: probed.rest.map((c) => c.path).toSet().length,
     );
     return (
-      candidates: [...first.checked, ...probed.used, ...last.checked],
-      refsByCandidate: [...first.refs, ...probed.refs, ...last.refs],
-      probed: probed.used.toSet(),
+      refsByCandidate: {...first, ...probed.used, ...last},
+      probed: probed.used.keys.toSet(),
     );
   }
 
   /// Returns the server's full references of [candidates], with the semantic
   /// tokens of the files that they are in cached.
-  Future<FetchedReferences> _fetchAll(
-    LspClient client,
+  Future<Map<Candidate, List<Location>>> _fetchAll(
     List<Candidate> candidates, {
     required int totalFiles,
   }) async {
     _log.info(
       'Checking references for ${plural(candidates.length, 'declaration', 'declarations')}…',
     );
-    final fetched = await _fetch.references(
-      client,
-      candidates,
-      totalFiles: totalFiles,
-      rootPath: _rootPath,
-    );
-    await _fetch.semanticTokensFor(client, fetched.refs);
+    final fetched = await _fetch.references(candidates, totalFiles: totalFiles);
+    await _fetch.semanticTokensFor(fetched.values);
     return fetched;
   }
 }

@@ -67,7 +67,7 @@ class CrossLibraryReferences {
   static Future<CrossLibraryReferences> resolve({
     required LspClient client,
     required SourceIndex sources,
-    required List<Candidate> candidates,
+    required Iterable<Candidate> candidates,
     required Set<String> emptyRefNames,
     required Iterable<Location> reportedRefs,
     required int concurrency,
@@ -142,7 +142,7 @@ class CrossLibraryReferences {
   /// A use resolving to an override keeps the member it overrides alive.
   static Future<void> _recoverThroughOverrides({
     required LspClient client,
-    required List<Candidate> candidates,
+    required Iterable<Candidate> candidates,
     required Map<String, Map<DeclarationPosition, Set<_Site>>> elsewhere,
     required Map<DeclarationPosition, Set<_Site>> usageByDecl,
     required int concurrency,

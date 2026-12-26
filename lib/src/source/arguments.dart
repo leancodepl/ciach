@@ -7,6 +7,7 @@
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_entries.dart';
+import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/patterns.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -20,6 +21,14 @@ typedef Arguments = ({
   Map<String, int> named,
   List<int> positional,
 });
+
+extension ArgumentOf on Arguments {
+  /// Returns the index of the argument that passes [parameter], or `null` when
+  /// the call passes none.
+  int? argumentOf(Parameter parameter) => parameter.isNamed
+      ? named[parameter.label]
+      : positional.elementAtOrNull(parameter.index);
+}
 
 extension CallArguments on SourceIndex {
   /// Returns the arguments of the call at [ref], or `null` when [ref] doesn't

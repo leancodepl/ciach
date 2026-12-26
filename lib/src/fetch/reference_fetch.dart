@@ -18,20 +18,19 @@ final _log = Logger('ciach.finder');
 
 const _uncheckedDeclaration = 'Could not find references; kept.';
 
-/// The candidates whose references the server found, with the references of
-/// each one.
-typedef FetchedReferences = ({
-  List<Candidate> checked,
-  List<List<Location>> refs,
-});
-
 /// Requests what the verdict needs from the analysis server: each candidate's
 /// references, plus the semantic tokens the structural checks read, which it
 /// caches in the [SourceIndex].
 final class ReferenceFetch {
-  ReferenceFetch({required this.options, required SourceIndex sources})
-    : _sources = sources;
+  ReferenceFetch({
+    required LspClient client,
+    required this.options,
+    required SourceIndex sources,
+    required this.unreportedUses,
+  }) : _client = client,
+       _sources = sources;
 
+  final LspClient _client;
   final FinderOptions options;
   final SourceIndex _sources;
 
@@ -42,19 +41,15 @@ final class ReferenceFetch {
   /// The uses in redirecting factories and through mixin application classes,
   /// which the server may not report. Every request for references adds them to
   /// its result.
-  List<Map<DeclarationPosition, List<Location>>> unreportedUses = const [];
+  final List<Map<DeclarationPosition, List<Location>>> unreportedUses;
 
   /// Whether [unreportedUses] has a use of [candidate].
   bool hasUnreportedUse(Candidate candidate) =>
       unreportedUses.any((uses) => uses.containsKey(candidate.namePosition));
 
   /// The references to the name at [position] in [uri], with [unreportedUses].
-  Future<List<Location>> _allReferences(
-    LspClient client,
-    Uri uri,
-    Position position,
-  ) async => {
-    ...await _serverReferences(client, uri, position),
+  Future<List<Location>> _allReferences(Uri uri, Position position) async => {
+    ...await _serverReferences(uri, position),
     for (final uses in unreportedUses)
       ...?uses[(path: uri.toFilePath(), name: position)],
   }.toList();
@@ -64,14 +59,10 @@ final class ReferenceFetch {
   /// requests its own from [LspClient] instead.
   final _requested = <(Uri, Position), Future<List<Location>>>{};
 
-  Future<List<Location>> _serverReferences(
-    LspClient client,
-    Uri uri,
-    Position position,
-  ) async {
+  Future<List<Location>> _serverReferences(Uri uri, Position position) async {
     final key = (uri, position);
     try {
-      return await (_requested[key] ??= client.references(uri, position));
+      return await (_requested[key] ??= _client.references(uri, position));
     } on LspRequestException {
       // A failed request is sent again the next time.
       _requested.remove(key)?.ignore();
@@ -81,13 +72,13 @@ final class ReferenceFetch {
 
   /// Queries `textDocument/references` for every candidate through one global
   /// pool, reporting `[done/total]` progress as each file's last query lands.
+  /// Returns the references of each candidate.
+  ///
   /// A candidate whose request failed is left out, so it is never reported.
   /// The members of such a type are left out too.
-  Future<FetchedReferences> references(
-    LspClient client,
+  Future<Map<Candidate, List<Location>>> references(
     List<Candidate> candidates, {
     required int totalFiles,
-    required String rootPath,
   }) async {
     final remainingPerFile = <String, int>{};
     for (final candidate in candidates) {
@@ -102,11 +93,11 @@ final class ReferenceFetch {
       // uses of an operator come from `findOperatorUses` instead.
       final refs = candidate.isUnnamedExtension || candidate.symbol.isOperator
           ? const <Location>[]
-          : await _referencesOf(client, candidate);
+          : await _referencesOf(candidate);
       if (remainingPerFile.update(candidate.path, (n) => n - 1) == 0) {
         filesDone++;
         _log.info(
-          '[$filesDone/$totalFiles] ${p.relative(candidate.path, from: rootPath)}',
+          '[$filesDone/$totalFiles] ${p.relative(candidate.path, from: options.rootPath)}',
         );
       }
       return refs;
@@ -117,41 +108,35 @@ final class ReferenceFetch {
         if (fetched[i] == null && candidate.isType) candidate,
     ]);
     final uncheckedKeys = {for (final type in uncheckedTypes) type.key};
-    final checked = <Candidate>[];
-    final refs = <List<Location>>[];
-    for (final (i, candidate) in candidates.indexed) {
-      if (fetched[i] case final candidateRefs?
-          when !uncheckedKeys.contains(candidate.containerKey)) {
-        checked.add(candidate);
-        refs.add(candidateRefs);
-      }
-    }
-    return (checked: checked, refs: refs);
+    return {
+      for (final (i, candidate) in candidates.indexed)
+        if (!uncheckedKeys.contains(candidate.containerKey))
+          candidate: ?fetched[i],
+    };
   }
 
-  /// [candidates] and [refs], with the uses that the reference query misses
-  /// added: the implicit uses of each `call` method, and the uses of each
+  /// Returns [refsByCandidate] with the uses added that the reference query
+  /// misses: the implicit uses of each `call` method, and the uses of each
   /// operator. A `call` method or an operator whose uses can't be found, such
   /// as `==`, is left out, so that it is never reported. When a lookup fails,
   /// all of its methods or operators are left out.
-  Future<FetchedReferences> withImplicitUses(
-    LspClient client,
-    List<Candidate> candidates,
-    List<List<Location>> refs, {
+  Future<Map<Candidate, List<Location>>> withImplicitUses(
+    Map<Candidate, List<Location>> refsByCandidate, {
     required Iterable<String> paths,
     required String analysisRoot,
   }) async {
+    final candidates = refsByCandidate.keys;
     final usesOf = {
       ...?await findImplicitCalls(
-        client: client,
+        client: _client,
         sources: _sources,
         calls: candidates.where((c) => c.symbol.isCallMethod).toList(),
-        referencesTo: (uri, name) => _serverReferences(client, uri, name),
+        referencesTo: _serverReferences,
         analysisRoot: analysisRoot,
         concurrency: options.concurrency,
       ),
       ...?await findOperatorUses(
-        client: client,
+        client: _client,
         sources: _sources,
         operators: candidates.where((c) => c.symbol.isOperator).toList(),
         paths: paths,
@@ -159,28 +144,22 @@ final class ReferenceFetch {
         concurrency: options.concurrency,
       ),
     };
+    await semanticTokensFor(usesOf.values);
     // Each lookup has a key for every candidate that it checked.
-    final checked = [
-      for (final (i, candidate) in candidates.indexed)
+    return {
+      for (final MapEntry(key: candidate, value: refs)
+          in refsByCandidate.entries)
         if (!(candidate.symbol.isCallMethod || candidate.symbol.isOperator))
-          (candidate, refs[i])
+          candidate: refs
         else if (usesOf[candidate] case final uses?)
-          (candidate, [...refs[i], ...uses]),
-    ];
-    await semanticTokensFor(client, usesOf.values.toList());
-    return (
-      checked: [for (final (candidate, _) in checked) candidate],
-      refs: [for (final (_, candidateRefs) in checked) candidateRefs],
-    );
+          candidate: [...refs, ...uses],
+    };
   }
 
-  Future<List<Location>?> _referencesOf(
-    LspClient client,
-    Candidate candidate,
-  ) async {
+  Future<List<Location>?> _referencesOf(Candidate candidate) async {
     final start = candidate.symbol.selectionRange.start;
     try {
-      return await _allReferences(client, candidate.uri, start);
+      return await _allReferences(candidate.uri, start);
     } on LspRequestException catch (e) {
       final name = candidate.symbol.declarationName(candidate.container);
       recordProblem(
@@ -197,11 +176,10 @@ final class ReferenceFetch {
 
   /// Fetches the semantic tokens of every referenced file that has none yet.
   Future<void> semanticTokensFor(
-    LspClient client,
-    List<List<Location>> refsByCandidate,
+    Iterable<List<Location>> refsByDeclaration,
   ) async {
     final paths = <String>{
-      for (final refs in refsByCandidate)
+      for (final refs in refsByDeclaration)
         for (final loc in refs)
           if (!_sources.hasSemanticTokens(SourceIndex.pathOf(loc.uri)))
             SourceIndex.pathOf(loc.uri),
@@ -215,19 +193,18 @@ final class ReferenceFetch {
     await mapPooled(
       paths.toList(),
       options.concurrency,
-      (path) => _sources.semanticTokensOf(client, path),
+      (path) => _sources.semanticTokensOf(_client, path),
     );
   }
 
   /// Returns the references to the name at [position] in [uri], and fetches
   /// the tokens of the files that they are in.
   Future<List<Location>> referencesWithTokens(
-    LspClient client,
     Uri uri,
     Position position,
   ) async {
-    final refs = await _allReferences(client, uri, position);
-    await semanticTokensFor(client, [refs]);
+    final refs = await _allReferences(uri, position);
+    await semanticTokensFor([refs]);
     return refs;
   }
 }

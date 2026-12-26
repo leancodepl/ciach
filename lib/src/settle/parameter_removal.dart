@@ -14,7 +14,6 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
-import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/side_effects.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -99,11 +98,6 @@ final class ParameterRemoval {
         )) {
       return const {};
     }
-    // The index of each parameter's argument at each call, or `null` when the
-    // call passes none.
-    int? argumentOf(Parameter parameter, Arguments call) => parameter.isNamed
-        ? call.named[parameter.label]
-        : call.positional.elementAtOrNull(parameter.index);
     final removed = parameters.where((parameter) {
       final name = parameter.name;
       final linked = _sources
@@ -119,10 +113,14 @@ final class ParameterRemoval {
           ) &&
           calls.every(
             (call) =>
-                argumentOf(parameter, call)?.let(
-                  (i) =>
-                      _sources.hasNoSideEffect(call.path, call.list.entries[i]),
-                ) ??
+                call
+                    .argumentOf(parameter)
+                    ?.let(
+                      (i) => _sources.hasNoSideEffect(
+                        call.path,
+                        call.list.entries[i],
+                      ),
+                    ) ??
                 true,
           );
     }).toList();
@@ -132,7 +130,7 @@ final class ParameterRemoval {
     final argumentCuts = [
       for (final call in calls)
         call.list.removalRanges({
-          for (final parameter in removed) ?argumentOf(parameter, call),
+          for (final parameter in removed) ?call.argumentOf(parameter),
         }),
     ];
     return {
@@ -141,7 +139,7 @@ final class ParameterRemoval {
           cut: parameterCuts[parameter.index]!.toDeclarationRange,
           arguments: [
             for (final (i, call) in calls.indexed)
-              if (argumentOf(parameter, call) case final argument?)
+              if (call.argumentOf(parameter) case final argument?)
                 _argumentRemoval(
                   call,
                   argument,

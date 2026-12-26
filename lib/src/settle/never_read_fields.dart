@@ -114,17 +114,15 @@ final class NeverReadFields {
         false,
   );
 
-  /// Returns the fields among [candidates] that are never read, given the
-  /// references of each one in [refsByCandidate]. The findings are
-  /// report-only.
+  /// Returns the fields among the candidates of [refsByCandidate] that are
+  /// never read. The findings are report-only.
   ///
   /// A field that [reported] covers is left out, alone or as part of its type.
   /// References in [deadSpans] don't count. A field that [probedRefs] holds is
   /// reported only once its full references are fetched.
   Future<List<NeverReadField>> among(
     LspClient client,
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate, {
+    Map<Candidate, List<Location>> refsByCandidate, {
     required List<UnusedDeclaration> reported,
     required DeadSpans deadSpans,
     required ProbedReferences probedRefs,
@@ -137,28 +135,28 @@ final class NeverReadFields {
       withReportOnly: true,
     );
     var refs = refsByCandidate;
-    var unread = _withoutReads(candidates, refs, deadSpans, [
-      for (final (i, candidate) in candidates.indexed)
-        if (_isCheckable(candidate) &&
+    var unread = _withoutReads(
+      refs,
+      deadSpans,
+      refs.keys.where(
+        (candidate) =>
+            _isCheckable(candidate) &&
             !reportedSpans.covers(
               candidate.path,
               candidate.symbol.selectionRange.start,
-            ))
-          i,
-    ]);
+            ),
+      ),
+    );
     if (await probedRefs.withFullReferencesOf(refs, unread.keys)
         case final fullRefs?) {
       refs = fullRefs;
-      await _fetch.semanticTokensFor(client, [
-        for (final i in unread.keys) refs[i],
+      await _fetch.semanticTokensFor([
+        for (final field in unread.keys) refs[field]!,
       ]);
       unread = _withoutReads(
-        candidates,
         refs,
         deadSpans,
-        unread.keys
-            .whereNot((i) => probedRefs.fullReferencesFailed(candidates[i]))
-            .toList(),
+        unread.keys.whereNot(probedRefs.fullReferencesFailed),
       );
     }
     final hierarchies = HierarchyLookup(client);
@@ -168,43 +166,33 @@ final class NeverReadFields {
       fetch: _fetch,
       hierarchies: hierarchies,
     );
+    final fields = unread.keys.toList();
     final hidden = await mapPooled(
-      unread.keys.toList(),
+      fields,
       _concurrency,
-      (i) => _mayHaveHiddenRead(
-        candidates[i],
-        hierarchies,
-        annotations,
-        dynamicUses,
-      ),
+      (field) =>
+          _mayHaveHiddenRead(field, hierarchies, annotations, dynamicUses),
     );
     final visible = [
-      for (final (j, i) in unread.keys.indexed)
-        if (!hidden[j]) (field: candidates[i], setters: unread[i]!),
+      for (final (i, field) in fields.indexed)
+        if (!hidden[i]) field,
     ];
     // The reference search of some SDKs misses uses, so look for reads that it
     // didn't report.
     final missed = await CrossLibraryReferences.resolve(
       client: client,
       sources: _sources,
-      candidates: [for (final (:field, setters: _) in visible) field],
-      emptyRefNames: {
-        for (final (:field, setters: _) in visible) field.symbol.name,
-      },
-      reportedRefs: refs.flattened,
+      candidates: visible,
+      emptyRefNames: {for (final field in visible) field.symbol.name},
+      reportedRefs: refs.values.flattened,
       concurrency: _concurrency,
     );
     return [
-      for (final (:field, :setters) in visible)
+      for (final field in visible)
         if (!missed.isRecovered(field))
           (
-            finding: _verdict.finding(
-              field,
-              rootPath,
-              removalBlocked: true,
-              hint: hint,
-            ),
-            setters: setters,
+            finding: _verdict.finding(field, removalBlocked: true, hint: hint),
+            setters: unread[field]!,
           ),
     ];
   }
@@ -219,23 +207,22 @@ final class NeverReadFields {
       candidate.containerOutline?.element.kind != .extensionType &&
       !_conditionalImports.contains(candidate.path);
 
-  /// Returns the references that set each of the fields [indices] that code
-  /// sets and never reads, as far as the references outside [deadSpans] show.
-  Map<int, Set<Location>> _withoutReads(
-    List<Candidate> candidates,
-    List<List<Location>> refsByCandidate,
+  /// Returns the references that set each of [fields] that code sets and never
+  /// reads, as far as the references outside [deadSpans] show.
+  Map<Candidate, Set<Location>> _withoutReads(
+    Map<Candidate, List<Location>> refsByCandidate,
     DeadSpans deadSpans,
-    List<int> indices,
+    Iterable<Candidate> fields,
   ) => {
-    for (final i in indices)
+    for (final field in fields)
       if (_settersAmong(
             deadSpans
-                .liveAmong(refsByCandidate[i])
+                .liveAmong(refsByCandidate[field]!)
                 .whereNot(_sources.isDocReference),
           )
           case final setters?
-          when setters.isNotEmpty && !_sources.isExternalField(candidates[i]))
-        i: setters,
+          when setters.isNotEmpty && !_sources.isExternalField(field))
+        field: setters,
   };
 
   /// Returns the references of [refs], which are those of one field, that set

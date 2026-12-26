@@ -4,6 +4,7 @@
  *   harness: Claude Code
  */
 
+import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/removed_declarators.dart';
 import 'package:ciach/src/settle/verdict.dart';
@@ -12,7 +13,7 @@ import 'package:ciach/src/source/source_index.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 
-/// Returns [unused] with [UnusedDeclaration.cut], the text `--remove` deletes,
+/// Returns [findings] with [UnusedDeclaration.cut], the text `--remove` deletes,
 /// set on each removable field and top-level variable, both findings and coupled
 /// removals.
 ///
@@ -20,13 +21,13 @@ import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
 /// statement are cut as one. A finding whose own cut, or the cut of a variable
 /// coupled to it, can't be worked out becomes report-only, with
 /// [Verdict.noCutHint].
-List<UnusedDeclaration> withVariableCuts(
+Map<Candidate, UnusedDeclaration> withVariableCuts(
   SourceIndex sources,
-  List<UnusedDeclaration> unused,
+  Map<Candidate, UnusedDeclaration> findings,
   String rootPath,
 ) {
   final cuts = sources.declaratorCuts(
-    unused
+    findings.values
         .whereNot((finding) => finding.removalBlocked)
         .expand((finding) => finding.declarators(rootPath)),
   );
@@ -56,8 +57,8 @@ List<UnusedDeclaration> withVariableCuts(
     return finding.copyWith(cut: cut, coupledRemovals: coupledRemovals);
   }
 
-  return [
-    for (final finding in unused)
-      if (finding.removalBlocked) finding else withCuts(finding),
-  ];
+  return {
+    for (final MapEntry(key: candidate, value: finding) in findings.entries)
+      candidate: finding.removalBlocked ? finding : withCuts(finding),
+  };
 }
