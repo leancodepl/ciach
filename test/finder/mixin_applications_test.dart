@@ -7,8 +7,10 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/find_unused.dart';
@@ -21,30 +23,25 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/mixin_applications*.dart'],
-        exclude: const [],
       );
 
-      expect(result.unused.map((d) => d.qualifiedName), {
-        'SuperCallBase.uncalled',
-        'NamedCallBase.new',
-        'UncalledBase.new',
-        'UncalledMixinApplication',
-        'UncalledSubclass.new',
-      });
-      expect(
-        result.unused
-            .where((d) => d.removalBlocked)
-            .map((d) => d.qualifiedName),
-        ['UncalledSubclass.new'],
-        reason: 'the superclass needs an argument',
-      );
+      check(result.unused)
+        ..qualifiedNames.unorderedEquals({
+          'SuperCallBase.uncalled',
+          'NamedCallBase.new',
+          'UncalledBase.new',
+          'UncalledMixinApplication',
+          'UncalledSubclass.new',
+        })
+        // Its superclass needs an argument.
+        ..blocked.qualifiedNames.deepEquals(['UncalledSubclass.new']);
     },
   );
 
   test(
     'a constructor is used through a mixin application class after an interpolation with the raw string of a backslash',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: r'''
 String clean(String s) {
@@ -74,8 +71,7 @@ import 'package:ops/ops.dart';
 void main() => print([clean('a'), Mix().x, useBase()]);
 ''',
         ),
-        isEmpty,
-      );
+      ).isEmpty;
     },
   );
 }

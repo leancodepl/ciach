@@ -6,8 +6,9 @@
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/cli/args.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   final options = [for (final option in CiachOption.values) option.option];
@@ -22,7 +23,7 @@ void main() {
         if (option.argName case final name? when !listed(name)) '--$name',
     ];
 
-    expect(unlisted, isEmpty);
+    check(unlisted).isEmpty;
   });
 
   test('help texts have no line breaks, which the parser adds itself', () {
@@ -32,6 +33,6 @@ void main() {
           option.argName ?? option.configKey,
     ];
 
-    expect(broken, isEmpty);
+    check(broken).isEmpty;
   });
 }

@@ -7,39 +7,34 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/verdict.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/temp_package.dart';
 
 /// Unused enum values whose removal would change an `index` that code reads.
 void main() {
-  /// Scans a package with [files], and returns the names of the enum values
-  /// that `--remove` leaves because of an `index`, and of those that it removes.
-  Future<({Set<String> blocked, Set<String> removed})> scan(
-    Map<String, String> files,
-  ) async {
+  Future<List<UnusedDeclaration>> findUnused(Map<String, String> files) async {
     final package = writeTempPackage('pkg', files);
-    final result = await Ciach(.new(rootPath: package.path)).run();
-    final values = result.unused.where((finding) => finding.isEnumValue);
-    return (
-      blocked: {
-        for (final value in values)
-          if (value.removalBlocked && value.hint == Verdict.enumIndexHint)
-            value.qualifiedName,
-      },
-      removed: {
-        for (final value in values)
-          if (!value.removalBlocked) value.qualifiedName,
-      },
-    );
+    return (await Ciach(.new(rootPath: package.path)).run()).unused;
   }
+
+  /// Scans a package with [files], and returns the hint of each unused enum
+  /// value that stays, and `null` for each one that goes.
+  Future<Map<String, String?>> enumValues(Map<String, String> files) async => {
+    for (final finding in await findUnused(files))
+      if (finding.isEnumValue)
+        finding.qualifiedName: finding.removalBlocked ? finding.hint : null,
+  };
+
+  const readIndex = Verdict.enumIndexHint;
 
   test(
     'only the unused values before a used one are blocked, and only in the enums whose `index` is read',
     () async {
-      final (:blocked, :removed) = await scan(const {
+      final values = await enumValues(const {
         'lib/enums.dart': '''
 enum Direct { dead, used, last }
 enum Variable { dead, used }
@@ -82,19 +77,17 @@ void main() {
 ''',
       });
 
-      expect(blocked, {
-        'Direct.dead',
-        'Variable.dead',
-        'Nullable.dead',
-        'Cascade.dead',
-        'Element.dead',
-        'Inside.dead',
-      });
-      expect(removed, {
-        'Direct.last',
-        'Bounded.dead',
-        'NotRead.dead',
-        'NotRead.last',
+      check(values).deepEquals({
+        'Direct.dead': readIndex,
+        'Variable.dead': readIndex,
+        'Nullable.dead': readIndex,
+        'Cascade.dead': readIndex,
+        'Element.dead': readIndex,
+        'Inside.dead': readIndex,
+        'Direct.last': null,
+        'Bounded.dead': null,
+        'NotRead.dead': null,
+        'NotRead.last': null,
       });
     },
   );
@@ -129,7 +122,7 @@ enum C {
           'int? read(Object o) => switch (o) { A(:final index) => index, _ => null };',
     }.entries) {
       test(name, () async {
-        final (:blocked, :removed) = await scan({
+        final values = await enumValues({
           'lib/enums.dart':
               '''
 enum A { dead, used }
@@ -144,8 +137,7 @@ import 'package:pkg/enums.dart';
 void main() => print([A.used, B.used]);
 ''',
         });
-        expect(blocked, {'A.dead', 'B.dead'});
-        expect(removed, isEmpty);
+        check(values).deepEquals({'A.dead': readIndex, 'B.dead': readIndex});
       });
     }
   });
@@ -153,7 +145,7 @@ void main() => print([A.used, B.used]);
   test(
     'what only a blocked value uses stays, and what only a removed value uses goes',
     () async {
-      final package = writeTempPackage('pkg', const {
+      final unused = await findUnused(const {
         'lib/enums.dart': '''
 const usedByBlocked = 1;
 const usedByRemoved = 2;
@@ -174,12 +166,9 @@ import 'package:pkg/enums.dart';
 void main() => print([A.used.index, A.used.value]);
 ''',
       });
-      final result = await Ciach(.new(rootPath: package.path)).run();
-      expect(result.unused.map((finding) => finding.qualifiedName), [
-        'usedByRemoved',
-        'A.dead',
-        'A.last',
-      ]);
+      check(
+        unused.map((finding) => finding.qualifiedName),
+      ).deepEquals(['usedByRemoved', 'A.dead', 'A.last']);
     },
   );
 
@@ -187,7 +176,7 @@ void main() => print([A.used.index, A.used.value]);
     'a value stays in every variant of a conditional export when code reads the `index` in one',
     () async {
       const variant = 'enum A { dead, used }\n';
-      final package = writeTempPackage('pkg', const {
+      final unused = await findUnused(const {
         'lib/enums.dart':
             "export 'stub.dart' if (dart.library.io) 'io.dart';\n",
         'lib/stub.dart': variant,
@@ -198,21 +187,16 @@ import 'package:pkg/enums.dart';
 void main() => print(A.used.index);
 ''',
       });
-      final result = await Ciach(.new(rootPath: package.path)).run();
-      expect(
-        {
-          for (final finding in result.unused)
-            finding.filePath: finding.removalBlocked,
-        },
-        {'lib/io.dart': true, 'lib/stub.dart': true},
-      );
+      check({
+        for (final finding in unused) finding.filePath: finding.removalBlocked,
+      }).deepEquals({'lib/io.dart': true, 'lib/stub.dart': true});
     },
   );
 
   test(
     'an `index` that an interface declares counts for the enums that implement it',
     () async {
-      final (:blocked, :removed) = await scan(const {
+      final values = await enumValues(const {
         'lib/enums.dart': '''
 abstract interface class Indexed {
   int get index;
@@ -231,15 +215,16 @@ void main() {
 }
 ''',
       });
-      expect(blocked, {'Implements.dead'});
-      expect(removed, {'Plain.dead'});
+      check(
+        values,
+      ).deepEquals({'Implements.dead': readIndex, 'Plain.dead': null});
     },
   );
 
   test(
     'the `index` of an enum in another package counts only for that enum',
     () async {
-      final (:blocked, :removed) = await scan(const {
+      final values = await enumValues(const {
         'lib/enums.dart': 'enum A { dead, used }\n',
         'bin/main.dart': '''
 import 'dart:io';
@@ -250,8 +235,7 @@ void main() =>
     print([A.used, HttpClientResponseCompressionState.decompressed.index]);
 ''',
       });
-      expect(blocked, isEmpty);
-      expect(removed, {'A.dead'});
+      check(values).deepEquals({'A.dead': null});
     },
   );
 }

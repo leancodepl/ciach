@@ -7,6 +7,19 @@ paths:
 
 # Tests
 
+- Tests use `package:checks`, and import `package:test/scaffolding.dart`, which
+  leaves out `expect`. An expectation that `checks` lacks goes in
+  `test/support/checks.dart`.
+- Check one object with one `check`: write
+  `check(result)..exitCode.equals(0)..stdout.contains('A')`, not a `check` for
+  each property. A property without a getter gets `has('path', (c) => c.path)`,
+  or a getter once it is checked often: in `test/support/checks.dart` when
+  several files check it, and otherwise at the end of the test file.
+- Check values of different objects, such as `'$out'` and `'$err'`, with a
+  `check` each. Don't put them in a record or a list: its failure doesn't name
+  the value that is wrong.
+- Compare collections with `deepEquals`: `equals` compares them with `==`. Pass
+  a `RegExp` to `matchesPattern`, which matches a string literally.
 - A test name states the scenario and the result in full words, with code in
   backticks.
 - Cover the boundaries and every equivalent form: the first, last and only
@@ -19,16 +32,23 @@ paths:
   constructor. A rule that matches by name gets a test with an unrelated
   declaration of the same name. Compile each negative case to check that it
   really differs.
-- Compare records, not strings that encode several fields, and call the code
-  under test once per test.
+- Call the code under test once per test. When you compare a collection whose
+  elements have several fields, make each element a record, not a string that
+  encodes the fields.
 - To check a function on several inputs, write a map literal from each input
   to its expected result, and compare it with a map that the function builds
   from the same keys. A failure then names the input, as in
-  `at location ['(1, 1)'] is <5> instead of <4>`. A list of results names
-  only an index, and a loop of `expect`s stops at the first failure.
+  `at ['(1, 1)'] is <5> which does not equal <4>`. A list of results names
+  only an index, and a loop of `check`s stops at the first failure.
+- In the tests of `tool/ciach_lints`, mark the code that a rule flags in the
+  snippet itself, with the markers of the analyzer's `TestCode`: `[!…!]` for a
+  single range, and `/*[0*/…/*0]*/` for the first of several. Don't repeat the
+  flagged code in a second argument, and don't search the snippet for it.
+  Before you make up a format for the input of a test, look for the one that
+  the analyzer or `leancode_lint` uses in its own tests.
 - One test pins what each default does to a run; other tests and group names
   don't restate it. Don't add a test that only reads back a default or a
-  constant, such as `expect(options.reportToJson, isFalse)` or the full list
+  constant, such as `check(options.reportToJson).isFalse` or the full list
   of `--kinds` names: it restates the declaration.
 - Put each case under the test that names it.
 - Keep a mechanism's fixtures together under `example/lib/scenarios/`, named

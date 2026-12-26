@@ -7,9 +7,10 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/example_package.dart';
 import '../support/temp_package.dart';
@@ -55,34 +56,31 @@ void main() {
         ),
       );
 
-      expect(
-        {
-          for (final finding in findings)
-            (finding.qualifiedName, finding.kind, finding.removalBlocked),
-        },
-        {
-          for (final name in [
-            'show.indent',
-            'count.last',
-            'run.onDone',
-            'nest.depth',
-            'Circle.new.color',
-            'Circle.wide.width',
-            'Circle.area.scale',
-            'Circle.describe.name',
-            'Box.new.height',
-            'Box.new.unit',
-            'Brush.new._depth',
-            'Repeating.repeated.separator',
-          ])
-            (name, parameterKind, true),
-        },
-      );
+      check({
+        for (final finding in findings)
+          (finding.qualifiedName, finding.kind, finding.removalBlocked),
+      }).deepEquals({
+        for (final name in [
+          'show.indent',
+          'count.last',
+          'run.onDone',
+          'nest.depth',
+          'Circle.new.color',
+          'Circle.wide.width',
+          'Circle.area.scale',
+          'Circle.describe.name',
+          'Box.new.height',
+          'Box.new.unit',
+          'Brush.new._depth',
+          'Repeating.repeated.separator',
+        ])
+          (name, parameterKind, true),
+      });
     },
   );
 
   test('leaves out the parameters of a function that nothing calls', () async {
-    expect(
+    check(
       await unsuppliedIn(
         {
           'lib/a.dart': '''
@@ -95,12 +93,11 @@ void main() => called();
         },
         kinds: const {parameterKind},
       ),
-      {'called.b'},
-    );
+    ).deepEquals({'called.b'});
   });
 
   test('reads the calls inside an interpolated string', () async {
-    expect(
+    check(
       await unsuppliedIn({
         'lib/a.dart': r'''
 String only({int len = 1}) => '$len';
@@ -139,26 +136,25 @@ max: 2
 }
 ''',
       }),
-      {
-        'empty.len',
-        'first.max',
-        'last.len',
-        'outer.len',
-        'inner.max',
-        'positional.max',
-        'multiline.max',
-        'adjacent.max',
-        'brackets.max',
-        'closure.len',
-        'getter.len',
-      },
-    );
+    ).deepEquals({
+      'empty.len',
+      'first.max',
+      'last.len',
+      'outer.len',
+      'inner.max',
+      'positional.max',
+      'multiline.max',
+      'adjacent.max',
+      'brackets.max',
+      'closure.len',
+      'getter.len',
+    });
   });
 
   test(
     'reads the names of the arguments next to a comment, an empty literal or a function',
     () async {
-      expect(
+      check(
         await unsuppliedIn({
           'lib/a.dart': '''
 void line({int a = 1, int never = 1}) => print(a + never);
@@ -208,29 +204,28 @@ void main() {
 }
 ''',
         }),
-        {
-          'line.never',
-          'block.never',
-          'doc.never',
-          'beforeColon.never',
-          'onlyComment.never',
-          'list.never',
-          'map.never',
-          'record.never',
-          'function.never',
-          'namedEmpty.never',
-          'nested.a',
-          'field.a',
-          'positional.a',
-          'mixed.never',
-          'commented.never',
-        },
-      );
+      ).deepEquals({
+        'line.never',
+        'block.never',
+        'doc.never',
+        'beforeColon.never',
+        'onlyComment.never',
+        'list.never',
+        'map.never',
+        'record.never',
+        'function.never',
+        'namedEmpty.never',
+        'nested.a',
+        'field.a',
+        'positional.a',
+        'mixed.never',
+        'commented.never',
+      });
     },
   );
 
   test('reads a parameter list that has comments', () async {
-    expect(
+    check(
       await unsuppliedIn({
         'lib/a.dart': '''
 void named(
@@ -269,18 +264,17 @@ void main() {
 }
 ''',
       }),
-      {
-        'named.never',
-        'named.last',
-        'positional.never',
-        'needed.never',
-        'A.new.never',
-      },
-    );
+    ).deepEquals({
+      'named.never',
+      'named.last',
+      'positional.never',
+      'needed.never',
+      'A.new.never',
+    });
   });
 
   test('counts an argument after strings that look like a comment', () async {
-    expect(
+    check(
       await unsuppliedIn({
         'lib/a.dart': '''
 bool log(String url, [int level = 0]) => level > url.length;
@@ -298,12 +292,11 @@ void main(List<String> args) {
 }
 ''',
       }),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   test('counts a call through `dynamic` in another file', () async {
-    expect(
+    check(
       await unsuppliedIn({
         'lib/player.dart': '''
 class Player {
@@ -323,12 +316,11 @@ void main() {
 }
 ''',
       }),
-      {'Player.stop.delay'},
-    );
+    ).deepEquals({'Player.stop.delay'});
   });
 
   test('counts the calls in tests and in generated files', () async {
-    expect(
+    check(
       await unsuppliedIn({
         'lib/a.dart': '''
 part 'a.g.dart';
@@ -348,8 +340,7 @@ import 'package:unsupplied/a.dart';
 void main() => f(fromTest: 2);
 ''',
       }),
-      {'f.never'},
-    );
+    ).deepEquals({'f.never'});
   });
 
   // The server sends no outline of a file that isn't opened, so a run that
@@ -357,7 +348,7 @@ void main() => f(fromTest: 2);
   test(
     'counts the uses of a class in a file that the run leaves out',
     () async {
-      expect(
+      check(
         await unsuppliedIn(
           {
             'lib/speaker.dart': '''
@@ -411,14 +402,13 @@ void speak() => prefix.Speaker(volume: 2);
           },
           excludeGlobs: const ['lib/excluded.dart'],
         ),
-        {'Speaker.new.pitch', 'Extended.new.volume'},
-      );
+      ).deepEquals({'Speaker.new.pitch', 'Extended.new.volume'});
     },
     timeout: const .new(.new(minutes: 1)),
   );
 
   test('leaves out the variants of a conditional import', () async {
-    expect(
+    check(
       await unsuppliedIn({
         'lib/stub.dart': 'void open({int mode = 0}) => print(mode);\n',
         'lib/io.dart': '''
@@ -433,8 +423,7 @@ import 'package:unsupplied/stub.dart'
 void main() => open(mode: 1);
 ''',
       }),
-      isEmpty,
-    );
+    ).isEmpty;
   });
 
   const api = {
@@ -451,12 +440,14 @@ void main() {
   };
 
   test('with `--no-public`, reports only those of private functions', () async {
-    expect(await unsuppliedIn(api, includePublic: false), {'_private.b'});
+    check(
+      await unsuppliedIn(api, includePublic: false),
+    ).deepEquals({'_private.b'});
   });
 
   test('leaves out what an exported package exports', () async {
-    expect(await unsuppliedIn(api, exportedPackages: const ['.']), {
-      '_private.b',
-    });
+    check(
+      await unsuppliedIn(api, exportedPackages: const ['.']),
+    ).deepEquals({'_private.b'});
   });
 }

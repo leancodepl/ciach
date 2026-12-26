@@ -7,40 +7,19 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'dart:io';
-
-import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/side_effects.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
-import '../support/parsed_file.dart';
+import '../support/analysis_server.dart';
 
 /// Checks expressions and fields with the semantic tokens of a real analysis
 /// server.
 void main() {
-  late Directory tempDir;
-  late LspClient client;
+  late AnalysisServer server;
 
-  setUpAll(() async {
-    tempDir = .systemTemp.createTempSync('ciach_side_effects_');
-    client = await LspClient.start();
-    await client.initialize(tempDir.uri);
-    await client.waitForAnalysisComplete();
-  });
-
-  tearDownAll(() async {
-    await client.dispose();
-    tempDir.deleteSync(recursive: true);
-  });
-
-  /// Returns [source] with the semantic tokens of the server.
-  Future<ParsedFile> index(String source) async {
-    final file = ParsedFile(source);
-    client.didOpen(File(file.path).uri, source);
-    await file.sources.semanticTokensOf(client, file.path);
-    return file;
-  }
+  setUpAll(() async => server = await .start());
 
   test('`hasNoSideEffect` is true for values that run no code', () async {
     const expected = {
@@ -93,9 +72,8 @@ void main() {
       'named: p': true,
       'named: call()': false,
     };
-    final results = <String, bool>{};
-    for (final argument in expected.keys) {
-      final file = await index('''
+    Future<bool> hasNoSideEffect(String argument) async {
+      final file = await server.open('''
 import 'dart:math' as math;
 enum E { a }
 class C {
@@ -114,12 +92,13 @@ void use(dynamic p) => f($argument);
       final call = file.sources.argumentsOf(
         file.reference('f', after: 'void use'),
       )!;
-      results[argument] = file.sources.hasNoSideEffect(
-        file.path,
-        call.list.entries.single,
-      );
+      return file.sources.hasNoSideEffect(file.path, call.list.entries.single);
     }
-    expect(results, expected);
+
+    check({
+      for (final argument in expected.keys)
+        argument: await hasNoSideEffect(argument),
+    }).deepEquals(expected);
   });
 
   test(
@@ -141,15 +120,18 @@ void use(dynamic p) => f($argument);
         'enum E { a; final int x = zero; }': false,
         'int x = call();': false,
       };
-      final results = <String, bool>{};
-      for (final declaration in expected.keys) {
-        final file = await index('$declaration int call() => 0;');
-        results[declaration] = file.sources.mayHaveEffectOnCreation((
+      Future<bool> mayHaveEffect(String declaration) async {
+        final file = await server.open('$declaration int call() => 0;');
+        return file.sources.mayHaveEffectOnCreation((
           path: file.path,
           name: file.reference('x').range.start,
         ));
       }
-      expect(results, expected);
+
+      check({
+        for (final declaration in expected.keys)
+          declaration: await mayHaveEffect(declaration),
+      }).deepEquals(expected);
     },
   );
 }

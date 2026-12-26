@@ -7,55 +7,57 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
-import 'package:test/test.dart';
+import 'package:collection/collection.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 import '../support/finder_log.dart';
 
 void main() {
-  final fixturePath = examplePath;
-
   setUpAll(resolveExample);
 
   group('entry points', () {
-    const fixture = [
-      'lib/scenarios/entry_points.dart',
-      'lib/scenarios/entry_points/**',
-      'test/**',
-    ];
+    const file = 'lib/scenarios/entry_points.dart';
+    const fixture = [file, 'lib/scenarios/entry_points/**', 'test/**'];
 
     Future<FinderResult> runEntryPoints({
       List<EntryPoint> entryPoints = const [],
-    }) => runFinder(
-      include: fixture,
-      exclude: const [],
-      entryPoints: entryPoints,
-    );
+    }) => runFinder(include: fixture, entryPoints: entryPoints);
 
-    /// `path:qualifiedName`, since the fixture has two `testExecutable`s.
-    Set<String> located(FinderResult result) => {
-      for (final d in result.unused) '${d.filePath}:${d.qualifiedName}',
+    /// Returns the names of the findings in each file.
+    Map<String, Set<String>> namesByFile(FinderResult result) => {
+      for (final MapEntry(key: path, value: findings)
+          in result.unused.groupListsBy((d) => d.filePath).entries)
+        path: {for (final d in findings) d.qualifiedName},
+    };
+
+    // The path exempts `testExecutable` in this file, and nothing else.
+    const nextToConfig = {
+      'lib/scenarios/entry_points/flutter_test_config.dart': {
+        'deadHelperNextToConfig',
+      },
     };
 
     test('exempts a declaration by file and name only', () async {
-      expect(located(await runEntryPoints()), {
-        // Wrong file.
-        'lib/scenarios/entry_points.dart:testExecutable',
-        'lib/scenarios/entry_points.dart:integrationMain',
-        // Reported without its members.
-        'lib/scenarios/entry_points.dart:Plugin',
-        'lib/scenarios/entry_points.dart:bootstrap',
-        // Unused classes, also reported without their members.
-        'lib/scenarios/entry_points.dart:Parked',
-        'lib/scenarios/entry_points.dart:ParkedCard',
-        'lib/scenarios/entry_points.dart:ParkedSlot',
-        // The right file exempts `testExecutable` whatever its shape, and
-        // nothing beside it.
-        'lib/scenarios/entry_points/flutter_test_config.dart:deadHelperNextToConfig',
+      check(namesByFile(await runEntryPoints())).deepEquals({
+        file: {
+          // Wrong file.
+          'testExecutable',
+          'integrationMain',
+          'bootstrap',
+          // Reported without their members.
+          'Plugin',
+          'Parked',
+          'ParkedCard',
+          'ParkedSlot',
+        },
+        ...nextToConfig,
       });
     });
 
@@ -64,45 +66,44 @@ void main() {
       () async {
         final result = await runEntryPoints(
           entryPoints: [
-            .fromConfig(
-              'integrationMain',
-              files: ['lib/scenarios/entry_points.dart'],
-            ),
+            .fromConfig('integrationMain', files: [file]),
             .fromConfig('Plugin.registerWith', files: ['**/entry_points.dart']),
             .fromConfig('bootstrap'),
           ],
         );
 
-        expect(located(result), {
-          'lib/scenarios/entry_points.dart:testExecutable',
-          // The member rule keeps the type it lives in — the generated call
-          // names it too — but not the type's other members.
-          'lib/scenarios/entry_points.dart:Plugin.other',
-          'lib/scenarios/entry_points.dart:Parked',
-          'lib/scenarios/entry_points.dart:ParkedCard',
-          'lib/scenarios/entry_points.dart:ParkedSlot',
-          'lib/scenarios/entry_points/flutter_test_config.dart:deadHelperNextToConfig',
+        check(namesByFile(result)).deepEquals({
+          file: {
+            'testExecutable',
+            // The member rule keeps the type it lives in — the generated call
+            // names it too — but not the type's other members.
+            'Plugin.other',
+            'Parked',
+            'ParkedCard',
+            'ParkedSlot',
+          },
+          ...nextToConfig,
         });
       },
     );
 
-    test('a constructor rule uses the name the report prints', () async {
-      /// Returns the `Parked` constructors still reported with [rule] set.
-      Future<Set<String>> parked(String rule) async =>
-          located(await runEntryPoints(entryPoints: [.fromConfig(rule)]))
-              .where(
-                (d) => d.startsWith('lib/scenarios/entry_points.dart:Parked.'),
-              )
-              .toSet();
+    test(
+      'a rule naming a constructor as the report prints it keeps the class, but not its other constructor',
+      () async {
+        Future<Iterable<String>> parkedWith(String rule) async =>
+            (await runEntryPoints(entryPoints: [.fromConfig(rule)])).unused
+                .where((d) => d.container == 'Parked')
+                .map((d) => d.qualifiedName);
 
-      // Like any member rule, a constructor rule also keeps its class.
-      expect(await parked('Parked.new'), {
-        'lib/scenarios/entry_points.dart:Parked.make',
-      });
-      expect(await parked('Parked.make'), {
-        'lib/scenarios/entry_points.dart:Parked.new',
-      });
-    });
+        check({
+          for (final rule in ['Parked.new', 'Parked.make'])
+            rule: await parkedWith(rule),
+        }).deepEquals({
+          'Parked.new': ['Parked.make'],
+          'Parked.make': ['Parked.new'],
+        });
+      },
+    );
 
     test(
       'a rule naming a class keeps its unnamed constructor but not its named constructors or other members',
@@ -111,15 +112,16 @@ void main() {
           entryPoints: [.fromConfig('ParkedCard'), .fromConfig('ParkedSlot')],
         );
 
-        expect(
-          located(result).where((d) => d.contains(':Parked')),
-          unorderedEquals([
-            // No rule names `Parked`.
-            'lib/scenarios/entry_points.dart:Parked',
-            'lib/scenarios/entry_points.dart:ParkedCard.blank',
-            'lib/scenarios/entry_points.dart:ParkedCard.flip',
-          ]),
-        );
+        check(
+          result.unused
+              .map((d) => d.qualifiedName)
+              .where((name) => name.startsWith('Parked')),
+        ).unorderedEquals([
+          // No rule names `Parked`.
+          'Parked',
+          'ParkedCard.blank',
+          'ParkedCard.flip',
+        ]);
       },
     );
 
@@ -127,18 +129,17 @@ void main() {
       'a rule naming a class keeps its unnamed constructor when only constructors are reported',
       () async {
         final result = await runFinder(
-          include: ['lib/scenarios/entry_points.dart'],
-          exclude: const [],
+          include: const [file],
           kinds: {.constructor},
           entryPoints: [.fromConfig('ParkedCard'), .fromConfig('ParkedSlot')],
         );
 
-        expect(located(result), {
+        check(result.unused).qualifiedNames.unorderedEquals([
           // No rule names `Parked`.
-          'lib/scenarios/entry_points.dart:Parked.new',
-          'lib/scenarios/entry_points.dart:Parked.make',
-          'lib/scenarios/entry_points.dart:ParkedCard.blank',
-        });
+          'Parked.new',
+          'Parked.make',
+          'ParkedCard.blank',
+        ]);
       },
     );
 
@@ -150,10 +151,9 @@ void main() {
             .fromConfig('bootstrap', files: ['bin/**']),
           ],
         );
-        expect(
-          located(result),
-          contains('lib/scenarios/entry_points.dart:bootstrap'),
-        );
+        check(
+          namesByFile(result),
+        ).deepEquals(namesByFile(await runEntryPoints()));
       },
     );
 
@@ -162,7 +162,7 @@ void main() {
       // A scan of its own: a result that `runFinder` cached logs nothing.
       await Ciach(
         .new(
-          rootPath: fixturePath,
+          rootPath: examplePath,
           includeGlobs: fixture,
           transitive: false,
           entryPoints: [
@@ -173,33 +173,20 @@ void main() {
         ),
       ).run();
 
-      final skipped = lines.where((l) => l.startsWith('Skipped ')).toList();
-      const plugin =
-          'Skipped lib/scenarios/entry_points.dart:19 Plugin: declares the entry point Plugin.registerWith.';
-      const registerWith =
-          'Skipped lib/scenarios/entry_points.dart:20 Plugin.registerWith: '
-          'listed under `entry-points` in the config file.';
-      const bootstrap =
-          'Skipped lib/scenarios/entry_points.dart:25 bootstrap: listed under `entry-points` in the config file.';
-      const parkedCard =
-          'Skipped lib/scenarios/entry_points.dart:35 ParkedCard: listed under `entry-points` in the config file.';
-      const parkedCardNew =
-          'Skipped lib/scenarios/entry_points.dart:36 ParkedCard.new: the unnamed constructor of the entry point ParkedCard.';
-      const byShape =
-          'Skipped lib/scenarios/entry_points/flutter_test_config.dart:4 '
-          'testExecutable: called by the `flutter test` bootstrap.';
-      const real =
-          'Skipped test/flutter_test_config.dart:6 testExecutable: called by the `flutter test` bootstrap.';
-      expect(skipped, [
-        plugin,
-        registerWith,
-        bootstrap,
-        parkedCard,
-        parkedCardNew,
-        byShape,
-        real,
-      ]);
-      expect(lines, isNot(contains(contains(' main:'))));
+      check(lines)
+        ..has(
+          'skipped',
+          (lines) => lines.where((l) => l.startsWith('Skipped ')),
+        ).deepEquals([
+          'Skipped $file:19 Plugin: declares the entry point Plugin.registerWith.',
+          'Skipped $file:20 Plugin.registerWith: listed under `entry-points` in the config file.',
+          'Skipped $file:25 bootstrap: listed under `entry-points` in the config file.',
+          'Skipped $file:35 ParkedCard: listed under `entry-points` in the config file.',
+          'Skipped $file:36 ParkedCard.new: the unnamed constructor of the entry point ParkedCard.',
+          'Skipped lib/scenarios/entry_points/flutter_test_config.dart:4 testExecutable: called by the `flutter test` bootstrap.',
+          'Skipped test/flutter_test_config.dart:6 testExecutable: called by the `flutter test` bootstrap.',
+        ])
+        ..not(.it()..any(.it()..contains(' main:')));
     });
   });
 }

@@ -9,17 +9,18 @@ library;
 
 import 'dart:io';
 
-import 'package:ciach/src/finder.dart';
+import 'package:checks/checks.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/example_package.dart';
+import '../support/example_scans.dart';
 import '../support/find_unused.dart';
 
 void main() {
-  final fixturePath = p.join(Directory.current.path, 'example');
   final fixtureLines = File(
-    p.join(fixturePath, 'lib/scenarios/operators.dart'),
+    p.join(examplePath, 'lib/scenarios/operators.dart'),
   ).readAsLinesSync();
 
   /// Returns the finding for the only fixture line that contains [code],
@@ -44,21 +45,19 @@ void main() {
       for (final (i, line) in fixtureLines.indexed)
         if (i >= start && i < end && line.contains(code)) i + 1,
     ];
-    expect(lines, hasLength(1), reason: code);
+    check(lines, because: code).length.equals(1);
     return (name: name, line: lines.single);
   }
 
-  Future<Set<({String name, int line})>> findUnused(
+  Future<Set<({String name, int line})>> scan(
     List<String> include, {
     bool skipOverrides = true,
   }) async {
-    final result = await Ciach(
-      .new(
-        rootPath: fixturePath,
-        includeGlobs: include,
-        skipOverrides: skipOverrides,
-      ),
-    ).run();
+    final result = await runFinder(
+      include: include,
+      skipOverrides: skipOverrides,
+      transitive: true,
+    );
     return {
       for (final declaration in result.unused)
         (name: declaration.qualifiedName, line: declaration.line),
@@ -107,39 +106,36 @@ void main() {
   test(
     'reports only the operators that no expression or relational pattern uses',
     () async {
-      expect(
-        await findUnused(const [
+      check(
+        await scan(const [
           'lib/scenarios/operators.dart',
           'lib/scenarios/operators_uses.dart',
         ]),
-        expected(),
-      );
+      ).deepEquals(expected());
     },
   );
 
   test(
     'counts the uses of an operator in a file that is not scanned',
     () async {
-      expect(
-        await findUnused(const ['lib/scenarios/operators.dart']),
-        expected(),
-      );
+      check(
+        await scan(const ['lib/scenarios/operators.dart']),
+      ).deepEquals(expected());
     },
   );
 
   test(
     'with `--also overrides`, reports an unused override of an operator but never `==`',
     () async {
-      expect(
-        await findUnused(const [
+      check(
+        await scan(const [
           'lib/scenarios/operators.dart',
           'lib/scenarios/operators_uses.dart',
         ], skipOverrides: false),
-        {
-          ...expected(),
-          declaredAt('Square.+', 'Shape operator +(Shape other) =>'),
-        },
-      );
+      ).deepEquals({
+        ...expected(),
+        declaredAt('Square.+', 'Shape operator +(Shape other) =>'),
+      });
     },
   );
 
@@ -147,7 +143,7 @@ void main() {
     'checks an operator whose name follows the `operator` keyword on the next line or after a comment',
     () async {
       // `dart format` would join the lines, so the fixture is written here.
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 class Split {
@@ -167,15 +163,14 @@ import 'package:ops/ops.dart';
 void main() => print((const Split() + const Split()) / const Split());
 ''',
         ),
-        {'Split.-', 'Split.*'},
-      );
+      ).deepEquals({'Split.-', 'Split.*'});
     },
   );
 
   test(
     'counts the index operators that `??=` on an index, a cascade and `?[]` use in another file',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 class IfNullIndex {
@@ -206,15 +201,14 @@ void main() {
 }
 ''',
         ),
-        isEmpty,
-      );
+      ).isEmpty;
     },
   );
 
   test(
     'counts a use through a class that inherits `+` from two interfaces for both of them',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 abstract class Left {
@@ -238,15 +232,14 @@ void types(Left left, Right right) => print([left, right]);
 void main() => print([add, types]);
 ''',
         ),
-        {'Left.-'},
-      );
+      ).deepEquals({'Left.-'});
     },
   );
 
   test(
     'finishes when an unnamed extension on `Object` or `Iterable` declares operators and a `call` method, and reports the unused ones',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 extension on Object {
@@ -268,8 +261,7 @@ import 'package:ops/ops.dart';
 void main() => print(usedInLibrary());
 ''',
         ),
-        {'%', 'call', '-'},
-      );
+      ).deepEquals({'%', 'call', '-'});
     },
   );
 
@@ -310,28 +302,29 @@ void main() => print([const B() + const A(), const C()]);
   test(
     'counts a use through the middle class of an override chain for `A.+`, and reports the unused `A.-`',
     () async {
-      expect(await findUnusedIn(library: chain, main: chainUses), {'A.-'});
+      check(
+        await findUnusedIn(library: chain, main: chainUses),
+      ).deepEquals({'A.-'});
     },
   );
 
   test(
     'with `--also overrides`, counts a use through the middle class of an override chain for every `+`, and reports every `-`',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: chain,
           main: chainUses,
           skipOverrides: false,
         ),
-        {'A.-', 'B.-', 'C.-'},
-      );
+      ).deepEquals({'A.-', 'B.-', 'C.-'});
     },
   );
 
   test(
     "with `--also overrides`, never reports an operator that overrides one from the SDK through a class that doesn't declare it",
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: '''
 import 'dart:collection';
@@ -356,8 +349,7 @@ void main() => print(Leaf().length);
 ''',
           skipOverrides: false,
         ),
-        isEmpty,
-      );
+      ).isEmpty;
     },
   );
 
@@ -405,30 +397,33 @@ void main() {
   test(
     'with `exported-packages`, leaves out the operators of an exported class and reports the others, as it does methods',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: visibility,
           main: visibilityUses,
           files: visibilityFiles,
           exportedPackages: const ['**'],
         ),
-        {'_Private.+', '_Private.method', 'Hidden.+', 'Hidden.method'},
-      );
+      ).deepEquals({
+        '_Private.+',
+        '_Private.method',
+        'Hidden.+',
+        'Hidden.method',
+      });
     },
   );
 
   test(
     'with `--no-public`, reports the operators of a private class that no public declaration exposes, as it reports its methods',
     () async {
-      expect(
+      check(
         await findUnusedIn(
           library: visibility,
           main: visibilityUses,
           files: visibilityFiles,
           includePublic: false,
         ),
-        {'_Private.+', '_Private.method'},
-      );
+      ).deepEquals({'_Private.+', '_Private.method'});
     },
   );
 }

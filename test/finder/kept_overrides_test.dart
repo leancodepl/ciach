@@ -6,9 +6,10 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/verdict.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/dart_analyze.dart';
 import '../support/temp_package.dart';
@@ -32,12 +33,7 @@ void main() {
 
     removeDeclarations(unused, root);
 
-    final analysis = await dartAnalyze(root);
-    expect(
-      analysis.exitCode,
-      0,
-      reason: '${analysis.stdout}\n${analysis.stderr}',
-    );
+    await checkAnalyzes(root);
     return {
       for (final finding in unused)
         finding.qualifiedName: finding.removalBlocked ? finding.hint : null,
@@ -47,7 +43,7 @@ void main() {
   test(
     'keeps every override of a member that a declaring parameter overrides',
     () async {
-      expect(
+      check(
         await remove('''
 abstract class Base {
   int get x;
@@ -80,25 +76,24 @@ class Indirect extends WithGetter {
 
 void main() => print([WithParameter(1), WithField(), Indirect()]);
 '''),
-        {
-          'Base.x': Verdict.overriddenHint,
-          'WithParameter.x': isNotNull,
-          'WithField.x': Verdict.keptOverrideHint,
-          'WithGetter.x': isNotNull,
-          'Indirect.x': Verdict.keptOverrideHint,
-          'Base.removed': null,
-          'WithParameter.removed': null,
-          'WithField.removed': null,
-          'WithGetter.removed': null,
-        },
-      );
+      ).deepEquals({
+        'Base.x': Verdict.overriddenHint,
+        'WithParameter.x': _declaringParameterHint,
+        'WithField.x': Verdict.keptOverrideHint,
+        'WithGetter.x': Verdict.keptOverrideHint,
+        'Indirect.x': Verdict.keptOverrideHint,
+        'Base.removed': null,
+        'WithParameter.removed': null,
+        'WithField.removed': null,
+        'WithGetter.removed': null,
+      });
     },
   );
 
   test(
     'keeps every override of a method that a `// ciach:ignore` override implements',
     () async {
-      expect(
+      check(
         await remove('''
 abstract class Base {
   void run();
@@ -117,18 +112,17 @@ class Other implements Base {
 
 void main() => print([Ignored(), Other()]);
 '''),
-        {
-          'Base.run': Verdict.overriddenHint,
-          'Other.run': Verdict.keptOverrideHint,
-        },
-      );
+      ).deepEquals({
+        'Base.run': Verdict.overriddenHint,
+        'Other.run': Verdict.keptOverrideHint,
+      });
     },
   );
 
   test(
     'keeps an override of a member that a `// ciach:ignore` keeps, and its other overrides',
     () async {
-      expect(
+      check(
         await remove('''
 abstract class Base {
   // ciach:ignore
@@ -152,19 +146,18 @@ class Second implements Base {
 
 void main() => print([First(), Second()]);
 '''),
-        {
-          'First.run': Verdict.keptOverrideHint,
-          'Second.run': Verdict.keptOverrideHint,
-          'Base.removed': null,
-          'First.removed': null,
-          'Second.removed': null,
-        },
-      );
+      ).deepEquals({
+        'First.run': Verdict.keptOverrideHint,
+        'Second.run': Verdict.keptOverrideHint,
+        'Base.removed': null,
+        'First.removed': null,
+        'Second.removed': null,
+      });
     },
   );
 
   test('keeps an override of a declaring parameter', () async {
-    expect(
+    check(
       await remove('''
 class Base(final int x);
 
@@ -175,14 +168,16 @@ class Other implements Base {
 
 void main() => print([Base(1), Other()]);
 '''),
-      {'Base.x': isNotNull, 'Other.x': Verdict.keptOverrideHint},
-    );
+    ).deepEquals({
+      'Base.x': _declaringParameterHint,
+      'Other.x': Verdict.keptOverrideHint,
+    });
   });
 
   test(
     'removes a static member, or a private one of another library, with the name of a member that stays',
     () async {
-      expect(
+      check(
         await remove(
           '''
 // ignore_for_file: unused_element
@@ -228,12 +223,14 @@ class InPart extends Base {
 ''',
           },
         ),
-        {
-          'Child.create': null,
-          'OfOther._start': null,
-          'InPart._inPart': Verdict.keptOverrideHint,
-        },
-      );
+      ).deepEquals({
+        'Child.create': null,
+        'OfOther._start': null,
+        'InPart._inPart': Verdict.keptOverrideHint,
+      });
     },
   );
 }
+
+const _declaringParameterHint =
+    'declaring parameter of the primary constructor — removing it changes the constructor signature at every call site';

@@ -6,8 +6,10 @@
 @Timeout(Duration(minutes: 5))
 library;
 
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
 
@@ -19,11 +21,10 @@ void main() {
 
       final result = await runFinder(
         include: const ['lib/scenarios/ffi_struct_fields.dart'],
-        exclude: const [],
         transitive: true,
       );
 
-      expect(result.unused.map((d) => d.qualifiedName), {
+      check(result.unused).qualifiedNames.unorderedEquals({
         'Pixel.channels',
         'Pixel.isBlack',
         'Pixel.reset',

@@ -4,35 +4,34 @@
  *   harness: Claude Code
  */
 
-import 'package:test/test.dart';
+import 'package:checks/checks.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/findings.dart';
 
 void main() {
   group('hasFindings', () {
     test('is true with an unused declaration', () {
-      expect(resultWith([decl()]).hasFindings, isTrue);
+      check(resultWith([decl()]).hasFindings).isTrue;
     });
 
     test('is true with an empty file', () {
-      expect(
+      check(
         resultWith(const [], emptyFiles: ['lib/blank.dart']).hasFindings,
-        isTrue,
-      );
+      ).isTrue;
     });
 
     test(
       'is false with an empty conditional-import variant, which `--remove` leaves',
       () {
-        expect(
+        check(
           resultWith(const [], emptyVariants: ['lib/web.dart']).hasFindings,
-          isFalse,
-        );
+        ).isFalse;
       },
     );
 
     test('is false with nothing found', () {
-      expect(resultWith(const []).hasFindings, isFalse);
+      check(resultWith(const []).hasFindings).isFalse;
     });
   });
 }

@@ -4,12 +4,12 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/outline.dart';
-import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/declarations.dart';
 
@@ -31,136 +31,105 @@ void main() {
     tokensBeforeName: keywordTokens(keywords),
     leadingMetadata: [
       for (final annotation in annotations)
-        SemanticToken(
-          line: 0,
-          character: 1,
-          length: annotation.length,
-          type: 'class',
-          modifiers: const {'annotation'},
-          text: annotation,
-        ),
+        token('class', annotation, modifiers: const {'annotation'}),
     ],
   );
 
   test('selects a class without `abstract`, such as a data class', () {
-    for (final keywords in [
-      {'class'},
-      {'sealed', 'class'},
-      {'final', 'class'},
-    ]) {
-      expect(
-        rule.matches(declaration(.class$, keywords: keywords)),
-        isTrue,
-        reason: 'for $keywords',
-      );
-    }
+    const expected = {'class': true, 'sealed class': true, 'final class': true};
+    check({
+      for (final keywords in expected.keys)
+        keywords: rule.matches(
+          declaration(.class$, keywords: keywords.split(' ').toSet()),
+        ),
+    }).deepEquals(expected);
   });
 
   test('selects an abstract class only with a Pigeon API annotation', () {
-    expect(
-      {
-        for (final annotation in [
-          'HostApi',
-          'FlutterApi',
-          'EventChannelApi',
-          'ProxyApi',
-          'Deprecated',
-          null,
-        ])
-          annotation: rule.matches(
-            declaration(
-              .class$,
-              keywords: const {'abstract', 'class'},
-              annotations: [?annotation],
-            ),
+    const expected = {
+      'HostApi': true,
+      'FlutterApi': true,
+      'EventChannelApi': true,
+      'ProxyApi': true,
+      'Deprecated': false,
+      null: false,
+    };
+    check({
+      for (final annotation in expected.keys)
+        annotation: rule.matches(
+          declaration(
+            .class$,
+            keywords: const {'abstract', 'class'},
+            annotations: [?annotation],
           ),
-      },
-      {
-        'HostApi': true,
-        'FlutterApi': true,
-        'EventChannelApi': true,
-        'ProxyApi': true,
-        'Deprecated': false,
-        null: false,
-      },
-    );
+        ),
+    }).deepEquals(expected);
   });
 
   test('selects an enum and a `const` top-level variable', () {
-    expect(
-      (
-        rule.matches(declaration(.enum$, keywords: const {'enum'})),
-        rule.matches(declaration(.topLevelVariable, keywords: const {'const'})),
-      ),
-      (true, true),
-    );
+    check(rule.matches(declaration(.enum$, keywords: const {'enum'}))).isTrue;
+    check(
+      rule.matches(declaration(.topLevelVariable, keywords: const {'const'})),
+    ).isTrue;
   });
 
   test('leaves out what Pigeon skips', () {
-    for (final (kind, keywords) in const <(OutlineKind, Set<String>)>[
-      (.topLevelVariable, {}),
-      (.topLevelVariable, {'final'}),
-      (.function, {}),
-      (.mixin, {'mixin'}),
-      (.classTypeAlias, {'class'}),
-      (.typeAlias, {'typedef'}),
-      (.functionTypeAlias, {'typedef'}),
-      (.extension, {'extension'}),
-      (.extensionType, {'extension', 'type'}),
-    ]) {
-      expect(
-        rule.matches(declaration(kind, keywords: keywords)),
-        isFalse,
-        reason: 'for $kind with $keywords',
-      );
-    }
+    check([
+      for (final (kind, keywords) in const <(OutlineKind, Set<String>)>[
+        (.topLevelVariable, {}),
+        (.topLevelVariable, {'final'}),
+        (.function, {}),
+        (.mixin, {'mixin'}),
+        (.classTypeAlias, {'class'}),
+        (.typeAlias, {'typedef'}),
+        (.functionTypeAlias, {'typedef'}),
+        (.extension, {'extension'}),
+        (.extensionType, {'extension', 'type'}),
+      ])
+        if (rule.matches(declaration(kind, keywords: keywords)))
+          (kind, keywords),
+    ]).isEmpty;
   });
 
   test('selects a declaration that `@ConfigurePigeon` annotates', () {
-    for (final kind in [OutlineKind.function, OutlineKind.class$]) {
-      expect(
-        rule.matches(
+    const expected = {OutlineKind.function: true, OutlineKind.class$: true};
+    check({
+      for (final kind in expected.keys)
+        kind: rule.matches(
           declaration(
             kind,
             keywords: const {'abstract', 'class'},
             annotations: const ['ConfigurePigeon'],
           ),
         ),
-        isTrue,
-        reason: 'for $kind',
-      );
-    }
+    }).deepEquals(expected);
   });
 
   test('selects nothing outside the input files', () {
-    expect(
+    check(
       rule.matches(
         declaration(.class$, keywords: const {'class'}, path: 'lib/a.dart'),
       ),
-      isFalse,
-    );
+    ).isFalse;
   });
 
   test('keeps every member of a type that it selects, private ones too', () {
     final members = EntryPoints([
       rule,
     ]).keptMembersOf(declaration(.class$, keywords: const {'class'}));
-    expect(
-      [
-        for (final (name, kind) in [
-          ('text', SymbolKind.field),
-          ('_cache', SymbolKind.field),
-          ('send', SymbolKind.method),
-          ('Message', SymbolKind.constructor),
-        ])
-          members.any((kept) => kept.selection.includes(member(name, kind))),
-      ],
-      [true, true, true, true],
-    );
+    check([
+      for (final (name, kind) in [
+        ('text', SymbolKind.field),
+        ('_cache', SymbolKind.field),
+        ('send', SymbolKind.method),
+        ('Message', SymbolKind.constructor),
+      ])
+        members.any((kept) => kept.selection.includes(member(name, kind))),
+    ]).deepEquals([true, true, true, true]);
   });
 
   test('selects no member by itself', () {
-    expect(
+    check(
       rule.matches(
         declarationAt(
           'pigeons/messages.dart',
@@ -168,7 +137,6 @@ void main() {
           'Message',
         ),
       ),
-      isFalse,
-    );
+    ).isFalse;
   });
 }

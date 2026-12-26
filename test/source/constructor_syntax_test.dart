@@ -4,9 +4,10 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/constructor_syntax.dart';
 import 'package:ciach/src/source/dart_tokens.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   test('`superConstructorNames` finds the calls in every constructor', () {
@@ -19,13 +20,13 @@ void main() {
       "const a = 'A() : super.named();';": <String>[],
     };
 
-    expect({
+    check({
       for (final source in expected.keys)
         source: [
           for (final name in DartTokens.of(source).superConstructorNames)
             name.lexeme,
         ],
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test('`redirectionTargets` leaves out other assignments', () {
@@ -36,14 +37,11 @@ class A {
 }
 ''';
 
-    expect(
-      [
-        for (final names in DartTokens.of(source).redirectionTargets)
-          [for (final name in names) name.lexeme],
-      ],
-      [
-        ['p', 'B', 'C', 'named'],
-      ],
-    );
+    check([
+      for (final names in DartTokens.of(source).redirectionTargets)
+        [for (final name in names) name.lexeme],
+    ]).deepEquals([
+      ['p', 'B', 'C', 'named'],
+    ]);
   });
 }

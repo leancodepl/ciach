@@ -1,9 +1,12 @@
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/util/log.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/checks.dart';
 
 void main() {
   const failure = LspRequestException(
@@ -27,11 +30,11 @@ void main() {
         );
       });
 
-      final problem = log.problems.single;
-      expect(problem.location, 'lib/a.dart:3:5');
-      expect(problem.name, 'A.foo');
-      expect(problem.cause, 'Null check operator used on a null value');
-      expect(problem.detail, '#0      compute');
+      check(log.problems).single
+        ..location.equals('lib/a.dart:3:5')
+        ..name.equals('A.foo')
+        ..cause.equals('Null check operator used on a null value')
+        ..detail.equals('#0      compute');
     },
   );
 
@@ -42,8 +45,8 @@ void main() {
       a.collect(() async => recordProblem('A', failure, path: '/a/x.dart')),
       b.collect(() async => recordProblem('B', failure, path: '/b/y.dart')),
     ]);
-    expect(a.problems.map((p) => p.summary), ['A']);
-    expect(b.problems.map((p) => p.summary), ['B']);
+    check(a.problems).single.summary.equals('A');
+    check(b.problems).single.summary.equals('B');
   });
 
   test('a file system error reads as what the OS said', () async {
@@ -59,7 +62,7 @@ void main() {
         path: '/pkg/a.dart',
       ),
     );
-    expect(log.problems.single.cause, 'Permission denied');
+    check(log.problems).single.cause.equals('Permission denied');
   });
 
   test(
@@ -77,17 +80,13 @@ void main() {
       recordProblem('Lost.', failure, path: '/pkg/lib/a.dart');
       await pumpEventQueue();
 
-      final record = records.single;
-      expect(record.level, Level.FINE);
-      expect(record.loggerName, 'ciach.finder');
-      expect(
-        record.object,
-        isA<AnalysisProblem>().having(
-          (p) => p.filePath,
-          'filePath',
-          '/pkg/lib/a.dart',
-        ),
-      );
+      check(records).single
+        ..has('level', (l) => l.level).equals(.FINE)
+        ..has('loggerName', (l) => l.loggerName).equals('ciach.finder')
+        ..has('object', (l) => l.object)
+            .isA<AnalysisProblem>()
+            .has('filePath', (p) => p.filePath)
+            .equals('/pkg/lib/a.dart');
     },
   );
 }

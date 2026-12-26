@@ -3,86 +3,82 @@ library;
 
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/finder.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/remove/remover.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
-import '../support/package_config.dart';
+import '../support/checks.dart';
+import '../support/temp_package.dart';
 
 /// Files with nothing but directives and comments before any removal: found
 /// by the finder, deleted by `--remove`.
 void main() {
   late Directory root;
 
-  void write(String path, String contents) => File(p.join(root.path, path))
-    ..createSync(recursive: true)
-    ..writeAsStringSync(contents);
-
   String read(String path) => File(p.join(root.path, path)).readAsStringSync();
 
   bool exists(String path) => File(p.join(root.path, path)).existsSync();
 
-  Future<FinderResult> run({bool leaveOutApi = false}) => Ciach(
-    .new(
-      rootPath: root.path,
-      exportedPackages: leaveOutApi ? const ['**'] : const [],
-    ),
+  Future<FinderResult> run({List<String> exportedPackages = const []}) => Ciach(
+    .new(rootPath: root.path, exportedPackages: exportedPackages),
   ).run();
 
   setUp(() {
-    root = .systemTemp.createTempSync('ciach_empty_files_');
-    write('pubspec.yaml', '''
-name: pkg
-environment:
-  sdk: ^3.10.0
-''');
-    write('.dart_tool/package_config.json', packageConfig({'pkg': '.'}));
-    write('lib/blank.dart', '''
+    root = writeTempPackage('pkg', const {
+      'lib/blank.dart': '''
 // Everything that was here moved to user.dart.
 library;
 
 import 'dart:async';
-''');
-    write('lib/zero.dart', '');
-    write('lib/owner.dart', '''
+''',
+      'lib/zero.dart': '',
+      'lib/owner.dart': '''
 part 'hollow_part.dart';
 
 void owned() {}
-''');
-    write('lib/hollow_part.dart', "part of 'owner.dart';\n");
-    write('lib/io.dart', 'void platform() {}\n');
-    write('lib/web.dart', '// Nothing to do on the web.\n');
-    write('lib/user.dart', '''
+''',
+      'lib/hollow_part.dart': "part of 'owner.dart';\n",
+      'lib/io.dart': 'void platform() {}\n',
+      'lib/web.dart': '// Nothing to do on the web.\n',
+      'lib/user.dart': '''
 import 'blank.dart';
 import 'io.dart' if (dart.library.js_interop) 'web.dart';
 
 void use() => platform();
-''');
-    write('lib/barrel.dart', "export 'user.dart';\n");
-    write('tool/scratch.dart', '/* TODO */\n');
+''',
+      'lib/barrel.dart': "export 'user.dart';\n",
+      'tool/scratch.dart': '/* TODO */\n',
+    });
   });
-
-  tearDown(() => root.deleteSync(recursive: true));
 
   test('lists the files with nothing but directives and comments', () async {
     final result = await run();
-    expect(result.emptyFiles, [
-      'lib/blank.dart',
-      'lib/hollow_part.dart',
-      'lib/zero.dart',
-      'tool/scratch.dart',
-    ]);
-    expect(result.emptyVariants, ['lib/web.dart']);
+    check(result)
+      ..has('emptyFiles', (f) => f.emptyFiles).deepEquals([
+        'lib/blank.dart',
+        'lib/hollow_part.dart',
+        'lib/zero.dart',
+        'tool/scratch.dart',
+      ])
+      ..has(
+        'emptyVariants',
+        (f) => f.emptyVariants,
+      ).deepEquals(['lib/web.dart']);
   });
 
   test(
     'a file other packages can import is left out when its package is exported',
     () async {
-      final result = await run(leaveOutApi: true);
-      expect(result.emptyFiles, ['tool/scratch.dart']);
-      expect(result.emptyVariants, isEmpty);
+      final result = await run(exportedPackages: const ['**']);
+      check(result)
+        ..has(
+          'emptyFiles',
+          (f) => f.emptyFiles,
+        ).deepEquals(['tool/scratch.dart'])
+        ..has('emptyVariants', (f) => f.emptyVariants).isEmpty;
     },
   );
 
@@ -94,20 +90,24 @@ void use() => platform();
       emptyFiles: result.emptyFiles,
     );
 
-    expect(removal.filesChanged, 0);
-    expect(removal.deletedFiles.map((d) => d.filePath), result.emptyFiles);
-    for (final path in result.emptyFiles) {
-      expect(exists(path), isFalse, reason: path);
-    }
-    expect(read('lib/owner.dart'), '\nvoid owned() {}\n');
-    expect(read('lib/user.dart'), '''
+    check(removal)
+      ..has('filesChanged', (r) => r.filesChanged).equals(0)
+      ..deletedFiles
+          .has('filePaths', (files) => files.map((d) => d.filePath))
+          .deepEquals(result.emptyFiles);
+    check(result.emptyFiles.where(exists)).isEmpty;
+    check(read('lib/owner.dart')).equals('\nvoid owned() {}\n');
+    check(read('lib/user.dart')).equals('''
 import 'io.dart' if (dart.library.js_interop) 'web.dart';
 
 void use() => platform();
 ''');
-    expect(exists('lib/web.dart'), isTrue);
-    final again = await run();
-    expect(again.emptyFiles, isEmpty);
-    expect(again.emptyVariants, ['lib/web.dart']);
+    check(exists('lib/web.dart')).isTrue;
+    check(await run())
+      ..has('emptyFiles', (f) => f.emptyFiles).isEmpty
+      ..has(
+        'emptyVariants',
+        (f) => f.emptyVariants,
+      ).deepEquals(['lib/web.dart']);
   });
 }

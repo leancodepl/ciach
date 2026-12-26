@@ -4,185 +4,110 @@
  *   harness: Claude Code
  */
 
-import 'dart:io';
-
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/clause_entries.dart';
+import 'package:ciach/src/util/extensions.dart';
+import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Position;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/parsed_file.dart';
-import '../support/removal.dart';
 
 void main() {
-  late Directory tempDir;
+  /// Checks what each source becomes after the removal of the named entries
+  /// from the clause that they are in.
+  void checkRemoval(Map<(String, List<String>), String> expected) {
+    String remove(String source, List<String> names) {
+      final file = ParsedFile(source);
+      final removals = file.sources.clauseCuts([
+        for (final name in names)
+          file.sources.clauseEntryAt(file.reference(name))!,
+      ], p.dirname(file.path));
+      return file.withoutCuts({
+        for (final removal in removals.values) removal.range: removal.cut,
+      }, kind: clauseCutKind);
+    }
 
-  setUpAll(() => tempDir = .systemTemp.createTempSync('ciach_clauses_'));
-  tearDownAll(() => tempDir.deleteSync(recursive: true));
-
-  /// Returns the clause entries for [names], searched for in [file] after the
-  /// text [clause].
-  List<ClauseEntry?> entriesIn(
-    ParsedFile file,
-    String clause,
-    List<String> names,
-  ) => [
-    for (final name in names)
-      file.sources.clauseEntryAt(file.reference(name, after: clause)),
-  ];
-
-  /// Returns [source] after removing the [cut] names from the clause that
-  /// starts with [clause].
-  String cutFrom(String source, String clause, List<String> cut) {
-    final file = ParsedFile(source);
-    final entries = entriesIn(file, clause, cut);
-    expect(entries, everyElement(isNotNull));
-    final removals = file.sources
-        .clauseCuts(entries.nonNulls, tempDir.path)
-        .values;
-    return removeFrom(tempDir, source, [
-      for (final removal in removals.toSet())
-        decl(
-          startLine: removal.range.startLine,
-          startColumn: removal.range.startColumn,
-          endLine: removal.range.endLine,
-          endColumn: removal.range.endColumn,
-          kind: removal.kind,
-          cut: removal.cut,
-        ),
-    ]);
+    check({
+      for (final (source, names) in expected.keys)
+        (source, names): remove(source, names),
+    }).deepEquals(expected);
   }
 
-  const types = '''
-class B {}
-mixin C {}
-mixin D {}
-mixin E {}
-''';
-
-  test('keeps a line comment out of the code when the clause goes', () {
-    expect(
-      cutFrom('${types}class A extends B // note\n    with C {}\n', 'with ', [
-        'C',
-      ]),
-      '${types}class A extends B // note\n {}\n',
-    );
-  });
-
-  test('removes the space before the clause after a block comment', () {
-    expect(
-      cutFrom('${types}class A extends B /* note */ with C {}\n', 'with ', [
-        'C',
-      ]),
-      '${types}class A extends B /* note */ {}\n',
-    );
-  });
-
-  test('removes the only entry together with the keyword', () {
-    expect(
-      cutFrom('${types}class A extends B with C {}\n', 'with ', ['C']),
-      '${types}class A extends B {}\n',
-    );
-  });
-
-  test('removes entries together with the comma after them', () {
-    expect(
-      cutFrom('${types}class A with C, D, E {}\n', 'with ', ['C', 'D']),
-      '${types}class A with E {}\n',
-    );
-  });
-
-  test('removes entries at the end together with the comma before them', () {
-    expect(
-      cutFrom(
-        '${types}abstract class A implements Comparable<A>, C, D {}\n',
-        'implements',
-        ['C', 'D'],
-      ),
-      '${types}abstract class A implements Comparable<A> {}\n',
-    );
+  test('removes entries together with a comma', () {
+    checkRemoval(const {
+      ('class A with C, D, E {}', ['C', 'D']): 'class A with E {}',
+      ('abstract class A implements Comparable<A>, C, D {}', ['C', 'D']):
+          'abstract class A implements Comparable<A> {}',
+      ('class A with C, G<List<int>> {}', ['G']): 'class A with C {}',
+    });
   });
 
   test('removes the whole clause when every entry goes', () {
-    expect(
-      cutFrom('${types}class A with C, D implements E {}\n', 'with ', [
-        'C',
-        'D',
-      ]),
-      '${types}class A implements E {}\n',
-    );
+    checkRemoval(const {
+      ('class A extends B with C {}', ['C']): 'class A extends B {}',
+      ('class A with C, D implements E {}', ['C', 'D']):
+          'class A implements E {}',
+      ('class A extends B /* note */ with C {}', ['C']):
+          'class A extends B /* note */ {}',
+    });
+  });
+
+  test('keeps a line comment out of the code when the clause goes', () {
+    checkRemoval(const {
+      ('class A extends B // note\n    with C {}', ['C']):
+          'class A extends B // note\n {}',
+    });
   });
 
   test('keeps at least one mixin of a mixin application class', () {
-    expect(
-      cutFrom('${types}class A = B with C, D;\n', 'with ', ['C']),
-      '${types}class A = B with D;\n',
-    );
-    expect(
-      cutFrom('${types}class A = B with C, D;\n', 'with ', ['C', 'D']),
-      '${types}class A = B with C, D;\n',
-    );
+    checkRemoval(const {
+      ('class A = B with C, D;', ['C']): 'class A = B with D;',
+      ('class A = B with C, D;', ['C', 'D']): 'class A = B with C, D;',
+    });
   });
 
   test('removes entries separated by a comment and line breaks', () {
-    expect(
-      cutFrom(
+    checkRemoval(const {
+      (
         '''
-${types}abstract class A
+abstract class A
     implements
         C, // the first
         D,
         E {}
 ''',
-        'implements',
         ['C', 'E'],
-      ),
-      '''
-${types}abstract class A
+      ): '''
+abstract class A
     implements
         D {}
 ''',
-    );
-  });
-
-  test('removes a generic entry together with its type arguments', () {
-    expect(
-      cutFrom(
-        '${types}mixin G<T> {}\nclass A with C, G<List<int>> {}\n',
-        'with ',
-        ['G'],
-      ),
-      '${types}mixin G<T> {}\nclass A with C {}\n',
-    );
-  });
-
-  test('returns no entry for a type argument of a clause entry', () {
-    final entries = entriesIn(
-      .new('${types}abstract class A implements Comparable<C> {}\n'),
-      'implements',
-      ['C'],
-    );
-
-    expect(entries.single, isNull);
+    });
   });
 
   test(
-    'returns no entry for a type named outside a with or implements clause',
+    '`clauseEntryAt` finds the entries of `with` and `implements` clauses',
     () {
-      final entries = entriesIn(
-        .new('${types}class A extends B {}\n'),
-        'extends',
-        ['B'],
-      );
-
-      expect(entries.single, isNull);
+      const twoClasses = 'class A = B with C; class F extends B with D {}';
+      const expected = {
+        (twoClasses, 'C'): true,
+        (twoClasses, 'D'): true,
+        ('abstract class A implements Comparable<C> {}', 'C'): false,
+        ('class A extends B {}', 'B'): false,
+        // The syntax is unknown after an unclosed bracket.
+        ('class A with C { int (; }', 'C'): false,
+      };
+      check({
+        for (final (source, name) in expected.keys)
+          (source, name):
+              ParsedFile(source).let(
+                (file) => file.sources.clauseEntryAt(file.reference(name)),
+              ) !=
+              null,
+      }).deepEquals(expected);
     },
   );
-
-  test('returns no entry in a file with an unclosed bracket', () {
-    expect(entriesIn(.new('class A with C { int (; }'), 'with ', ['C']), [
-      null,
-    ]);
-  });
 
   test('`mixinsAfter` returns the later mixins of a `with` clause', () {
     final file = ParsedFile(
@@ -191,11 +116,11 @@ ${types}abstract class A
     List<Position> after(String clause, String name) => file.sources
         .mixinsAfter(file.path, file.positionOf(name, after: clause))
         .toList();
-    expect(after('with ', 'C'), [
+    check(after('with ', 'C')).deepEquals([
       file.positionOf('D', after: '*/ p.'),
       file.positionOf('E', after: 'with '),
     ]);
-    expect(after('with ', 'E'), isEmpty);
-    expect(after('implements ', 'C'), isEmpty);
+    check(after('with ', 'E')).isEmpty;
+    check(after('implements ', 'C')).isEmpty;
   });
 }

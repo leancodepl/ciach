@@ -4,9 +4,10 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Range, SymbolKind;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 Range _range(int l1, int c1, int l2, int c2) => .new(
   start: .new(line: l1, character: c1),
@@ -17,15 +18,15 @@ DocumentSymbol _symbol(
   String name, {
   SymbolKind kind = .method,
   String? detail,
-  required Range range,
-  required Range selectionRange,
+  Range? range,
+  Range? selectionRange,
   List<DocumentSymbol>? children,
 }) => .new(
   name: name,
   kind: kind,
   detail: detail,
-  range: range,
-  selectionRange: selectionRange,
+  range: range ?? _range(0, 0, 0, 0),
+  selectionRange: selectionRange ?? _range(0, 0, 0, 0),
   children: children,
 );
 
@@ -38,23 +39,15 @@ void main() {
       ('_Foo._internal', '_Foo'): '_internal',
       ('named', null): 'named',
     };
-    expect({
+    check({
       for (final (name, container) in expected.keys)
         (name, container): constructorName(name, container),
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test(
     '`hasNoParameters` treats a missing or empty detail as no parameters',
     () {
-      DocumentSymbol withDetail(String? detail) => _symbol(
-        'Foo._',
-        kind: .constructor,
-        detail: detail,
-        range: _range(1, 2, 1, 10),
-        selectionRange: _range(1, 2, 1, 7),
-      );
-
       const expected = {
         null: true,
         '': true,
@@ -62,72 +55,55 @@ void main() {
         '( )': true,
         '(int a)': false,
       };
-      expect({
+      check({
         for (final detail in expected.keys)
-          detail: withDetail(detail).hasNoParameters,
-      }, expected);
+          detail: _symbol('f', detail: detail).hasNoParameters,
+      }).deepEquals(expected);
     },
   );
 
-  group('symbolNamedAt', () {
+  test('`symbolNamedAt` finds a symbol by the start of its name', () {
     // class Box {
     //   void open() {}
     // }
-    final open = _symbol(
-      'open',
-      range: _range(1, 2, 1, 16),
-      selectionRange: _range(1, 7, 1, 11),
-    );
     final box = _symbol(
       'Box',
       kind: .class$,
       range: _range(0, 0, 2, 1),
       selectionRange: _range(0, 6, 0, 9),
-      children: [open],
+      children: [
+        _symbol(
+          'open',
+          range: _range(1, 2, 1, 16),
+          selectionRange: _range(1, 7, 1, 11),
+        ),
+      ],
     );
 
-    test('finds a top-level symbol by the start of its name', () {
-      expect(symbolNamedAt([box], const .new(line: 0, character: 6)), box);
-    });
-
-    test('finds a member by the start of its name', () {
-      expect(symbolNamedAt([box], const .new(line: 1, character: 7)), open);
-    });
-
-    test('is null for a position inside a symbol but not at a name', () {
-      expect(symbolNamedAt([box], const .new(line: 1, character: 3)), isNull);
-    });
+    const expected = {(0, 6): 'Box', (1, 7): 'open', (1, 3): null};
+    check({
+      for (final (line, character) in expected.keys)
+        (line, character): symbolNamedAt([
+          box,
+        ], .new(line: line, character: character))?.name,
+    }).deepEquals(expected);
   });
 
   test('`isUnaryOperator` holds for an operator without parameters only', () {
-    DocumentSymbol method(String name, String detail) => _symbol(
-      name,
-      detail: detail,
-      range: _range(0, 0, 0, 20),
-      selectionRange: _range(0, 9, 0, 10),
-    );
-
     const expected = {
       ('-', '()'): true,
       ('-', '(Vector other)'): false,
       ('reset', '()'): false,
     };
-    expect({
+    check({
       for (final (name, detail) in expected.keys)
-        (name, detail): method(name, detail).isUnaryOperator,
-    }, expected);
+        (name, detail): _symbol(name, detail: detail).isUnaryOperator,
+    }).deepEquals(expected);
   });
 
   test(
     '`isPrivateConstructor` holds for a constructor with a private name only',
     () {
-      DocumentSymbol symbol(String name, SymbolKind kind) => _symbol(
-        name,
-        kind: kind,
-        range: _range(0, 0, 0, 20),
-        selectionRange: _range(0, 2, 0, 6),
-      );
-
       const expected = {
         ('Foo._', SymbolKind.constructor): true,
         ('Foo._named', SymbolKind.constructor): true,
@@ -135,10 +111,10 @@ void main() {
         ('_Foo', SymbolKind.constructor): false,
         ('_reset', SymbolKind.method): false,
       };
-      expect({
+      check({
         for (final (name, kind) in expected.keys)
-          (name, kind): symbol(name, kind).isPrivateConstructor,
-      }, expected);
+          (name, kind): _symbol(name, kind: kind).isPrivateConstructor,
+      }).deepEquals(expected);
     },
   );
 
@@ -149,8 +125,8 @@ void main() {
       '_Foo.bar': false,
       'Foo': false,
     };
-    expect({
+    check({
       for (final name in expected.keys) name: isPrivateName(name),
-    }, expected);
+    }).deepEquals(expected);
   });
 }

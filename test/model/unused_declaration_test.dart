@@ -4,16 +4,20 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
+import '../support/checks.dart';
 import '../support/findings.dart';
 
 void main() {
   group('copyWith', () {
     test('replaces whether removal is blocked, and the hint', () {
       final blocked = decl().copyWith(removalBlocked: true, hint: 'a hint');
-      expect((blocked.removalBlocked, blocked.hint), (true, 'a hint'));
+      check(blocked)
+        ..removalBlocked.isTrue
+        ..hint.equals('a hint');
     });
 
     test('keeps whether removal is blocked, and the hint, when not given', () {
@@ -21,12 +25,14 @@ void main() {
         removalBlocked: true,
         hint: 'a hint',
       ).copyWith(coupledRemovals: const []);
-      expect((kept.removalBlocked, kept.hint), (true, 'a hint'));
+      check(kept)
+        ..removalBlocked.isTrue
+        ..hint.equals('a hint');
     });
 
     test('replaces the cut', () {
       const cut = (startLine: 1, startColumn: 2, endLine: 1, endColumn: 9);
-      expect(decl().copyWith(cut: cut).cut, cut);
+      check(decl().copyWith(cut: cut).cut).equals(cut);
     });
   });
 
@@ -37,6 +43,8 @@ void main() {
       decl(name: 'second', line: 4, column: 8),
       decl(name: 'first', line: 4, column: 2),
     ]..sort(compareByLocation);
-    expect(sorted.map((d) => d.name), ['first', 'second', 'third', 'later']);
+    check(
+      sorted.map((d) => d.name),
+    ).deepEquals(['first', 'second', 'third', 'later']);
   });
 }

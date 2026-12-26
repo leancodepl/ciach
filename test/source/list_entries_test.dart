@@ -8,145 +8,103 @@
  *     - mark-ai-provenance
  */
 
-import 'dart:io';
-
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/parsed_file.dart';
-import '../support/removal.dart';
 
 void main() {
-  late Directory tempDir;
-
-  setUpAll(() => tempDir = .systemTemp.createTempSync('ciach_list_entries_'));
-  tearDownAll(() => tempDir.deleteSync(recursive: true));
-
-  /// Returns the parameter or argument list of [file] that starts with the
-  /// `(` after [before].
-  ListEntries listAfter(ParsedFile file, String before) {
-    final open = file.sources.tokenAt(
-      file.path,
-      file.positionOf('(', after: before),
-    )!;
+  /// Returns the parameter or argument list that starts with the first `(` of
+  /// [file].
+  ListEntries listIn(ParsedFile file) {
+    final open = file.sources.tokenAt(file.path, file.positionOf('('))!;
     return open.partner?.next?.lexeme == '{'
         ? file.sources.parameterEntriesOf(file.path, open)
         : file.sources.argumentEntriesOf(file.path, open);
   }
 
-  /// Returns [source] without the entries at [removed] of the list that
-  /// starts with the `(` after [before].
-  String removeEntries(String source, String before, Set<int> removed) {
-    final list = listAfter(.new(source), before);
-    final entries = {for (final i in removed) list.entries[i]};
-    final cuts = list.removalRanges(entries);
-    return removeFrom(tempDir, source, [
-      for (final entry in entries)
-        decl(
-          startLine: list.rangeOf(entry).start.line,
-          startColumn: list.rangeOf(entry).start.character,
-          endLine: list.rangeOf(entry).end.line,
-          endColumn: list.rangeOf(entry).end.character,
-          cut: cuts[entry]!.toDeclarationRange,
-        ),
-    ]);
+  /// Checks what each source becomes after the removal of the entries at the
+  /// given indices from the list that starts with its first `(`.
+  void checkRemoval(Map<(String, Set<int>), String> expected) {
+    String remove(String source, Set<int> removed) {
+      final file = ParsedFile(source);
+      final list = listIn(file);
+      final entries = {for (final i in removed) list.entries[i]};
+      final cuts = list.removalRanges(entries);
+      return file.withoutCuts({
+        for (final entry in entries)
+          list.rangeOf(entry).toDeclarationRange:
+              cuts[entry]!.toDeclarationRange,
+      });
+    }
+
+    check({
+      for (final (source, removed) in expected.keys)
+        (source, removed): remove(source, removed),
+    }).deepEquals(expected);
   }
 
   group('a parameter list', () {
-    const source = 'void f(int a, int b, int c) {}\n';
-
-    test('loses its first, a middle or its last parameter', () {
-      expect(removeEntries(source, 'f', {0}), 'void f(int b, int c) {}\n');
-      expect(removeEntries(source, 'f', {1}), 'void f(int a, int c) {}\n');
-      expect(removeEntries(source, 'f', {2}), 'void f(int a, int b) {}\n');
+    test('loses parameters with their commas', () {
+      const source = 'void f(int a, int b, int c) {}\n';
+      checkRemoval(const {
+        (source, {0}): 'void f(int b, int c) {}\n',
+        (source, {1}): 'void f(int a, int c) {}\n',
+        (source, {2}): 'void f(int a, int b) {}\n',
+        (source, {1, 2}): 'void f(int a) {}\n',
+        (source, {0, 1, 2}): 'void f() {}\n',
+      });
     });
 
-    test('loses two neighboring parameters, or all of them', () {
-      expect(removeEntries(source, 'f', {1, 2}), 'void f(int a) {}\n');
-      expect(removeEntries(source, 'f', {0, 1, 2}), 'void f() {}\n');
-    });
-
-    test('keeps the brackets of a group that keeps a parameter', () {
+    test('loses the brackets of a group when all of its parameters go', () {
       const optional = 'void f(int a, [int b = 0, int c = 0]) {}\n';
-      expect(
-        removeEntries(optional, 'f', {1}),
-        'void f(int a, [int c = 0]) {}\n',
-      );
-      expect(
-        removeEntries(optional, 'f', {2}),
-        'void f(int a, [int b = 0]) {}\n',
-      );
-      expect(
-        removeEntries(optional, 'f', {0}),
-        'void f([int b = 0, int c = 0]) {}\n',
-      );
-    });
-
-    test('loses a group with its brackets when all of its parameters go', () {
-      expect(
-        removeEntries('void f(int a, [int b = 0, int c = 0]) {}\n', 'f', {
-          1,
-          2,
-        }),
-        'void f(int a) {}\n',
-      );
-      expect(
-        removeEntries('void f({required int a, int b = 0}) {}\n', 'f', {0, 1}),
-        'void f() {}\n',
-      );
+      checkRemoval(const {
+        (optional, {0}): 'void f([int b = 0, int c = 0]) {}\n',
+        (optional, {1}): 'void f(int a, [int c = 0]) {}\n',
+        (optional, {2}): 'void f(int a, [int b = 0]) {}\n',
+        (optional, {1, 2}): 'void f(int a) {}\n',
+        ('void f({required int a, int b = 0}) {}\n', {0, 1}): 'void f() {}\n',
+      });
     });
 
     test('with a trailing comma, loses whole lines', () {
-      const multiLine = '''
+      const source = '''
 void f(
   int a,
   int b,
 ) {}
 ''';
-      expect(removeEntries(multiLine, 'f', {0}), '''
+      checkRemoval(const {
+        (source, {0}): '''
 void f(
   int b,
 ) {}
-''');
-      expect(removeEntries(multiLine, 'f', {1}), '''
+''',
+        (source, {1}): '''
 void f(
   int a,
 ) {}
-''');
-      expect(removeEntries(multiLine, 'f', {0, 1}), 'void f() {}\n');
+''',
+        (source, {0, 1}): 'void f() {}\n',
+      });
     });
 
     test('loses a parameter with its annotation and its default value', () {
-      expect(
-        removeEntries('void f(int a, [@A(1, 2) int b = 0]) {}\n', 'f', {1}),
-        'void f(int a) {}\n',
-      );
+      checkRemoval(const {
+        ('void f(int a, [@A(1, 2) int b = 0]) {}\n', {1}): 'void f(int a) {}\n',
+      });
     });
   });
 
-  group('an argument list', () {
-    const source = '''
-void f(int a, String b, {int c = 0}) {}
-void use() => f(1, 'b', c: 2);
-''';
-
-    test('loses a positional or a named argument', () {
-      expect(removeEntries(source, '=> f', {1}), '''
-void f(int a, String b, {int c = 0}) {}
-void use() => f(1, c: 2);
-''');
-      expect(removeEntries(source, '=> f', {2}), '''
-void f(int a, String b, {int c = 0}) {}
-void use() => f(1, 'b');
-''');
-    });
-
-    test('loses an argument that has no semantic token', () {
-      expect(
-        removeEntries('final a = f(1, [], {}, 2);\n', 'f', {1, 2}),
-        'final a = f(1, 2);\n',
-      );
+  test('an argument list loses arguments with their commas', () {
+    const source = "final a = f(1, 'b', c: 2);\n";
+    checkRemoval(const {
+      (source, {1}): 'final a = f(1, c: 2);\n',
+      (source, {2}): "final a = f(1, 'b');\n",
+      // The server has no semantic tokens for `[]` and `{}`.
+      ('final a = f(1, [], {}, 2);\n', {1, 2}): 'final a = f(1, 2);\n',
     });
   });
 
@@ -161,12 +119,9 @@ void use() => f(1, 'b');
       'f(int a, [/* b */ int b = 0]) {}': true,
       'f(/// Doc.\nint a, int /* b */ b) {}': false,
     };
-    expect({
+    check({
       for (final source in expected.keys)
-        source: listAfter(
-          .new(source.endsWith('{}') ? source : 'final a = $source'),
-          'f',
-        ).hasCommentBetween,
-    }, expected);
+        source: listIn(.new(source)).hasCommentBetween,
+    }).deepEquals(expected);
   });
 }

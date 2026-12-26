@@ -11,6 +11,8 @@ import 'package:analyzer_testing/analysis_rule/analysis_rule.dart';
 import 'package:ciach_lints/src/prefer_named_record_fields_in_return_types.dart';
 import 'package:test_reflective_loader/test_reflective_loader.dart';
 
+import 'support/flags.dart';
+
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(PreferNamedRecordFieldsInReturnTypesTest);
@@ -25,135 +27,126 @@ class PreferNamedRecordFieldsInReturnTypesTest() extends AnalysisRuleTest {
     super.setUp();
   }
 
-  /// Checks that the first occurrence of [record] in [code] is flagged, and
-  /// nothing else.
-  Future<void> assertFlags(String code, String record) async {
-    await assertDiagnostics(code, [lint(code.indexOf(record), record.length)]);
-  }
-
   Future<void> test_functionReturningPositionalRecordIsFlagged() async {
-    await assertFlags('''
-(int, int) f() => (1, 2);
-''', '(int, int)');
+    await assertDiagnosticsInRanges('''
+[!(int, int)!] f() => (1, 2);
+''');
   }
 
   Future<void> test_nullablePositionalRecordIsFlagged() async {
-    await assertFlags('''
-(int, int)? f() => null;
-''', '(int, int)?');
+    await assertDiagnosticsInRanges('''
+[!(int, int)?!] f() => null;
+''');
   }
 
   Future<void> test_singlePositionalFieldIsFlagged() async {
-    await assertFlags('''
-(int,) f() => (1,);
-''', '(int,)');
+    await assertDiagnosticsInRanges('''
+[!(int,)!] f() => (1,);
+''');
   }
 
   Future<void> test_mixOfNamedAndPositionalFieldsIsFlagged() async {
-    await assertFlags('''
-(int, {int end}) f() => (1, end: 2);
-''', '(int, {int end})');
+    await assertDiagnosticsInRanges('''
+[!(int, {int end})!] f() => (1, end: 2);
+''');
   }
 
   Future<void> test_methodIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 class A {
-  (int, int) f() => (1, 2);
+  [!(int, int)!] f() => (1, 2);
 }
-''', '(int, int)');
+''');
   }
 
   Future<void> test_staticMethodIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 class A {
-  static (int, int) f() => (1, 2);
+  static [!(int, int)!] f() => (1, 2);
 }
-''', '(int, int)');
+''');
   }
 
   Future<void> test_getterIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 class A {
-  (int, int) get pair => (1, 2);
+  [!(int, int)!] get pair => (1, 2);
 }
-''', '(int, int)');
+''');
   }
 
   Future<void> test_topLevelGetterIsFlagged() async {
-    await assertFlags('''
-(int, int) get pair => (1, 2);
-''', '(int, int)');
+    await assertDiagnosticsInRanges('''
+[!(int, int)!] get pair => (1, 2);
+''');
   }
 
   Future<void> test_operatorIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 class A {
-  (int, int) operator -() => (1, 2);
+  [!(int, int)!] operator -() => (1, 2);
 }
-''', '(int, int)');
+''');
   }
 
   Future<void> test_abstractMethodIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 abstract class A {
-  (int, int) f();
+  [!(int, int)!] f();
 }
-''', '(int, int)');
+''');
   }
 
   Future<void> test_extensionMethodIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 extension on int {
-  (int, int) f() => (this, this);
+  [!(int, int)!] f() => (this, this);
 }
-''', '(int, int)');
+''');
   }
 
   Future<void> test_localFunctionIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 void f() {
-  (int, int) g() => (1, 2);
+  [!(int, int)!] g() => (1, 2);
   print(g());
 }
-''', '(int, int)');
+''');
   }
 
   Future<void> test_syncStarElementIsFlagged() async {
-    await assertFlags('''
-Iterable<(int, int)> f() sync* {
+    await assertDiagnosticsInRanges('''
+Iterable<[!(int, int)!]> f() sync* {
   yield (1, 2);
 }
-''', '(int, int)');
+''');
   }
 
   Future<void> test_asyncStarElementIsFlagged() async {
-    await assertFlags('''
-Stream<(int, int)> f() async* {
+    await assertDiagnosticsInRanges('''
+Stream<[!(int, int)!]> f() async* {
   yield (1, 2);
 }
-''', '(int, int)');
+''');
   }
 
   Future<void> test_futureIsFlagged() async {
-    await assertFlags('''
-Future<(int, int)> f() async => (1, 2);
-''', '(int, int)');
+    await assertDiagnosticsInRanges('''
+Future<[!(int, int)!]> f() async => (1, 2);
+''');
   }
 
   Future<void> test_listAndSetAreFlagged() async {
-    await assertDiagnostics(
-      '''
-List<(int, int)> f() => [(1, 2)];
-Set<(int, int)> g() => {(1, 2)};
-''',
-      [lint(5, 10), lint(38, 10)],
-    );
+    await assertDiagnosticsInRanges('''
+List</*[0*/(int, int)/*0]*/> f() => [(1, 2)];
+Set</*[1*/(int, int)/*1]*/> g() => {(1, 2)};
+''');
   }
 
   Future<void> test_futureOfListIsFlagged() async {
-    await assertFlags('''
-Future<List<(int, int)>> f() async => [(1, 2)];
-''', '(int, int)');
+    await assertDiagnosticsInRanges('''
+Future<List<[!(int, int)!]>> f() async => [(1, 2)];
+''');
   }
 
   Future<void> test_namedFieldsAreKept() async {
@@ -166,10 +159,9 @@ Iterable<({int start, int end})> g() sync* {
   }
 
   Future<void> test_overrideIsKeptAndOverriddenMethodIsFlagged() async {
-    await assertDiagnostics(
-      '''
+    await assertDiagnosticsInRanges('''
 abstract class A {
-  (int, int) f();
+  [!(int, int)!] f();
 }
 
 class B extends A {
@@ -186,52 +178,36 @@ mixin M on A {
   @override
   (int, int) f() => (1, 2);
 }
-''',
-      [lint(21, 10)],
-    );
+''');
   }
 
   Future<void> test_recordInAnyGenericTypeIsFlagged() async {
-    const code = '''
+    await assertDiagnosticsInRanges('''
 class Box<T> {}
 
-Map<String, (int, int)> f() => {};
-Iterator<(int, int)> g() => throw 0;
-Box<(int, int)> h() => Box();
-''';
-    final records = RegExp(r'\(int, int\)').allMatches(code);
-    await assertDiagnostics(code, [
-      for (final record in records)
-        lint(record.start, record.end - record.start),
-    ]);
+Map<String, /*[0*/(int, int)/*0]*/> f() => {};
+Iterator</*[1*/(int, int)/*1]*/> g() => throw 0;
+Box</*[2*/(int, int)/*2]*/> h() => Box();
+''');
   }
 
   Future<void> test_eachRecordInATypeIsFlagged() async {
-    const code = '''
-Map<(int, int), (String, String)> f() => {};
-''';
-    await assertDiagnostics(code, [
-      lint(code.indexOf('(int, int)'), 10),
-      lint(code.indexOf('(String, String)'), 16),
-    ]);
+    await assertDiagnosticsInRanges('''
+Map</*[0*/(int, int)/*0]*/, /*[1*/(String, String)/*1]*/> f() => {};
+''');
   }
 
   Future<void> test_recordInARecordIsFlagged() async {
-    const code = '''
-({(int, int) pair}) f() => (pair: (1, 2));
-((int, int), String) g() => ((1, 2), '');
-''';
-    await assertDiagnostics(code, [
-      lint(code.indexOf('(int, int) pair'), 10),
-      lint(code.indexOf('((int, int), String)'), 20),
-      lint(code.indexOf('(int, int), String'), 10),
-    ]);
+    await assertDiagnosticsInRanges('''
+({/*[0*/(int, int)/*0]*/ pair}) f() => (pair: (1, 2));
+/*[1*/(/*[2*/(int, int)/*2]*/, String)/*1]*/ g() => ((1, 2), '');
+''');
   }
 
   Future<void> test_returnTypeOfAFunctionTypeIsFlagged() async {
-    await assertFlags('''
-(int, int) Function() f() => () => (1, 2);
-''', '(int, int)');
+    await assertDiagnosticsInRanges('''
+[!(int, int)!] Function() f() => () => (1, 2);
+''');
   }
 
   Future<void> test_parameterOfAFunctionTypeIsKept() async {

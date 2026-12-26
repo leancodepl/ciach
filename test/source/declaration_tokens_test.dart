@@ -4,9 +4,10 @@
  *   harness: Claude Code
  */
 
+import 'package:checks/checks.dart';
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/declaration_tokens.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 void main() {
   test('`splitAtCommas` splits only at the commas of the list itself', () {
@@ -23,7 +24,7 @@ void main() {
       'f(a < b ? c : d, e > f);': ['a < b ? c : d', 'e > f'],
       'f(a < b && c > d, e);': ['a < b && c > d', 'e'],
     };
-    expect({
+    check({
       for (final source in expected.keys)
         source: [
           for (final TokenRange(:first, :last) in splitAtCommas(
@@ -32,7 +33,7 @@ void main() {
           ))
             source.substring(first.offset, last.end),
         ],
-    }, expected);
+    }).deepEquals(expected);
   });
 
   test('`DeclarationTokens.from` ends each member at its `;` or its body', () {
@@ -52,11 +53,11 @@ void main() {
     ];
     final source = 'class A { ${members.join(' ')} }';
     final body = DartTokens.of(source).at(source.indexOf('{'))!;
-    expect([
+    check([
       for (final DeclarationTokens(:range) in DeclarationTokens.from(
         body.inside,
       ))
         source.substring(range.first.offset, range.last.end),
-    ], members);
+    ]).deepEquals(members);
   });
 }

@@ -6,12 +6,14 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/unused_parameters.dart';
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
 
 import '../support/ciach_kernel.dart';
 import '../support/temp_package.dart';
@@ -54,18 +56,44 @@ $calls
 ''',
   }).path;
 
+  /// Scans the library that [writeLibrary] writes, and returns its findings
+  /// with their hints.
+  Future<Set<({String name, String? hint})>> scan({
+    required String members,
+    required String named,
+    required String calls,
+  }) async {
+    final result = await Ciach(
+      .new(
+        rootPath: writeLibrary(members: members, named: named, calls: calls),
+      ),
+    ).run();
+    return {
+      for (final finding in result.unused)
+        (name: finding.qualifiedName, hint: finding.hint),
+    };
+  }
+
   group(
     'keeps a member whose only live use is in a file that does not name its private type',
     () {
-      String writePackage() => writeLibrary(
-        members: '''
+      Future<Set<String>> unusedWith({
+        List<String> exportedPackages = const [],
+        List<String> excludeGlobs = const [],
+        bool transitive = true,
+        Set<SymbolKind> kinds = FinderOptions.defaultKinds,
+      }) async {
+        final result = await Ciach(
+          .new(
+            rootPath: writeLibrary(
+              members: '''
   int get value => 1;
   void live() {}
   void usedByDead() {}
   void unused() {}
   static void staticUnused() {}
 ''',
-        named: '''
+              named: '''
 _Kept _make() => _Kept();
 
 void _dead() => _Kept()
@@ -73,64 +101,49 @@ void _dead() => _Kept()
   ..live()
   ..usedByDead();
 ''',
-        calls: '''
+              calls: '''
   _make().live();
   print(_make().value);
 ''',
-      );
-
-      Future<Set<String>> unusedWith(FinderOptions options) async {
-        final result = await Ciach(options).run();
+            ),
+            exportedPackages: exportedPackages,
+            excludeGlobs: excludeGlobs,
+            transitive: transitive,
+            kinds: kinds,
+          ),
+        ).run();
         // The lookup of the uses that the server's references miss isn't what
         // keeps the member.
-        expect(result.recoveredReferences, isEmpty);
+        check(result.recoveredReferences).isEmpty;
         return {for (final finding in result.unused) finding.qualifiedName};
       }
 
       const unused = {'_dead', '_Kept.unused', '_Kept.staticUnused'};
 
       test('by default', () async {
-        expect(await unusedWith(.new(rootPath: writePackage())), {
-          ...unused,
-          '_Kept.usedByDead',
-        });
+        check(await unusedWith()).deepEquals({...unused, '_Kept.usedByDead'});
       });
 
       test('with `exported-packages`', () async {
-        expect(
-          await unusedWith(
-            .new(rootPath: writePackage(), exportedPackages: const ['**']),
-          ),
-          {...unused, '_Kept.usedByDead'},
-        );
+        check(
+          await unusedWith(exportedPackages: const ['**']),
+        ).deepEquals({...unused, '_Kept.usedByDead'});
       });
 
       test('without `transitive`', () async {
-        expect(
-          await unusedWith(.new(rootPath: writePackage(), transitive: false)),
-          unused,
-        );
+        check(await unusedWith(transitive: false)).deepEquals(unused);
       });
 
       test('when that file is excluded', () async {
-        expect(
-          await unusedWith(
-            .new(
-              rootPath: writePackage(),
-              excludeGlobs: const ['lib/caller.dart'],
-            ),
-          ),
-          {...unused, '_Kept.usedByDead'},
-        );
+        check(
+          await unusedWith(excludeGlobs: const ['lib/caller.dart']),
+        ).deepEquals({...unused, '_Kept.usedByDead'});
       });
 
       test('when `kinds` leaves the type out', () async {
-        expect(
-          await unusedWith(
-            .new(rootPath: writePackage(), kinds: const {.method}),
-          ),
-          {'_Kept.unused', '_Kept.staticUnused'},
-        );
+        check(
+          await unusedWith(kinds: const {.method}),
+        ).deepEquals({'_Kept.unused', '_Kept.staticUnused'});
       });
     },
   );
@@ -138,44 +151,33 @@ void _dead() => _Kept()
   test(
     'reports only the field that nothing reads, not one that is read where its private type is named or only in a file that does not name it',
     () async {
-      final result = await Ciach(
-        .new(
-          rootPath: writeLibrary(
-            members: '''
+      check(
+        await scan(
+          members: '''
   _Kept(this.readHere, this.readInCaller, this.neverRead);
 
   final int readHere;
   final int readInCaller;
   final int neverRead;
 ''',
-            named: '''
+          named: '''
 _Kept _make() => _Kept(1, 2, 3);
 
 void show(int value) => print(_Kept(value, 2, 3).readHere);
 ''',
-            calls: '''
+          calls: '''
   show(4);
   print(_make().readInCaller);
 ''',
-          ),
         ),
-      ).run();
-
-      expect(
-        {
-          for (final finding in result.unused)
-            (finding.qualifiedName, finding.hint),
-        },
-        {('_Kept.neverRead', NeverReadFields.hint)},
-      );
+      ).deepEquals({(name: '_Kept.neverRead', hint: NeverReadFields.hint)});
     },
   );
 
   test('reports a field that is only set and copied by `copyWith`', () async {
-    final result = await Ciach(
-      .new(
-        rootPath: writeLibrary(
-          members: '''
+    check(
+      await scan(
+        members: '''
   _Kept({required this.copied, required this.read});
 
   final int copied;
@@ -184,21 +186,12 @@ void show(int value) => print(_Kept(value, 2, 3).readHere);
   _Kept copyWith({int? read}) =>
       _Kept(copied: copied, read: read ?? this.read);
 ''',
-          named: '''
+        named: '''
 void show() => print(_Kept(copied: 1, read: 2).copyWith(read: 3).read);
 ''',
-          calls: '  show();',
-        ),
+        calls: '  show();',
       ),
-    ).run();
-
-    expect(
-      {
-        for (final finding in result.unused)
-          (finding.qualifiedName, finding.hint),
-      },
-      {('_Kept.copied', NeverReadFields.hint)},
-    );
+    ).deepEquals({(name: '_Kept.copied', hint: NeverReadFields.hint)});
   });
 
   test(
@@ -245,41 +238,36 @@ void show(Object object) {
         limit,
         onTimeout: () {
           process.kill(.sigkill);
-          fail('The scan did not end in ${limit.inSeconds} seconds.');
+          throw TimeoutException('The scan did not end', limit);
         },
       );
 
-      expect(exitCode, 0, reason: (await output).join('\n'));
+      check(exitCode, because: (await output).join('\n')).equals(0);
     },
   );
 
   test(
     'reports only the parameter that no call passes, not one that is passed only in a file that does not name its private type',
     () async {
-      final result = await Ciach(
-        .new(
-          rootPath: writeLibrary(
-            members: '''
+      check(
+        await scan(
+          members: '''
   void run({int passed = 1, int neverPassed = 2}) =>
       print(passed + neverPassed);
 ''',
-            named: '''
+          named: '''
 _Kept _make() => _Kept();
 
 void show() => _Kept().run();
 ''',
-            calls: '''
+          calls: '''
   show();
   _make().run(passed: 3);
 ''',
-          ),
         ),
-      ).run();
-
-      expect(
-        {for (final finding in result.unused) (finding.name, finding.hint)},
-        {('neverPassed', UnusedParameters.unsuppliedHint)},
-      );
+      ).deepEquals({
+        (name: '_Kept.run.neverPassed', hint: UnusedParameters.unsuppliedHint),
+      });
     },
   );
 
@@ -301,9 +289,8 @@ void show() => print(_Kept());
     ).run();
 
     final member = result.unused.singleWhere((d) => d.name == 'run');
-    expect(member.onlyReferencedFrom.map((d) => d.qualifiedName), [
-      '_firstDead',
-      '_secondDead',
-    ]);
+    check(
+      member.onlyReferencedFrom.map((d) => d.qualifiedName),
+    ).deepEquals(['_firstDead', '_secondDead']);
   });
 }

@@ -1,5 +1,4 @@
-import 'dart:io';
-
+import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/ci.dart';
@@ -7,7 +6,9 @@ import 'package:ciach/src/cli/config.dart';
 import 'package:ciach/src/cli/options.dart';
 import 'package:ciach/src/cli/verbose.dart';
 import 'package:path/path.dart' as p;
-import 'package:test/test.dart';
+import 'package:test/scaffolding.dart';
+
+import '../support/temp_dir.dart';
 
 void main() {
   group('describeConfigSource', () {
@@ -23,7 +24,7 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
         projectDir: '/pkg',
       );
 
-      expect(lines, [
+      check(lines).deepEquals([
         'Read config from /c.yaml.',
         '  It sets 3 options:',
         '    public: false',
@@ -38,9 +39,9 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
         projectDir: '/pkg',
       );
 
-      expect(lines, [
+      check(lines).deepEquals([
         'Read config from /pkg/ciach.yaml.',
-        contains('It sets nothing'),
+        Condition.it<Object?>()..isA<String>().contains('It sets nothing'),
       ]);
     });
 
@@ -50,41 +51,35 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
         projectDir: 'packages/app',
       );
 
-      expect(lines, [
-        allOf(contains('No ciach.yaml in packages/app'), contains('defaults')),
-      ]);
+      check(lines).single
+        ..contains('No ciach.yaml in packages/app')
+        ..contains('defaults');
     });
 
     test('names the file it skipped for --no-config', () {
-      final dir = Directory.systemTemp.createTempSync('ciach_verbose_test_');
-      addTearDown(() => dir.deleteSync(recursive: true));
-      File(p.join(dir.path, configFileName)).writeAsStringSync('public: false');
+      final dir = createTempDir()..write(configFileName, 'public: false');
 
       final lines = describeConfigSource(
         .load(projectDir: dir.path, ignore: true),
         projectDir: dir.path,
       );
 
-      expect(lines, [
+      check(lines).deepEquals([
         'Ignoring the config file ${p.join(dir.path, 'ciach.yaml')} (--no-config).',
       ]);
     });
 
     test('says --no-config changed nothing when there was no file', () {
-      final dir = Directory.systemTemp.createTempSync('ciach_verbose_test_');
-      addTearDown(() => dir.deleteSync(recursive: true));
+      final dir = createTempDir();
 
       final lines = describeConfigSource(
         .load(projectDir: dir.path, ignore: true),
         projectDir: dir.path,
       );
 
-      expect(lines, [
-        allOf(
-          contains('--no-config'),
-          contains('no ciach.yaml in ${dir.path}'),
-        ),
-      ]);
+      check(lines).single
+        ..contains('--no-config')
+        ..contains('no ciach.yaml in ${dir.path}');
     });
   });
 
@@ -99,41 +94,42 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
     }
 
     test('says nothing for a plain local run', () {
-      expect(describe(const []), isEmpty);
+      check(describe(const [])).isEmpty;
     });
 
     test('names the service, its variable and the defaults it changes', () {
-      expect(describe(const [], detected: .githubActions), [
+      check(describe(const [], detected: .githubActions)).deepEquals([
         'On GitHub Actions (GITHUB_ACTIONS is set): --set-exit-if-changed defaults to on, --verbose to on, progress to off, --format to github.',
       ]);
-      expect(describe(const [], detected: .jenkins), [
+      check(describe(const [], detected: .jenkins)).deepEquals([
         'On Jenkins (JENKINS_URL is set): --set-exit-if-changed defaults to on, --verbose to on, progress to off.',
       ]);
     });
 
     test('credits --ci when nothing was detected', () {
-      expect(describe(const ['--ci']), [
+      check(describe(const ['--ci'])).deepEquals([
         'On CI (--ci): --set-exit-if-changed defaults to on, --verbose to on, progress to off.',
       ]);
       // The variable is the better explanation when both apply.
-      expect(describe(const ['--ci'], detected: .circle), [
-        contains('On CircleCI (CIRCLECI is set)'),
-      ]);
+      check(
+        describe(const ['--ci'], detected: .circle),
+      ).single.contains('On CircleCI (CIRCLECI is set)');
     });
 
     test('names the variable --no-ci overruled', () {
-      expect(describe(const ['--no-ci'], detected: .gitlab), [
+      check(describe(const ['--no-ci'], detected: .gitlab)).deepEquals([
         'Treating the run as local (--no-ci), although GITLAB_CI is set.',
       ]);
     });
   });
 
   group('describeSettings', () {
-    List<String> describe([
-      List<String> arguments = const [],
+    List<String> describe(
+      List<String> arguments, {
+      ConfigFile config = const .empty(),
       CiRunner? detectedCi,
-    ]) {
-      final configuration = resolveConfiguration(arguments, const .empty());
+    }) {
+      final configuration = resolveConfiguration(arguments, config);
       final resolved = resolveOptions(
         configuration,
         progressDefault: false,
@@ -149,12 +145,12 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
     }
 
     test('lists every setting the run uses, under one key per option', () {
-      final lines = describe();
+      final lines = describe(const []);
 
-      expect(lines.first, 'Settings for this run:');
+      check(lines.first).equals('Settings for this run:');
       final keys = lines.skip(1).map((l) => l.trim().split(':').first).toSet();
       // `path` stands in for the positional argument, as in the config file.
-      expect(keys, configKeys);
+      check(keys).deepEquals(configKeys);
     });
 
     test('reports the resolved values, not the raw arguments', () {
@@ -167,11 +163,12 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
         '/pkg',
       ]);
 
-      expect(lines, containsAll(<String>['  path: /pkg (command line)']));
-      expect(lines, contains('  public: false (command line)'));
-      expect(lines, contains('  exclude: test/** (command line)'));
-      expect(lines, contains('  concurrency: 4 (command line)'));
-      expect(lines, contains('  dart: /sdk/bin/dart (auto-detected)'));
+      check(lines)
+        ..contains('  path: /pkg (command line)')
+        ..contains('  public: false (command line)')
+        ..contains('  exclude: test/** (command line)')
+        ..contains('  concurrency: 4 (command line)')
+        ..contains('  dart: /sdk/bin/dart (auto-detected)');
     });
 
     test(
@@ -184,114 +181,93 @@ entry-points: [{name: bootstrap}, {name: registerWith, glob: [lib/**, bin/**]}]'
           '/repo/pkg',
         ]);
 
-        expect(lines, contains('  analysis-root: /repo (command line)'));
-        expect(lines, contains('  color: false (command line)'));
+        check(lines)
+          ..contains('  analysis-root: /repo (command line)')
+          ..contains('  color: false (command line)');
       },
     );
 
     test('names the layer each value came from', () {
-      final configuration = resolveConfiguration(
+      final lines = describe(
         const ['--no-public', '--no-project-config'],
-        .parse('''
+        config: .parse('''
 format: json
 remove: true
 entry-points: [{name: registerWith, glob: lib/**}]
 range-comments: [{start: a, end: b}]''', origin: 'c.yaml'),
       );
-      final resolved = resolveOptions(
-        configuration,
-        progressDefault: false,
-        detectedCi: null,
-      );
-      final lines = describeSettings(
-        configuration,
-        resolved,
-        resolved.finderOptions(),
-        analysisRoot: '/repo',
-        dartExecutable: '/sdk/bin/dart',
-      );
 
-      expect(lines, contains('  public: false (command line)'));
-      expect(lines, contains('  format: json (config file)'));
-      expect(lines, contains('  remove: true (config file)'));
-      expect(
-        lines,
-        contains('  entry-points: registerWith in lib/** (config file)'),
-      );
-      expect(
-        lines,
-        contains('  range-comments: `// a` to `// b` (config file)'),
-      );
-      expect(lines, contains('  concurrency: 16 (default)'));
-      expect(lines, contains('  color: auto (auto-detected)'));
+      check(lines)
+        ..contains('  public: false (command line)')
+        ..contains('  format: json (config file)')
+        ..contains('  remove: true (config file)')
+        ..contains('  entry-points: registerWith in lib/** (config file)')
+        ..contains('  range-comments: `// a` to `// b` (config file)')
+        ..contains('  concurrency: 16 (default)')
+        ..contains('  color: auto (auto-detected)');
     });
 
     test('shows the CI defaults as detected, and the service as ci', () {
-      final local = describe();
-      expect(local, contains('  ci: false (auto-detected)'));
-      expect(local, contains('  set-exit-if-changed: false (auto-detected)'));
-      expect(local, contains('  format: text (auto-detected)'));
+      check(describe(const []))
+        ..contains('  ci: false (auto-detected)')
+        ..contains('  set-exit-if-changed: false (auto-detected)')
+        ..contains('  format: text (auto-detected)');
 
-      final onCi = describe(const [], .githubActions);
-      expect(onCi, contains('  ci: true (auto-detected)'));
-      expect(onCi, contains('  set-exit-if-changed: true (auto-detected)'));
-      expect(onCi, contains('  format: github (auto-detected)'));
-      expect(onCi, contains('  verbose: true (auto-detected)'));
-      expect(onCi, contains('  progress: false (auto-detected)'));
+      check(describe(const [], detectedCi: .githubActions))
+        ..contains('  ci: true (auto-detected)')
+        ..contains('  set-exit-if-changed: true (auto-detected)')
+        ..contains('  format: github (auto-detected)')
+        ..contains('  verbose: true (auto-detected)')
+        ..contains('  progress: false (auto-detected)');
 
-      expect(describe(const ['--ci']), contains('  ci: true (command line)'));
+      check(describe(const ['--ci'])).contains('  ci: true (command line)');
     });
 
     test('adds what the project config declares, named as such', () {
-      final package = Directory.systemTemp.createTempSync('ciach_verbose_');
-      addTearDown(() => package.deleteSync(recursive: true));
-      File(
-        p.join(package.path, 'pubspec.yaml'),
-      ).writeAsStringSync('name: server\ndependencies: {serverpod: any}\n');
-      File(p.join(package.path, 'l10n.yaml')).writeAsStringSync('');
+      final package = createTempDir()
+        ..write(
+          'pubspec.yaml',
+          'name: server\ndependencies: {serverpod: any}\n',
+        )
+        ..write('l10n.yaml', '');
 
       final lines = describe([package.path, '--generated-glob', 'gen/**']);
 
-      expect(
-        lines,
-        contains(
+      check(lines)
+        ..contains(
           '  generated-glob: gen/** (command line); lib/l10n/app_localizations_*.dart (project config)',
-        ),
-      );
-      expect(
-        lines,
-        contains(
+        )
+        ..contains(
           '  entry-points: (none) (default); public methods of `Endpoint` subtypes (project config)',
-        ),
-      );
+        );
     });
 
     test('marks an empty list rather than printing nothing', () {
       final lines = describe(const ['--no-project-config']);
 
-      expect(lines, contains('  exclude: (none) (default)'));
-      expect(lines, contains('  include: (none) (default)'));
-      expect(lines, contains('  also: (none) (default)'));
-      expect(lines, contains('  generated-glob: (none) (default)'));
-      expect(lines, contains('  entry-points: (none) (default)'));
+      check(lines)
+        ..contains('  exclude: (none) (default)')
+        ..contains('  include: (none) (default)')
+        ..contains('  also: (none) (default)')
+        ..contains('  generated-glob: (none) (default)')
+        ..contains('  entry-points: (none) (default)');
     });
 
     test('lists the kinds, all of them by default', () {
-      final kinds = describe()
+      final kinds = describe(const [])
           .singleWhere((l) => l.startsWith('  kinds:'))
           .replaceFirst('  kinds: ', '')
           .replaceFirst(' (default)', '')
           .split(', ');
 
       // Two aliases can map to one kind, so labels can be fewer.
-      expect(kinds, hasLength(FinderOptions.defaultKinds.length));
-      expect(
+      check(kinds).length.equals(FinderOptions.defaultKinds.length);
+      check(
         describe(const [
           '-k',
           'class,method',
         ]).singleWhere((l) => l.startsWith('  kinds:')),
-        '  kinds: class, method (command line)',
-      );
+      ).equals('  kinds: class, method (command line)');
     });
   });
 }
