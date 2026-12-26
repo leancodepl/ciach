@@ -6,22 +6,16 @@ void main() {
   const on = Style(enabled: true);
 
   test('plain leaves text alone', () {
-    check((
-      Style.plain.errorLabel('error:'),
-      Style.plain.note('x'),
-    )).equals(('error:', 'x'));
+    check(Style.plain.errorLabel('error:')).equals('error:');
+    check(Style.plain.note('x')).equals('x');
   });
 
   test('roles reset only what they set, so they nest', () {
-    check((
-      on.path('x'),
-      on.errorLabel('x'),
+    check(on.path('x')).equals('\x1b[1mx\x1b[22m');
+    check(on.errorLabel('x')).equals('\x1b[1m\x1b[31mx\x1b[39m\x1b[22m');
+    check(
       on.note('a ${on.kind('b')} c'),
-    )).equals((
-      '\x1b[1mx\x1b[22m',
-      '\x1b[1m\x1b[31mx\x1b[39m\x1b[22m',
-      '\x1b[2ma \x1b[36mb\x1b[39m c\x1b[22m',
-    ));
+    ).equals('\x1b[2ma \x1b[36mb\x1b[39m c\x1b[22m');
   });
 
   test('empty text gets no escapes', () {

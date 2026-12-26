@@ -45,10 +45,8 @@ void main() {
       a.collect(() async => recordProblem('A', failure, path: '/a/x.dart')),
       b.collect(() async => recordProblem('B', failure, path: '/b/y.dart')),
     ]);
-    check((
-      a.problems.single.summary,
-      b.problems.single.summary,
-    )).equals(('A', 'B'));
+    check(a.problems).single.summary.equals('A');
+    check(b.problems).single.summary.equals('B');
   });
 
   test('a file system error reads as what the OS said', () async {
