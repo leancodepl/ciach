@@ -30,7 +30,7 @@ void main() {
   test(
     'couples every override of a dead member to its removal, and keeps a member with an override that cannot go',
     () async {
-      final result = await runFinder(include: fixture, exclude: const []);
+      final result = await runFinder(include: fixture);
 
       final [file, otherFile] = fixture;
       check(result.unused)
@@ -63,7 +63,7 @@ void main() {
   );
 
   test('keeps a member whose override is in an unscanned file', () async {
-    final result = await runFinder(include: [fixture.first], exclude: const []);
+    final result = await runFinder(include: [fixture.first]);
     check(findByQualified(result, 'Valve.close')).isNotNull()
       ..removalBlocked.isTrue
       ..coupledRemovals.isEmpty
@@ -75,7 +75,6 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/overrides_static.dart'],
-        exclude: const [],
       );
       check(result.unused)
         ..qualifiedNames.unorderedEquals([

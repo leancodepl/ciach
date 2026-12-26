@@ -68,14 +68,6 @@ extension AnalysisProblemChecks on Subject<AnalysisProblem> {
   Subject<String?> get detail => has('detail', (p) => p.detail);
 }
 
-extension AnalysisProblemsChecks on Subject<List<AnalysisProblem>> {
-  Subject<Iterable<({String? name, String location})>> get namesAndLocations =>
-      has(
-        'namesAndLocations',
-        (ps) => ps.map((p) => (name: p.name, location: p.location)),
-      );
-}
-
 extension UnusedDeclarationChecks on Subject<UnusedDeclaration> {
   Subject<SymbolKind> get kind => has('kind', (d) => d.kind);
   Subject<bool> get removalBlocked =>

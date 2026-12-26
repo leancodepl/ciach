@@ -32,7 +32,6 @@ void main() {
         () async {
           final result = await runFinder(
             include: fixture,
-            exclude: const [],
             transitive: transitive,
           );
           check(result)

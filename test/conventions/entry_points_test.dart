@@ -136,16 +136,9 @@ void main() {
         .new(
           relativePath: 'lib/a.dart',
           symbol: symbol('Counter', kind: .class$),
-          annotationPackages: {const .new(line: 0, character: 1): ?package},
+          annotationPackages: {const .new(line: 0, character: 0): ?package},
           leadingMetadata: [
-            SemanticToken(
-              line: 0,
-              character: 1,
-              length: annotation.length,
-              type: 'class',
-              modifiers: const {'annotation'},
-              text: annotation,
-            ),
+            token('class', annotation, modifiers: const {'annotation'}),
           ],
         );
 
@@ -200,20 +193,6 @@ void main() {
           rules.annotationNamesIn('lib/a.dart'),
         ).deepEquals({'JSExport', 'pragma', 'reflectiveTest'});
       },
-    );
-
-    /// A token of [type] with [text], such as `(` or `'vm:entry-point'`.
-    SemanticToken token(
-      String type,
-      String text, {
-      Set<String> modifiers = const {},
-    }) => .new(
-      line: 0,
-      character: 0,
-      length: text.length,
-      type: type,
-      modifiers: modifiers,
-      text: text,
     );
 
     /// The tokens of `@[name]([arguments])`, with [prefix] before [name].
