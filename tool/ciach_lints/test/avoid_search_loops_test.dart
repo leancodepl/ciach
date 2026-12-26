@@ -12,7 +12,6 @@ import 'package:test_reflective_loader/test_reflective_loader.dart';
 
 import 'support/collection.dart';
 import 'support/fixes.dart';
-import 'support/flags.dart';
 
 void main() {
   defineReflectiveSuite(() {
@@ -32,29 +31,28 @@ class AvoidSearchLoopsTest() extends FixTest {
   @override
   FixProducer get fix => ReplaceSearchLoop.new;
 
-  /// Checks that the header of the `for` loop in [snippet], whose iterable
-  /// has no parentheses, is flagged with [replacement] as the suggestion. The
-  /// fix must replace the loop and the `return` after it, which end the
-  /// function, and add [addedImport]. The snippet follows [predicates].
+  /// Checks that the header of the `for` loop that is marked in [snippet] is
+  /// flagged with [replacement] as the suggestion. The fix must replace the
+  /// loop and the `return` after it, which end the function, and add
+  /// [addedImport]. The snippet follows [predicates].
   Future<void> assertRewrites(
     String snippet,
     String replacement, {
     String addedImport = '',
-  }) async {
-    final code = '$predicates$snippet';
-    final start = code.indexOf('for (');
-    final end = code.indexOf(')', code.indexOf(' in ', start)) + 1;
-    await assertFlags(
-      code,
-      code.substring(start, end),
-      messageContainsAll: ["'$replacement'"],
-    );
-    final fixed = code.replaceRange(
-      start,
-      code.lastIndexOf('\n}'),
+  }) {
+    final loop = snippet.indexOf('[!');
+    final fixed = snippet.replaceRange(
+      loop,
+      snippet.lastIndexOf('\n}'),
       replacement,
     );
-    await assertFix(code, '$addedImport$fixed');
+    return assertFixes(
+      '$predicates$snippet',
+      messageContainsAll: [
+        ["'$replacement'"],
+      ],
+      fixed: '$addedImport$predicates$fixed',
+    );
   }
 
   Future<void> assertKeeps(String snippet) =>
@@ -64,7 +62,7 @@ class AvoidSearchLoopsTest() extends FixTest {
     await assertRewrites(
       '''
 int? f(List<int> xs) {
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (x > 0) {
       return x;
     }
@@ -81,7 +79,7 @@ int? f(List<int> xs) {
     await assertRewrites('''
 bool f(List<int> xs) {
   print(xs);
-  for (final x in xs) if (odd(x)) return true;
+  [!for (final x in xs)!] if (odd(x)) return true;
   return false;
 }
 ''', 'return xs.any(odd);');
@@ -90,7 +88,7 @@ bool f(List<int> xs) {
   Future<void> test_loopThatReturnsTrueOnANegationBecomesNegatedEvery() async {
     await assertRewrites('''
 bool f(List<int> xs) {
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (!seen.contains(x)) return true;
   }
   return false;
@@ -102,7 +100,7 @@ bool f(List<int> xs) {
     await assertRewrites(
       '''
 bool f(List<int> xs) {
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (x.isEven) return false;
   }
   return true;
@@ -116,7 +114,7 @@ bool f(List<int> xs) {
   Future<void> test_loopThatReturnsFalseOnANegationBecomesEvery() async {
     await assertRewrites('''
 bool f(List<int> xs) {
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (!odd(x)) return false;
   }
   return true;
@@ -128,7 +126,7 @@ bool f(List<int> xs) {
     await assertRewrites('''
 Future<bool> f(List<int> xs) async {
   await Future<void>.value();
-  for (final x in xs) {
+  [!for (final x in xs)!] {
     if (x > 0) return true;
   }
   return false;
