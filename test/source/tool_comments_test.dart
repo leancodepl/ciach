@@ -46,4 +46,18 @@ void main() {
       }).deepEquals(accepted);
     },
   );
+
+  test('`dart format on` closes a range only after `//` and one space', () {
+    const closes = {
+      '// dart format on': true,
+      '//dart format on': false,
+      '//  dart format on': false,
+    };
+    final formatter = RangeComments.builtIn.singleWhere(
+      (pair) => pair.end == 'dart format on',
+    );
+    check({
+      for (final comment in closes.keys) comment: formatter.isClosing(comment),
+    }).deepEquals(closes);
+  });
 }
