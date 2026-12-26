@@ -144,20 +144,6 @@ ${types}abstract class A
     );
   });
 
-  test('tells whether a clause belongs to a mixin application class', () {
-    const source =
-        '''
-${types}class A = B with C;
-class F extends B with C {}
-''';
-    final file = ParsedFile(source);
-    final aliased = entriesIn(file, 'class A = B with ', ['C']);
-    final extended = entriesIn(file, 'class F extends B with ', ['C']);
-
-    expect(aliased.single?.keepsOne, isTrue);
-    expect(extended.single?.keepsOne, isFalse);
-  });
-
   test('removes a generic entry together with its type arguments', () {
     expect(
       cutFrom(

@@ -180,6 +180,12 @@ class SourceIndex {
   Range rangeBetween(String path, int start, int end) =>
       .new(start: positionOf(path, start), end: positionOf(path, end));
 
+  /// The location of [token] in [path].
+  Location locationOf(String path, Token token) => .new(
+    uri: File(path).uri.toString(),
+    range: rangeBetween(path, token.offset, token.end),
+  );
+
   /// The semantic token of [token], an identifier in the file at [path].
   SemanticToken? semanticTokenOf(String path, Token token) =>
       semanticTokens(path)?.startingAt(positionOf(path, token.offset));
