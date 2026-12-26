@@ -228,6 +228,7 @@ Parser<void> _bannerParser() {
       words('generated');
   final doNot = [
     words('do not'),
+    // Any apostrophe, such as `'` or `’`.
     string('don', ignoreCase: true) & any() & words('t'),
   ].toChoiceParser();
   final edit = [words('edit'), words('modify')].toChoiceParser();
