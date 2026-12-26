@@ -14,7 +14,8 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
-import 'package:ciach/src/source/parameters.dart';
+import 'package:ciach/src/source/declaration_tokens.dart';
+import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/side_effects.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -95,15 +96,15 @@ final class ParameterRemoval {
         list.hasCommentBetween ||
         !calls.every(
           (call) =>
-              scannedPaths.contains(call.path) && !call.list.hasCommentBetween,
+              scannedPaths.contains(call.list.path) &&
+              !call.list.hasCommentBetween &&
+              // A `///` comment documents a parameter, but not an argument.
+              call.list.entries.every(
+                (argument) => argument.first.comments.isEmpty,
+              ),
         )) {
       return const {};
     }
-    // The index of each parameter's argument at each call, or `null` when the
-    // call passes none.
-    int? argumentOf(Parameter parameter, Arguments call) => parameter.isNamed
-        ? call.named[parameter.label]
-        : call.positional.elementAtOrNull(parameter.index);
     final removed = parameters.where((parameter) {
       final name = parameter.name;
       final linked = _sources
@@ -115,35 +116,37 @@ final class ParameterRemoval {
           !_namesInferredTypeParameter(
             owner,
             list.range,
-            list.entries[parameter.index],
+            list.rangeOf(parameter.entry),
           ) &&
           calls.every(
             (call) =>
-                argumentOf(parameter, call)?.let(
-                  (i) =>
-                      _sources.hasNoSideEffect(call.path, call.list.entries[i]),
-                ) ??
+                call
+                    .argumentOf(parameter)
+                    ?.let(
+                      (argument) =>
+                          _sources.hasNoSideEffect(call.list.path, argument),
+                    ) ??
                 true,
           );
     }).toList();
     final parameterCuts = list.removalRanges({
-      for (final parameter in removed) parameter.index,
+      for (final parameter in removed) parameter.entry,
     });
     final argumentCuts = [
       for (final call in calls)
         call.list.removalRanges({
-          for (final parameter in removed) ?argumentOf(parameter, call),
+          for (final parameter in removed) ?call.argumentOf(parameter),
         }),
     ];
     return {
       for (final parameter in removed)
         parameter.name: (
-          cut: parameterCuts[parameter.index]!.toDeclarationRange,
+          cut: parameterCuts[parameter.entry]!.toDeclarationRange,
           arguments: [
             for (final (i, call) in calls.indexed)
-              if (argumentOf(parameter, call) case final argument?)
+              if (call.argumentOf(parameter) case final argument?)
                 _argumentRemoval(
-                  call,
+                  call.list,
                   argument,
                   argumentCuts[i][argument]!,
                   rootPath,
@@ -210,14 +213,14 @@ final class ParameterRemoval {
       false;
 
   CoupledRemoval _argumentRemoval(
-    Arguments call,
-    int argument,
+    ListEntries list,
+    TokenRange argument,
     Range cut,
     String rootPath,
   ) {
-    final range = call.list.entries[argument].toDeclarationRange;
+    final range = list.rangeOf(argument).toDeclarationRange;
     return (
-      filePath: relativePosix(call.path, rootPath),
+      filePath: relativePosix(list.path, rootPath),
       kind: parameterKind,
       range: range,
       fullRange: range,

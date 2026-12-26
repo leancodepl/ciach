@@ -470,7 +470,13 @@ enum E {
   test('`argumentsOf` tells the named arguments from the positional ones', () {
     final file = ParsedFile('final x = f(1, b: 2, 3, c: [b, 4]);');
     final arguments = file.sources.argumentsOf(file.reference('f', after: '='));
-    expect(arguments?.named, {'b': 1, 'c': 3});
-    expect(arguments?.positional, [0, 2]);
+    expect(
+      arguments?.named.map((name, value) => .new(name, value.first.lexeme)),
+      {'b': 'b', 'c': 'c'},
+    );
+    expect(arguments?.positional.map((value) => value.first.lexeme), [
+      '1',
+      '3',
+    ]);
   });
 }

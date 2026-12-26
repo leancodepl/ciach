@@ -39,15 +39,16 @@ void main() {
   /// starts with the `(` after [before].
   String removeEntries(String source, String before, Set<int> removed) {
     final list = listAfter(.new(source), before);
-    final cuts = list.removalRanges(removed);
+    final entries = {for (final i in removed) list.entries[i]};
+    final cuts = list.removalRanges(entries);
     return removeFrom(tempDir, source, [
-      for (final i in removed)
+      for (final entry in entries)
         decl(
-          startLine: list.entries[i].start.line,
-          startColumn: list.entries[i].start.character,
-          endLine: list.entries[i].end.line,
-          endColumn: list.entries[i].end.character,
-          cut: cuts[i]!.toDeclarationRange,
+          startLine: list.rangeOf(entry).start.line,
+          startColumn: list.rangeOf(entry).start.character,
+          endLine: list.rangeOf(entry).end.line,
+          endColumn: list.rangeOf(entry).end.character,
+          cut: cuts[entry]!.toDeclarationRange,
         ),
     ]);
   }

@@ -50,19 +50,16 @@ extension DeclaratorCuts on SourceIndex {
     DeclarationTokens statement,
     Map<Token, DeclaratorAt> removed,
   ) {
-    final declaratorIn = {
-      for (final (:name, :end) in statement.variables)
-        rangeBetween(path, name.offset, end): removed[name],
-    };
-    final siblings = declaratorIn.keys.toList();
     return {
-      for (final (:start, :end, :cut) in listCuts(
-        siblings,
-        (sibling) => declaratorIn[sibling] != null,
+      for (final (removed: variables, :cut) in listCuts(
+        statement.variables,
+        rangeOf: (variable) =>
+            rangeBetween(path, variable.name.offset, variable.end),
+        isRemoved: (variable) => removed.containsKey(variable.name),
       ))
-        for (final sibling in siblings.sublist(start, end))
+        for (final (:name, end: _) in variables)
           // When every variable goes, the whole statement goes.
-          declaratorIn[sibling]!:
+          removed[name]!:
               (cut ??
                       rangeBetween(
                         path,
