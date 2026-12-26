@@ -58,55 +58,52 @@ class PreferNamedRegexGroupsTest() extends AnalysisRuleTest {
   }
 
   Future<void> test_indexIsFlagged() async {
-    await assertFlags('''
-String? f(RegExpMatch match) => match[1];
-''', 'match[1]');
+    await assertDiagnosticsInRanges('''
+String? f(RegExpMatch match) => [!match[1]!];
+''');
   }
 
   Future<void> test_groupIsFlagged() async {
-    await assertFlags('''
-String? f(RegExpMatch match) => match.group(2);
-''', 'match.group(2)');
+    await assertDiagnosticsInRanges('''
+String? f(RegExpMatch match) => [!match.group(2)!];
+''');
   }
 
   Future<void> test_groupsIsFlagged() async {
-    await assertFlags('''
-List<String?> f(RegExpMatch match) => match.groups([0, 2]);
-''', 'match.groups([0, 2])');
+    await assertDiagnosticsInRanges('''
+List<String?> f(RegExpMatch match) => [!match.groups([0, 2])!];
+''');
   }
 
   Future<void> test_nullAwareReadsAreFlagged() async {
-    await assertFlagsAll(
-      '''
+    await assertDiagnosticsInRanges('''
 void f(RegExpMatch? match) {
-  print(match?[1]);
-  print(match?.group(1));
+  print(/*[0*/match?[1]/*0]*/);
+  print(/*[1*/match?.group(1)/*1]*/);
 }
-''',
-      ['match?[1]', 'match?.group(1)'],
-    );
+''');
   }
 
   Future<void> test_cascadeIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 void f(RegExpMatch match) {
-  match..group(1);
+  match[!..group(1)!];
 }
-''', '..group(1)');
+''');
   }
 
   Future<void> test_plainMatchIsFlagged() async {
-    await assertFlags('''
-String? f(Match match) => match[1];
-''', 'match[1]');
+    await assertDiagnosticsInRanges('''
+String? f(Match match) => [!match[1]!];
+''');
   }
 
   Future<void> test_subclassOfMatchIsFlagged() async {
-    await assertFlags('''
+    await assertDiagnosticsInRanges('''
 abstract class Custom implements RegExpMatch {}
 
-String? f(Custom match) => match.group(1);
-''', 'match.group(1)');
+String? f(Custom match) => [!match.group(1)!];
+''');
   }
 
   Future<void> test_groupZeroIsKept() async {

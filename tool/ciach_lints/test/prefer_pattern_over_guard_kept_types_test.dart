@@ -63,14 +63,21 @@ void f(Object o) {
     await assertMoves(
       '''
 void f(int n) {
-  if (n case var v when v > 0) {
+  if (n case var v [!when v > 0!]) {
     v = 2;
     print(v);
   }
 }
 ''',
-      'var v when v > 0',
       'var v && > 0',
+      fixed: '''
+void f(int n) {
+  if (n case var v && > 0) {
+    v = 2;
+    print(v);
+  }
+}
+''',
     );
   }
 
@@ -118,14 +125,22 @@ void f(List<int?> list) {
       '''
 void f(List<int> list) {
   switch (list) {
-    case [final v] when v > 0:
+    case [final v] [!when v > 0!]:
     case [final v, _]:
       print(v);
   }
 }
 ''',
-      '[final v] when v > 0',
       '[final v && > 0]',
+      fixed: '''
+void f(List<int> list) {
+  switch (list) {
+    case [final v && > 0]:
+    case [final v, _]:
+      print(v);
+  }
+}
+''',
     );
   }
 }

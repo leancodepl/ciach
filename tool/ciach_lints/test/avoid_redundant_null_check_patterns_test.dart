@@ -32,32 +32,29 @@ class AvoidRedundantNullCheckPatternsTest() extends FixTest {
   @override
   FixProducer get fix => RemoveNullCheckPattern.new;
 
-  /// Checks that the null-check pattern [flagged] in [code] is flagged with
-  /// [kind] in the message and [replacement] in the correction, and that
+  /// Checks that the null-check pattern that is marked in [content] is flagged
+  /// with [kind] in the message and [replacement] in the correction, and that
   /// the fix replaces it.
   Future<void> assertReplacesPattern(
-    String code,
-    String flagged, {
+    String content, {
     required String kind,
     required String replacement,
-  }) async {
-    await assertFlags(
-      code,
-      flagged,
-      messageContainsAll: [kind],
-      correctionContains: "'$replacement'",
-    );
-    await assertFix(code, code.replaceFirst(flagged, replacement));
-  }
+  }) => assertFixes(
+    content,
+    messageContainsAll: [
+      [kind],
+    ],
+    correctionContains: ["'$replacement'"],
+    fixed: replaceRanges(content, replacement),
+  );
 
   Future<void> test_recordPattern() async {
     await assertReplacesPattern(
       '''
 void f((int, String)? pair) {
-  if (pair case (final count, final name)?) print(name * count);
+  if (pair case [!(final count, final name)?!]) print(name * count);
 }
 ''',
-      '(final count, final name)?',
       kind: 'a record pattern',
       replacement: '(final count, final name)',
     );
@@ -67,11 +64,10 @@ void f((int, String)? pair) {
     await assertReplacesPattern(
       '''
 int f(({int start, int end})? range) => switch (range) {
-  (:final start, :final end)? => end - start,
+  [!(:final start, :final end)?!] => end - start,
   null => 0,
 };
 ''',
-      '(:final start, :final end)?',
       kind: 'a record pattern',
       replacement: '(:final start, :final end)',
     );
@@ -81,10 +77,9 @@ int f(({int start, int end})? range) => switch (range) {
     await assertReplacesPattern(
       '''
 void f(List<int>? numbers) {
-  if (numbers case [final first, ...]?) print(first + numbers.length);
+  if (numbers case [![final first, ...]?!]) print(first + numbers.length);
 }
 ''',
-      '[final first, ...]?',
       kind: 'a list pattern',
       replacement: '[final first, ...]',
     );
@@ -94,10 +89,9 @@ void f(List<int>? numbers) {
     await assertReplacesPattern(
       '''
 void f(Map<String, int>? counts) {
-  if (counts case {'a': final a}?) print(a + 1);
+  if (counts case [!{'a': final a}?!]) print(a + 1);
 }
 ''',
-      "{'a': final a}?",
       kind: 'a map pattern',
       replacement: "{'a': final a}",
     );
@@ -112,10 +106,9 @@ class Box<T> {
 }
 
 void f(Box<int>? box) {
-  if (box case Box(:final value)?) print(value + 1);
+  if (box case [!Box(:final value)?!]) print(value + 1);
 }
 ''',
-      'Box(:final value)?',
       kind: 'an object pattern of a non-nullable type',
       replacement: 'Box(:final value)',
     );
@@ -125,10 +118,9 @@ void f(Box<int>? box) {
     await assertReplacesPattern(
       '''
 void f(Object? o) {
-  if (o case (int())?) print(o + 1);
+  if (o case [!(int())?!]) print(o + 1);
 }
 ''',
-      '(int())?',
       kind: 'an object pattern of a non-nullable type',
       replacement: 'int()',
     );
@@ -138,10 +130,9 @@ void f(Object? o) {
     await assertReplacesPattern(
       '''
 void f(dynamic d) {
-  if (d case [final first]?) print(first);
+  if (d case [![final first]?!]) print(first);
 }
 ''',
-      '[final first]?',
       kind: 'a list pattern',
       replacement: '[final first]',
     );

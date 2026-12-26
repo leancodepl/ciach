@@ -23,7 +23,7 @@ class PreferDeclarationInTryTest() extends DeclarationInTryTest {
     await assertMoves(
       '''
 int? f(String text) {
-  final int value;
+  final int [!value!];
   try {
     value = int.parse(text);
     print(value);
@@ -33,7 +33,7 @@ int? f(String text) {
   return 0;
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: '''
 int? f(String text) {
   try {
@@ -52,7 +52,7 @@ int? f(String text) {
     await assertMoves(
       '''
 void f(String? Function() read) {
-  String? text = null;
+  String? [!text!] = null;
   try {
     text = read();
     print(text);
@@ -61,7 +61,7 @@ void f(String? Function() read) {
   }
 }
 ''',
-      {'text': 'final text = …'},
+      ['final text = …'],
       fixed: '''
 void f(String? Function() read) {
   try {
@@ -79,7 +79,7 @@ void f(String? Function() read) {
     await assertMoves(
       '''
 void f(int Function() read) {
-  late final int value;
+  late final int [!value!];
   try {
     value = read();
     print(value);
@@ -88,7 +88,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: '''
 void f(int Function() read) {
   try {
@@ -106,8 +106,8 @@ void f(int Function() read) {
     await assertMoves(
       '''
 void f(int Function() read) {
-  final int first;
-  final int second;
+  final int /*[0*/first/*0]*/;
+  final int /*[1*/second/*1]*/;
   try {
     first = read();
     second = read();
@@ -117,7 +117,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'first': 'final first = …', 'second': 'final second = …'},
+      ['final first = …', 'final second = …'],
       fixed: '''
 void f(int Function() read) {
   try {
@@ -138,7 +138,7 @@ void f(int Function() read) {
 void f(int kind, int Function() read) {
   switch (kind) {
     case 0:
-      final int value;
+      final int [!value!];
       try {
         value = read();
         print(value);
@@ -148,7 +148,7 @@ void f(int kind, int Function() read) {
   }
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: '''
 void f(int kind, int Function() read) {
   switch (kind) {
@@ -169,7 +169,7 @@ void f(int kind, int Function() read) {
     await assertMoves(
       '''
 void f(dynamic Function() read) {
-  final value;
+  final [!value!];
   try {
     value = read();
     print(value);
@@ -178,7 +178,7 @@ void f(dynamic Function() read) {
   }
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: '''
 void f(dynamic Function() read) {
   try {
@@ -196,7 +196,7 @@ void f(dynamic Function() read) {
     await assertMoves(
       '''
 void f(Map<String, dynamic> json) {
-  var value;
+  var [!value!];
   try {
     value = json['a'];
     print(value);
@@ -205,7 +205,7 @@ void f(Map<String, dynamic> json) {
   }
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: '''
 void f(Map<String, dynamic> json) {
   try {
@@ -223,7 +223,7 @@ void f(Map<String, dynamic> json) {
     await assertMoves(
       '''
 void f(int Function() read) {
-  var value;
+  var [!value!];
   try {
     value = read();
     print(value);
@@ -232,7 +232,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: null,
     );
   }
@@ -242,7 +242,7 @@ void f(int Function() read) {
       '''
 void f(int Function() read) {
   // Set in the `try` block.
-  final int value;
+  final int [!value!];
   try {
     value = read();
     print(value);
@@ -251,7 +251,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: null,
     );
   }
@@ -260,7 +260,7 @@ void f(int Function() read) {
     await assertMoves(
       '''
 void f(int Function() read) {
-  int value;
+  int [!value!];
   try {
     value = read();
     value = value + read();
@@ -270,7 +270,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'value': 'var value = …'},
+      ['var value = …'],
       fixed: '''
 void f(int Function() read) {
   try {
@@ -289,7 +289,7 @@ void f(int Function() read) {
     await assertMoves(
       '''
 void f(int Function() read) {
-  int value;
+  int [!value!];
   try {
     value = read();
     value++;
@@ -299,7 +299,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'value': 'var value = …'},
+      ['var value = …'],
       fixed: '''
 void f(int Function() read) {
   try {
@@ -318,7 +318,7 @@ void f(int Function() read) {
     await assertMoves(
       '''
 void f((int, int) Function() read) {
-  int value;
+  int [!value!];
   try {
     value = 0;
     (value, _) = read();
@@ -328,7 +328,7 @@ void f((int, int) Function() read) {
   }
 }
 ''',
-      {'value': 'var value = …'},
+      ['var value = …'],
       fixed: '''
 void f((int, int) Function() read) {
   try {
@@ -347,7 +347,7 @@ void f((int, int) Function() read) {
     await assertMoves(
       '''
 void f(List<int> Function() read) {
-  int? value;
+  int? [!value!];
   try {
     value = 0;
     for (value in read()) {
@@ -358,7 +358,7 @@ void f(List<int> Function() read) {
   }
 }
 ''',
-      {'value': 'int? value = …'},
+      ['int? value = …'],
       fixed: '''
 void f(List<int> Function() read) {
   try {
@@ -378,7 +378,7 @@ void f(List<int> Function() read) {
     await assertMoves(
       '''
 void f(int Function() read) {
-  int value;
+  int [!value!];
   print('reading');
   try {
     value = read();
@@ -388,7 +388,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: '''
 void f(int Function() read) {
   print('reading');
@@ -407,7 +407,7 @@ void f(int Function() read) {
     await assertMoves(
       '''
 void f(int Function() read) {
-  var value = 0;
+  var [!value!] = 0;
   try {
     value = read();
     print(value);
@@ -416,7 +416,7 @@ void f(int Function() read) {
   }
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: '''
 void f(int Function() read) {
   try {
@@ -437,7 +437,7 @@ void f(int Function() read) {
 T parse<T>(String text) => throw 0;
 
 void f() {
-  var value = 0;
+  var [!value!] = 0;
   try {
     value = parse('1');
     print(value);
@@ -446,7 +446,7 @@ void f() {
   }
 }
 ''',
-      {'value': 'final value = …'},
+      ['final value = …'],
       fixed: null,
     );
   }

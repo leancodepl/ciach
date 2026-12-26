@@ -43,18 +43,16 @@ class AvoidRedundantPatternFieldNamesTest() extends FixTest {
   @override
   FixProducer get fix => RemovePatternFieldName.new;
 
-  /// Checks that the name [flagged] of a field in [snippet], after [_types],
-  /// is flagged with [replacement] in the correction, and that the fix turns
-  /// [snippet] into [fixed].
+  /// Checks that the name of a field that is marked in [snippet], after
+  /// [_types], is flagged with [replacement] in the correction, and that the
+  /// fix turns [snippet] into [fixed].
   Future<void> assertRemoves(
-    String snippet,
-    String flagged, {
+    String snippet, {
     required String replacement,
     required String fixed,
-  }) => assertFlagsAndFixes(
+  }) => assertFixes(
     '$_types\n$snippet',
-    flagged,
-    correctionContains: "'$replacement'",
+    correctionContains: ["'$replacement'"],
     fixed: '$_types\n$fixed',
   );
 
@@ -66,11 +64,10 @@ class AvoidRedundantPatternFieldNamesTest() extends FixTest {
       '''
 void f(({int a, int b}) r) {
   int a, b;
-  (a: a, :b) = r;
+  ([!a:!] a, :b) = r;
   print(a + b);
 }
 ''',
-      'a:',
       replacement: ':a',
       fixed: '''
 void f(({int a, int b}) r) {
@@ -86,10 +83,9 @@ void f(({int a, int b}) r) {
     await assertRemoves(
       '''
 void f(Token t) {
-  if (t case Token(text: final text?)) print(text.length);
+  if (t case Token([!text:!] final text?)) print(text.length);
 }
 ''',
-      'text:',
       replacement: ':final text?',
       fixed: '''
 void f(Token t) {
@@ -103,11 +99,10 @@ void f(Token t) {
     await assertRemoves(
       '''
 void f(Token t) {
-  final Token(text: text!) = t;
+  final Token([!text:!] text!) = t;
   print(text.length);
 }
 ''',
-      'text:',
       replacement: ':text!',
       fixed: '''
 void f(Token t) {
@@ -122,11 +117,10 @@ void f(Token t) {
     await assertRemoves(
       '''
 void f((Object, {Object y}) r) {
-  final (_, y: y as int) = r;
+  final (_, [!y:!] y as int) = r;
   print(y + 1);
 }
 ''',
-      'y:',
       replacement: ':y as int',
       fixed: '''
 void f((Object, {Object y}) r) {
@@ -141,10 +135,9 @@ void f((Object, {Object y}) r) {
     await assertRemoves(
       '''
 void f(Token t) {
-  if (t case Token(text: /* nullable */ final text?)) print(text.length);
+  if (t case Token([!text:!] /* nullable */ final text?)) print(text.length);
 }
 ''',
-      'text:',
       replacement: ':final text?',
       fixed: '''
 void f(Token t) {
@@ -158,10 +151,9 @@ void f(Token t) {
     await assertRemoves(
       '''
 void f(({String? name}) r) {
-  if (r case (name: (final name?))) print(name.length);
+  if (r case ([!name:!] (final name?))) print(name.length);
 }
 ''',
-      'name:',
       replacement: ':(final name?)',
       fixed: '''
 void f(({String? name}) r) {
