@@ -42,5 +42,6 @@ void main() {
   print(inferred(2));
   CascadeHolder()
     ..held(1)
-    ..held(2);
+    ..held(2)
+    ..generic<int>(3);
 }

@@ -20,7 +20,11 @@ extension ParserExtensions<T> on Parser<T> {
 }
 
 /// A letter, a digit, `_` or `$`: a character of a Dart identifier.
-Parser<String> identifierPart() => pattern(r'a-zA-Z0-9_$');
+Parser<String> identifierPart() => wordOr(r'$');
+
+/// A letter, a digit, `_` or one of [others].
+Parser<String> wordOr(String others) =>
+    [word(), anyOf(others)].toChoiceParser();
 
 /// Returns the value of the string literal [source], such as `a` for `'a'` and
 /// `r"a"`, or `null` when it has an escape or an interpolation, or isn't one.
