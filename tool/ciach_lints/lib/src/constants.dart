@@ -36,3 +36,8 @@ bool isConstant(Expression expression) => switch (expression) {
   },
   _ => false,
 };
+
+/// Whether [expression] is a constant expression, which evaluates to the same
+/// value each time.
+bool hasConstantValue(Expression expression) =>
+    expression.computeConstantValue()?.value != null;

@@ -13,13 +13,13 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
-import 'package:analyzer/dart/element/type_provider.dart';
-import 'package:analyzer/dart/element/type_system.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/library_of.dart';
 import 'package:ciach_lints/src/name_chains.dart';
+import 'package:ciach_lints/src/source_text.dart';
 import 'package:collection/collection.dart';
 
 /// Flags a loop `for (var i = 0; i < xs.length; i++)` over a `List` whose
@@ -44,15 +44,14 @@ class PreferForInLoop() extends AnalysisRule {
     RuleVisitorRegistry registry,
     RuleContext context,
   ) {
-    final visitor = _Visitor(this, context);
+    final visitor = _Visitor(this);
     registry
       ..addForStatement(this, visitor)
       ..addForElement(this, visitor);
   }
 }
 
-class _Visitor(final AnalysisRule rule, final RuleContext context)
-    extends SimpleAstVisitor<void> {
+class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
   @override
   void visitForStatement(ForStatement node) => _check(node);
 
@@ -60,8 +59,7 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
   void visitForElement(ForElement node) => _check(node);
 
   void _check(ForLoop<AstNode> node) {
-    if (ForInLoopRewrite.of(node, context.typeSystem, context.typeProvider)
-        case final rewrite?) {
+    if (ForInLoopRewrite.of(node) case final rewrite?) {
       rule.reportAtOffset(
         node.forKeyword.offset,
         node.rightParenthesis.end - node.forKeyword.offset,
@@ -79,26 +77,20 @@ class LoopOverElements({required super.context})
     extends ResolvedCorrectionProducer {
   static const _elementGroup = 'element';
 
-  static const kind = FixKind(
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.loopOverElements',
     DartFixKindPriority.standard,
     "Replace with 'for ({0})'",
   );
 
   late final _rewrite = switch (node) {
-    final ForLoop<AstNode> loop => ForInLoopRewrite.of(
-      loop,
-      typeSystem,
-      typeProvider,
-    ),
+    final ForLoop<AstNode> loop => ForInLoopRewrite.of(loop),
     _ => null,
   };
 
   @override
   CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
 
   @override
   List<String> get fixArguments => [?_rewrite?.header];
@@ -129,7 +121,7 @@ class LoopOverElements({required super.context})
           );
         }
         for (final read in rewrite.reads) {
-          final interpolation = _bracedInterpolation(read);
+          final interpolation = bracedInterpolationOf(read);
           builder.addReplacement(range.node(interpolation ?? read), (builder) {
             if (interpolation != null) {
               builder.write(r'$');
@@ -140,23 +132,6 @@ class LoopOverElements({required super.context})
       });
     }
   }
-}
-
-/// The `${xs[i]}` around [read] when `$x` can replace it, because the text
-/// after it doesn't start with a letter, a digit or `_`. The fixed code then
-/// has no braces that `unnecessary_brace_in_string_interps` would flag.
-InterpolationExpression? _bracedInterpolation(IndexExpression read) {
-  if (read.parent case final InterpolationExpression interpolation) {
-    final string = interpolation.parent! as StringInterpolation;
-    final next = string.elements.elementAtOrNull(
-      string.elements.indexOf(interpolation) + 1,
-    );
-    if (next case InterpolationString(:final value)
-        when !value.startsWith(RegExp(r'\w'))) {
-      return interpolation;
-    }
-  }
-  return null;
 }
 
 /// The new header of a flagged loop, which declares the [element] between
@@ -174,11 +149,7 @@ class ForInLoopRewrite._({
 
   /// The rewrite of [loop], or `null` when [loop] is no index loop over a
   /// `List` or its body needs the index loop.
-  static ForInLoopRewrite? of(
-    ForLoop<AstNode> loop,
-    TypeSystem typeSystem,
-    TypeProvider typeProvider,
-  ) {
+  static ForInLoopRewrite? of(ForLoop<AstNode> loop) {
     if (loop
         case ForLoop(
           awaitKeyword: null,
@@ -205,6 +176,7 @@ class ForInLoopRewrite._({
         when compared == index && _incrementsOnce(updater, index)) {
       final list = _lengthTarget(bound);
       final listType = list?.staticType;
+      final LibraryElement(:typeSystem, :typeProvider) = libraryOf(loop);
       if (list == null ||
           listType == null ||
           !isNameChain(list) ||
@@ -297,11 +269,7 @@ VariableDeclarationStatement? _declarationOfRead(
 /// the element shadows nothing that the loop reads.
 String _unusedName(ForLoop<AstNode> loop) {
   final taken = {
-    for (
-      Token? token = loop.beginToken;
-      token != null && token != loop.endToken.next;
-      token = token.next
-    )
+    for (final token in tokensFrom(loop.beginToken, loop.endToken))
       if (token.isIdentifier) token.lexeme,
   };
   return Iterable.generate(

@@ -4,20 +4,17 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
 import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
-import 'package:analyzer/dart/element/type_provider.dart';
-import 'package:analyzer/dart/element/type_system.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/loop_conditions.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
 import 'package:ciach_lints/src/source_text.dart';
 
 /// Flags a loop `for (final x in xs)` whose body only returns when an element
@@ -58,13 +55,7 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
   @override
   void visitForStatement(ForStatement node) {
     if (context.currentUnit case final unit?) {
-      if (SearchRewrite.of(
-            node,
-            context.typeSystem,
-            context.typeProvider,
-            unit.content,
-          )
-          case final rewrite?) {
+      if (searchOf(node, unit.content) case final rewrite?) {
         rule.reportAtOffset(
           node.forKeyword.offset,
           node.rightParenthesis.end - node.forKeyword.offset,
@@ -76,134 +67,81 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
 }
 
 /// Replaces the flagged loop and the `return` after it with one `return`.
-class ReplaceSearchLoop({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class ReplaceSearchLoop({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.replaceSearchLoop',
     DartFixKindPriority.standard,
     "Replace with '{0}'",
   );
 
-  static final _collection = Uri.parse('package:collection/collection.dart');
-
-  late final _rewrite = switch (node) {
-    final ForStatement loop => SearchRewrite.of(
-      loop,
-      typeSystem,
-      typeProvider,
-      unitResult.content,
-    ),
+  @override
+  late final replacement = switch (node) {
+    final ForStatement loop => searchOf(loop, unitResult.content),
     _ => null,
   };
-
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [?_rewrite?.code];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_rewrite case final rewrite?) {
-      await builder.addDartFileEdit(file, (builder) {
-        if (rewrite.needsCollection) {
-          builder.importLibrary(_collection);
-        }
-        builder.addSimpleReplacement(
-          range.startEnd(node, rewrite.end),
-          rewrite.code,
-        );
-      });
-    }
-  }
 }
 
-/// The `return` statement whose [code] replaces a flagged loop and the [end]
-/// statement after it, and whether it [needsCollection] for
-/// `firstWhereOrNull` or `none`.
-class SearchRewrite._({
-  required final String code,
-  required final ReturnStatement end,
-  required final bool needsCollection,
-}) {
-  /// The rewrite of [loop], or `null` when [loop] isn't followed by the last
-  /// `return` of its block or its body does more than return when an element
-  /// matches. [content] is the file's text.
-  static SearchRewrite? of(
-    ForStatement loop,
-    TypeSystem typeSystem,
-    TypeProvider typeProvider,
-    String content,
-  ) {
-    if ((loop.parent, loop.body)
-        case (
-          Block(
-            statements: [
-              ...,
-              final ForStatement last,
-              ReturnStatement(expression: final notFound?) && final end,
-            ],
+/// The replacement of [loop] and the `return` after it with one `return`, or
+/// `null` when [loop] isn't followed by the last `return` of its block or its
+/// body does more than return when an element matches. [content] is the file's
+/// text.
+Replacement? searchOf(ForStatement loop, String content) {
+  if ((loop.parent, loop.body)
+      case (
+        Block(
+          statements: [
+            ...,
+            final ForStatement last,
+            ReturnStatement(expression: final notFound?) && final end,
+          ],
+        ),
+        Block(statements: [final IfStatement test]) || final IfStatement test,
+      )
+      when last == loop) {
+    if (test case IfStatement(
+      caseClause: null,
+      elseStatement: null,
+      :final expression,
+      thenStatement: Block(
+            statements: [ReturnStatement(expression: final found?)],
+          ) ||
+          ReturnStatement(expression: final found?),
+    )) {
+      if (LoopCondition.of(loop, expression, content) case final condition?) {
+        final search = switch ((found, notFound)) {
+          (SimpleIdentifier(:final element), NullLiteral())
+              when element == condition.variable =>
+            (
+              call: condition.call('firstWhereOrNull'),
+              import: collectionLibrary,
+            ),
+          (BooleanLiteral(value: true), BooleanLiteral(value: false))
+              when condition.isNegated =>
+            (call: '!${condition.callWithoutNegation('every')}', import: null),
+          (BooleanLiteral(value: true), BooleanLiteral(value: false)) => (
+            call: condition.call('any'),
+            import: null,
           ),
-          Block(statements: [final IfStatement test]) || final IfStatement test,
-        )
-        when last == loop) {
-      if (test case IfStatement(
-        caseClause: null,
-        elseStatement: null,
-        :final expression,
-        thenStatement: Block(
-              statements: [ReturnStatement(expression: final found?)],
-            ) ||
-            ReturnStatement(expression: final found?),
-      )) {
-        if (LoopCondition.of(
-              loop,
-              expression,
-              typeSystem,
-              typeProvider,
-              content,
-            )
-            case final condition?) {
-          final search = switch ((found, notFound)) {
-            (SimpleIdentifier(:final element), NullLiteral())
-                when element == condition.variable =>
-              (call: condition.call('firstWhereOrNull'), needsCollection: true),
-            (BooleanLiteral(value: true), BooleanLiteral(value: false))
-                when condition.isNegated =>
-              (
-                call: '!${condition.callWithoutNegation('every')}',
-                needsCollection: false,
-              ),
-            (BooleanLiteral(value: true), BooleanLiteral(value: false)) => (
-              call: condition.call('any'),
-              needsCollection: false,
-            ),
-            (BooleanLiteral(value: false), BooleanLiteral(value: true))
-                when condition.isNegated =>
-              (
-                call: condition.callWithoutNegation('every'),
-                needsCollection: false,
-              ),
-            (BooleanLiteral(value: false), BooleanLiteral(value: true)) => (
-              call: condition.call('none'),
-              needsCollection: true,
-            ),
-            _ => null,
-          };
-          if (search != null &&
-              !containsComments(loop.beginToken, end.endToken)) {
-            return ._(
-              code: 'return ${search.call};',
-              end: end,
-              needsCollection: search.needsCollection,
-            );
-          }
+          (BooleanLiteral(value: false), BooleanLiteral(value: true))
+              when condition.isNegated =>
+            (call: condition.callWithoutNegation('every'), import: null),
+          (BooleanLiteral(value: false), BooleanLiteral(value: true)) => (
+            call: condition.call('none'),
+            import: collectionLibrary,
+          ),
+          _ => null,
+        };
+        if (search != null &&
+            !containsComments(loop.beginToken, end.endToken)) {
+          return .new(
+            range: range.startEnd(loop, end),
+            code: 'return ${search.call};',
+            import: search.import,
+          );
         }
       }
     }
-    return null;
   }
+  return null;
 }
