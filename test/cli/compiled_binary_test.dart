@@ -8,8 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
+import '../support/ciach_kernel.dart';
 import '../support/example_package.dart';
-import '../support/temp_dir.dart';
 
 /// In a compiled binary (`dart compile exe`, `dart install`) the resolved
 /// executable is ciach itself; it used to spawn itself as the server (#42).
@@ -19,21 +19,10 @@ void main() {
   setUpAll(() async {
     await resolveExample();
 
-    binary = p.join(
-      createTempDir().path,
+    binary = await compileCiach(
+      'exe',
       Platform.isWindows ? 'ciach.exe' : 'ciach',
     );
-    final compile = await Process.run(Platform.resolvedExecutable, [
-      'compile',
-      'exe',
-      p.join('bin', 'ciach.dart'),
-      '-o',
-      binary,
-    ]);
-    check(
-      compile.exitCode,
-      because: '${compile.stdout}\n${compile.stderr}',
-    ).equals(0);
   });
 
   Future<ProcessResult> run(Map<String, String> environment) => Process.run(

@@ -158,15 +158,9 @@ final class MixinApplications {
   /// it, may use the unnamed constructor. A named constructor after it is
   /// another one; the server itself finds `Mix.new`. The declaration of a mixin
   /// application class uses none, because its own uses count instead.
-  bool _mayUseUnnamedConstructor(Location reference) {
-    if (_aliasWithSuperclass(reference)?.isClass ?? false) {
-      return false;
-    }
-    final path = SourceIndex.pathOf(reference.uri);
-    final start = _sources.offsetOf(path, reference.range.start);
-    return start == null ||
-        !_sources.tokens(path).isConstructorNameAfter(start);
-  }
+  bool _mayUseUnnamedConstructor(Location reference) =>
+      !(_aliasWithSuperclass(reference)?.isClass ?? false) &&
+      _sources.tokenAtRef(reference)?.next?.afterTypeArguments?.lexeme != '.';
 
   /// The mixin application class whose superclass, or the type alias whose
   /// type, [reference] names.

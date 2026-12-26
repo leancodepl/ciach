@@ -19,7 +19,6 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/vm_entry_points*.dart'],
-        exclude: const [],
         transitive: true,
       );
 

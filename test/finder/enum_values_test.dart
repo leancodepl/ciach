@@ -24,7 +24,6 @@ void main() {
 
       final result = await runFinder(
         include: const ['lib/scenarios/enum_values.dart'],
-        exclude: const [],
       );
 
       check(result.unused)

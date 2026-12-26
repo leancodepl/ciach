@@ -22,7 +22,7 @@ void main() {
   const fixture = ['lib/scenarios/transitive.dart'];
 
   test('without `transitive`, reports only what nothing references', () async {
-    final result = await runFinder(include: fixture, exclude: const []);
+    final result = await runFinder(include: fixture);
 
     check(result)
       ..unused.qualifiedNames.unorderedEquals([
@@ -40,11 +40,7 @@ void main() {
   test(
     'reports what only dead code references, with the findings that reference it',
     () async {
-      final result = await runFinder(
-        include: fixture,
-        exclude: const [],
-        transitive: true,
-      );
+      final result = await runFinder(include: fixture, transitive: true);
 
       const referrers = {
         '_deadRoot': <String>[],
@@ -112,7 +108,6 @@ void main() {
     () async {
       final result = await runFinder(
         include: const ['lib/scenarios/transitive_kept_constructors.dart'],
-        exclude: const [],
         transitive: true,
       );
 
