@@ -39,45 +39,44 @@ void main() {
       ..output('findings')
       ..log(record('broken', .SEVERE))
       ..log(record('odd', .WARNING));
-    check((
-      '$out',
-      '$err',
-    )).equals(('findings\n', 'error: broken\nwarning: odd\n'));
+    check('$out').equals('findings\n');
+    check('$err').equals('error: broken\nwarning: odd\n');
   });
 
   test('shows warnings and errors only, until configured otherwise', () {
     final c = console()
       ..log(record('Opening'))
       ..log(record('detail', .FINE));
-    check((
-      '$err',
-      c.level,
-      Logger.root.level,
-    )).equals(('', .WARNING, .WARNING));
+    check('$err').isEmpty;
+    check(c.level).equals(.WARNING);
+    check(Logger.root.level).equals(.WARNING);
   });
 
   test('configure sets the level the root logs at', () {
     final c = console()..configure(progress: true);
-    check((c.level, Logger.root.level)).equals((.INFO, .INFO));
+    check(c.level).equals(.INFO);
+    check(Logger.root.level).equals(.INFO);
     c.configure(verbose: true);
-    check((c.level, Logger.root.level)).equals((.ALL, .ALL));
+    check(c.level).equals(.ALL);
+    check(Logger.root.level).equals(.ALL);
   });
 
   test('styles each stream as configured', () {
     final c = console(ansi: true);
     check(c.outStyle.enabled).isTrue;
     c.configure(color: false);
-    check((c.outStyle.enabled, c.errStyle.enabled)).equals((false, false));
+    check(c)
+      ..has('outStyle.enabled', (c) => c.outStyle.enabled).isFalse
+      ..has('errStyle.enabled', (c) => c.errStyle.enabled).isFalse;
   });
 
   test('a console built with no options has plain styles and no terminal', () {
     final c = Console(out: out, err: err);
-    check((
-      c.outStyle.enabled,
-      c.errStyle.enabled,
-      c.interactive,
-      c.errIsTerminal,
-    )).equals((false, false, false, false));
+    check(c)
+      ..has('outStyle.enabled', (c) => c.outStyle.enabled).isFalse
+      ..has('errStyle.enabled', (c) => c.errStyle.enabled).isFalse
+      ..has('interactive', (c) => c.interactive).isFalse
+      ..has('errIsTerminal', (c) => c.errIsTerminal).isFalse;
   });
 
   test('attach sets the level the root logs at', () {

@@ -209,15 +209,18 @@ void f() {}
     );
 
     test("lookups find a line's first token and a token by start", () {
-      check((
-        tokens.firstOnLine(0)?.text,
-        tokens.firstOnLine(1)?.text,
-        tokens.firstOnLine(7)?.text,
-      )).equals(('/// Doc for [', '@', null));
-      check((
-        tokens.startingAt(const .new(line: 0, character: 13))?.text,
-        tokens.startingAt(const .new(line: 0, character: 14))?.text,
-      )).equals(('Foo', null));
+      const firstOnLine = {0: '/// Doc for [', 1: '@', 7: null};
+      check({
+        for (final line in firstOnLine.keys)
+          line: tokens.firstOnLine(line)?.text,
+      }).deepEquals(firstOnLine);
+      const startingAt = {13: 'Foo', 14: null};
+      check({
+        for (final character in startingAt.keys)
+          character: tokens
+              .startingAt(.new(line: 0, character: character))
+              ?.text,
+      }).deepEquals(startingAt);
       check(
         tokens
             .between(
@@ -244,10 +247,8 @@ void f() {}
     );
 
     test('a reference on a doc-comment line is a doc reference', () {
-      check((
-        sources.isDocReference(at(path, 0, 13)),
-        sources.isDocReference(at(path, 2, 5)),
-      )).equals((true, false));
+      check(sources.isDocReference(at(path, 0, 13))).isTrue;
+      check(sources.isDocReference(at(path, 2, 5))).isFalse;
     });
 
     test('a file without tokens yields no doc references', () {
@@ -331,10 +332,8 @@ void f() {}
         close,
       ];
 
-      check((
-        tokens.annotationArgumentAfter(0),
-        tokens.annotationArgumentAfter(1),
-      )).equals(('vm:entry-point', 'vm:entry-point'));
+      check(tokens.annotationArgumentAfter(0)).equals('vm:entry-point');
+      check(tokens.annotationArgumentAfter(1)).equals('vm:entry-point');
     });
 
     test('skips an import prefix, type arguments and a named constructor', () {
@@ -368,11 +367,9 @@ void f() {}
         close,
       ];
 
-      check([
-        prefixed.annotationArgumentAfter(0),
-        typed.annotationArgumentAfter(0),
-        named.annotationArgumentAfter(0),
-      ]).deepEquals(['a', 'b', 'c']);
+      check(prefixed.annotationArgumentAfter(0)).equals('a');
+      check(typed.annotationArgumentAfter(0)).equals('b');
+      check(named.annotationArgumentAfter(0)).equals('c');
     });
 
     test(
