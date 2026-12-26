@@ -137,7 +137,7 @@ final class FunctionCalls {
   Future<bool> _isInheritedAlongWithAnother(Candidate owner) async =>
       owner.isClassOrMixinMember &&
       ((await _hierarchies.inheritedAlongWith(
-            owner.containerLocation!,
+            owner.parent!.nameLocation,
             .of(owner.symbol),
           ))?.isNotEmpty ??
           true);
@@ -148,7 +148,7 @@ final class FunctionCalls {
   /// calls of it pass their arguments on. A reference whose syntax is unknown
   /// counts as one.
   Future<bool> _isMixinApplicationSuperclass(Candidate owner) async =>
-      await owner.containerOutline?.element.range?.start.let(
+      await owner.parent?.outline.element.range?.start.let(
         (name) => _mixinApplicationSuperclasses[(uri: owner.uri, name: name)],
       ) ??
       false;

@@ -39,7 +39,7 @@ Future<Map<Candidate, UnusedDeclaration>> withReadIndexesKept(
   for (final value in shifting) {
     final inEveryVariant = [value, ...namesakes[value]!];
     for (final variant in inEveryVariant) {
-      if (await reads.of(_enumOf(variant))) {
+      if (await reads.of(variant.parent!.namePosition)) {
         kept.addAll(inEveryVariant);
         break;
       }
@@ -58,7 +58,7 @@ List<Candidate> _valuesBeforeOneThatStays(
 ) {
   final removedByEnum = removableWhileTypeStays(
     removableIn(findings),
-  ).where((candidate) => candidate.isEnumValue).groupListsBy(_enumOf);
+  ).where((c) => c.isEnumValue).groupListsBy((c) => c.parent!.namePosition);
   return [
     for (final removed in removedByEnum.values)
       if (_lastStaying(removed) case final last?)
@@ -70,11 +70,8 @@ List<Candidate> _valuesBeforeOneThatStays(
 /// enum go, or `null` when none stays.
 Position? _lastStaying(Iterable<Candidate> removed) {
   final starts = {for (final value in removed) value.namePosition.name};
-  return removed.first.containerSymbol!.children!
+  return removed.first.parent!.symbol.children!
       .where((child) => child.kind == .enum$)
       .map((child) => child.selectionRange.start)
       .lastWhereOrNull((start) => !starts.contains(start));
 }
-
-DeclarationPosition _enumOf(Candidate value) =>
-    (path: value.path, name: value.containerSymbol!.selectionRange.start);

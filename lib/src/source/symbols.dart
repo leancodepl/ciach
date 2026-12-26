@@ -88,27 +88,6 @@ extension SymbolChecks on DocumentSymbol {
       siblings.where((s) => s.kind == .constructor).length == 1 &&
       hasNoParameters;
 
-  /// The kind ciach reports for this symbol. The analysis server tags enum
-  /// values with [SymbolKind.enum$] (same as the enum type), so remap them to
-  /// [SymbolKind.enumMember] under an enum to match the `enum-value` CLI kind.
-  /// It tags mixins with [SymbolKind.class$], so remap them to
-  /// [SymbolKind.interface$], the `mixin` CLI kind. It tags a type alias
-  /// with [SymbolKind.object] and a function type alias with
-  /// [SymbolKind.class$], so remap both to [SymbolKind.object], the `typedef`
-  /// CLI kind.
-  SymbolKind reportedKind({
-    required bool parentIsEnum,
-    bool isExtensionType = false,
-    bool isMixin = false,
-    bool isTypeAlias = false,
-  }) => switch (kind) {
-    _ when isTypeAlias => .object,
-    .enum$ when parentIsEnum => .enumMember,
-    .class$ when isMixin => .interface$,
-    .namespace when isExtensionType => .struct,
-    _ => kind,
-  };
-
   /// The name to report for this symbol.
   ///
   /// The analysis server names constructor symbols with the class included

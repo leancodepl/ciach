@@ -6,7 +6,8 @@ import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
-import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
+import 'package:pro_lsp/pro_lsp.dart'
+    show Location, Position, SemanticTokensLegend;
 import 'package:test/scaffolding.dart';
 
 /// The legend the Dart server sends.

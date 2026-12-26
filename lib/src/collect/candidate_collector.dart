@@ -7,7 +7,6 @@ import 'package:ciach/src/collect/kept_declarations.dart';
 import 'package:ciach/src/collect/resolved_classes.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
-import 'package:ciach/src/conventions/freezed.dart';
 import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
@@ -26,7 +25,6 @@ import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Range;
 
 final _log = Logger('ciach.finder');
 
@@ -38,20 +36,23 @@ const _uncollectedFile = 'Could not list declarations; file skipped.';
 final class CandidateCollector {
   CandidateCollector({
     required this.options,
+    required LspClient client,
     required SourceIndex sources,
-    required FreezedUnions freezed,
-    PublicApi? publicApi,
-    ConditionalImports? conditionalImports,
-  }) : _sources = sources,
-       _freezed = freezed,
+    required ExposedTypes exposedTypes,
+    required PublicApi? publicApi,
+    required ConditionalImports conditionalImports,
+  }) : _client = client,
+       _sources = sources,
+       _exposedTypes = exposedTypes,
        _publicApi = publicApi,
-       _conditionalImports = conditionalImports ?? .empty;
+       _conditionalImports = conditionalImports;
 
   final FinderOptions options;
+  final LspClient _client;
   final SourceIndex _sources;
 
-  /// Freezed-union tracking, fed as candidates are collected.
-  final FreezedUnions _freezed;
+  /// Tells which private types of a library a public declaration exposes.
+  final ExposedTypes _exposedTypes;
 
   /// What other packages can import, when exported declarations are left out.
   final PublicApi? _publicApi;
@@ -64,9 +65,13 @@ final class CandidateCollector {
     directory: relativePosix(options.rootPath, options.globRootPath),
   );
 
-  late final _resolvedClasses = ResolvedClasses(_sources, _entryPoints);
+  late final _resolvedClasses = ResolvedClasses(
+    _client,
+    _sources,
+    _entryPoints,
+  );
 
-  late final _annotationPackages = AnnotationPackages(_entryPoints);
+  late final _annotationPackages = AnnotationPackages(_client, _entryPoints);
 
   late final _kept = KeptDeclarations(
     _entryPoints,
@@ -82,57 +87,36 @@ final class CandidateCollector {
   /// `--verbose`.
   void reportSkipped() => _kept.report();
 
-  /// The declarations of the open file [path] worth checking. [exposedTypes]
-  /// tells which private types of its library a public declaration exposes.
-  Future<List<Candidate>> collect(
-    LspClient client,
-    ExposedTypes exposedTypes,
-    String path,
-    String rootPath,
-  ) async {
+  /// The declarations of the open file [path] worth checking.
+  Future<List<Candidate>> collect(String path) async {
     final uri = File(path).uri;
-    final pendingSymbols = client.documentSymbol(uri);
-    final pendingOutline = client.outline(uri);
-    final pendingTokens = _sources.semanticTokensOf(client, path);
-    final List<DocumentSymbol> symbols;
+    final tokens = await _sources.semanticTokensOf(_client, path);
     final Outline outline;
     try {
-      symbols = await pendingSymbols;
-      outline = await pendingOutline;
-    } on Object catch (e) {
-      // The other results are no longer needed.
-      pendingOutline.ignore();
-      pendingTokens.ignore();
-      if (e is! LspRequestException) {
-        rethrow;
-      }
+      outline = await _client.outline(uri);
+    } on LspRequestException catch (e) {
       recordProblem(_uncollectedFile, e, path: path);
       return const [];
     }
-    final tokens = await pendingTokens;
-    final relativePath = relativePosix(path, rootPath);
+    final symbols = [for (final child in outline.children) child.symbol];
+    final relativePath = relativePosix(path, options.rootPath);
     await Future.wait([
-      _resolvedClasses.resolve(client, path, relativePath, tokens, symbols),
-      _annotationPackages.resolve(client, path, relativePath, tokens),
+      _resolvedClasses.resolve(path, relativePath, tokens, symbols),
+      _annotationPackages.resolve(path, relativePath, tokens),
     ]);
     if (_conditionalImports.contains(path)) {
       declaredInVariants[path] = ConditionalImports.pairingNames(symbols);
     }
-    final exposed = await exposedTypes.of(path, outline);
+    final exposed = await _exposedTypes.of(path, outline);
     final markers = _Markers(_sources.ignoreMarkers(path));
     // The whole walk has to run before the filter: it records the entry-point
     // containers the filter drops, and a container comes before its members.
     final candidates = _collect(
-      uri,
       path,
       relativePath,
-      symbols,
-      null,
+      outline.children,
       null,
       const [],
-      false,
-      // A symbol's `range` is the `codeRange` of its outline.
-      {for (final node in outline.descendants) node.codeRange: node},
       markers,
       exposed,
     ).toList();
@@ -140,48 +124,30 @@ final class CandidateCollector {
     return _kept.withoutContainers(candidates, relativePath).toList();
   }
 
-  /// Recursively walks the symbol tree, keeping only symbols worth checking,
-  /// and records the enclosing type name as their container.
-  ///
-  /// [parentIsEnum] marks children of an enum declaration so their enum values
-  /// are remapped to the `enum-value` kind.
+  /// Returns the declarations worth checking among [outlines] and inside them.
+  /// [parent] is the type or extension around [outlines].
   Iterable<Candidate> _collect(
-    Uri uri,
     String path,
     String relativePath,
-    List<DocumentSymbol> symbols,
-    String? container,
-    Candidate? containerCandidate,
+    List<Outline> outlines,
+    Candidate? parent,
     List<KeptMembers> containerMembers,
-    bool parentIsEnum,
-    Map<Range, Outline> outlines,
     _Markers markers,
     Map<String, ExposedMembers> exposedTypes,
   ) sync* {
     final statement = _Statement();
-    for (final (:symbol, :outline) in _declarations(
-      relativePath,
-      symbols,
-      outlines,
-    )) {
+    for (final outline in _declarations(outlines)) {
+      final symbol = outline.symbol;
       final (:leadingMetadata, :start) = statement.next(
         outline,
         _sources.leadingMetadata(path, outline),
       );
-      _freezed.noteIfAnnotated(path, symbol, leadingMetadata);
       final candidate = Candidate(
-        uri: uri,
         path: path,
         symbol: symbol,
         outline: outline,
-        container: container,
-        containerSymbol: containerCandidate?.symbol,
-        containerOutline: containerCandidate?.outline,
-        isEnumValue: parentIsEnum && symbol.kind == .enum$,
-        isPreventInstantiationCtor: symbol.isPreventInstantiationMarker(
-          symbols,
-        ),
-        isInExposedType: switch (exposedTypes[container]) {
+        parent: parent,
+        isInExposedType: switch (exposedTypes[parent?.symbol.name]) {
           .all => true,
           // A value of a type or of its subtype reaches no constructors or
           // static members, so those of a private type stay private unless a
@@ -191,7 +157,7 @@ final class CandidateCollector {
           null => false,
         },
         isVisibleForTesting:
-            (containerCandidate?.isVisibleForTesting ?? false) ||
+            (parent?.isVisibleForTesting ?? false) ||
             _annotationPackages.marksVisibleForTesting(path, leadingMetadata),
       );
       final declaration = _kept.declarationOf(
@@ -209,54 +175,29 @@ final class CandidateCollector {
       )) {
         yield candidate;
       }
-      final (
-        childContainer,
-        childContainerCandidate,
-      ) = typeLikeKinds.contains(symbol.kind)
-          ? (symbol.name, candidate)
-          : (container, containerCandidate);
       yield* _collect(
-        uri,
         path,
         relativePath,
-        symbol.children ?? const [],
-        childContainer,
-        childContainerCandidate,
+        outline.children,
+        typeLikeKinds.contains(symbol.kind) ? candidate : parent,
         _kept.keptMembersOf(declaration) ?? containerMembers,
-        symbol.kind == .enum$,
-        outlines,
         markers,
         exposedTypes,
       );
     }
   }
 
-  /// Pairs each of [symbols] with its outline entry, and skips a symbol the
-  /// outline doesn't list.
+  /// The declarations among [outlines].
   ///
   /// A `test(...)` or `group(...)` call is not a declaration, and removing it
   /// would delete the test, so it is replaced by the declarations inside its
   /// closure.
-  Iterable<({DocumentSymbol symbol, Outline outline})> _declarations(
-    String relativePath,
-    List<DocumentSymbol> symbols,
-    Map<Range, Outline> outlines,
-  ) sync* {
-    for (final symbol in symbols) {
-      final outline = outlines[symbol.range];
-      if (outline == null) {
-        _log.fine(
-          'Skipped $relativePath:${symbol.selectionRange.start.line + 1} '
-          "${symbol.name}: the analysis server's outline has no entry for it.",
-        );
-      } else if (outline.element.isDeclaration) {
-        yield (symbol: symbol, outline: outline);
+  static Iterable<Outline> _declarations(List<Outline> outlines) sync* {
+    for (final outline in outlines) {
+      if (outline.element.isDeclaration) {
+        yield outline;
       } else {
-        yield* _declarations(
-          relativePath,
-          symbol.children ?? const [],
-          outlines,
-        );
+        yield* _declarations(outline.children);
       }
     }
   }

@@ -24,8 +24,9 @@ const _unresolvedAnnotation =
 /// entry-point rules name, such as `dart:core` for `pragma` in
 /// `@pragma('vm:entry-point')`.
 final class AnnotationPackages {
-  AnnotationPackages(this._entryPoints);
+  AnnotationPackages(this._client, this._entryPoints);
 
+  final LspClient _client;
   final EntryPoints _entryPoints;
 
   /// The package of each annotation, by the file and the position of the name
@@ -37,7 +38,6 @@ final class AnnotationPackages {
   /// annotations that a rule that applies to the file names, so that
   /// [packagesOf] can return their packages.
   Future<void> resolve(
-    LspClient client,
     String path,
     String relativePath,
     List<SemanticToken> tokens,
@@ -48,7 +48,7 @@ final class AnnotationPackages {
     };
     await Future.wait([
       for (final token in tokens)
-        if (names.any(token.isAnnotationNamed)) _resolve(client, path, token),
+        if (names.any(token.isAnnotationNamed)) _resolve(path, token),
     ]);
   }
 
@@ -77,13 +77,9 @@ final class AnnotationPackages {
 
   /// Records the package of the annotation whose name is [name]. Records
   /// nothing when the server names no package.
-  Future<void> _resolve(
-    LspClient client,
-    String path,
-    SemanticToken name,
-  ) async {
+  Future<void> _resolve(String path, SemanticToken name) async {
     try {
-      final hover = await client.hover(File(path).uri, name.start);
+      final hover = await _client.hover(File(path).uri, name.start);
       if (hover?.let(declaringPackageIn) case final package?) {
         _byName[(path, name.start)] = package;
       }

@@ -44,7 +44,7 @@ final class NeededConstructors {
     final fieldsOf = <DeclKey, List<String>>{};
     final kept = <Candidate, String>{};
     for (final candidate in removableIn(findings)) {
-      if ((candidate.containerKey, candidate.containerOutline) case (
+      if ((candidate.containerKey, candidate.parent?.outline) case (
         final key?,
         final type?,
       ) when candidate.symbol.kind == .constructor) {

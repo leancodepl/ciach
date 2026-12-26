@@ -204,7 +204,7 @@ final class NeverReadFields {
   bool _isCheckable(Candidate candidate) =>
       candidate.reportedKind == .field &&
       candidate.container != null &&
-      candidate.containerOutline?.element.kind != .extensionType &&
+      candidate.parent?.outline.element.kind != .extensionType &&
       !_conditionalImports.contains(candidate.path);
 
   /// Returns the references that set each of [fields] that code sets and never
@@ -254,7 +254,7 @@ final class NeverReadFields {
                 .of(symbol),
               ))?.any((member) => member != nameLocation) ??
               true) ||
-          await annotations.contains(field.containerLocation!) ||
+          await annotations.contains(field.parent!.nameLocation) ||
           (_sources.isUsableThroughDynamic(field) &&
               await dynamicUses.hasUseOf(symbol.name));
     } on LspRequestException catch (e) {

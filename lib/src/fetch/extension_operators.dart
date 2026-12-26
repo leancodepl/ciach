@@ -12,6 +12,7 @@ import 'dart:io';
 import 'package:ciach/src/fetch/hierarchy_lookup.dart';
 import 'package:ciach/src/fetch/override_hierarchies.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/concurrency.dart';
@@ -79,15 +80,10 @@ Future<List<({MemberName name, Location location})>> _extensionOperators(
   final uri = File(path).uri;
   // The file must be open to get an outline.
   client.ensureOpen(uri, sources.content(path));
-  final extensions = {
-    for (final outline in (await client.outline(uri)).children)
-      if (outline.element.kind == .extension) outline.element.range,
-  };
   return [
-    for (final symbol in await client.documentSymbol(uri))
-      if (symbol.children case final members?
-          when extensions.contains(symbol.selectionRange))
-        for (final member in members)
+    for (final declaration in (await client.outline(uri)).children)
+      if (declaration.element.kind == .extension)
+        for (final Outline(symbol: member) in declaration.children)
           if (member.isOperator)
             (
               name: .of(member),

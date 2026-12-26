@@ -8,6 +8,8 @@
  *     - mark-ai-provenance
  */
 
+import 'dart:io';
+
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -50,33 +52,33 @@ enum RefStatus {
 /// for it and to report it later.
 final class Candidate {
   const Candidate({
-    required this.uri,
     required this.path,
     required this.symbol,
     required this.outline,
-    required this.container,
-    required this.isEnumValue,
-    required this.isPreventInstantiationCtor,
-    this.containerSymbol,
-    this.containerOutline,
+    this.parent,
     this.isInExposedType = false,
     this.isVisibleForTesting = false,
   });
 
-  final Uri uri;
   final String path;
   final DocumentSymbol symbol;
 
   final Outline outline;
-  final String? container;
 
-  /// The symbol [container] names, so a member can be placed against its type's
-  /// header or body.
-  final DocumentSymbol? containerSymbol;
+  /// The type or extension around this declaration, or `null` at the top
+  /// level.
+  final Candidate? parent;
 
-  final Outline? containerOutline;
-  final bool isEnumValue;
-  final bool isPreventInstantiationCtor;
+  Uri get uri => File(path).uri;
+
+  /// The name of [parent].
+  String? get container => parent?.symbol.name;
+
+  bool get isEnumValue => outline.element.kind == .enumConstant;
+
+  bool get isPreventInstantiationCtor =>
+      parent?.symbol.children?.let(symbol.isPreventInstantiationMarker) ??
+      false;
 
   /// `extension on T { … }`: nothing can name it, so it gets no reference
   /// query. The server calls it `extension on T`.
@@ -87,8 +89,6 @@ final class Candidate {
 
   bool get isExtension => outline.element.kind == .extension;
 
-  bool get isMixin => outline.element.kind == .mixin;
-
   /// `typedef Name = Type;` or a function type alias. A mixin application
   /// class (`class C = B with M;`) is a class, not a type alias.
   bool get isTypeAlias => const <OutlineKind>{
@@ -96,11 +96,11 @@ final class Candidate {
     .functionTypeAlias,
   }.contains(outline.element.kind);
 
-  bool get isExtensionMember => containerSymbol?.kind == .namespace;
+  bool get isExtensionMember => parent?.symbol.kind == .namespace;
 
   /// Whether this is a member of an extension. [isExtensionMember] is true for
   /// the members of an extension type too.
-  bool get isInExtension => containerOutline?.element.kind == .extension;
+  bool get isInExtension => parent?.isExtension ?? false;
 
   /// Whether this is a function that a member of [container] declares in its
   /// body. The server calls such a function a function, and a member a method.
@@ -119,7 +119,7 @@ final class Candidate {
       const <OutlineKind>{
         .class$,
         .mixin,
-      }.contains(containerOutline?.element.kind) &&
+      }.contains(parent?.outline.element.kind) &&
       symbol.kind != .constructor;
 
   /// Whether this is a member of a private type that a public declaration
@@ -132,8 +132,7 @@ final class Candidate {
   /// declaration or the type that declares it.
   final bool isVisibleForTesting;
 
-  bool get isInUnnamedExtension =>
-      containerOutline?.element.isUnnamedExtension ?? false;
+  bool get isInUnnamedExtension => parent?.isUnnamedExtension ?? false;
 
   /// Whether this is an unnamed extension or one of its members, which no
   /// other library can use.
@@ -159,26 +158,25 @@ final class Candidate {
   bool get isType =>
       container == null && typeLikeKinds.contains(symbol.kind) && !isExtension;
 
-  /// Whether [location], such as a definition that the server returns, points
-  /// at this candidate's name.
-  bool isNamedAt(Location location) => nameLocation.covers(location);
-
   /// The location of this declaration's name.
   Location get nameLocation =>
       .new(uri: uri.toString(), range: symbol.selectionRange);
 
-  /// The location of the name of the type that declares this member.
-  Location? get containerLocation => containerSymbol?.let(
-    (type) => .new(uri: uri.toString(), range: type.selectionRange),
-  );
+  /// Whether [location], such as a definition that the server returns, points
+  /// at this candidate's name.
+  bool isNamedAt(Location location) => nameLocation.covers(location);
 
-  /// The kind that a finding for this declaration is reported with.
-  SymbolKind get reportedKind => symbol.reportedKind(
-    parentIsEnum: isEnumValue,
-    isExtensionType: isExtensionType,
-    isMixin: isMixin,
-    isTypeAlias: isTypeAlias,
-  );
+  /// The kind that a finding for this declaration is reported with. The
+  /// document symbols give an enum value the kind of an enum, a mixin and a
+  /// function type alias that of a class, and an extension type that of an
+  /// extension.
+  SymbolKind get reportedKind => switch (outline.element.kind) {
+    .typeAlias || .functionTypeAlias => .object,
+    .enumConstant => .enumMember,
+    .mixin => .interface$,
+    .extensionType => .struct,
+    _ => symbol.kind,
+  };
 
   /// Whether this is a function, method or constructor whose signature only
   /// its calls use: not an operator, and not a `call` method, which an object
