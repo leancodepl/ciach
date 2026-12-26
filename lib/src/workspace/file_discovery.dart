@@ -82,18 +82,16 @@ typedef DiscoveredDartFiles = ({
 DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   // Already absolute and normalized: `FinderOptions` is the only way in.
   final rootPath = options.rootPath;
-  final context = p.Context(style: .posix);
   final scannedDirectory = escapeGlob(
     relativePosix(rootPath, options.globRootPath),
   );
 
-  final includeGlobs = _globs(options.includeGlobs, context);
+  final includeGlobs = _globs(options.includeGlobs);
   final dotIncludeGlobs = _globs(
     options.includeGlobs.where((glob) => _namesDotDir(glob, scannedDirectory)),
-    context,
   );
-  final excludeGlobs = _globs(options.excludeGlobs, context);
-  final generatedGlobs = _globs(options.additionalGeneratedGlobs, context);
+  final excludeGlobs = _globs(options.excludeGlobs);
+  final generatedGlobs = _globs(options.additionalGeneratedGlobs);
 
   final candidates = <String>[];
   final warmOnly = <String>[];
@@ -153,8 +151,8 @@ bool _isSelected(String relative, List<Glob> include, List<Glob> exclude) =>
 bool _matchesAny(List<Glob> globs, String relative) =>
     globs.any((glob) => glob.matches(relative));
 
-List<Glob> _globs(Iterable<String> patterns, p.Context context) => [
-  for (final pattern in patterns) .new(pattern, context: context),
+List<Glob> _globs(Iterable<String> patterns) => [
+  for (final pattern in patterns) .new(pattern, context: p.posix),
 ];
 
 /// Whether the file at [relativePath] is in a directory whose name starts with
@@ -191,7 +189,7 @@ bool _namesDotDir(String glob, String scannedDirectory) {
 
 /// Returns whether an exclude glob of [options] matches the file at a path.
 bool Function(String path) excludedBy(FinderOptions options) {
-  final globs = _globs(options.excludeGlobs, .new(style: .posix));
+  final globs = _globs(options.excludeGlobs);
   return (path) =>
       _matchesAny(globs, relativePosix(path, options.globRootPath));
 }

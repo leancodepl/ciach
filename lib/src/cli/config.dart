@@ -140,13 +140,12 @@ class ConfigFile implements ConfigurationBroker<CiachOption<dynamic>> {
     if (package == null) {
       return null;
     }
-    for (var directory = start; directory != package;) {
-      directory = p.dirname(directory);
-      if (File(p.join(directory, configFileName)).existsSync()) {
-        return directory;
-      }
-    }
-    return null;
+    return selfAndAncestors(start)
+        .takeWhile((directory) => directory != package)
+        .map(p.dirname)
+        .firstWhereOrNull(
+          (directory) => File(p.join(directory, configFileName)).existsSync(),
+        );
   }
 
   /// Parses [file], naming it in a read or parse failure.

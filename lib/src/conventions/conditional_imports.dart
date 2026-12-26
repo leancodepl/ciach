@@ -21,16 +21,10 @@ import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol, Location;
 final class ConditionalImports {
   ConditionalImports._(this._counterparts);
 
-  /// Reads the conditional directives in every Dart file under [rootPath] and
-  /// [analysisRoot]. The files of each variant get the files of the other
-  /// variants of the same directive as counterparts.
-  factory ConditionalImports.scan({
-    required String rootPath,
-    required String analysisRoot,
-  }) {
-    final index = _DirectiveIndex(
-      dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot),
-    );
+  /// Reads the conditional directives in [dartFiles]. The files of each variant
+  /// get the files of the other variants of the same directive as counterparts.
+  factory ConditionalImports.scan(Set<String> dartFiles) {
+    final index = _DirectiveIndex(dartFiles);
     final counterparts = <String, Set<String>>{};
     for (final variants in index.conditionalVariants()) {
       for (final (i, files) in variants.indexed) {

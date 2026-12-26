@@ -118,11 +118,14 @@ class Ciach {
   late final String analysisRoot =
       options.analysisRootPath ?? defaultAnalysisRoot(options.rootPath);
 
-  /// The variants of the conditional imports under the analysis root.
-  late final _conditionalImports = ConditionalImports.scan(
+  /// The Dart files under the analysis root, also those that aren't scanned.
+  late final _dartFiles = dartFilesUnder(
     rootPath: options.rootPath,
     analysisRoot: analysisRoot,
   );
+
+  /// The variants of the conditional imports under the analysis root.
+  late final _conditionalImports = ConditionalImports.scan(_dartFiles);
 
   /// Runs the analysis and returns the declarations that are never referenced.
   ///
@@ -253,7 +256,11 @@ class Ciach {
         Directory(analysisRoot).uri,
         unsavedEdits: {
           ...analysisOptions,
-          ...editsWithPath(rootPath: rootPath, analysisRoot: analysisRoot),
+          ...editsWithPath(
+            rootPath: rootPath,
+            analysisRoot: analysisRoot,
+            dartFiles: _dartFiles,
+          ),
         },
       );
       _log.info('Waiting for initial analysis to complete…');
@@ -273,11 +280,7 @@ class Ciach {
           if (_openFile(client, path, checkEmpty: true)) path,
       };
       _openOtherLibraryFiles(client, files, opened);
-      final paths = dartFilesUnder(
-        rootPath: rootPath,
-        analysisRoot: analysisRoot,
-      );
-      await _analyzeDotDirs(client, paths, opened);
+      await _analyzeDotDirs(client, opened);
       empty = _emptyFiles();
 
       // Phase 1: collect candidate declarations, concurrently.
@@ -324,8 +327,8 @@ class Ciach {
         options: options,
         sources: _sources,
         unreportedUses: [
-          await redirectingFactories.usesIn(paths),
-          await mixinApplications.usesIn(paths),
+          await redirectingFactories.usesIn(_dartFiles),
+          await mixinApplications.usesIn(_dartFiles),
         ],
       );
 
@@ -346,7 +349,7 @@ class Ciach {
       );
       final withImplicitUses = await fetch.withImplicitUses(
         fetched.refsByCandidate,
-        paths: paths,
+        paths: _dartFiles,
         analysisRoot: analysisRoot,
       );
       final refsByCandidate = _conditionalImports.share(
@@ -360,7 +363,7 @@ class Ciach {
       final dynamicUses = DynamicUses(
         client: client,
         sources: _sources,
-        files: paths,
+        files: _dartFiles,
         concurrency: options.concurrency,
       );
 
@@ -377,7 +380,7 @@ class Ciach {
         enumIndexReads: .new(
           client: client,
           sources: _sources,
-          analyzedFiles: paths,
+          analyzedFiles: _dartFiles,
           dynamicUses: dynamicUses,
           concurrency: options.concurrency,
         ),
@@ -476,19 +479,15 @@ class Ciach {
     }
   }
 
-  /// Makes the server analyze the files among [paths] that are in a dot
+  /// Makes the server analyze the files among [_dartFiles] that are in a dot
   /// directory of the [analysisRoot]. The server finds no uses in such a file
   /// until a request makes it analyze the file. The uses in an excluded file
   /// don't count. Under the scanned path, a file that is not among the [opened]
   /// ones is excluded.
-  Future<void> _analyzeDotDirs(
-    LspClient client,
-    Set<String> paths,
-    Set<String> opened,
-  ) {
+  Future<void> _analyzeDotDirs(LspClient client, Set<String> opened) {
     final isExcluded = excludedBy(options);
     return mapPooled(
-      paths
+      _dartFiles
           .where((path) => isInDotDir(relativePosix(path, analysisRoot)))
           .where(
             (path) =>

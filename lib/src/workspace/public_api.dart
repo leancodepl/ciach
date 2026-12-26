@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/files.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
@@ -38,24 +39,26 @@ final class PublicApi {
       for (final pattern in exportedPackages) Glob(pattern, context: p.posix),
     ];
     final packages = {
-      for (final libDir in tree.libDirs.sorted())
-        if (Directory(libDir).existsSync())
-          p.dirname(libDir): globs.any(
-            (glob) => glob.matches(relativePosix(p.dirname(libDir), rootPath)),
-          ),
+      for (final dir in tree.packages.sorted())
+        if (Directory(p.join(dir, 'lib')).existsSync())
+          dir: globs.any((glob) => glob.matches(relativePosix(dir, rootPath))),
     };
     final libDirs = {
       for (final MapEntry(key: dir, value: exported) in packages.entries)
         if (exported) p.join(dir, 'lib'),
     };
     final libDirOf = _libDirOf(tree.dartFiles, libDirs);
-    final libraries = _readDirectives(libDirOf.keys, .new());
-    final libraryOf = _libraryOfParts(libraries);
+    final resolver = PackageResolver();
+    final libraries = {
+      for (final path in libDirOf.keys)
+        path: ?readSource(path)?.let(Directive.allIn).toList(),
+    };
+    final libraryOf = _libraryOfFiles(libraries, resolver);
     return ._(
       rootPath,
       libDirOf.keys.toSet(),
       libraryOf,
-      _visibleNames(libraries, libraryOf, libDirOf),
+      _visibleNames(libraries, libraryOf, libDirOf, resolver),
       packages,
     );
   }
@@ -64,55 +67,28 @@ final class PublicApi {
   static Map<String, String> _libDirOf(
     Set<String> dartFiles,
     Set<String> libDirs,
-  ) => {for (final path in dartFiles) path: ?_nearestLibDir(path, libDirs)};
-
-  static String? _nearestLibDir(String path, Set<String> libDirs) {
-    for (
-      var dir = p.dirname(path);
-      dir != p.dirname(dir);
-      dir = p.dirname(dir)
-    ) {
-      if (libDirs.contains(dir)) {
-        return dir;
-      }
-    }
-    return null;
-  }
-
-  static Map<String, _Directives> _readDirectives(
-    Iterable<String> paths,
-    PackageResolver packages,
   ) => {
-    for (final path in paths)
-      if (readSource(path) case final content?)
-        path: _Directives.parse(content, path, packages),
+    for (final path in dartFiles)
+      path: ?selfAndAncestors(path).firstWhereOrNull(libDirs.contains),
   };
 
-  /// The library each part belongs to, through parts of parts.
-  static Map<String, String> _libraryOfParts(
-    Map<String, _Directives> libraries,
-  ) {
-    final ownerOf = {
-      for (final MapEntry(key: path, value: directives) in libraries.entries)
-        for (final part in directives.parts) part: path,
-    };
-    String libraryOf(String part) {
-      var library = part;
-      for (final seen = <String>{}; seen.add(library);) {
-        library = ownerOf[library] ?? library;
-      }
-      return library;
-    }
-
-    return {for (final part in ownerOf.keys) part: libraryOf(part)};
-  }
+  /// The library that each file belongs to, through parts of parts.
+  static Map<String, String> _libraryOfFiles(
+    Map<String, List<Directive>> libraries,
+    PackageResolver packages,
+  ) => {
+    for (final MapEntry(key: path, value: directives) in libraries.entries)
+      if (directives.none((directive) => directive.isPartOf))
+        for (final file in filesOfLibrary(path, packages)) file: path,
+  };
 
   /// The names each library exposes: all of a library outside `lib/src/`,
   /// then whatever exports pass on.
   static Map<String, _Names> _visibleNames(
-    Map<String, _Directives> libraries,
+    Map<String, List<Directive>> libraries,
     Map<String, String> libraryOf,
     Map<String, String> libDirOf,
+    PackageResolver packages,
   ) {
     final visible = <String, _Names>{};
     final pending = <(String, _Names)>[
@@ -127,13 +103,13 @@ final class PublicApi {
         continue;
       }
       visible[library] = merged;
-      if (libraries[library]?.exports case final exports?) {
-        pending.addAll([
-          for (final export in exports)
-            for (final target in export.paths)
-              (libraryOf[target] ?? target, export.names.intersection(merged)),
-        ]);
-      }
+      pending.addAll([
+        if (libraries[library] case final directives?)
+          for (final directive in directives)
+            if (directive.isExport)
+              for (final target in directive.pathsFrom(library, packages))
+                (libraryOf[target] ?? target, merged.through(directive)),
+      ]);
     }
     return visible;
   }
@@ -161,39 +137,6 @@ final class PublicApi {
   }
 }
 
-final class _Directives {
-  _Directives(this.exports, this.parts);
-
-  factory _Directives.parse(
-    String content,
-    String path,
-    PackageResolver packages,
-  ) {
-    final exports = <_Export>[];
-    final parts = <String>[];
-    for (final directive in Directive.allIn(content)) {
-      if (directive.isPart) {
-        parts.addAll(directive.pathsFrom(path, packages).take(1));
-      } else if (directive.isExport) {
-        exports.add((
-          paths: directive.pathsFrom(path, packages),
-          names: _Names.all.intersection(
-            .new(directive.shown, directive.hidden),
-          ),
-        ));
-      }
-    }
-    return .new(exports, parts);
-  }
-
-  final List<_Export> exports;
-  final List<String> parts;
-}
-
-/// The files an `export` names, as absolute paths (several when conditional),
-/// and the names it lets through.
-typedef _Export = ({List<String> paths, _Names names});
-
 /// The names a filter lets through: [shown] (all when `null`) less [hidden].
 final class _Names {
   const _Names(this.shown, this.hidden);
@@ -213,6 +156,10 @@ final class _Names {
     (null, final b?) => .new(b.difference(hidden), const {}),
     (final a?, final b?) => .new(a.intersection(b), const {}),
   };
+
+  /// The names that [export] passes on, out of these.
+  _Names through(Directive export) =>
+      all.intersection(.new(export.shown, export.hidden)).intersection(this);
 
   /// The names either lets through.
   _Names union(_Names other) => switch ((shown, other.shown)) {

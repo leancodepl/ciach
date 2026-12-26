@@ -20,7 +20,7 @@ import 'package:path/path.dart' as p;
 
 /// Returns the unsaved edits, by path, that keep the analysis server from
 /// using what it cached for a copy of a package in place of the package under
-/// [rootPath] or [analysisRoot].
+/// [rootPath] or [analysisRoot], whose Dart files are [dartFiles].
 ///
 /// The server keeps the references of each file in a cache on disk. The key of
 /// a file has its own path, its content and the content of the
@@ -38,15 +38,15 @@ import 'package:path/path.dart' as p;
 Map<String, String> editsWithPath({
   required String rootPath,
   required String analysisRoot,
+  required Set<String> dartFiles,
 }) {
   final roots = {rootPath, analysisRoot};
-  // The server only gets the files in dot directories that ciach opens.
-  final opened = dartFilesUnder(rootPath: rootPath, analysisRoot: analysisRoot);
   final directories = {
     for (final root in roots) ..._analyzedDirectories(root, {}),
     ...reachableFrom({
       ...roots,
-      ...opened.map(p.dirname),
+      // The server only gets the files in dot directories that ciach opens.
+      ...dartFiles.map(p.dirname),
     }, (dir) => [if (!packageConfigFile(dir).existsSync()) p.dirname(dir)]),
   };
   final configs = <String, String>{};
@@ -56,7 +56,7 @@ Map<String, String> editsWithPath({
     final path = packageConfigFile(dir).path;
     // Without a package config that it can parse, the server finds no package.
     if (readJson(path) case final Map<String, Object?> config) {
-      if (_filesThatMayUseCopy(dir, config, opened) case final files?) {
+      if (_filesThatMayUseCopy(dir, config, dartFiles) case final files?) {
         contents.addAll(files);
         for (final file in files.keys) {
           (dirsByFile[file] ??= []).add(dir);

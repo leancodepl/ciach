@@ -10,8 +10,8 @@ import 'package:collection/collection.dart';
 import 'package:package_config/package_config.dart';
 import 'package:path/path.dart' as p;
 
-/// The Dart files under a root, and the `lib/` of every package there.
-typedef PackageTree = ({Set<String> dartFiles, Set<String> libDirs});
+/// The Dart files under a root, and the directory of every package there.
+typedef PackageTree = ({Set<String> dartFiles, Set<String> packages});
 
 /// Walks [root], never entering a skipped directory. Throws at a directory
 /// that can't be listed, unless [skipUnlistable] leaves it out. Paths are
@@ -23,9 +23,9 @@ PackageTree scanPackageTree(String root, {bool skipUnlistable = false}) {
   ).toList();
   return (
     dartFiles: files.where((file) => file.endsWith('.dart')).toSet(),
-    libDirs: {
+    packages: {
       for (final file in files)
-        if (p.basename(file) == 'pubspec.yaml') p.join(p.dirname(file), 'lib'),
+        if (p.basename(file) == 'pubspec.yaml') p.dirname(file),
     },
   );
 }
@@ -45,7 +45,7 @@ PackageTree scanNestedTrees({
   final outer = scanPackageTree(outerRoot, skipUnlistable: true);
   return (
     dartFiles: {...inner.dartFiles, ...outer.dartFiles},
-    libDirs: {...inner.libDirs, ...outer.libDirs},
+    packages: {...inner.packages, ...outer.packages},
   );
 }
 
@@ -68,7 +68,7 @@ const unknownPackage = '';
 final class PackageResolver {
   late final _configByDir =
       CachedMap<String, ({String dir, PackageConfig? config})?>(_findConfig);
-  late final _packageRootByDir = CachedMap<String, String?>(_findPackageRoot);
+  final _packageRootByDir = CachedMap<String, String?>(_findPackageRoot);
 
   /// [uri], written in [from], as an absolute path; [unknownPackage] for a
   /// package [from]'s config doesn't list; `null` for any other scheme.
@@ -106,17 +106,10 @@ final class PackageResolver {
   /// `pubspec.yaml`.
   String? packageRootOf(String dir) => _packageRootByDir[dir];
 
-  String? _findPackageRoot(String dir) {
-    final parent = p.dirname(dir);
-    return switch ((
-      File(p.join(dir, 'pubspec.yaml')).existsSync(),
-      parent == dir,
-    )) {
-      (true, _) => dir,
-      (_, true) => null,
-      _ => packageRootOf(parent),
-    };
-  }
+  static String? _findPackageRoot(String dir) =>
+      selfAndAncestors(dir).firstWhereOrNull(
+        (ancestor) => File(p.join(ancestor, 'pubspec.yaml')).existsSync(),
+      );
 
   /// Whether `pub get` has run for the package at [root].
   ///
@@ -169,11 +162,7 @@ String defaultAnalysisRoot(String rootPath) {
   return commonAncestor([
     rootPath,
     ?package,
-    for (final package in {
-      ?package,
-      for (final file in filesUnder(.new(rootPath)))
-        if (p.basename(file) == 'pubspec.yaml') p.dirname(file),
-    })
+    for (final package in {?package, ...scanPackageTree(rootPath).packages})
       ?packages.workspaceRootOf(package),
   ]);
 }
