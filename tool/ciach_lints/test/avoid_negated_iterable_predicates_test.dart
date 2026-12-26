@@ -48,8 +48,7 @@ class AvoidNegatedIterablePredicatesTest() extends FixTest {
     final needsImport =
         replacement.contains('none(') || replacement.contains('whereNot(');
     await assertReplaces(
-      '${imported ? _usedImport : ''}$predicates$signature => $flagged;\n',
-      flagged,
+      '${imported ? _usedImport : ''}$predicates$signature => [!$flagged!];\n',
       replacement,
       addedImport: needsImport && !imported ? collectionImport : '',
     );
@@ -189,8 +188,7 @@ Iterable<int> f(List<int> xs)''',
 
   Future<void> test_newNegationBeforeAccessIsParenthesized() async {
     await assertReplaces(
-      '${predicates}String f(List<int> xs) => xs.any((x) => !odd(x)).toString();\n',
-      'xs.any((x) => !odd(x))',
+      '${predicates}String f(List<int> xs) => [!xs.any((x) => !odd(x))!].toString();\n',
       '(!xs.every(odd))',
     );
   }

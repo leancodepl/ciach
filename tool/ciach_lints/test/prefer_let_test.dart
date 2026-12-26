@@ -29,34 +29,18 @@ class PreferLetTest() extends FixTest {
   @override
   FixProducer get fix => ReplaceWithLet.new;
 
-  /// Checks that each snippet of [flagged] is flagged in [code], up to the
-  /// closing brace of the switch for one that starts with `switch`, with the
-  /// matching entry of [sketches], when given, as the suggestion. The fix must
-  /// turn [code] into [fixed].
+  /// Checks that the ranges that are marked in [content] are flagged with
+  /// [sketches], when given, as the suggestions, and that the fix turns the
+  /// code into [fixed].
   Future<void> assertRewrites(
-    String code,
-    List<String> flagged, {
-    List<String>? sketches,
+    String content, {
+    List<String> sketches = const [],
     required String fixed,
-  }) async {
-    final spans = <({int start, int end})>[];
-    for (final snippet in flagged) {
-      final start = code.indexOf(snippet, spans.lastOrNull?.end ?? 0);
-      final end = snippet.startsWith('switch')
-          ? code.indexOf('\n}', start) + 2
-          : start + snippet.length;
-      spans.add((start: start, end: end));
-    }
-    await assertDiagnostics(code, [
-      for (final (i, (:start, :end)) in spans.indexed)
-        lint(
-          start,
-          end - start,
-          correctionContains: sketches == null ? null : "'${sketches[i]}'",
-        ),
-    ]);
-    await assertFix(code, fixed);
-  }
+  }) => assertFixes(
+    content,
+    correctionContains: [for (final sketch in sketches) "'$sketch'"],
+    fixed: fixed,
+  );
 
   Future<void> test_switchToChain() async {
     await assertRewrites(
@@ -65,20 +49,19 @@ class Box {
   Box? inner;
   int size = 0;
 }
-int? f(Box? b) => switch (b) {
+int? f(Box? b) => /*[0*/switch (b) {
   final v? => v.inner!.size,
   null => null,
-};
-List<int>? g(List<List<int>>? l) => switch (l) {
+}/*0]*/;
+List<int>? g(List<List<int>>? l) => /*[1*/switch (l) {
   final v? => v[0],
   null => null,
-};
-Box? h(Box? b) => switch (b) {
+}/*1]*/;
+Box? h(Box? b) => /*[2*/switch (b) {
   final v? => v,
   null => null,
-};
+}/*2]*/;
 ''',
-      ['switch (b)', 'switch (l)', 'switch (b)'],
       sketches: ['b?.inner!.size', 'l?[0]', 'b'],
       fixed: '''
 class Box {
@@ -95,12 +78,11 @@ Box? h(Box? b) => b;
   Future<void> test_switchToTearOff() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   final v? => int.parse(v),
   null => null,
-};
+}!];
 ''',
-      ['switch (s)'],
       sketches: ['s?.let(int.parse)'],
       fixed:
           '''
@@ -112,12 +94,11 @@ ${letImport}int? f(String? s) => s?.let(int.parse);
   Future<void> test_switchToLambda() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   final v? => v.length + 1,
   null => null,
-};
+}!];
 ''',
-      ['switch (s)'],
       sketches: ['s?.let((v) => …)'],
       fixed:
           '''
@@ -129,12 +110,11 @@ ${letImport}int? f(String? s) => s?.let((v) => v.length + 1);
   Future<void> test_nullArmFirst() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   null => null,
   final v => int.parse(v, radix: 16),
-};
+}!];
 ''',
-      ['switch (s)'],
       fixed:
           '''
 ${letImport}int? f(String? s) => s?.let((v) => int.parse(v, radix: 16));
@@ -145,12 +125,11 @@ ${letImport}int? f(String? s) => s?.let((v) => int.parse(v, radix: 16));
   Future<void> test_wildcardArmLast() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   final v? => v.length + 2,
   _ => null,
-};
+}!];
 ''',
-      ['switch (s)'],
       fixed:
           '''
 ${letImport}int? f(String? s) => s?.let((v) => v.length + 2);
@@ -161,16 +140,15 @@ ${letImport}int? f(String? s) => s?.let((v) => v.length + 2);
   Future<void> test_typedVariable() async {
     await assertRewrites(
       '''
-int? f(String? s) => switch (s) {
+int? f(String? s) => /*[0*/switch (s) {
   final String v? => v.length + 1,
   null => null,
-};
-int? g(String? s) => switch (s) {
+}/*0]*/;
+int? g(String? s) => /*[1*/switch (s) {
   final String v => v.length + 1,
   _ => null,
-};
+}/*1]*/;
 ''',
-      ['switch (s)', 'switch (s)'],
       fixed:
           '''
 ${letImport}int? f(String? s) => s?.let((String v) => v.length + 1);
@@ -182,12 +160,11 @@ int? g(String? s) => s?.let((String v) => v.length + 1);
   Future<void> test_lowPrecedenceTarget() async {
     await assertRewrites(
       '''
-int? f(String? a, String? b) => switch (a ?? b) {
+int? f(String? a, String? b) => [!switch (a ?? b) {
   final v? => v.length + 1,
   null => null,
-};
+}!];
 ''',
-      ['switch (a ?? b)'],
       fixed:
           '''
 ${letImport}int? f(String? a, String? b) => (a ?? b)?.let((v) => v.length + 1);
@@ -200,12 +177,11 @@ ${letImport}int? f(String? a, String? b) => (a ?? b)?.let((v) => v.length + 1);
       '''
 ${letImport}int g(String s) => s.let((v) => v.length + 1);
 
-int? f(String? s) => switch (s) {
+int? f(String? s) => [!switch (s) {
   final v? => v.length + 1,
   null => null,
-};
+}!];
 ''',
-      ['switch (s)'],
       fixed:
           '''
 ${letImport}int g(String s) => s.let((v) => v.length + 1);
@@ -218,17 +194,11 @@ int? f(String? s) => s?.let((v) => v.length + 1);
   Future<void> test_conditional() async {
     await assertRewrites(
       '''
-int? f(String? s) => s == null ? null : s.length;
-int? g(String? s) => s != null ? int.parse(s) : null;
-int h(String? s) => s == null ? 0 : s.length + 1;
-int i(String? s) => null != s ? s.length : s.hashCode;
+int? f(String? s) => /*[0*/s == null ? null : s.length/*0]*/;
+int? g(String? s) => /*[1*/s != null ? int.parse(s) : null/*1]*/;
+int h(String? s) => /*[2*/s == null ? 0 : s.length + 1/*2]*/;
+int i(String? s) => /*[3*/null != s ? s.length : s.hashCode/*3]*/;
 ''',
-      [
-        's == null ? null : s.length',
-        's != null ? int.parse(s) : null',
-        's == null ? 0 : s.length + 1',
-        'null != s ? s.length : s.hashCode',
-      ],
       sketches: [
         's?.length',
         's?.let(int.parse)',
@@ -248,9 +218,8 @@ int i(String? s) => s?.length ?? s.hashCode;
   Future<void> test_conditionalFallbackNeedsParentheses() async {
     await assertRewrites(
       '''
-int f(String? s, bool b) => s == null ? (b ? 1 : 2) : s.length;
+int f(String? s, bool b) => [!s == null ? (b ? 1 : 2) : s.length!];
 ''',
-      ['s == null ? (b ? 1 : 2) : s.length'],
       fixed: '''
 int f(String? s, bool b) => s?.length ?? (b ? 1 : 2);
 ''',
@@ -269,18 +238,12 @@ bool g(String? s) => s == null ? false : true;
       '''
 class C {
   String? s;
-  int? f() => s == null ? null : s!.length;
-  int g() => s != null ? int.parse(s!) : 0;
+  int? f() => /*[0*/s == null ? null : s!.length/*0]*/;
+  int g() => /*[1*/s != null ? int.parse(s!) : 0/*1]*/;
 }
-int h(C c) => c.s != null ? c.s!.length + 1 : -1;
-int i(C c, int s) => c.s == null ? 0 : c.s!.length + s;
+int h(C c) => /*[2*/c.s != null ? c.s!.length + 1 : -1/*2]*/;
+int i(C c, int s) => /*[3*/c.s == null ? 0 : c.s!.length + s/*3]*/;
 ''',
-      [
-        's == null ? null : s!.length',
-        's != null ? int.parse(s!) : 0',
-        'c.s != null ? c.s!.length + 1 : -1',
-        'c.s == null ? 0 : c.s!.length + s',
-      ],
       sketches: [
         's?.length',
         's?.let(int.parse) ?? …',
@@ -305,14 +268,10 @@ int i(C c, int s) => c.s?.let((it) => it.length + s) ?? 0;
       '''
 class C {
   String? _s;
-  int f() => _s == null ? 0 : _s!.length + 1;
+  int f() => /*[0*/_s == null ? 0 : _s!.length + 1/*0]*/;
 }
-int g(C c) => c._s != null ? c._s!.length + 1 : -1;
+int g(C c) => /*[1*/c._s != null ? c._s!.length + 1 : -1/*1]*/;
 ''',
-      [
-        '_s == null ? 0 : _s!.length + 1',
-        'c._s != null ? c._s!.length + 1 : -1',
-      ],
       sketches: ['_s?.let((s) => …) ?? …', 'c._s?.let((s) => …) ?? …'],
       fixed:
           '''
@@ -331,9 +290,8 @@ int g(C c) => c._s?.let((s) => s.length + 1) ?? -1;
 class C {
   String? __;
 }
-int f(C c) => c.__ != null ? c.__!.length + 1 : -1;
+int f(C c) => [!c.__ != null ? c.__!.length + 1 : -1!];
 ''',
-      ['c.__ != null ? c.__!.length + 1 : -1'],
       sketches: ['c.__?.let((it) => …) ?? …'],
       fixed:
           '''
@@ -351,9 +309,8 @@ int f(C c) => c.__?.let((it) => it.length + 1) ?? -1;
 class C {
   String? _s;
 }
-int f(C c, int s) => c._s == null ? 0 : c._s!.length + s;
+int f(C c, int s) => [!c._s == null ? 0 : c._s!.length + s!];
 ''',
-      ['c._s == null ? 0 : c._s!.length + s'],
       sketches: ['c._s?.let((it) => …) ?? …'],
       fixed:
           '''
@@ -370,16 +327,11 @@ int f(C c, int s) => c._s?.let((it) => it.length + s) ?? 0;
       '''
 class C {
   String? s;
-  int f() => s == null ? 0 : s.hashCode;
-  String? g() => s != null ? s : null;
-  int h() => s != null ? s!.length + s.hashCode : 0;
+  int f() => /*[0*/s == null ? 0 : s.hashCode/*0]*/;
+  String? g() => /*[1*/s != null ? s : null/*1]*/;
+  int h() => /*[2*/s != null ? s!.length + s.hashCode : 0/*2]*/;
 }
 ''',
-      [
-        's == null ? 0 : s.hashCode',
-        's != null ? s : null',
-        's != null ? s!.length + s.hashCode : 0',
-      ],
       sketches: ['s?.hashCode ?? …', 's', 's?.let((s) => …) ?? …'],
       fixed:
           '''
@@ -418,16 +370,15 @@ int? f(String? s) => switch (s) {
   Future<void> test_switchWithFallback() async {
     await assertRewrites(
       '''
-int f(String? s) => switch (s) {
+int f(String? s) => /*[0*/switch (s) {
   final v? => v.length,
   null => 0,
-};
-int g(String? s) => switch (s) {
+}/*0]*/;
+int g(String? s) => /*[1*/switch (s) {
   final v? => v.length + 1,
   _ => 0,
-};
+}/*1]*/;
 ''',
-      ['switch (s)', 'switch (s)'],
       sketches: ['s?.length ?? …', 's?.let((v) => …) ?? …'],
       fixed:
           '''
@@ -491,13 +442,12 @@ class PreferLetWithoutExtensionTest() extends AnalysisRuleTest {
   }
 
   Future<void> test_onlyTheNullAwareChainIsReported() async {
-    await assertFlags(
+    await assertDiagnosticsInRanges(
       '''
-int? f(String? s) => s == null ? null : s.length;
+int? f(String? s) => [!s == null ? null : s.length!];
 int? g(String? s) => s != null ? int.parse(s) : null;
 ''',
-      's == null ? null : s.length',
-      correctionContains: "'s?.length'",
+      correctionContains: ["'s?.length'"],
     );
   }
 }
