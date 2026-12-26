@@ -4,7 +4,7 @@ import 'package:ciach/src/cli/args.dart';
 import 'package:ciach/src/cli/option_values.dart';
 import 'package:ciach/src/cli/removed_options.dart';
 import 'package:ciach/src/conventions/entry_points.dart';
-import 'package:ciach/src/source/comment_stripping.dart';
+import 'package:ciach/src/source/tool_comments.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';

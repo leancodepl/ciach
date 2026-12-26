@@ -6,9 +6,8 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 void main() {
-  List<String?> urisIn(String content) => [
-    for (final directive in Directive.allIn(content))
-      for (final uri in directive.uris) uri.namedGroup('uri'),
+  List<String> urisIn(String content) => [
+    for (final directive in Directive.allIn(content)) ...directive.uris,
   ];
 
   group('isDirectiveOnly', () {
@@ -72,7 +71,7 @@ import 'a.dart';
 export 'c.dart';
 part 'd.dart';
 import "e.dart" as e;
-''').map((import) => import.uris.single.namedGroup('uri')),
+''').map((import) => import.uris.single),
         ['a.dart', 'e.dart'],
       );
     },
@@ -91,9 +90,17 @@ import "e.dart" as e;
       "export 'a.dart'\n    show A; export 'b.dart';": ['a.dart', 'b.dart'],
       "@Deprecated('Use b.') export 'a.dart';": ['a.dart'],
       "@experimental export 'a.dart';": ['a.dart'],
+      "@A<int>.named() import 'a.dart';": ['a.dart'],
+      "@ p . A /* c */ <int> . named(1) import 'a.dart';": ['a.dart'],
+      "@A({'x': 1}) import 'a.dart'; void f({int? b}) {}": ['a.dart'],
+      "@A<({int b})>() import 'a.dart'; class B {}": ['a.dart'],
+      r"@A('${{1}}') import 'a.dart'; enum B { c }": ['a.dart'],
       "export 'a.dart'; // export 'b.dart';": ['a.dart'],
       "#!/usr/bin/env dart\nimport 'a.dart';": ['a.dart'],
       "import /* b */ 'a.dart' /* ; */ show A;": ['a.dart'],
+      "import 'package:a/' 'b.dart';": ['package:a/b.dart'],
+      "export 'src/' // why\n    r'a.dart' show A;": ['src/a.dart'],
+      "import 'a.dart' if (x == 'y') 'b' '.dart';": ['a.dart', 'b.dart'],
     };
 
     expect({

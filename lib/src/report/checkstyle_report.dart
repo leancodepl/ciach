@@ -11,6 +11,7 @@
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/report/annotations.dart';
 import 'package:collection/collection.dart';
+import 'package:petitparser/petitparser.dart';
 import 'package:xml/xml.dart';
 
 /// A [Checkstyle][] XML report, which Jenkins (Warnings Next Generation),
@@ -61,5 +62,6 @@ String checkstyleReport(FinderResult result, {String pathPrefix = '.'}) {
 }
 
 // XML 1.0 can't hold the other control characters, even as references.
-String _xmlText(String value) =>
-    value.replaceAll(RegExp('[\x00-\x08\x0B\x0C\x0E-\x1F]'), '');
+String _xmlText(String value) => value.replaceAll(_controlCharacter, '');
+
+final _controlCharacter = pattern('\x00-\x08\x0B\x0C\x0E-\x1F').toPattern();

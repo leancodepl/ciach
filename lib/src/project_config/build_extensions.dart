@@ -1,4 +1,5 @@
 import 'package:ciach/src/util/paths.dart';
+import 'package:petitparser/petitparser.dart';
 
 /// Returns globs that match the Dart files that a builder declares in its
 /// `build_extensions`. The patterns are expanded in the same way as
@@ -16,7 +17,7 @@ Iterable<String> _dartOutputs(Object? outputs) => switch (outputs) {
 }.where((output) => output.endsWith('.dart') && output != '.dart');
 
 String _outputGlob(String input, String output) => switch (input) {
-  _ when _captureGroup.hasMatch(input) => _capturedOutputGlob(input, output),
+  _ when input.contains(_captureGroup) => _capturedOutputGlob(input, output),
   r'$package$' => escapeGlob(output),
   _ when input.startsWith('^') => escapeGlob(output),
   r'$lib$' => 'lib/${escapeGlob(output)}',
@@ -36,4 +37,4 @@ String _capturedOutputGlob(String input, String output) {
   return wholePath ? glob : '**$glob';
 }
 
-final _captureGroup = RegExp(r'\{\{\w*\}\}');
+final _captureGroup = (string('{{') & word().star() & string('}}')).toPattern();

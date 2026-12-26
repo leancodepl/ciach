@@ -37,6 +37,7 @@ import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:collection/collection.dart';
+import 'package:petitparser/petitparser.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
 
 final _log = Logger('ciach.implicit_calls');
@@ -323,10 +324,10 @@ final class _RewrittenFile {
     );
   }
 
-  /// The start of the arguments or type arguments of an invocation. A regex is
-  /// enough here: a wrong guess leaves the use without a method, and then every
+  /// The start of the arguments or type arguments of an invocation. When a `<`
+  /// starts no type arguments, the use is left without a method, and then every
   /// `call` method is kept.
-  static final _argumentsStart = RegExp('[(<]');
+  static final _argumentsStart = anyOf('(<').toPattern();
 
   final String path;
 

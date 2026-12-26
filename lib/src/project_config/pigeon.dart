@@ -35,13 +35,12 @@ Iterable<EntryPoint> pigeonEntryPoints(
 /// Whether the Dart file at [path] imports `package:pigeon/pigeon.dart`.
 bool _importsPigeon(String path) {
   final content = readSource(path);
-  // Only a file that names the library is parsed: stripping comments is slow.
+  // Only a file that names the library is parsed, because parsing is slow.
   return content != null &&
       content.contains(_pigeonLibrary) &&
-      Directive.importsIn(content).any(
-        (import) =>
-            import.uris.any((uri) => uri.namedGroup('uri') == _pigeonLibrary),
-      );
+      Directive.importsIn(
+        content,
+      ).any((import) => import.uris.contains(_pigeonLibrary));
 }
 
 const _pigeonLibrary = 'package:pigeon/pigeon.dart';

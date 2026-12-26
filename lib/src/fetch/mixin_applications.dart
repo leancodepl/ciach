@@ -12,13 +12,11 @@
 /// subclass of `Mix`.
 library;
 
-import 'dart:io';
-
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
-import 'package:ciach/src/source/directives.dart';
+import 'package:ciach/src/source/constructor_syntax.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
@@ -26,34 +24,8 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
-/// The start of a declaration that can be a mixin application class, such as
-/// `class Mix = Base with M;`, or a type alias, which its superclass can be:
-/// the keyword and the name. The outline has no superclasses, so this reads the
-/// text.
-///
-/// Matches the keyword instead of looking behind the name for it: a lookbehind
-/// scans a long blanked comment again from each of its characters.
-final _declaration = RegExp(
-  r'(?<before>\b(?<keyword>class|typedef)\s+)(?<name>[\w$]+)\s*',
-);
-
-/// What follows the name and the type parameters, up to the name of the
-/// superclass or of the aliased type.
-final _beforeSuperclass = RegExp(r'\s*=\s*(?:[\w$]+\s*\.\s*)?(?=[\w$])');
-
-/// The `.named` of `Mix.named` or `Mix<int>.named`, after `Mix`.
-final _constructorName = RegExp(r'\s*(?:<[\w$\s,.?<>]*>)?\s*\.\s*[\w$]');
-
-/// A member that code reads from `super`, such as the constructor in
-/// `Sub() : super.named();`.
-final _superMember = RegExp(r'(?<before>\bsuper\s*\.\s*)(?<name>[\w$]+)');
-
 const _unresolvedUses =
     'Could not find how a mixin application class is used; the constructors it may copy are kept.';
-
-/// A mixin application class or a type alias, and the offset at which the name
-/// of its superclass or of the aliased type starts.
-typedef _Declaration = ({Location name, bool isClass, int superclassStart});
 
 /// Finds the superclasses of mixin application classes, and the uses of
 /// constructors through those classes.
@@ -76,22 +48,9 @@ final class MixinApplications {
   final List<Candidate> _constructors;
 
   /// The mixin application classes and the type aliases in each file.
-  late final _declarations = CachedMap<String, List<_Declaration>>((path) {
-    final code = _sources.codeWithoutComments(path);
-    return [
-      for (final match in _declaration.allMatches(code))
-        if (code.startsWith('<', match.end)
-                ? bracketsEnd(code, match.end)
-                : match.end
-            case final end?)
-          if (_beforeSuperclass.matchAsPrefix(code, end) case final before?)
-            (
-              name: _nameIn(path, match),
-              isClass: match.namedGroup('keyword') == 'class',
-              superclassStart: before.end,
-            ),
-    ];
-  });
+  late final _aliases = CachedMap<String, List<ClassAlias>>(
+    (path) => classAliasesIn(_sources.declarationsIn(path, null)).toList(),
+  );
 
   /// Returns the uses of constructors through the mixin application classes in
   /// the files at [paths], by the position of the constructor.
@@ -104,8 +63,8 @@ final class MixinApplications {
     final classes = [
       for (final path in paths)
         if (_sources.content(path).contains('with'))
-          for (final declaration in _declarations[path])
-            if (declaration.isClass) declaration.name,
+          for (final alias in _aliases[path])
+            if (alias.isClass) _sources.locationOf(path, alias.name),
     ];
     final usesByClass = await mapPooled(classes, _concurrency, (name) async {
       try {
@@ -164,13 +123,13 @@ final class MixinApplications {
     };
   }
 
-  /// The names after `super.` in the file at [path].
+  /// The names after `super.` in the constructors of the file at [path].
   Iterable<({String name, Location use})> _superMembersIn(String path) =>
-      _superMember
-          .allMatches(_sources.codeWithoutComments(path))
+      _sources
+          .tokens(path)
+          .superConstructorNames
           .map(
-            (match) =>
-                (name: match.namedGroup('name')!, use: _nameIn(path, match)),
+            (name) => (name: name.lexeme, use: _sources.locationOf(path, name)),
           );
 
   /// The references to the type named at [name] and to its type aliases.
@@ -186,12 +145,12 @@ final class MixinApplications {
     return {
       ...references,
       for (final reference in references)
-        if (_declarationWithSuperclass(reference) case (
-          isClass: false,
-          name: final alias,
-          superclassStart: _,
-        ))
-          ...await _referencesTo(alias, seen),
+        if (_aliasWithSuperclass(reference) case final alias?
+            when !alias.isClass)
+          ...await _referencesTo(
+            _sources.locationOf(SourceIndex.pathOf(reference.uri), alias.name),
+            seen,
+          ),
     };
   }
 
@@ -199,23 +158,17 @@ final class MixinApplications {
   /// it, may use the unnamed constructor. A named constructor after it is
   /// another one; the server itself finds `Mix.new`. The declaration of a mixin
   /// application class uses none, because its own uses count instead.
-  bool _mayUseUnnamedConstructor(Location reference) {
-    if (_declarationWithSuperclass(reference)?.isClass ?? false) {
-      return false;
-    }
-    final path = SourceIndex.pathOf(reference.uri);
-    final end = _sources.offsetOf(path, reference.range.end);
-    return end == null ||
-        !_sources.codeWithoutComments(path).startsWith(_constructorName, end);
-  }
+  bool _mayUseUnnamedConstructor(Location reference) =>
+      !(_aliasWithSuperclass(reference)?.isClass ?? false) &&
+      _sources.tokenAtRef(reference)?.next?.afterTypeArguments?.lexeme != '.';
 
   /// The mixin application class whose superclass, or the type alias whose
   /// type, [reference] names.
-  _Declaration? _declarationWithSuperclass(Location reference) {
+  ClassAlias? _aliasWithSuperclass(Location reference) {
     final path = SourceIndex.pathOf(reference.uri);
     final start = _sources.offsetOf(path, reference.range.start);
-    return _declarations[path].firstWhereOrNull(
-      (declaration) => declaration.superclassStart == start,
+    return _aliases[path].firstWhereOrNull(
+      (alias) => alias.superclass.offset == start,
     );
   }
 
@@ -229,15 +182,16 @@ final class MixinApplications {
     var type = location;
     while (seen.add(type)) {
       final path = SourceIndex.pathOf(type.uri);
-      final declaration = _declarations[path].firstWhereOrNull(
-        (declaration) => declaration.name.range.start == type.range.start,
+      final start = _sources.offsetOf(path, type.range.start);
+      final alias = _aliases[path].firstWhereOrNull(
+        (alias) => alias.name.offset == start,
       );
-      if (declaration == null) {
+      if (alias == null) {
         break;
       }
       final definitions = await _client.definition(
         .parse(type.uri),
-        _sources.positionOf(path, declaration.superclassStart),
+        _sources.positionOf(path, alias.superclass.offset),
       );
       type = definitions.firstOrNull ?? type;
     }
@@ -249,20 +203,5 @@ final class MixinApplications {
     (candidate) =>
         candidate.path == SourceIndex.pathOf(type.uri) &&
         candidate.containerSymbol!.selectionRange.contains(type.range.start),
-  );
-
-  /// The location of the `name` group of [match], which follows its `before`
-  /// group.
-  Location _nameIn(String path, RegExpMatch match) {
-    final start = match.start + match.namedGroup('before')!.length;
-    return _locationOf(path, start, start + match.namedGroup('name')!.length);
-  }
-
-  Location _locationOf(String path, int start, int end) => .new(
-    uri: File(path).uri.toString(),
-    range: .new(
-      start: _sources.positionOf(path, start),
-      end: _sources.positionOf(path, end),
-    ),
   );
 }

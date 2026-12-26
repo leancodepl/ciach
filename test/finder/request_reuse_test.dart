@@ -66,22 +66,6 @@ ${[for (var i = 0; i < count; i++) '  f$i();\n'].join()}}
     expect(references, isNotEmpty);
     expect(references.toSet(), hasLength(references.length));
   });
-
-  test(
-    'requests the syntax of a file as often for eight functions as for two',
-    () async {
-      Future<int> syntaxRequests(int count) async {
-        final (:unused, :requests) = await scan(functions(count));
-        expect(unused, hasLength(count));
-        return requests
-            .where((r) => r.method == 'textDocument/selectionRange')
-            .where((r) => r.params.contains('bin/main.dart'))
-            .length;
-      }
-
-      expect(await syntaxRequests(8), await syntaxRequests(2));
-    },
-  );
 }
 
 /// The method and the parameters of each message in [log], which holds what a

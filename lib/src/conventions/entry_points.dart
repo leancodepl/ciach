@@ -2,9 +2,11 @@ import 'package:ciach/src/conventions/resolved_declaration.dart';
 import 'package:ciach/src/conventions/test_reflective_loader.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/parsers.dart';
 import 'package:collection/collection.dart';
 import 'package:glob/glob.dart';
 import 'package:path/path.dart' as p;
+import 'package:petitparser/petitparser.dart';
 import 'package:pro_lsp/pro_lsp.dart' show DocumentSymbol;
 
 part 'annotation_named_entry_point.dart';
@@ -92,7 +94,7 @@ sealed class EntryPoint {
         "'$name': type parameters are not part of a declaration name; write `MyClass.member`, not `MyClass<T>.member`.",
       );
     }
-    if (!_qualifiedName.hasMatch(name)) {
+    if (!_qualifiedName.accept(name)) {
       throw FormatException(
         "'$name' is not a declaration name; expected an identifier such as 'registerWith' or 'MyPlugin.registerWith'.",
       );
@@ -125,12 +127,12 @@ sealed class EntryPoint {
         "'$annotation': write the class name without `@`, such as `${annotation.substring(1)}`.",
       );
     }
-    if (annotation.contains('.') || !_qualifiedName.hasMatch(annotation)) {
+    if (annotation.contains('.') || !_qualifiedName.accept(annotation)) {
       throw FormatException(
         "'$annotation' is not a class name; expected an identifier such as 'Story'.",
       );
     }
-    if (!_packageName.hasMatch(package)) {
+    if (!_packageName.accept(package)) {
       throw FormatException(
         "'$package' is not a package name; expected a name such as 'storybook', without `package:`.",
       );
@@ -146,10 +148,11 @@ sealed class EntryPoint {
 
   static const _configReason = 'listed under `entry-points` in the config file';
   static final _posix = p.Context(style: .posix);
-  static final _qualifiedName = RegExp(
-    r'^[A-Za-z_$][A-Za-z0-9_$]*(?:\.[A-Za-z_$][A-Za-z0-9_$]*)?$',
-  );
-  static final _packageName = RegExp(r'^[a-z_][a-z0-9_]*$');
+  static final _identifier = pattern(r'a-zA-Z_$') & identifierPart().star();
+  static final _qualifiedName =
+      (_identifier & (char('.') & _identifier).optional()).end();
+  static final _packageName = (pattern('a-z_') & pattern('a-z0-9_').star())
+      .end();
 
   /// The file globs as written; empty matches any file.
   List<String> get files => [for (final glob in _globs) glob.pattern];

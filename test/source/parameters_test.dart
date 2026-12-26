@@ -13,9 +13,9 @@ library;
 
 import 'dart:io';
 
-import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
+import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -24,8 +24,10 @@ import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 import 'package:test/test.dart';
 
+import '../support/parsed_file.dart';
+
 /// Reads parameters, their reads and the calls of a function as the analysis
-/// server sees them: its tokens, syntax nodes and outline.
+/// server sees them: its tokens and outline.
 void main() {
   late Directory tempDir;
   late LspClient client;
@@ -44,8 +46,7 @@ void main() {
   });
 
   /// Opens [source] as a new file, and returns it with its function, method
-  /// or constructor named [name] and the selection ranges at its parameter
-  /// declarations.
+  /// or constructor named [name].
   Future<({String path, SourceIndex sources, Outline function})> index(
     String source,
     String name,
@@ -66,23 +67,16 @@ void main() {
                 .constructor,
               }.contains(node.element.kind),
         );
-    await ReferenceFetch(
-      options: .new(rootPath: tempDir.path),
-      sources: sources,
-    ).fetchSelectionRanges(client, {
-      path: {
-        for (final token in sources.parameterDeclarations(path, function))
-          token.start,
-      },
-    });
     return (path: path, sources: sources, function: function);
   }
 
-  group('ownParameters', () {
+  group('parameterListOf', () {
     Future<List<String>> ownOf(String source, String name) async {
       final (:path, :sources, :function) = await index(source, name);
       return [
-        for (final token in sources.ownParameters(path, function)) token.text,
+        for (final parameter
+            in sources.parameterListOf(path, function)!.parameters)
+          if (parameter.kind == .plain) parameter.name.text,
       ];
     }
 
@@ -96,6 +90,17 @@ void main() {
         );
       },
     );
+
+    test('lists a `final` parameter outside a primary constructor', () async {
+      const source = '''
+void f(final int a, {final int b = 0}) {}
+class C {
+  C.named(final int a);
+}
+''';
+      expect(await ownOf(source, 'f'), ['a', 'b']);
+      expect(await ownOf(source, 'C.named'), ['a']);
+    });
 
     test('lists the parameters of a generic function and method', () async {
       expect(await ownOf('T f<T>(T a, [int b = 0]) => a;\n', 'f'), ['a', 'b']);
@@ -133,7 +138,7 @@ void f(void Function(int inType) callback, int a) {
     });
 
     test(
-      'leaves out `super.x` and the declaring parameters of a header',
+      'finds no `plain` parameter in `super.x` and the declaring parameters of a header',
       () async {
         const source = '''
 class A(final int kept, int plain) {}
@@ -147,7 +152,7 @@ class B extends A {
     );
 
     test(
-      'leaves out each form of `super.x` in a primary constructor',
+      'finds no `plain` parameter in each form of `super.x` in a primary constructor',
       () async {
         const source = '''
 class A(int a, int Function(int) f, [int b = 0]) {}
@@ -161,7 +166,7 @@ class D({required super.c, int own = 0}) extends C;
     );
 
     test(
-      'leaves out each form of a declaring parameter and `this.x`',
+      'finds no `plain` parameter in each form of a declaring parameter and `this.x`',
       () async {
         const source = '''
 class C(var int a, final b, covariant var int c, final int Function(int x) f, this.g, int plain, [final int d = 0]) {
@@ -194,7 +199,7 @@ class D(int plain, {required final int e});
       return sources.isRead(
         path,
         function.codeRange,
-        sources.ownParameters(path, function).first,
+        sources.parameterListOf(path, function)!.parameters.first.name,
       );
     }
 
@@ -224,94 +229,57 @@ class D(int plain, {required final int e});
         'void f(int a) {}\n',
         'f',
       );
-      final parameter = sources.ownParameters(path, function).first;
+      final parameter = sources
+          .parameterListOf(path, function)!
+          .parameters
+          .first
+          .name;
       expect(SourceIndex().isRead(path, function.codeRange, parameter), isTrue);
     });
   });
 
-  group('hasBody', () {
-    Future<bool> hasBodyIn(String source, String name) async {
-      final (:path, :sources, :function) = await index(source, name);
-      final first = sources.ownParameters(path, function).first;
-      return sources.hasBody(
-        path,
-        function,
-        sources.parameterListOf(path, function, first)!,
-      );
-    }
-
-    test('is true for the arrow body of a generic function', () {
-      return expectLater(
-        hasBodyIn('T f<T>(T a) => a;\n', 'f'),
-        completion(isTrue),
-      );
-    });
-
-    test('is true for a block, an empty block and an arrow body', () async {
-      expect(await hasBodyIn('void f(int a) { print(1); }\n', 'f'), isTrue);
-      expect(await hasBodyIn('void f(int a) {}\n', 'f'), isTrue);
-      expect(await hasBodyIn('int f(int a) => 1;\n', 'f'), isTrue);
-    });
-
-    test('is false for an abstract method and an external function', () async {
-      expect(
-        await hasBodyIn('''
-abstract class C {
-  void m(int a);
-}
-''', 'm'),
-        isFalse,
-      );
-      expect(await hasBodyIn('external void f(int a);\n', 'f'), isFalse);
-    });
-  });
-
-  group('isExternal', () {
+  test('`canReadParameters` is true for a function that runs code', () async {
     const source = '''
-class C {
-  external factory C(int a);
-  external C.named(int a);
+int arrow(int a) => 1;
+T generic<T>(T a) => a;
+void block(int a) {}
+external void outside(int a);
+abstract class C {
+  factory C(int a) = D;
+  external factory C.outside(int a);
+  external C.outsideToo(int a);
   C.plain(int a);
+  void method(int a);
 }
+class D(int a) implements C;
 ''';
-
-    Future<bool> isExternalIn(String name) async {
+    const expected = {
+      'arrow': true,
+      'generic': true,
+      'block': true,
+      'outside': false,
+      'C': false,
+      'C.outside': false,
+      'C.outsideToo': false,
+      'C.plain': true,
+      'method': false,
+      'D': true,
+    };
+    final canRead = <String, bool>{};
+    for (final name in expected.keys) {
       final (:path, :sources, :function) = await index(source, name);
-      final first = sources.ownParameters(path, function).first;
-      return sources.isExternal(
-        path,
-        function,
-        sources.parameterListOf(path, function, first)!,
-      );
+      canRead[name] = sources.canReadParameters(path, function);
     }
-
-    test(
-      'is true for an `external` factory and generative constructor',
-      () async {
-        expect(await isExternalIn('C'), isTrue);
-        expect(await isExternalIn('C.named'), isTrue);
-      },
-    );
-
-    test('is false for a constructor with no body', () {
-      return expectLater(isExternalIn('C.plain'), completion(isFalse));
-    });
+    expect(canRead, expected);
   });
 
   /// Returns [source]'s file and the references to [name] declared at
-  /// [declaration], in source order, with the selection ranges at their
-  /// starts cached.
+  /// [declaration], in source order.
   Future<({String path, SourceIndex sources, List<Location> refs})>
   referencesTo(String source, String name, Position declaration) async {
     final (:path, :sources, function: _) = await index(source, name);
     final uri = File(path).uri;
     final refs = await client.references(uri, declaration);
-    final ranges = await client.selectionRanges(uri, [
-      for (final ref in refs) ref.range.start,
-    ]);
-    for (final (i, ref) in refs.indexed) {
-      sources.cacheSelectionRange(path, ref.range.start, ranges[i]!);
-    }
     return (
       path: path,
       sources: sources,
@@ -321,7 +289,7 @@ class C {
     );
   }
 
-  group('isCall', () {
+  group('argumentsOf', () {
     /// Returns, for each reference to [name] declared at [declaration] in
     /// [source], in source order, whether it is a call.
     Future<List<bool>> callsOf(
@@ -334,7 +302,7 @@ class C {
         name,
         declaration,
       );
-      return [for (final ref in refs) sources.isCall(ref)];
+      return [for (final ref in refs) sources.argumentsOf(ref) != null];
     }
 
     test('tells calls of a function from its tear-offs', () {
@@ -410,12 +378,10 @@ void use() {
         completion([true]),
       );
     });
-  });
 
-  group('argumentListOf', () {
     /// Returns the text of the arguments of each reference to [name] declared
     /// at [declaration] in [source], in source order.
-    Future<List<String?>> argumentsOf(
+    Future<List<String?>> argumentTextsOf(
       String source,
       String name,
       Position declaration,
@@ -425,28 +391,17 @@ void use() {
         name,
         declaration,
       );
-      await ReferenceFetch(
-        options: .new(rootPath: tempDir.path),
-        sources: sources,
-      ).fetchSelectionRanges(client, {
-        path: {for (final ref in refs) ?sources.closingParenthesisOf(ref)},
-      });
       return [
         for (final ref in refs)
           sources
-              .argumentListOf(ref)
-              ?.let(
-                (list) => source.substring(
-                  sources.offsetOf(path, list.start)!,
-                  sources.offsetOf(path, list.end),
-                ),
-              ),
+              .argumentsOf(ref)
+              ?.let((call) => sources.textOf(path, call.list.range)),
       ];
     }
 
     test('finds the arguments of a call of a function, also a generic one', () {
       return expectLater(
-        argumentsOf(
+        argumentTextsOf(
           '''
 T f<T>(T a, [T? b]) => a;
 void use() {
@@ -463,7 +418,7 @@ void use() {
 
     test('finds the arguments of a call of a method and a cascade', () {
       return expectLater(
-        argumentsOf(
+        argumentTextsOf(
           '''
 class C {
   void m(int a) {}
@@ -482,7 +437,7 @@ void use(C c) {
 
     test('finds the arguments of `super(…)` and of an enum value', () async {
       expect(
-        await argumentsOf(
+        await argumentTextsOf(
           '''
 class A {
   A(int a);
@@ -497,7 +452,7 @@ class B extends A {
         ['(1)'],
       );
       expect(
-        await argumentsOf(
+        await argumentTextsOf(
           '''
 enum E {
   a(1);
@@ -510,5 +465,18 @@ enum E {
         ['(1)'],
       );
     });
+  });
+
+  test('`argumentsOf` tells the named arguments from the positional ones', () {
+    final file = ParsedFile('final x = f(1, b: 2, 3, c: [b, 4]);');
+    final arguments = file.sources.argumentsOf(file.reference('f', after: '='));
+    expect(
+      arguments?.named.map((name, value) => .new(name, value.first.lexeme)),
+      {'b': 'b', 'c': 'c'},
+    );
+    expect(arguments?.positional.map((value) => value.first.lexeme), [
+      '1',
+      '3',
+    ]);
   });
 }

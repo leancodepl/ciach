@@ -121,6 +121,9 @@
 - Report the unused members of an enum that is used only through `values`,
   instead of the whole enum as unsafe to remove.
   ([#260](https://github.com/leancodepl/ciach/pull/260))
+- Fix `--remove` deleting a class that a package exports by a URI in several
+  strings, such as `export 'src/' 'a.dart';`.
+  ([#258](https://github.com/leancodepl/ciach/pull/258))
 
 ## 0.8.0
 

@@ -12,6 +12,7 @@ import 'package:ciach/src/fetch/hierarchy_lookup.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
+import 'package:ciach/src/source/member_reads.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
@@ -109,25 +110,13 @@ final class EnumIndexReads {
   /// Whether a pattern such as `Status(index: 1)` reads [member]. The reference
   /// search of the server in Dart 3.13 misses such a use.
   Future<bool> _isReadInPattern(Location member) async {
-    final fields = await mapPooled(
-      _analyzedFiles
-          .where((path) => _patternField.hasMatch(_sources.content(path)))
-          .toList(),
-      _concurrency,
-      (path) async => [
-        for (final token in await _sources.semanticTokensOf(_client, path))
-          if (token.type == 'property' && token.text == 'index')
-            if (_sources.offsetOf(path, token.start) case final start?
-                when _patternField.matchAsPrefix(
-                      _sources.codeWithoutComments(path),
-                      start,
-                    ) !=
-                    null)
-              (uri: File(path).uri, position: token.start),
-      ],
-    );
     final definitions = await mapPooled(
-      fields.flattened.toList(),
+      [
+        for (final path in _analyzedFiles)
+          if (_sources.content(path).contains('index'))
+            for (final position in _sources.patternFieldsNamed('index', path))
+              (uri: File(path).uri, position: position),
+      ],
       _concurrency,
       (field) => _client.definition(field.uri, field.position),
     );
@@ -141,18 +130,13 @@ final class EnumIndexReads {
   /// The enum whose `index` is read at [use], or `null` when that can be any
   /// enum.
   Future<DeclarationPosition?> _enumReadBy(Location use) async {
-    final path = SourceIndex.pathOf(use.uri);
-    final offset = _sources.offsetOf(path, use.range.start);
-    if (offset == null) {
-      return null;
-    }
-    final start = _accessStart(_sources.codeWithoutComments(path), offset);
-    if (start == null) {
+    final receiverEnd = _sources.receiverEndOf(use);
+    if (receiverEnd == null) {
       return await _enumAround(use);
     }
     final type = (await _client.typeDefinition(
       .parse(use.uri),
-      _sources.positionOf(path, start),
+      receiverEnd,
     )).singleOrNull;
     if (type == null) {
       return null;
@@ -164,38 +148,18 @@ final class EnumIndexReads {
   }
 
   /// The enum whose body has the bare `index` at [use], or `null` when there is
-  /// none, or when `:` follows, as in the patterns `Status(index: 1)` and
-  /// `Status(:final index)`. The server gives the second one an empty range
-  /// before the `:`.
+  /// none, or when the use is in a pattern such as `Status(index: 1)`.
   Future<DeclarationPosition?> _enumAround(Location use) async {
-    final path = SourceIndex.pathOf(use.uri);
-    final end = _sources.offsetOf(path, use.range.end)!;
-    if (_sources.codeWithoutComments(path).startsWith(_colon, end)) {
+    if (_sources.isInPatternField(use)) {
       return null;
     }
     final symbols = await _client.documentSymbol(.parse(use.uri));
     final symbol = symbolCovering(symbols, use.range.start);
     return symbol?.kind == .enum$
-        ? (path: path, name: symbol!.selectionRange.start)
+        ? (
+            path: SourceIndex.pathOf(use.uri),
+            name: symbol!.selectionRange.start,
+          )
         : null;
   }
 }
-
-/// Returns the offset of the `.`, `?.` or `..` before the member name at
-/// [offset] in [code], with the whitespace before it, or `null` when there is
-/// none.
-int? _accessStart(String code, int offset) =>
-    switch (_memberAccess.matchAsPrefix(code, offset)) {
-      final RegExpMatch match => offset - match.namedGroup('access')!.length,
-      _ => null,
-    };
-
-/// Matches backwards from a member name, so that a match doesn't search the
-/// file from its start. The semantic tokens don't cover the `.`.
-final _memberAccess = RegExp(r'(?<=(?<access>\s*\??\.{1,2}\s*))');
-
-/// Finds the files and tokens that may be the field of a pattern. The type of
-/// the token rules out a named argument.
-final _patternField = RegExp(r'\bindex\s*:');
-
-final _colon = RegExp(r'\s*:');
