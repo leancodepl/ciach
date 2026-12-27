@@ -25,10 +25,14 @@ import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 import 'package:collection/collection.dart';
+import 'package:pro_lsp/pro_lsp.dart' show Position;
 
 final _log = Logger('ciach.finder');
 
 const _uncollectedFile = 'Could not list declarations; file skipped.';
+
+/// The position of the name of a declaration or a parameter that a marker keeps.
+typedef MarkedName = ({Position position, bool isParameter});
 
 /// Which declarations get their references checked: every document symbol
 /// of a scanned file, less the kinds, visibilities, entry points and
@@ -83,6 +87,10 @@ final class CandidateCollector {
   /// candidates or not; see [ConditionalImports.share].
   final declaredInVariants = <String, Set<String>>{};
 
+  /// The markers that kept a declaration or a parameter, by the absolute path
+  /// of their file, each with the names that it kept.
+  final keptByMarkers = <String, Map<MarkerAt, List<MarkedName>>>{};
+
   /// One line per declaration kept as an entry point or by a marker, for
   /// `--verbose`.
   void reportSkipped() => _kept.report();
@@ -121,6 +129,9 @@ final class CandidateCollector {
       exposed,
     ).toList();
     markers.warnAbout(relativePath);
+    if (markers.kept.isNotEmpty) {
+      keptByMarkers[path] = markers.kept;
+    }
     return _kept.withoutContainers(candidates, relativePath).toList();
   }
 
@@ -231,7 +242,7 @@ final class CandidateCollector {
   }) {
     if (markers.keeping(
           start: start,
-          nameLine: candidate.symbol.selectionRange.start.line,
+          name: candidate.symbol.selectionRange.start,
         )
         case final kept?) {
       _kept.byMarker(declaration.relativePath, candidate, kept);
@@ -255,7 +266,7 @@ final class CandidateCollector {
   ) {
     final marked = _sources.parameterMarkers(function.path, function.outline);
     for (final MapEntry(key: parameter, value: keepers) in marked.entries) {
-      markers.use(keepers);
+      markers.use(keepers, (position: parameter.start, isParameter: true));
       _kept.parameterByMarker(relativePath, function, parameter, keepers.first);
     }
   }
@@ -341,21 +352,27 @@ final class _Markers {
   _Markers(this._markers);
 
   final IgnoreMarkers _markers;
-  final _used = <MarkerAt>{};
 
-  /// The marker keeping the declaration that starts on [start] and is named
-  /// on [nameLine]; see [IgnoreMarkers.keeping].
-  MarkerAt? keeping({required int start, required int nameLine}) {
+  /// The names that each marker kept.
+  final kept = <MarkerAt, List<MarkedName>>{};
+
+  /// The marker keeping the declaration that starts on the line [start] and
+  /// whose name is at [name]; see [IgnoreMarkers.keeping].
+  MarkerAt? keeping({required int start, required Position name}) {
     if (_markers.isEmpty) {
       return null;
     }
-    final keepers = _markers.keepers(start: start, nameLine: nameLine);
-    use(keepers);
+    final keepers = _markers.keepers(start: start, nameLine: name.line);
+    use(keepers, (position: name, isParameter: false));
     return keepers.firstOrNull;
   }
 
-  /// Records that [keepers] kept a declaration.
-  void use(List<MarkerAt> keepers) => _used.addAll(keepers);
+  /// Records that [keepers] kept [name].
+  void use(List<MarkerAt> keepers, MarkedName name) {
+    for (final marker in keepers) {
+      (kept[marker] ??= []).add(name);
+    }
+  }
 
   /// Warns about the malformed markers in the file at [relativePath], and
   /// those that kept nothing.
@@ -363,7 +380,7 @@ final class _Markers {
     final warnings = [
       ..._markers.issues,
       for (final marker in _markers.all)
-        if (!_used.contains(marker))
+        if (!kept.containsKey(marker))
           (
             line: marker.line,
             message: switch (marker.marker) {

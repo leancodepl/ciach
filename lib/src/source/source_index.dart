@@ -53,15 +53,30 @@ final class _SourceFile {
 /// Per-file view of the source under analysis: its content, line starts and
 /// syntax, plus the server's semantic tokens, each cached on first use.
 class SourceIndex {
-  final _files = CachedMap<String, _SourceFile>(
-    (path) => .new(readSource(path) ?? ''),
-  );
-  final _semanticTokens = <String, List<SemanticToken>>{};
+  SourceIndex()
+    : _files = CachedMap((path) => .new(readSource(path) ?? '')),
+      _semanticTokens = {},
+      _pendingSemanticTokens = {},
+      _scanned = {},
+      _readsMarkers = true;
+
+  /// The same files and tokens as in [other], read as if no file had a
+  /// `// ciach:ignore` marker or range.
+  SourceIndex.withoutMarkers(SourceIndex other)
+    : _files = other._files,
+      _semanticTokens = other._semanticTokens,
+      _pendingSemanticTokens = other._pendingSemanticTokens,
+      _scanned = other._scanned,
+      _readsMarkers = false;
+
+  final CachedMap<String, _SourceFile> _files;
+  final Map<String, List<SemanticToken>> _semanticTokens;
 
   /// The requests for semantic tokens that have not answered yet, so that
   /// two callers that need the same file's tokens send one request.
-  final _pendingSemanticTokens = <String, Future<List<SemanticToken>>>{};
-  final _scanned = <String>{};
+  final Map<String, Future<List<SemanticToken>>> _pendingSemanticTokens;
+  final Set<String> _scanned;
+  final bool _readsMarkers;
 
   /// The absolute file path a reference [uri] points at.
   static String pathOf(String uri) => Uri.parse(uri).toFilePath();
@@ -184,7 +199,8 @@ class SourceIndex {
       semanticTokens(path)?.startingAt(positionOf(path, token.offset));
 
   /// The `// ciach:` markers of the file at [path].
-  IgnoreMarkers ignoreMarkers(String path) => _files[path].ignoreMarkers;
+  IgnoreMarkers ignoreMarkers(String path) =>
+      _readsMarkers ? _files[path].ignoreMarkers : .none;
 
   List<int> lineStarts(String path) => _files[path].lineStarts;
 

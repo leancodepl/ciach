@@ -168,4 +168,262 @@ void helper() {}
       'lib/single.dart:26: unknown marker `ciach:ignroe`; the markers are ciach:ignore, ciach:ignore-file, ciach:ignore-start and ciach:ignore-end.',
     ]);
   });
+
+  group('a marker that is not needed', () {
+    /// The warnings of a scan of a package with [source] in `lib/a.dart`,
+    /// and [otherFiles].
+    Future<List<String>> warningsFor(
+      String source, {
+      bool includePublic = true,
+      bool transitive = true,
+      Set<SymbolKind> kinds = FinderOptions.defaultKinds,
+      Map<String, String> otherFiles = const {},
+    }) async {
+      final package = writeTempPackage('markers', {
+        'lib/a.dart': source,
+        ...otherFiles,
+      });
+      final warnings = finderLog(.WARNING);
+      await Ciach(
+        .new(
+          rootPath: package.path,
+          includePublic: includePublic,
+          transitive: transitive,
+          kinds: kinds,
+        ),
+      ).run();
+      return warnings;
+    }
+
+    String unneeded(int line, [String marker = 'ciach:ignore']) =>
+        'lib/a.dart:$line: `// $marker` is not needed: ciach reports nothing without it.';
+
+    test('gets a warning at used code, but not at unused code', () async {
+      final warnings = await warningsFor('''
+// ciach:ignore
+int used() => 1;
+
+// ciach:ignore
+int unused() => 1;
+
+int trailing() => 1; // ciach:ignore
+
+// ciach:ignore-start
+class A {
+  int member() => 1;
+}
+// ciach:ignore-end
+
+// ciach:ignore-start
+int alsoUsed() => 1;
+int alsoUnused() => 1;
+// ciach:ignore-end
+
+void main() => print(used() + trailing() + A().member() + alsoUsed());
+''');
+
+      check(warnings).deepEquals([
+        unneeded(1),
+        unneeded(7),
+        unneeded(9, 'ciach:ignore-start'),
+      ]);
+    });
+
+    test(
+      'gets no warning when only marked code uses the declaration',
+      () async {
+        final warnings = await warningsFor('''
+// ciach:ignore
+int ping(int n) => pong(n);
+// ciach:ignore
+int pong(int n) => ping(n);
+
+// ciach:ignore
+int root(int n) => viaUnmarked(n);
+int viaUnmarked(int n) => n > 0 ? root(n - 1) : 0;
+
+void main() {}
+''');
+
+        check(warnings).isEmpty;
+      },
+    );
+
+    test('gets no warning at a function with an unused parameter', () async {
+      final warnings = await warningsFor('''
+// ciach:ignore
+int unread(int a, int b) => a;
+
+int marked(
+  int a,
+  // ciach:ignore
+  int unreadHere, {
+  // ciach:ignore
+  int unsupplied = 1,
+  // ciach:ignore
+  int supplied = 1,
+}) => a + unsupplied + supplied;
+
+void main() => print(unread(1, 2) + marked(1, 2, supplied: 3));
+''');
+
+      check(warnings).deepEquals([unneeded(10)]);
+    });
+
+    test(
+      'gets no warning in an unused type, or at a field that is never read',
+      () async {
+        final warnings = await warningsFor('''
+class Unused {
+  // ciach:ignore
+  int member() => 1;
+  int caller() => member();
+}
+
+class Person {
+  // ciach:ignore
+  int age = 0;
+}
+
+void main() {
+  Person().age = 1;
+}
+''');
+
+        check(warnings).isEmpty;
+      },
+    );
+
+    test(
+      'gets no warning at code that only tests or doc comments use',
+      () async {
+        final warnings = await warningsFor(
+          '''
+// ciach:ignore
+int testOnly() => 1;
+
+// ciach:ignore
+int docOnly() => 1;
+
+/// See [docOnly].
+void main() {}
+''',
+          otherFiles: {
+            'test/a_test.dart': '''
+import 'package:markers/a.dart';
+
+void main() => print(testOnly());
+''',
+          },
+        );
+
+        check(warnings).isEmpty;
+      },
+    );
+
+    test(
+      'gets no warning at a declaration that the options leave out',
+      () async {
+        final warnings = await warningsFor('''
+// ciach:ignore
+int used() => 1;
+
+void main() => print(used());
+''', includePublic: false);
+
+        check(warnings).isEmpty;
+      },
+    );
+
+    test(
+      'gets no warning at a local function of a kind that is left out',
+      () async {
+        final warnings = await warningsFor(
+          '''
+void main() => A().method();
+
+class A {
+  void method() {
+    // ciach:ignore
+    int local(int a, int b) => a;
+    print(local(1, 2));
+  }
+}
+''',
+          kinds: {.class$, .method, parameterKind},
+        );
+
+        check(warnings).isEmpty;
+      },
+    );
+
+    test(
+      'without `transitive` gets no warning at code that only unused code uses',
+      () async {
+        final warnings = await warningsFor('''
+// ciach:ignore
+int chained() => 1;
+int unused() => chained();
+
+void main() {}
+''', transitive: false);
+
+        check(warnings).isEmpty;
+      },
+    );
+
+    test('gets no warning at an unused `toJson` hook', () async {
+      final warnings = await warningsFor('''
+class A {
+  // ciach:ignore
+  Map<String, Object?> toJson() => {};
+}
+
+void main() => print(A());
+''');
+
+      check(warnings).isEmpty;
+    });
+
+    test('at an operator gets a warning only when the code uses it', () async {
+      final warnings = await warningsFor('''
+class A {
+  // ciach:ignore
+  A operator +(A other) => other;
+  // ciach:ignore
+  A operator -(A other) => other;
+  A operator *(A other) => other;
+}
+
+void main() => print(A() + A() * A());
+''');
+
+      check(warnings).deepEquals([unneeded(2)]);
+    });
+
+    test(
+      'at a `call` method gets a warning only when the code uses it',
+      () async {
+        final warnings = await warningsFor('''
+class A {
+  // ciach:ignore
+  int call() => 1;
+}
+
+class B {
+  // ciach:ignore
+  int call() => 1;
+}
+
+class C {
+  int call() => 1;
+}
+
+void main() => print([A()(), B(), C()()]);
+''');
+
+        check(warnings).deepEquals([unneeded(2)]);
+      },
+    );
+  });
 }

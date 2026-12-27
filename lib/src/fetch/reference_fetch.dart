@@ -11,12 +11,59 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 final _log = Logger('ciach.finder');
 
 const _uncheckedDeclaration = 'Could not find references; kept.';
+
+/// The uses that the server found, so that later stages and a second scan don't
+/// look them up again.
+final class ServerReferences {
+  ServerReferences(this._client);
+
+  final LspClient _client;
+  final _requested = <(Uri, Position), Future<List<Location>>>{};
+
+  /// The results of [foundBy], or `null` for a declaration whose uses can't be
+  /// found.
+  final _found = <DeclarationPosition, List<Location>?>{};
+
+  /// Returns the uses of [declarations] that [find] finds, without the
+  /// declarations whose uses it can't find. [find] sends unsaved changes to the
+  /// server, which is slow, so it gets only the declarations that no earlier
+  /// call looked up.
+  Future<Map<Candidate, List<Location>>> foundBy(
+    Future<Map<Candidate, List<Location>>?> Function(List<Candidate>) find,
+    Iterable<Candidate> declarations,
+  ) async {
+    final unknown = declarations
+        .whereNot((d) => _found.containsKey(d.namePosition))
+        .toList();
+    final uses = await find(unknown);
+    for (final declaration in unknown) {
+      _found[declaration.namePosition] = uses?[declaration];
+    }
+    return {
+      for (final declaration in declarations)
+        declaration: ?_found[declaration.namePosition],
+    };
+  }
+
+  /// Returns the server's references to the name at [position] in [uri].
+  Future<List<Location>> to(Uri uri, Position position) async {
+    final key = (uri, position);
+    try {
+      return await (_requested[key] ??= _client.references(uri, position));
+    } on LspRequestException {
+      // A failed request is sent again the next time.
+      _requested.remove(key)?.ignore();
+      rethrow;
+    }
+  }
+}
 
 /// Requests what the verdict needs from the analysis server: each candidate's
 /// references, plus the semantic tokens the structural checks read, which it
@@ -26,13 +73,16 @@ final class ReferenceFetch {
     required LspClient client,
     required this.options,
     required SourceIndex sources,
+    required ServerReferences serverReferences,
     required this.unreportedUses,
   }) : _client = client,
-       _sources = sources;
+       _sources = sources,
+       _serverReferences = serverReferences;
 
   final LspClient _client;
   final FinderOptions options;
   final SourceIndex _sources;
+  final ServerReferences _serverReferences;
 
   /// The types whose references the server failed to find, so that only doc
   /// comments may mention them.
@@ -49,26 +99,10 @@ final class ReferenceFetch {
 
   /// The references to the name at [position] in [uri], with [unreportedUses].
   Future<List<Location>> _allReferences(Uri uri, Position position) async => {
-    ...await _serverReferences(uri, position),
+    ...await _serverReferences.to(uri, position),
     for (final uses in unreportedUses)
       ...?uses[(path: uri.toFilePath(), name: position)],
   }.toList();
-
-  /// The server's references to each name, so that later stages don't request
-  /// them again. The operator lookup, which sends unsaved changes to the server,
-  /// requests its own from [LspClient] instead.
-  final _requested = <(Uri, Position), Future<List<Location>>>{};
-
-  Future<List<Location>> _serverReferences(Uri uri, Position position) async {
-    final key = (uri, position);
-    try {
-      return await (_requested[key] ??= _client.references(uri, position));
-    } on LspRequestException {
-      // A failed request is sent again the next time.
-      _requested.remove(key)?.ignore();
-      rethrow;
-    }
-  }
 
   /// Queries `textDocument/references` for every candidate through one global
   /// pool, reporting `[done/total]` progress as each file's last query lands.
@@ -127,21 +161,27 @@ final class ReferenceFetch {
   }) async {
     final candidates = refsByCandidate.keys;
     final usesOf = {
-      ...?await findImplicitCalls(
-        client: _client,
-        sources: _sources,
-        calls: candidates.where((c) => c.symbol.isCallMethod).toList(),
-        referencesTo: _serverReferences,
-        analysisRoot: analysisRoot,
-        concurrency: options.concurrency,
+      ...await _serverReferences.foundBy(
+        (calls) => findImplicitCalls(
+          client: _client,
+          sources: _sources,
+          calls: calls,
+          referencesTo: _serverReferences.to,
+          analysisRoot: analysisRoot,
+          concurrency: options.concurrency,
+        ),
+        candidates.where((c) => c.symbol.isCallMethod),
       ),
-      ...?await findOperatorUses(
-        client: _client,
-        sources: _sources,
-        operators: candidates.where((c) => c.symbol.isOperator).toList(),
-        paths: paths,
-        analysisRoot: analysisRoot,
-        concurrency: options.concurrency,
+      ...await _serverReferences.foundBy(
+        (operators) => findOperatorUses(
+          client: _client,
+          sources: _sources,
+          operators: operators,
+          paths: paths,
+          analysisRoot: analysisRoot,
+          concurrency: options.concurrency,
+        ),
+        candidates.where((c) => c.symbol.isOperator),
       ),
     };
     await semanticTokensFor(usesOf.values);

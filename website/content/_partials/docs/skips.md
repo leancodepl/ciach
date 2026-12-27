@@ -105,6 +105,8 @@ class Catalog {                       // everything named in the range
 
 Any declaration can be marked, enum values, constructors and parameters included. Marking a member also keeps its type, while the type's other members are still checked. Marking a parameter doesn't keep its function: when nothing uses the function, ciach still reports it. A marker at `this.x` doesn't keep the field `x`: mark the field itself. Free text may follow a marker, as a reason. Only `//` comments count: a marker in a doc comment, a block comment or a string does nothing. ciach warns about a marker that keeps nothing, an unclosed range, and an unknown `// ciach:` word, and `-v` names each kept declaration.
 
+ciach also warns about a `// ciach:ignore` marker or range that is not needed, because ciach would report nothing without it. Such a warning doesn't change the exit code. To find these markers, ciach settles the results a second time, which makes a scan of a package with markers slower. ciach gives no such warning for `// ciach:ignore-file`, when something is listed under "Not analyzed", or when the marker keeps a declaration that the run doesn't check, such as an override.
+
 ### Generated files
 
 Besides files named like generated code or carrying a generated-code banner, ciach treats these as generated:
