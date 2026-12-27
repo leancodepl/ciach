@@ -31,14 +31,8 @@ final _log = Logger('ciach.finder');
 
 const _uncollectedFile = 'Could not list declarations; file skipped.';
 
-/// The name of a declaration or a parameter that a marker keeps.
-typedef MarkedName = ({
-  Position position,
-  bool isParameter,
-
-  /// See [Candidate.hasUnnamedUses].
-  bool hasUnnamedUses,
-});
+/// The name of what a marker keeps. The declaration is `null` for a parameter.
+typedef MarkedName = ({Position position, Candidate? declaration});
 
 /// Which declarations get their references checked: every document symbol
 /// of a scanned file, less the kinds, visibilities, entry points and
@@ -268,11 +262,7 @@ final class CandidateCollector {
   ) {
     final marked = _sources.parameterMarkers(function.path, function.outline);
     for (final MapEntry(key: parameter, value: keepers) in marked.entries) {
-      markers.use(keepers, (
-        position: parameter.start,
-        isParameter: true,
-        hasUnnamedUses: false,
-      ));
+      markers.use(keepers, (position: parameter.start, declaration: null));
       _kept.parameterByMarker(relativePath, function, parameter, keepers.first);
     }
   }
@@ -370,11 +360,7 @@ final class _Markers {
     }
     final name = candidate.symbol.selectionRange.start;
     final keepers = _markers.keepers(start: start, nameLine: name.line);
-    use(keepers, (
-      position: name,
-      isParameter: false,
-      hasUnnamedUses: candidate.hasUnnamedUses,
-    ));
+    use(keepers, (position: name, declaration: candidate));
     return keepers.firstOrNull;
   }
 

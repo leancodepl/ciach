@@ -86,6 +86,10 @@ class LspClient {
   final _allSupertypes =
       <(String, lsp.Position), Future<Set<lsp.TypeHierarchyItem>>>{};
 
+  /// The answers of [_requestAt], by the method, the file and the position,
+  /// until a document is opened or changed.
+  final _answersAt = <(String, String, lsp.Position), Future<Object?>>{};
+
   final _diagnostics = <String, List<lsp.Diagnostic>>{};
 
   /// The version of each open document, raised by every [didChange].
@@ -455,6 +459,7 @@ class LspClient {
   void _forgetAnswersAbout(Uri uri) {
     _documentSymbols.remove(uri.toString());
     _allSupertypes.clear();
+    _answersAt.clear();
   }
 
   /// Opens [uri] with [text], unless it is open already.
@@ -560,10 +565,17 @@ class LspClient {
     return definition?.asLocationList ?? [?definition?.asLocation];
   }
 
-  /// Sends [method], a request about the symbol at [position] in [uri], and
-  /// returns the JSON of the result.
-  Future<Object?> _requestAt(String method, Uri uri, lsp.Position position) =>
-      _guard(
+  /// Returns the JSON of the server's answer to [method], a request about the
+  /// symbol at [position] in [uri]. Each request is sent once, until [didOpen]
+  /// or [didChange] changes a document.
+  Future<Object?> _requestAt(
+    String method,
+    Uri uri,
+    lsp.Position position,
+  ) async {
+    final key = (method, uri.toString(), position);
+    try {
+      return await (_answersAt[key] ??= _guard(
         method,
         () => _client.connection.sendCustomRequest(
           method,
@@ -572,7 +584,13 @@ class LspClient {
             position: position,
           ).toJson(),
         ),
-      );
+      ));
+    } on LspRequestException {
+      // A failed request is sent again the next time.
+      _answersAt.remove(key)?.ignore();
+      rethrow;
+    }
+  }
 
   /// The hover text at [position] in [uri]: the element's signature as the
   /// analyzer resolved it, then its docs. `null` when there is none.

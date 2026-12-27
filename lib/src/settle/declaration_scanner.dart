@@ -28,7 +28,7 @@ import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Position;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 final _log = Logger('ciach.finder');
 
@@ -76,13 +76,13 @@ final class DeclarationScanner {
   final String _analysisRoot;
   final ServerReferences _serverReferences;
 
-  /// Returns whether the server finds a use of the name at [position] in the
-  /// file at [path]. A failed request counts as a use.
-  Future<bool> isReferenced(String path, Position position) async {
+  /// Returns the server's references to the name at [position] in the file at
+  /// [path], or `null` when the request fails.
+  Future<List<Location>?> referencesTo(String path, Position position) async {
     try {
-      return (await _serverReferences.to(.file(path), position)).isNotEmpty;
+      return await _serverReferences.to(.file(path), position);
     } on LspRequestException {
-      return true;
+      return null;
     }
   }
 

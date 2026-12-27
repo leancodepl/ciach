@@ -8,15 +8,16 @@ import 'package:ciach/src/collect/candidate_collector.dart';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/project_config/test_files.dart';
 import 'package:ciach/src/settle/dead_spans.dart';
 import 'package:ciach/src/settle/declaration_scanner.dart';
+import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Position;
 
 final _log = Logger('ciach.finder');
 
@@ -31,8 +32,9 @@ typedef KeptByMarkers = Map<String, Map<MarkerAt, List<MarkedName>>>;
 /// once, because two marked declarations that only use each other both need
 /// theirs.
 ///
-/// A marker that keeps something that no code refers to is needed, which one
-/// request tells. The other scan runs only when that leaves some markers.
+/// A marker that keeps something that no code outside the tests refers to is
+/// needed, which one request tells. The other scan runs only when that leaves
+/// some markers.
 final class UnneededMarkers {
   UnneededMarkers({
     required DeclarationScanner scanner,
@@ -50,6 +52,12 @@ final class UnneededMarkers {
   final SourceIndex _sources;
   final SourceIndex _markedSources;
 
+  late final _classifier = ReferenceClassifier(
+    _sources,
+    unusedUnionMembers: _options.unusedUnionMembers,
+  );
+  final _testFiles = TestFiles();
+
   /// Returns a warning for each marker of [keptByMarkers], and for the
   /// `// ciach:ignore-file` marker of each of [ignoredFiles], that is not
   /// needed.
@@ -61,8 +69,8 @@ final class UnneededMarkers {
       return const [];
     }
     _log.info('Checking which `// $ignoreMarker` markers are needed…');
-    final markers = await _withoutUnreferenced(keptByMarkers);
-    final files = await _filesWithoutUnreferenced(ignoredFiles);
+    final markers = await _withoutUnused(keptByMarkers);
+    final files = await _filesWithoutUnused(ignoredFiles);
     if (markers.isEmpty && files.isEmpty) {
       return const [];
     }
@@ -77,27 +85,20 @@ final class UnneededMarkers {
     ].sorted(compareNatural);
   }
 
-  /// Returns the markers of [keptByMarkers] that keep only names that code can
-  /// use.
-  Future<KeptByMarkers> _withoutUnreferenced(
-    KeptByMarkers keptByMarkers,
-  ) async => {
+  /// Returns the markers of [keptByMarkers], without those that keep a name
+  /// that is surely unused.
+  Future<KeptByMarkers> _withoutUnused(KeptByMarkers keptByMarkers) async => {
     for (final MapEntry(key: path, value: markers) in keptByMarkers.entries)
       path: {
         for (final MapEntry(key: marker, value: names) in markers.entries)
-          if (!await _hasUnreferenced(path, [
-            for (final name in names)
-              if (!name.hasUnnamedUses) name.position,
-          ]))
-            marker: names,
+          if (!await _hasUnused(path, names)) marker: names,
       },
   }..removeWhere((_, markers) => markers.isEmpty);
 
-  /// Returns the files of [ignoredFiles] with only declarations that code can
-  /// use, or none when the options leave some declarations out.
-  Future<List<String>> _filesWithoutUnreferenced(
-    List<String> ignoredFiles,
-  ) async {
+  /// Returns the files of [ignoredFiles] that ciach checks, without those that
+  /// have a surely unused declaration. Returns none when the options leave some
+  /// declarations out.
+  Future<List<String>> _filesWithoutUnused(List<String> ignoredFiles) async {
     if (!_options.includePublic ||
         !_options.kinds.containsAll(FinderOptions.defaultKinds)) {
       return const [];
@@ -107,27 +108,47 @@ final class UnneededMarkers {
       for (final path in ignoredFiles)
         if (await collector.collect(path) case final declarations
             when declarations.isNotEmpty &&
-                !await _hasUnreferenced(path, [
+                !await _hasUnused(path, [
                   for (final declaration in declarations)
-                    if (!declaration.hasUnnamedUses)
-                      declaration.namePosition.name,
+                    (
+                      position: declaration.namePosition.name,
+                      declaration: declaration,
+                    ),
                 ]))
           path,
     ];
   }
 
-  /// Returns whether no code refers to one of [names] in the file at [path].
+  /// Returns whether one of [names] in the file at [path] is surely unused.
   /// Stops at the first batch of requests that finds one.
-  Future<bool> _hasUnreferenced(String path, List<Position> names) async {
+  Future<bool> _hasUnused(String path, List<MarkedName> names) async {
     for (final batch in names.slices(_options.concurrency)) {
-      final areReferenced = await Future.wait([
-        for (final name in batch) _scanner.isReferenced(path, name),
+      final canBeUsed = await Future.wait([
+        for (final name in batch) _canBeUsed(path, name),
       ]);
-      if (areReferenced.contains(false)) {
+      if (canBeUsed.contains(false)) {
         return true;
       }
     }
     return false;
+  }
+
+  /// Returns `false` when ciach would report [name] in the file at [path],
+  /// because nothing uses it, or only tests or doc comments do.
+  Future<bool> _canBeUsed(String path, MarkedName name) async {
+    final (:position, :declaration) = name;
+    if (declaration?.hasUnnamedUses ?? false) {
+      return true;
+    }
+    final references = await _scanner.referencesTo(path, position);
+    if (references == null || declaration == null) {
+      return references?.isNotEmpty ?? true;
+    }
+    final testUsesCount =
+        declaration.isVisibleForTesting || _testFiles.contains(path);
+    return _classifier
+        .usesOf(declaration, references, .empty)
+        .any((use) => testUsesCount || !_testFiles.contains(use.path));
   }
 
   /// Returns a warning for each marker of [keptByMarkers] that keeps only
@@ -168,11 +189,11 @@ final class UnneededMarkers {
             false);
 
     bool isUnneeded(String path, MarkedName name) {
-      final (:position, :isParameter, hasUnnamedUses: _) = name;
+      final (:position, declaration: marked) = name;
       if (reported.covers(path, position)) {
         return false;
       }
-      if (isParameter) {
+      if (marked == null) {
         return ownersByPath[path]?.any(
               (owner) => owner.outline.range.contains(position),
             ) ??

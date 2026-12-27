@@ -235,6 +235,24 @@ void main() => print(A());
       check(warnings).isEmpty;
     });
 
+    test('gets a warning at a helper for tests that a test uses', () async {
+      final warnings = await warningsFor(
+        'void main() {}',
+        otherFiles: {
+          'test/a_test.dart': '''
+// ciach:ignore
+int helper() => 1;
+
+void main() => print(helper());
+''',
+        },
+      );
+
+      check(warnings).deepEquals([
+        'test/a_test.dart:1: `// ciach:ignore` is not needed: ciach reports nothing without it.',
+      ]);
+    });
+
     test('gets a warning at an enum value that `values` uses', () async {
       final warnings = await warningsFor('''
 enum E {
@@ -296,22 +314,21 @@ void main() => print([A()(), B(), C()()]);
       },
     );
 
-    test(
-      'at a file gets a warning only when nothing in it is reported',
-      () async {
-        final warnings = await warningsFor(
-          '''
+    test('at a file gets a warning only when nothing in it is reported', () async {
+      final warnings = await warningsFor(
+        '''
 import 'b.dart';
 import 'c.dart';
 import 'd.dart';
 import 'e.dart';
 import 'f.dart';
 import 'g.dart';
+import 'h.dart';
 
-void main() => print([used(), partlyUsed(), B() + B(), f(1, 2), G().value]);
+void main() => print([used(), partlyUsed(), B() + B(), f(1, 2), G().value, 1.twice]);
 ''',
-          otherFiles: {
-            'lib/b.dart': '''
+        otherFiles: {
+          'lib/b.dart': '''
 int used() => 1;
 
 // ciach:ignore-file
@@ -321,48 +338,54 @@ class B {
   String toString() => 'B';
 }
 ''',
-            'lib/c.dart': '''
+          'lib/c.dart': '''
 // ciach:ignore-file
 int partlyUsed() => 1;
 int unused() => 1;
 ''',
-            // Only the other file uses each of these two.
-            'lib/d.dart': '''
+          // Only the other file uses each of these two.
+          'lib/d.dart': '''
 // ciach:ignore-file
 import 'e.dart';
 
 int ping(int n) => pong(n);
 ''',
-            'lib/e.dart': '''
+          'lib/e.dart': '''
 // ciach:ignore-file
 import 'd.dart';
 
 int pong(int n) => ping(n);
 ''',
-            'lib/f.dart': '''
+          'lib/f.dart': '''
 // ciach:ignore-file
 int f(int a, int unread) => a;
 ''',
-            'lib/g.dart': '''
+          'lib/g.dart': '''
 // ciach:ignore-file
 class G {
   int value = 0;
   G operator -(G other) => other;
 }
 ''',
-            'lib/entry_point.dart': '''
+          'lib/h.dart': '''
+// ciach:ignore-file
+extension Doubling on int {
+  int get twice => this * 2;
+}
+''',
+          'lib/entry_point.dart': '''
 // ciach:ignore-file
 
 void main() {}
 ''',
-          },
-        );
+        },
+      );
 
-        check(warnings).deepEquals([
-          'lib/b.dart:3: `// ciach:ignore-file` is not needed: ciach reports nothing without it.',
-        ]);
-      },
-    );
+      check(warnings).deepEquals([
+        'lib/b.dart:3: `// ciach:ignore-file` is not needed: ciach reports nothing without it.',
+        'lib/h.dart:1: `// ciach:ignore-file` is not needed: ciach reports nothing without it.',
+      ]);
+    });
 
     test(
       'at a file gets no warning when the options leave declarations out',
@@ -394,15 +417,29 @@ int _used() => 1;
     );
 
     test(
-      'scans only once when each marker keeps code that no code refers to',
+      'scans only once when each marker keeps code that is surely unused',
       () async {
         final package = writeTempPackage('markers', const {
           'lib/a.dart': '''
 // ciach:ignore
 int unused() => 1;
 
+// ciach:ignore
+int testOnly() => 1;
 
+// ciach:ignore
+int recursive(int n) => recursive(n);
+
+// ciach:ignore
+int docOnly() => 1;
+
+/// See [docOnly].
 void main() {}
+''',
+          'test/a_test.dart': '''
+import 'package:markers/a.dart';
+
+void main() => print(testOnly());
 ''',
           'lib/b.dart': '''
 // ciach:ignore-file
