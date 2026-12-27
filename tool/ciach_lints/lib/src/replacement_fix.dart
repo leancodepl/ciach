@@ -21,9 +21,6 @@ final class Replacement({
   final String preview = preview ?? code;
 }
 
-/// The library that declares `none`, `whereNot` and `firstWhereOrNull`.
-final collectionLibrary = Uri.parse('package:collection/collection.dart');
-
 /// A fix that makes one [replacement], whose preview is `{0}` in the title of
 /// the fix.
 abstract class ReplacementFix({required super.context})
