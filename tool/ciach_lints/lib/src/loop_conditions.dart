@@ -12,6 +12,9 @@ import 'package:ciach_lints/src/name_chains.dart';
 import 'package:ciach_lints/src/source_text.dart';
 import 'package:collection/collection.dart';
 
+/// The library that declares `none`, `whereNot` and `firstWhereOrNull`.
+final collectionLibrary = Uri.parse('package:collection/collection.dart');
+
 /// The condition `c` of a loop `for (final x in xs)` that tests each element,
 /// as in `[for (final x in xs) if (c) x]`, turned into the code of a call such
 /// as `xs.where((x) => c)`.
