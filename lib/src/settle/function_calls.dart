@@ -128,6 +128,20 @@ final class FunctionCalls {
     }
   }
 
+  /// Whether the class of the constructor [owner] has a subtype, whose
+  /// constructor could pass a parameter on as `super.x`. A failed request
+  /// counts as yes.
+  Future<bool> hasSubtypes(Candidate owner) async {
+    try {
+      final subtypes = await _hierarchies.subtypesOf(
+        owner.parent!.nameLocation,
+      );
+      return subtypes.isNotEmpty;
+    } on LspRequestException {
+      return true;
+    }
+  }
+
   /// Whether a subtype inherits the method [owner] along with a method of
   /// another type, as `Both` inherits `Right.method` along with `Left.method`
   /// in `class Both extends Right implements Left {}`. A call of

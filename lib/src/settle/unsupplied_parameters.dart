@@ -6,12 +6,14 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
+import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/concurrency.dart';
+import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// Finds the optional parameters that no call passes, so that they always
@@ -83,34 +85,38 @@ final class UnsuppliedParameters {
     Candidate owner,
     Parameter parameter,
   ) async {
+    final path = owner.path;
+    final reads = _sources
+        .readsOf(path, _sources.parameterScopeOf(owner), parameter.name)!
+        .toList();
+    if (reads.none((read) => _sources.isPassedToSuper(path, read)) &&
+        !await _functionCalls.hasSubtypes(owner)) {
+      return false;
+    }
     final refs = await _functionCalls.referencesToParameter(
       owner,
       parameter.name,
     );
-    return refs == null || _isOnlyPassedToSuper(owner, parameter, refs);
+    return refs == null || _areOnlyPassedToSuper(path, reads, refs);
   }
 
-  /// Whether the constructor [owner] does nothing with [parameter] but pass it
-  /// to `super(…)`, as in `Button({Key? key}) : super(key: key)`. It is the
+  /// Whether the constructor in [path] does nothing with a parameter but pass
+  /// it to `super(…)`, as in `Button({Key? key}) : super(key: key)`. It is the
   /// long form of `super.key`, which is never reported either.
   ///
-  /// The references [refs] to [parameter] tell its reads from those of another
-  /// parameter with its name in the class body.
-  bool _isOnlyPassedToSuper(
-    Candidate owner,
-    Parameter parameter,
+  /// The references [refs] to the parameter tell its [reads] from those of
+  /// another parameter with its name in the class body.
+  bool _areOnlyPassedToSuper(
+    String path,
+    List<SemanticToken> reads,
     List<Location> refs,
   ) {
-    final path = owner.path;
     final referenced = {
       for (final ref in refs)
         if (SourceIndex.pathOf(ref.uri) == path) ref.range.start,
     };
-    final reads = _sources
-        .readsOf(path, _sources.parameterScopeOf(owner), parameter.name)!
-        .where((read) => referenced.contains(read.start))
-        .toList();
-    return reads.isNotEmpty &&
-        reads.every((read) => _sources.isPassedToSuper(path, read));
+    final ownReads = reads.where((read) => referenced.contains(read.start));
+    return ownReads.isNotEmpty &&
+        ownReads.every((read) => _sources.isPassedToSuper(path, read));
   }
 }
