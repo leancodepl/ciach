@@ -284,7 +284,12 @@ class Ciach {
       settled = scan.settled;
       parameters = scan.parameters;
       declarationsChecked = scan.checked.length;
-      unneeded = await _unneededMarkers(scanner, scan, problems);
+      unneeded = await _unneededMarkers(
+        scanner,
+        scan,
+        problems,
+        ignoredFiles: discovered.ignored.where(opened.contains).toList(),
+      );
       await client.checkAnalysisNotRestarted();
     } finally {
       await client.dispose();
@@ -309,35 +314,27 @@ class Ciach {
     );
   }
 
-  /// Returns a warning for each marker that keeps only declarations that ciach
-  /// wouldn't report without it. [scan] is the scan with the markers.
-  ///
-  /// Another scan, which reads no markers, tells what ciach would report, also
-  /// with other options, such as `--also tojson`. All markers are left out at
-  /// once, because two marked declarations that only use each other both need
-  /// theirs.
+  /// Returns a warning for each marker that is not needed. [scan] is the scan
+  /// with the markers, and [ignoredFiles] are the files that a marker keeps.
   Future<List<String>> _unneededMarkers(
     DeclarationScanner scanner,
     DeclarationScan scan,
-    ProblemCollector problems,
-  ) async {
+    ProblemCollector problems, {
+    required List<String> ignoredFiles,
+  }) async {
     // A failed request can hide the finding that a marker prevents.
-    if (scan.collector.keptByMarkers.isEmpty || problems.problems.isNotEmpty) {
+    if (problems.problems.isNotEmpty) {
       return const [];
     }
-    _log.info('Checking which `// $ignoreMarker` markers are needed…');
     final ownProblems = ProblemCollector(options.rootPath);
-    final unmarked = await ownProblems.collect(
-      () => scanner.scan(.reportingMore(options), .withoutMarkers(_sources)),
+    final warnings = await ownProblems.collect(
+      () => UnneededMarkers(
+        scanner: scanner,
+        options: options,
+        sources: _sources,
+      ).warnings(scan.collector.keptByMarkers, ignoredFiles: ignoredFiles),
     );
-    if (ownProblems.problems.isNotEmpty) {
-      return const [];
-    }
-    return unneededMarkers(
-      scan.collector.keptByMarkers,
-      unmarked: unmarked,
-      rootPath: options.rootPath,
-    );
+    return ownProblems.problems.isEmpty ? warnings : const [];
   }
 
   /// The empty candidate files, root-relative, with the conditional-import

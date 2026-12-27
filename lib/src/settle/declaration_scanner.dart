@@ -13,6 +13,7 @@ import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
 import 'package:ciach/src/fetch/redirecting_factories.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
+import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
@@ -27,6 +28,7 @@ import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 import 'package:collection/collection.dart';
+import 'package:pro_lsp/pro_lsp.dart' show Position;
 
 final _log = Logger('ciach.finder');
 
@@ -74,11 +76,41 @@ final class DeclarationScanner {
   final String _analysisRoot;
   final ServerReferences _serverReferences;
 
-  /// Runs the scan with the `// ciach:` markers that [sources] reads.
-  Future<DeclarationScan> scan(
+  /// Returns whether the server finds a use of the name at [position] in the
+  /// file at [path]. A failed request counts as a use.
+  Future<bool> isReferenced(String path, Position position) async {
+    try {
+      return (await _serverReferences.to(.file(path), position)).isNotEmpty;
+    } on LspRequestException {
+      return true;
+    }
+  }
+
+  /// Creates the collector of the declarations that a scan checks.
+  CandidateCollector collector(FinderOptions options, SourceIndex sources) =>
+      _collector(options, sources, .new(_client, sources));
+
+  CandidateCollector _collector(
     FinderOptions options,
     SourceIndex sources,
-  ) async {
+    ExposedTypes exposedTypes,
+  ) => .new(
+    options: options,
+    client: _client,
+    sources: sources,
+    exposedTypes: exposedTypes,
+    publicApi: _publicApi,
+    conditionalImports: _conditionalImports,
+  );
+
+  /// Runs the scan with the `// ciach:` markers that [sources] reads, also in
+  /// [ignoredFiles], which have a `// ciach:ignore-file` marker.
+  Future<DeclarationScan> scan(
+    FinderOptions options,
+    SourceIndex sources, {
+    List<String> ignoredFiles = const [],
+  }) async {
+    final files = [..._files, ...ignoredFiles];
     final classifier = ReferenceClassifier(
       sources,
       unusedUnionMembers: options.unusedUnionMembers,
@@ -86,19 +118,12 @@ final class DeclarationScanner {
 
     // Phase 1: collect candidate declarations, concurrently.
     _log.info(
-      'Collecting declarations from ${plural(_files.length, 'file', 'files')}…',
+      'Collecting declarations from ${plural(files.length, 'file', 'files')}…',
     );
     final exposedTypes = ExposedTypes(_client, sources);
-    final collector = CandidateCollector(
-      options: options,
-      client: _client,
-      sources: sources,
-      exposedTypes: exposedTypes,
-      publicApi: _publicApi,
-      conditionalImports: _conditionalImports,
-    );
+    final collector = _collector(options, sources, exposedTypes);
     final perFile = await mapPooled(
-      _files,
+      files,
       options.concurrency,
       (path) => _opened.contains(path)
           ? collector.collect(path)
@@ -107,7 +132,7 @@ final class DeclarationScanner {
     final collected = perFile.flattened
         .where((c) => options.kinds.contains(c.reportedKind))
         .toList();
-    final scannedPaths = _files.where(_opened.contains).toSet();
+    final scannedPaths = files.where(_opened.contains).toSet();
     final allCandidates = perFile.flattened.toList();
     final mixinApplications = MixinApplications(
       client: _client,
@@ -146,7 +171,7 @@ final class DeclarationScanner {
       exposedTypes,
       collected,
       scannedPaths: scannedPaths,
-      totalFiles: _files.length,
+      totalFiles: files.length,
     );
     final withImplicitUses = await fetch.withImplicitUses(
       fetched.refsByCandidate,

@@ -1,7 +1,7 @@
 ## Unreleased
 
-- Warn about `// ciach:ignore` markers and ranges that are not needed, because
-  ciach reports nothing without them.
+- Warn about `// ciach:ignore` markers, ranges and `// ciach:ignore-file` that
+  are not needed, because ciach reports nothing without them.
   ([#280](https://github.com/leancodepl/ciach/pull/280))
 
 ## 0.9.0
