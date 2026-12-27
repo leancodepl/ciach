@@ -1,5 +1,10 @@
-## Unreleased
+## 0.9.0
 
+- **Breaking:** A scan of a directory in a package, such as `ciach lib`, now
+  reads the `ciach.yaml` of the package. With `remove: true` and `force: true`
+  in that file, it deletes code without a prompt. See
+  [MIGRATION.md](MIGRATION.md).
+  ([#256](https://github.com/leancodepl/ciach/pull/256))
 - Fix ciach misreading several directives on one line, directives with
   annotations, and directives inside strings, which made `--remove` break the
   code.
@@ -113,11 +118,8 @@
   every directory such as `.github` under the analysis root. It used to report
   code that only a script in such a directory uses.
   ([#255](https://github.com/leancodepl/ciach/pull/255))
-- A scan of a directory in a package, such as `ciach lib`, now reads the
-  `ciach.yaml` of the package. With `remove: true` and `force: true` in that
-  file, it deletes code without a prompt.
-  ([#256](https://github.com/leancodepl/ciach/pull/256))
-- `--exported-packages` now also works in such a scan.
+- `--exported-packages` now also works in a scan of a directory in a package,
+  such as `ciach lib`.
   ([#256](https://github.com/leancodepl/ciach/pull/256))
 - Report the unused members of an enum that is used only through `values`,
   instead of the whole enum as unsafe to remove.

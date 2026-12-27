@@ -1,5 +1,25 @@
 # Migrating
 
+## From 0.8 to 0.9
+
+### More findings
+
+ciach now also reports optional parameters that no call passes, and fields that
+code sets but never reads. These findings count toward `--set-exit-if-changed`,
+which is on by default in CI, so a check that passed with 0.8 can fail.
+`--remove` keeps them. Change the code yourself, or mark what you want to keep
+with [`// ciach:ignore`](https://ciach.leancode.co/docs#ignore-markers).
+
+### Scans of a directory in a package
+
+A scan of a directory in a package, such as `ciach lib`, now takes the whole
+package into account:
+
+- It reads the `ciach.yaml` of the package. If that file sets `remove: true` and
+  `force: true`, the scan deletes code without a prompt. Pass `--no-config` to
+  ignore the file.
+- It needs `dart pub get`, as a scan of the whole package does.
+
 ## From 0.7 to 0.8
 
 ### Operators are reported by default
