@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:ciach/src/settle/verdict.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
@@ -16,25 +17,27 @@ import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
 void main() {
-  /// Scans a package with [files] through a server on which each request of
-  /// [method] at the zero-based [failingLines], or in [failingFile], fails.
+  /// Scans a package with [files] through a server that does [altered] at each
+  /// request of [method] at the zero-based [failingLines], or in [failingFile].
+  /// The executable of the server is written to [serverDir].
   Future<FinderResult> scan(
     Map<String, String> files, {
     String method = 'textDocument/references',
     Set<int> failingLines = const {0},
     String? failingFile,
-    bool die = false,
+    AlteredRequest altered = .fail,
+    Directory? serverDir,
     bool transitive = true,
     List<String> exportedPackages = const [],
   }) => Ciach(
     .new(
       rootPath: writeTempPackage('pkg', files).path,
       dartExecutable: proxyDart(
-        createTempDir(),
+        serverDir ?? createTempDir(),
         method: method,
         failingLines: failingLines,
         failingFile: failingFile,
-        die: die,
+        altered: altered,
       ),
       transitive: transitive,
       exportedPackages: exportedPackages,
@@ -336,9 +339,43 @@ void main() => Counter();
     },
   );
 
+  test(
+    'a declaration that the server answers `null` for is kept and reported as a problem',
+    () async {
+      check(await scan(brokenLookup, altered: .answerNull))
+        ..unused.qualifiedNames.deepEquals(['reallyUnused'])
+        ..problems.single.name.equals('brokenLookup');
+    },
+  );
+
+  test(
+    'code is not reported as unused when the server restarts its analysis during the scan',
+    () async {
+      final serverDir = createTempDir();
+      // ciach doesn't look for the uses of a class in another way when the
+      // server finds none.
+      final result = await scan(
+        {
+          'lib/a.dart': '''
+class Used {}
+void reallyUnused() {}
+void main() => print(Used());
+''',
+        },
+        altered: .restart,
+        serverDir: serverDir,
+      );
+
+      check(File(p.join(serverDir.path, 'restarted')).existsSync()).isTrue;
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['reallyUnused'])
+        ..problems.isEmpty;
+    },
+  );
+
   test('a server that dies stops the run with its exit', () async {
     await check(
-      scan(brokenLookup, die: true),
+      scan(brokenLookup, altered: .die),
     ).throws<AnalysisServerExitedException>(
       .it()
         ..has('exitCode', (e) => e.exitCode).equals(3)
@@ -351,19 +388,21 @@ void main() => Counter();
 
     setUpAll(() async => ciachKernel = await compileCiachKernel());
 
-    Future<ProcessResult> runCli(List<String> arguments, {bool die = false}) =>
-        Process.run(Platform.resolvedExecutable, [
-          ciachKernel,
-          writeTempPackage('pkg', brokenLookup).path,
-          '--no-progress',
-          // A local run, whatever CI the test itself is on.
-          '--no-ci',
-          // The fixture's library is its API.
-          '--exported-packages=',
-          '--dart',
-          proxyDart(createTempDir(), die: die),
-          ...arguments,
-        ]);
+    Future<ProcessResult> runCli(
+      List<String> arguments, {
+      AlteredRequest altered = .fail,
+    }) => Process.run(Platform.resolvedExecutable, [
+      ciachKernel,
+      writeTempPackage('pkg', brokenLookup).path,
+      '--no-progress',
+      // A local run, whatever CI the test itself is on.
+      '--no-ci',
+      // The fixture's library is its API.
+      '--exported-packages=',
+      '--dart',
+      proxyDart(createTempDir(), altered: altered),
+      ...arguments,
+    ]);
 
     test(
       'reports the declaration as not analyzed and exits as usual',
@@ -416,7 +455,7 @@ void main() => Counter();
     });
 
     test('says the server died, without a stack trace', () async {
-      final result = await runCli([], die: true);
+      final result = await runCli([], altered: .die);
 
       checkProcess(result)
         ..exitCode.equals(2)

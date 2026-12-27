@@ -38,10 +38,10 @@ import 'local.dart' as local;
 class JSExport {
   const JSExport();
 }
-''');
+''')
+        ..write('lib/uses.dart', source);
       final path = p.join(root.path, 'lib', 'uses.dart');
       final client = await startServer(root);
-      root.write('lib/uses.dart', source);
       client.didOpen(File(path).uri, source);
       final lines = source.split('\n');
       final tokens = await client.semanticTokens(File(path).uri, lines);
