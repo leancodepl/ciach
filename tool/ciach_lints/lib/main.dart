@@ -31,6 +31,7 @@ import 'package:ciach_lints/src/prefer_named_regex_groups.dart';
 import 'package:ciach_lints/src/prefer_pattern_over_guard.dart';
 import 'package:ciach_lints/src/prefer_selectors_before_let.dart';
 import 'package:ciach_lints/src/prefer_single_string_literal.dart';
+import 'package:ciach_lints/src/prefer_spread_copy.dart';
 import 'package:ciach_lints/src/prefer_variable_pattern_first.dart';
 import 'package:ciach_lints/src/unnecessary_type_argument.dart';
 import 'package:ciach_lints/src/version_matches_pubspec.dart';
@@ -136,6 +137,8 @@ final class CiachLintsPlugin() extends Plugin {
       ..registerWarningRule(AvoidParenthesizedPlural())
       ..registerWarningRule(AvoidFromLtrb())
       ..registerFixForRule(AvoidFromLtrb.code, NameSides.new)
-      ..registerWarningRule(AvoidRawCssWithTypedParameter());
+      ..registerWarningRule(AvoidRawCssWithTypedParameter())
+      ..registerWarningRule(PreferSpreadCopy())
+      ..registerFixForRule(PreferSpreadCopy.code, ReplaceWithSpread.new);
   }
 }

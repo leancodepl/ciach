@@ -13,6 +13,7 @@ import 'package:checks/checks.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/collect/top_level_name.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:ciach/src/source/source_index.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
@@ -31,29 +32,49 @@ void main() {
     client = await startServer(tempDir);
   });
 
-  /// Writes [source] to `a.dart` and [files] by name in a new directory, opens
-  /// them in the server, and returns what `ExposedTypes.of` reads for `a.dart`.
-  Future<Map<String, ExposedMembers>> exposedIn(
-    String source, [
-    Map<String, String> files = const {},
-  ]) async {
-    final directory = p.join(tempDir.path, 'lib${libraries++}');
-    for (final MapEntry(key: name, value: source) in {
-      'a.dart': source,
-      ...files,
-    }.entries) {
-      final path = p.join(directory, name);
-      tempDir.write(path, source);
-      client.didOpen(File(path).uri, source);
-    }
-    final library = p.join(directory, 'a.dart');
-    final unit = await client.outline(File(library).uri);
-    return await ExposedTypes(client, .new()).of(library, unit);
+  /// Returns what `ExposedTypes.of` reads for the library at [path], whose
+  /// content is [source].
+  Future<Map<String, ExposedMembers>> exposedBy(
+    LspClient client,
+    String path,
+    String source,
+  ) async {
+    final uri = File(path).uri;
+    client.ensureOpen(uri, source);
+    final sources = SourceIndex()..cacheContent(path, source);
+    return await ExposedTypes(
+      client,
+      sources,
+    ).of(path, await client.outline(uri));
+  }
+
+  /// Returns what `ExposedTypes.of` reads for a library with [source], which
+  /// isn't written to disk.
+  Future<Map<String, ExposedMembers>> exposedIn(String source) =>
+      exposedBy(client, p.join(tempDir.path, 'lib${libraries++}.dart'), source);
+
+  /// Returns what `ExposedTypes.of` reads for `a.dart`, one of [files]. Writes
+  /// the files, by name, because ciach finds the library of a part on disk.
+  Future<Map<String, ExposedMembers>> exposedInFiles(
+    Map<String, String> files,
+  ) async {
+    final directory = createTempDir();
+    files.forEach(directory.write);
+    final server = await startServer(directory);
+    files.forEach(
+      (name, source) => server.didOpen(directory.uri.resolve(name), source),
+    );
+    return await exposedBy(
+      server,
+      p.join(directory.path, 'a.dart'),
+      files['a.dart']!,
+    );
   }
 
   test('`nameIn` finds the library of a part once for all its names', () {
-    final library = p.join(tempDir.path, 'library.dart');
-    final part = File(p.join(tempDir.path, 'part.dart'))
+    final directory = createTempDir();
+    final library = p.join(directory.path, 'library.dart');
+    final part = File(p.join(directory.path, 'part.dart'))
       ..writeAsStringSync("part of 'library.dart';");
     final exposedTypes = ExposedTypes(client, .new());
     final names = [exposedTypes.nameIn(part.path, '_A')];
@@ -260,18 +281,16 @@ class _InArgument {
 
   test('a subtype in a part file exposes a type of the library', () async {
     check(
-      await exposedIn(
-        '''
+      await exposedInFiles({
+        'a.dart': '''
 part 'a_part.dart';
 class _InPart {}
 ''',
-        {
-          'a_part.dart': '''
+        'a_part.dart': '''
 part of 'a.dart';
 class FromPart extends _InPart {}
 ''',
-        },
-      ),
+      }),
     ).deepEquals({'_InPart': ExposedMembers.instance});
   });
 
@@ -279,13 +298,13 @@ class FromPart extends _InPart {}
     'every private type is exposed in full when the library is unknown',
     () async {
       check(
-        await exposedIn(
-          '''
+        await exposedInFiles({
+          'a.dart': '''
 part of 'b.dart';
 class _Kept {}
 ''',
-          {'b.dart': "part of 'a.dart';"},
-        ),
+          'b.dart': "part of 'a.dart';",
+        }),
       ).deepEquals({'_Kept': ExposedMembers.all});
     },
   );
