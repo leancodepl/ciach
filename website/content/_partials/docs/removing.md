@@ -64,6 +64,7 @@ Findings that ciach can't remove without breaking the build or changing what the
 | An instance field whose initializer may have a side effect, such as `final sub = stream.listen(print);`, or a member that such a field overrides | creating an object would no longer run the initializer |
 | With `--also overrides`, an override of a member that stays, for example for one of the reasons above or because of `// ciach:ignore` | the class might no longer implement the member |
 | A gen-l10n message | gen-l10n would generate it again from the ARB file |
+| An asset that [FlutterGen](#generated-files) generated a getter for | the file has to be deleted, and FlutterGen run again |
 | A type that only doc comments mention | the links would dangle |
 
 `--remove` deletes a field together with these initializers, because they have no side effect:

@@ -7,6 +7,7 @@ import 'package:ciach/src/project_config/build_runner.dart';
 import 'package:ciach/src/project_config/build_yaml.dart';
 import 'package:ciach/src/project_config/custom_lint.dart';
 import 'package:ciach/src/project_config/dart_frog.dart';
+import 'package:ciach/src/project_config/flutter_gen_assets.dart';
 import 'package:ciach/src/project_config/flutter_gen_l10n.dart';
 import 'package:ciach/src/project_config/flutter_plugin.dart';
 import 'package:ciach/src/project_config/flutter_widget_previews.dart';
@@ -21,14 +22,16 @@ import 'package:path/path.dart' as p;
 
 /// The entry points and generated files that are declared in a project's
 /// pubspec.yaml, build.yaml, l10n.yaml, analysis_options.yaml, firebase.json
-/// and Pigeon input files. Files that cannot be parsed are ignored. `Ciach`
-/// does not read the project config by itself, so pass [entryPoints] and
-/// [generatedGlobs] to `FinderOptions`.
+/// and Pigeon input files, and the files that ciach scans for unused
+/// translations and assets. Files that cannot be parsed are ignored. `Ciach`
+/// does not read the project config by itself, so pass the lists to
+/// `FinderOptions`.
 final class ProjectConfig {
   const ProjectConfig({
     this.entryPoints = const [],
     this.generatedGlobs = const [],
     this.translations = const [],
+    this.flutterGenFiles = const [],
   });
 
   /// Reads the package at [rootPath] and every package that is nested in it,
@@ -41,6 +44,7 @@ final class ProjectConfig {
     final entryPoints = <EntryPoint>[];
     final generatedGlobs = <String>{};
     final translations = <Translations>[];
+    final flutterGenFiles = <String>[];
     if (!Directory(scannedPath ?? rootPath).existsSync()) {
       return none;
     }
@@ -74,11 +78,15 @@ final class ProjectConfig {
             arbFile: p.posix.join(dir, t.arbFile),
           ),
       ]);
+      flutterGenFiles.addAll([
+        for (final file in package.flutterGenFiles) p.posix.join(dir, file),
+      ]);
     }
     return ProjectConfig(
       entryPoints: entryPoints,
       generatedGlobs: generatedGlobs.toList(),
       translations: translations,
+      flutterGenFiles: flutterGenFiles,
     );
   }
 
@@ -117,6 +125,7 @@ final class ProjectConfig {
         ...flutterFireGeneratedGlobs(packagePath),
       }.toList(),
       translations: [?genL10n?.template],
+      flutterGenFiles: flutterGenAssetFiles(packagePath, dartFiles),
     );
   }
 
@@ -129,6 +138,10 @@ final class ProjectConfig {
   final List<String> generatedGlobs;
 
   final List<Translations> translations;
+
+  /// The files that FlutterGen generated for assets, as POSIX paths that are
+  /// relative to the scanned root.
+  final List<String> flutterGenFiles;
 
   List<String> get generatedGlobsExceptTranslations {
     final templates = {for (final t in translations) escapeGlob(t.dartFile)};

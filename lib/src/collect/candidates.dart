@@ -10,6 +10,7 @@
 
 import 'dart:io';
 
+import 'package:ciach/src/collect/flutter_gen_asset.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
@@ -58,6 +59,7 @@ final class Candidate {
     this.parent,
     this.isInExposedType = false,
     this.isVisibleForTesting = false,
+    this.asset,
   });
 
   final String path;
@@ -131,6 +133,16 @@ final class Candidate {
   /// Whether `@visibleForTesting` from `package:meta` annotates this
   /// declaration or the type that declares it.
   final bool isVisibleForTesting;
+
+  /// The asset that this declaration stands for, or `null` when FlutterGen
+  /// didn't generate it for one.
+  final FlutterGenAsset? asset;
+
+  /// Whether a use at [position] in the file at [path] doesn't show that code
+  /// uses this declaration: a use inside the declaration itself, or a use of an
+  /// [asset] in its FlutterGen file, whose `values` getters list every asset.
+  bool isOwnUse({required String path, required Position position}) =>
+      path == this.path && (asset != null || outline.range.contains(position));
 
   bool get isInUnnamedExtension => parent?.isUnnamedExtension ?? false;
 

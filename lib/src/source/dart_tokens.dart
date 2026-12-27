@@ -162,6 +162,11 @@ final class Token extends _Node {
   /// The value of a string literal without an interpolation or an escape.
   String? get stringValue => kind == .string ? stringLiteralValue(_text) : null;
 
+  /// The value of a string literal, its source when it has an escape, or a part
+  /// of a string with an interpolation: `'a$b'` has the text `a`. `null` for a
+  /// token that isn't a string.
+  String? get text => kind == .string ? stringValue ?? _text : null;
+
   /// Whether an expression can end with this token, unlike with the `=` before
   /// the dot shorthand in `a = .b`. False for the `>` that ends type arguments.
   bool get canEndExpression =>

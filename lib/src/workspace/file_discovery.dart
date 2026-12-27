@@ -113,7 +113,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
     late final source = readSource(path) ?? '';
     if (!options.includeGenerated &&
         (_matchesAny(generatedGlobs, relative) ||
-            _isGenerated(relative, () => source))) {
+            _isGenerated(relative, options, () => source))) {
       warmOnly.add(path);
       continue;
     }
@@ -197,8 +197,16 @@ bool Function(String path) excludedBy(FinderOptions options) {
 bool _isDotDir(String name) => name.startsWith('.') && name != '.';
 
 /// Whether the file at [relativePath] is generated: by its name, or by the
-/// banner atop its [source].
-bool _isGenerated(String relativePath, String Function() source) {
+/// banner atop its [source]. A file of [options] that is scanned for unused
+/// assets doesn't count.
+bool _isGenerated(
+  String relativePath,
+  FinderOptions options,
+  String Function() source,
+) {
+  if (options.flutterGenFiles.contains(relativePath)) {
+    return false;
+  }
   final name = p.basename(relativePath);
   if (_generatedSuffixes.any(name.endsWith)) {
     return true;

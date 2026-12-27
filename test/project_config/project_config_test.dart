@@ -242,6 +242,21 @@ template-arb-file: app_pl.arb
     });
   });
 
+  test('the asset files that FlutterGen generated, wherever they are', () {
+    const banner = '///  FlutterGen\n';
+    write('pubspec.yaml', 'name: app\n');
+    write('lib/src/generated/assets.gen.dart', banner);
+    write('lib/gen/colors.gen.dart', banner);
+    write('lib/other/assets.gen.dart', '// GENERATED CODE\n');
+    write('pkgs/ui/pubspec.yaml', 'name: ui\n');
+    write('pkgs/ui/lib/gen/assets.gen.dart', banner);
+
+    check(read()).has('flutterGenFiles', (c) => c.flutterGenFiles).deepEquals([
+      'lib/src/generated/assets.gen.dart',
+      'pkgs/ui/lib/gen/assets.gen.dart',
+    ]);
+  });
+
   test("nested packages' config, scoped to their directory", () {
     write('pubspec.yaml', 'name: ws\nworkspace: [pkgs/app, pkgs/plugin]\n');
     write('pkgs/app/pubspec.yaml', 'name: app\ndependencies: {serverpod: any}');

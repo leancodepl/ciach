@@ -57,6 +57,21 @@ a(); // one
     });
   });
 
+  test('`text` is the value of a string, or its source or a part of it', () {
+    List<String> texts(String source) => [
+      for (final token in DartTokens.of(source).all) ?token.text,
+    ];
+    const strings = {
+      "x = 'a';": ['a'],
+      r"'a\n';": [r"'a\n'"],
+      r"'a/$x/${y}b';": ["'", 'a/', '/', 'b', "'"],
+    };
+
+    check({
+      for (final source in strings.keys) source: texts(source),
+    }).deepEquals(strings);
+  });
+
   test('`beforeBrace` ends at the first `{` outside other brackets', () {
     const expected = {
       'a b { c }': ['a', 'b'],

@@ -36,6 +36,7 @@ import 'package:ciach/src/collect/candidate_collector.dart';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
+import 'package:ciach/src/fetch/asset_uses.dart';
 import 'package:ciach/src/fetch/candidate_references.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
@@ -298,9 +299,17 @@ class Ciach {
             ? collector.collect(path)
             : .value(const <Candidate>[]),
       );
-      final collected = perFile.flattened
-          .where((c) => options.kinds.contains(c.reportedKind))
-          .toList();
+      final assetUses = AssetUses(
+        client: client,
+        sources: _sources,
+        analyzedFiles: _dartFiles,
+        concurrency: options.concurrency,
+      );
+      final collected = await assetUses.withoutUsedAssets(
+        perFile.flattened
+            .where((c) => options.kinds.contains(c.reportedKind))
+            .toList(),
+      );
       collector.reportSkipped();
       final scannedPaths = files.where(opened.contains).toSet();
       final allCandidates = perFile.flattened.toList();

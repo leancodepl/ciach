@@ -113,4 +113,13 @@ Besides files named like generated code or carrying a generated-code banner, cia
 - The files `flutter gen-l10n` writes, as `l10n.yaml` configures them. The template file is scanned instead, and its unused messages reported; `--no-unused-translations` treats it as generated too.
 - The `firebase_options*.dart` files `flutterfire configure` writes, as `firebase.json` records them.
 
+ciach also scans the `assets.gen.dart` file that [FlutterGen](https://github.com/FlutterGen/flutter_gen) writes, and reports the assets that nothing uses. An asset counts as used in these cases:
+
+- Code uses its getter, or the `values` list or the `path` of its directory.
+- Its path is in a string in Dart code, or in a YAML file at the root of the package, such as `flutter_launcher_icons.yaml`.
+- Its file name is in another asset, such as a JSON file.
+- A string in Dart code has the start of its path, such as `'assets/flags/$code.png'` for each file in `assets/flags`.
+
+ciach doesn't report images in a directory such as `2.0x`, or the assets of a package that `--exported-packages` matches. When you delete an asset, delete its variants and its own entry in `pubspec.yaml` too, and run FlutterGen again. To treat `assets.gen.dart` as generated, list it under `generated-glob`.
+
 Every package under the scanned path is read from its own files, so scanning the root of a pub workspace or monorepo covers all of its members. When you scan a directory in a package, as in `ciach lib`, ciach reads the files of that package.

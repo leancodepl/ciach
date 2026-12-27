@@ -1,3 +1,9 @@
+## Unreleased
+
+- Report the assets that nothing uses in projects with FlutterGen. `--remove`
+  keeps them.
+  ([#999](https://github.com/leancodepl/ciach/pull/999))
+
 ## 0.9.0
 
 - **Breaking:** A scan of a directory in a package, such as `ciach lib`, now

@@ -228,11 +228,11 @@ class CrossLibraryReferences {
   ) => _usageByDecl[candidate.namePosition] ?? const {};
 
   /// Whether the use at [site] sits inside the very declaration it resolved
-  /// to — a recursive call. [ReferenceClassifier.isSelfReference] discounts
-  /// the same shape in the reference search; a probe must not recover it.
+  /// to, as a recursive call does, or in a `values` list that FlutterGen
+  /// generated. [ReferenceClassifier.isSelfReference] discounts the same shapes
+  /// in the reference search; a probe must not recover them.
   static bool _isSelfUse(_Site site, Candidate declaration) =>
-      site.path == declaration.path &&
-      declaration.outline.range.contains(site.position);
+      declaration.isOwnUse(path: site.path, position: site.position);
 
   static Iterable<({String path, Position position, String name})>
   _collectSites({
