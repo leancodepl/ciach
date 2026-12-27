@@ -40,6 +40,24 @@ void sendStatus({required bool analyzing}) => send({
   'params': {'isAnalyzing': analyzing},
 });
 
+/// Tells the client whether the file at [uri] has an error.
+void sendDiagnostics(String uri, {required bool hasError}) => send({
+  'method': 'textDocument/publishDiagnostics',
+  'params': {
+    'uri': uri,
+    'diagnostics': [
+      if (hasError)
+        {
+          'range': {
+            'start': {'line': 0, 'character': 0},
+            'end': {'line': 0, 'character': 1},
+          },
+          'message': 'error',
+        },
+    ],
+  },
+});
+
 /// Returns the messages in [input], each of which follows a header with its
 /// length.
 Stream<Map<String, Object?>> messagesIn(Stream<List<int>> input) async* {

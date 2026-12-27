@@ -42,6 +42,12 @@ Out of memory
     );
   });
 
+  test('a restarted analysis says what caused it and what to do', () {
+    check(describe(const AnalysisRestartedException())).equals(
+      'error: The Dart analysis server restarted its analysis during the scan, because a file such as `pubspec.yaml` or `package_config.json` changed. Run ciach again, and do not change the code while it runs.\n',
+    );
+  });
+
   test('a failed request points at -v for the server stack', () {
     const error = LspRequestException(
       'initialize',
