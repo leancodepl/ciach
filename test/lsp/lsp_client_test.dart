@@ -46,9 +46,20 @@ void main() {
     return client;
   }
 
-  /// Returns the messages about a document that the [recordingServer] got.
+  /// Returns the messages that the [recordingServer] got after the user's
+  /// folder.
+  Iterable<Map<String, Object?>> messagesAfterFolder() =>
+      messagesReceivedIn(tmp)
+          .skipWhile(
+            (message) =>
+                message['method'] != 'workspace/didChangeWorkspaceFolders',
+          )
+          .skip(1);
+
+  /// Returns the messages about a document that the [recordingServer] got after
+  /// the user's folder.
   List<({String method, Uri document})> documentMessages() => [
-    for (final message in messagesReceivedIn(tmp))
+    for (final message in messagesAfterFolder())
       if (message case {
         'method': final String method,
         'params': {'textDocument': {'uri': final String uri}},
@@ -147,6 +158,7 @@ void main() {
         'initialized',
         'textDocument/didOpen',
         'textDocument/didOpen',
+        'textDocument/didOpen',
         'workspace/didChangeWorkspaceFolders',
         'shutdown',
         'exit',
@@ -163,6 +175,14 @@ void main() {
           })
             document,
       ]).deepEquals([
+        {
+          'uri': tmp.uri
+              .resolve('${p.basename(Uri.parse(startRoot).path)}.dart')
+              .toString(),
+          'languageId': 'dart',
+          'version': 1,
+          'text': '}',
+        },
         {
           'uri': File(options).uri.toString(),
           'languageId': 'yaml',
@@ -272,7 +292,7 @@ void main() {
       await client.dispose();
 
       final versions = [
-        for (final message in messagesReceivedIn(tmp))
+        for (final message in messagesAfterFolder())
           if (message case {
             'method': 'textDocument/didOpen' || 'textDocument/didChange',
             'params': {'textDocument': {'version': final int version}},

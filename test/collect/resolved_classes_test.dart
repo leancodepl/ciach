@@ -80,7 +80,7 @@ class Holder {
     client = await startServer(tempDir);
   });
 
-  /// Writes [source] to a file in the package, resolves it for [rules], and
+  /// Opens [source] as a file in the package, resolves it for [rules], and
   /// returns the file's path and its document symbols and semantic tokens
   /// with what [ResolvedClasses] made of them.
   Future<
@@ -93,9 +93,8 @@ class Holder {
   >
   resolve(String source, List<EntryPoint> rules) async {
     final path = p.join(tempDir.path, 'lib', 'uses.dart');
-    File(path).writeAsStringSync(source);
     client.didOpen(File(path).uri, source);
-    final sources = SourceIndex();
+    final sources = SourceIndex()..cacheContent(path, source);
     final tokens = await sources.semanticTokensOf(client, path);
     final symbols = await client.documentSymbol(File(path).uri);
     final classes = ResolvedClasses(client, sources, .new(rules));
