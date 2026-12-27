@@ -1,3 +1,9 @@
+## Unreleased
+
+- Warn about `// ciach:ignore` markers and ranges that are not needed, because
+  ciach reports nothing without them.
+  ([#280](https://github.com/leancodepl/ciach/pull/280))
+
 ## 0.9.0
 
 - **Breaking:** A scan of a directory in a package, such as `ciach lib`, now
