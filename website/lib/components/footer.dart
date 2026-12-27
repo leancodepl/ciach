@@ -1,4 +1,3 @@
-import 'package:ciach_website/components/button.dart';
 import 'package:ciach_website/components/hero.dart';
 import 'package:ciach_website/components/icons.dart';
 import 'package:ciach_website/components/section.dart';
@@ -93,11 +92,8 @@ class const SiteFooter({required final String version, super.key})
       color: mutedColor,
       fontSize: 0.85.rem,
     ),
-    css('${_bottom.selector} a, ${_brand.selector} p a').styles(
-      color: text2Color,
-      textDecoration: underlined,
-      raw: {'text-underline-offset': '0.15em'},
-    ),
+    css('${_bottom.selector} a, ${_brand.selector} p a')
+        .combine(textLink(text2Color)),
   ];
 
   @override
@@ -111,16 +107,7 @@ class const SiteFooter({required final String version, super.key})
             const h2(id: 'cta-heading', [
               .text('Ready to make the first ciach?'),
             ]),
-            div(classes: (Hero.actions + Hero.center).name, [
-              Button(href: pubUrl, external: true, [
-                const .text('Get it on pub.dev'),
-                Icon.external.build(size: 18),
-              ]),
-              Button(href: '/docs', variant: .secondary, [
-                Icon.book.build(size: 18),
-                const .text('Read the docs'),
-              ]),
-            ]),
+            div(classes: (Hero.actions + Hero.center).name, ctaButtons()),
           ]),
         ],
       ),
@@ -133,70 +120,24 @@ class const SiteFooter({required final String version, super.key})
             const .text(', Apache-2.0.'),
           ]),
         ]),
-        nav(
-          attributes: const {'aria-label': 'Project'},
-          [
-            const h3([.text('Project')]),
-            ul([
-              li([
-                externalLink(pubUrl, [const .text('pub.dev')]),
-              ]),
-              li([
-                externalLink(repoUrl, [const .text('GitHub')]),
-              ]),
-              li([
-                externalLink(changelogUrl, [const .text('Changelog')]),
-              ]),
-              li([
-                externalLink(issuesUrl, [const .text('Issues')]),
-              ]),
-            ]),
-          ],
-        ),
-        const nav(
-          attributes: {'aria-label': 'Docs'},
-          [
-            h3([.text('Docs')]),
-            ul([
-              li([
-                a(href: '/docs#install', [.text('Install')]),
-              ]),
-              li([
-                a(href: '/docs#ci', [.text('CI setup')]),
-              ]),
-              li([
-                a(href: '/docs#configuration-file', [.text('Configuration')]),
-              ]),
-              li([
-                a(href: '/docs#faq', [.text('FAQ')]),
-              ]),
-            ]),
-          ],
-        ),
-        nav(
-          attributes: const {'aria-label': 'LeanCode'},
-          [
-            const h3([.text('LeanCode')]),
-            ul([
-              li([
-                externalLink(leancodeUrl, [const .text('leancode.co')]),
-              ]),
-              li([
-                externalLink(patrolUrl, [const .text('Patrol')]),
-              ]),
-              li([
-                externalLink(leancodePackagesUrl, [
-                  const .text('More packages'),
-                ]),
-              ]),
-              li([
-                externalLink(leancodeEstimateUrl, [
-                  const .text('Hire our team'),
-                ]),
-              ]),
-            ]),
-          ],
-        ),
+        _links('Project', [
+          externalLink(pubUrl, [const .text('pub.dev')]),
+          externalLink(repoUrl, [const .text('GitHub')]),
+          externalLink(changelogUrl, [const .text('Changelog')]),
+          externalLink(issuesUrl, [const .text('Issues')]),
+        ]),
+        _links('Docs', const [
+          a(href: '/docs#install', [.text('Install')]),
+          a(href: '/docs#ci', [.text('CI setup')]),
+          a(href: '/docs#configuration-file', [.text('Configuration')]),
+          a(href: '/docs#faq', [.text('FAQ')]),
+        ]),
+        _links('LeanCode', [
+          externalLink(leancodeUrl, [const .text('leancode.co')]),
+          externalLink(patrolUrl, [const .text('Patrol')]),
+          externalLink(leancodePackagesUrl, [const .text('More packages')]),
+          externalLink(leancodeEstimateUrl, [const .text('Hire our team')]),
+        ]),
       ]),
       div(classes: (Utility.container + _bottom).name, [
         p([
@@ -212,4 +153,15 @@ class const SiteFooter({required final String version, super.key})
       ]),
     ]);
   }
+
+  /// A column of [links] under [title].
+  static Component _links(String title, List<Component> links) => nav(
+    attributes: {'aria-label': title},
+    [
+      h3([.text(title)]),
+      ul([
+        for (final link in links) li([link]),
+      ]),
+    ],
+  );
 }

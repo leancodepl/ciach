@@ -12,15 +12,9 @@ const siteUrl = String.fromEnvironment(
 /// URLs.
 final canonicalUrl = siteUrl.endsWith('/') ? siteUrl : '$siteUrl/';
 
-/// The `<base href>` derived from [siteUrl], so relative asset paths still
+/// The `<base href>` derived from [canonicalUrl], so relative asset paths still
 /// resolve if the site is ever served from a sub-path.
-final basePath = () {
-  final path = Uri.parse(siteUrl).path;
-  if (path.isEmpty || path == '/') {
-    return '/';
-  }
-  return path.endsWith('/') ? path : '$path/';
-}();
+final basePath = Uri.parse(canonicalUrl).path;
 
 const siteName = 'ciach';
 const tagline = 'Dead code detector for Dart and Flutter';
