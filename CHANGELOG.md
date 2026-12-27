@@ -130,6 +130,9 @@
 - Report unused parameters that are declared as functions, such as
   `int callback(int x)`.
   ([#267](https://github.com/leancodepl/ciach/pull/267))
+- Fix `--remove` deleting used code when a file such as `package_config.json`
+  changed during the scan, as `dart pub get` does. ciach now scans again.
+  ([#273](https://github.com/leancodepl/ciach/pull/273))
 
 ## 0.8.0
 
