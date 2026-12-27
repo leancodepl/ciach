@@ -117,6 +117,16 @@ Iterable<int> f(List<int> xs)''',
     );
   }
 
+  Future<void> test_whereWithNegatedFunctionThatReturnsDynamic() async {
+    await assertBecomes(
+      '''
+dynamic check(int x) => true;
+Iterable<int> f(List<int> xs)''',
+      'xs.where((x) => !check(x))',
+      'xs.whereNot((x) => check(x))',
+    );
+  }
+
   Future<void> test_whereNotWithNegatedPredicate() async {
     await assertBecomes(
       'Iterable<int> f(List<int> xs)',

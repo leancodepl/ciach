@@ -4,7 +4,6 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -16,11 +15,11 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/dart/element/type_system.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer/source/source_range.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/guard_tests.dart';
+import 'package:ciach_lints/src/library_of.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
 import 'package:ciach_lints/src/source_text.dart';
 import 'package:collection/collection.dart';
 
@@ -68,7 +67,7 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
       if (GuardRewrite.of(node, unit.content) case final rewrite?) {
         rule.reportAtNode(
           whenClause,
-          arguments: [rewrite.movedTests, rewrite.replacement],
+          arguments: [rewrite.movedTests, rewrite.replacement.code],
         );
       }
     }
@@ -76,43 +75,22 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
 }
 
 /// Moves the tests that the flagged `when` clause makes into its pattern.
-class MoveGuardIntoPattern({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class MoveGuardIntoPattern({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.moveGuardIntoPattern',
     DartFixKindPriority.standard,
     "Replace with '{0}'",
   );
 
-  late final _rewrite = switch (node.parent) {
+  @override
+  late final replacement = switch (node.parent) {
     final GuardedPattern guarded => GuardRewrite.of(
       guarded,
       unitResult.content,
-    ),
+    )?.replacement,
     _ => null,
   };
-
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [?_rewrite?.replacement];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_rewrite case final rewrite?) {
-      await builder.addDartFileEdit(
-        file,
-        (builder) => builder.addSimpleReplacement(
-          range.node(rewrite.guarded),
-          rewrite.replacement,
-        ),
-      );
-    }
-  }
 }
 
 /// A [guarded] pattern whose `when` clause makes tests that the pattern can
@@ -176,9 +154,9 @@ class GuardRewrite._({
   String get movedTests =>
       moved.map((operand) => "'${sourceOf(operand, content)}'").join(' and ');
 
-  /// The source of the rewritten pattern and what remains of its `when`
-  /// clause.
-  late final String replacement = () {
+  /// The replacement of [guarded] with the rewritten pattern and what remains
+  /// of its `when` clause.
+  late final Replacement replacement = () {
     final pattern = guarded.pattern;
     final edits = moves.map((move) => move.edit).toList()
       ..sort((a, b) => a.range.offset.compareTo(b.range.offset));
@@ -192,9 +170,12 @@ class GuardRewrite._({
     }
     pieces.add(content.substring(cursor, pattern.end));
     final source = pieces.join();
-    return rest.isEmpty
-        ? source
-        : '$source when ${rest.map((operand) => sourceOf(operand, content)).join(' && ')}';
+    return Replacement(
+      range: range.node(guarded),
+      code: rest.isEmpty
+          ? source
+          : '$source when ${rest.map((operand) => sourceOf(operand, content)).join(' && ')}',
+    );
   }();
 }
 
@@ -211,9 +192,6 @@ Iterable<Expression> _andOperands(Expression expression) sync* {
     yield expression;
   }
 }
-
-/// A replacement of the source in [range] with [code].
-final class _Edit(final SourceRange range, final String code);
 
 /// The tests on the variable of [declaration] that move into it: the
 /// [operands] that made them leave the `when` clause, the [type] that the
@@ -242,7 +220,7 @@ final class _Move._({
     String content,
   ) {
     final variable = declaration.declaredFragment!.element;
-    final typeSystem = _libraryOf(declaration).typeSystem;
+    final typeSystem = libraryOf(declaration).typeSystem;
     final uses = _Uses(variable);
     scope.accept(uses);
     var type = declaration.type;
@@ -292,8 +270,8 @@ final class _Move._({
   }
 
   /// The rewrite of the declaration, with the null check or cast around it.
-  late final _Edit edit = () {
-    final library = _libraryOf(declaration);
+  late final Replacement edit = () {
+    final library = libraryOf(declaration);
     // Once a test has replaced the variable, the patterns stand in the
     // variable's place, in the order in which they moved.
     final patterns = valueTests.map((test) => test.pattern);
@@ -343,17 +321,14 @@ final class _Move._({
     return switch (bound.parent) {
       PatternField(name: PatternFieldName(name: null)) && final field
           when valueTests.isNotEmpty =>
-        _Edit(range.node(field), '${declaration.name.lexeme}: $rewritten'),
-      _ => _Edit(range.node(bound), rewritten),
+        Replacement(
+          range: range.node(field),
+          code: '${declaration.name.lexeme}: $rewritten',
+        ),
+      _ => Replacement(range: range.node(bound), code: rewritten),
     };
   }();
 }
-
-/// The library of [declaration]. `_PatternVariables` keeps only the
-/// declarations that have an element, and a local variable is in one
-/// library.
-LibraryElement _libraryOf(DeclaredVariablePattern declaration) =>
-    declaration.declaredFragment!.element.library!;
 
 /// Whether [tested] can replace [declared], the type that a variable has:
 /// whether it is a subtype of it. `v is B` leaves a `v` of an unrelated type

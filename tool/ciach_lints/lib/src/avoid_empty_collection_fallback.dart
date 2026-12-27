@@ -4,7 +4,7 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
+import 'package:analysis_server_plugin/edit/correction_utils.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -14,11 +14,11 @@ import 'package:analyzer/dart/ast/token.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:analyzer/source/source_range.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/names.dart';
 import 'package:ciach_lints/src/promotion.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
 
 /// Flags `xs ?? const []` and other empty collection fallbacks that only
 /// skip a null collection: as the iterable of a `for` loop, in a spread, or
@@ -59,40 +59,21 @@ class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
 
 /// Rewrites a loop over `xs ?? const []` into a loop inside `if (xs != null)`
 /// or `if (xs case final xs?)`, and `...(xs ?? [])` into `...?xs`.
-class SkipNullCollection({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class SkipNullCollection({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.skipNullCollection',
     DartFixKindPriority.standard,
     '{0}',
   );
 
-  late final _fallback = switch (node) {
-    final Expression expression => EmptyFallback.of(expression.unParenthesized),
+  @override
+  late final replacement = switch (node) {
+    final Expression expression => EmptyFallback.of(
+      expression.unParenthesized,
+    )?.rewrite(utils),
     _ => null,
   };
-
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [?_fallback?.fixTitle];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_fallback?.rewrite(utils.getLinePrefix, getRangeText) case (
-      :final range,
-      :final code,
-    )) {
-      await builder.addDartFileEdit(
-        file,
-        (builder) => builder.addSimpleReplacement(range, code),
-      );
-    }
-  }
 }
 
 /// Where an empty collection fallback is used.
@@ -170,14 +151,6 @@ class EmptyFallback({
       "a null-aware call on '${left.toSource()}', with the fallback at the end of the chain",
   };
 
-  /// The title of the fix, or `null` when it can't rewrite this fallback.
-  String? get fixTitle => switch ((use, _guard)) {
-    (.loopStatement || .loopElement, final guard?) =>
-      "Wrap the loop in 'if (${guard.condition(left.toSource())})'",
-    (.spread, _) => "Replace with '...?${left.toSource()}'",
-    _ => null,
-  };
-
   /// Whether `left != null` promotes [left], so that the loop can read
   /// [left] itself.
   late final bool _promotes = isPromotable(left);
@@ -211,45 +184,36 @@ class EmptyFallback({
     return uses.found;
   }
 
-  /// The replacement that the fix makes, or `null` when it can't make one.
-  /// [linePrefix] gives the whitespace before an offset's line, and
-  /// [textOf] the source of a range.
-  ({SourceRange range, String code})? rewrite(
-    String Function(int offset) linePrefix,
-    String Function(SourceRange range) textOf,
-  ) {
-    final leftSource = textOf(range.node(left));
+  /// The replacement that the fix makes, or `null` when it can't make one. Its
+  /// preview is the title of the fix.
+  Replacement? rewrite(CorrectionUtils utils) {
+    final leftSource = utils.getNodeText(left);
+    String wrapTitle(_Guard guard) =>
+        "Wrap the loop in 'if (${guard.condition(left.toSource())})'";
     return switch ((use, _enclosing, _guard)) {
-      (.spread, final spread?, _) => (
+      (.spread, final spread?, _) => .new(
         range: range.node(spread),
         code: '...?$leftSource',
+        preview: "Replace with '...?${left.toSource()}'",
       ),
-      (.loopElement, final loop?, final guard?) => (
+      (.loopElement, final loop?, final guard?) => .new(
         range: range.node(loop),
         code:
-            'if (${guard.condition(leftSource)}) ${_loopWith(loop, guard.iterable(leftSource), textOf)}',
+            'if (${guard.condition(leftSource)}) ${_loopWith(loop, guard.iterable(leftSource), utils)}',
+        preview: wrapTitle(guard),
       ),
-      (.loopStatement, final loop?, final guard?) => (
+      (.loopStatement, final loop?, final guard?) => .new(
         range: range.node(loop),
-        code: _wrapped(
-          loop,
-          guard,
-          leftSource,
-          linePrefix(loop.offset),
-          textOf,
-        ),
+        code: _wrapped(loop, guard, leftSource, utils),
+        preview: wrapTitle(guard),
       ),
       _ => null,
     };
   }
 
   /// The source of [loop] with [iterable] as its iterable.
-  String _loopWith(
-    AstNode loop,
-    String iterable,
-    String Function(SourceRange range) textOf,
-  ) =>
-      '${textOf(range.startStart(loop, expression))}$iterable${textOf(range.endEnd(expression, loop))}';
+  String _loopWith(AstNode loop, String iterable, CorrectionUtils utils) =>
+      '${utils.getRangeText(range.startStart(loop, expression))}$iterable${utils.getRangeText(range.endEnd(expression, loop))}';
 
   /// [loop] inside the `if` of [guard], with its lines indented one step
   /// more, except those that start inside a multi-line string.
@@ -257,18 +221,18 @@ class EmptyFallback({
     AstNode loop,
     _Guard guard,
     String leftSource,
-    String indent,
-    String Function(SourceRange range) textOf,
+    CorrectionUtils utils,
   ) {
+    final indent = utils.getLinePrefix(loop.offset);
     final strings = _MultilineStrings();
     loop.accept(strings);
     final before = _indented(
-      textOf(range.startStart(loop, expression)),
+      utils.getRangeText(range.startStart(loop, expression)),
       loop.offset,
       strings.ranges,
     );
     final after = _indented(
-      textOf(range.endEnd(expression, loop)),
+      utils.getRangeText(range.endEnd(expression, loop)),
       expression.end,
       strings.ranges,
     );

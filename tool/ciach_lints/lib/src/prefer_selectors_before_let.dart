@@ -4,7 +4,6 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -12,14 +11,15 @@ import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
-import 'package:analyzer/dart/element/type_system.dart';
 import 'package:analyzer/error/error.dart';
 import 'package:analyzer/source/source_range.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/let_extension.dart';
+import 'package:ciach_lints/src/library_of.dart';
 import 'package:ciach_lints/src/names.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
+import 'package:ciach_lints/src/source_text.dart';
 import 'package:collection/collection.dart';
 
 /// Flags `x?.let((v) => f(v.y))`, whose function starts by applying
@@ -55,14 +55,14 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
     if (content == null) {
       return;
     }
-    if (LetSelectors.of(node, context.typeSystem) case final selectors?) {
+    if (LetSelectors.of(node) case final selectors?) {
       String textOf(SourceRange range) =>
           content.substring(range.offset, range.end);
       rule.reportAtNode(
         node,
         arguments: [
           textOf(selectors.selectorRange),
-          selectors.rewrite(textOf, sketch: true),
+          selectors.rewrite(textOf).preview,
         ],
       );
     }
@@ -71,44 +71,19 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
 
 /// Moves the selectors that a `let` function starts with into the chain
 /// before the `let`.
-class MoveSelectorsBeforeLet({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class MoveSelectorsBeforeLet({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.moveSelectorsBeforeLet',
     DartFixKindPriority.standard,
     "Replace with '{0}'",
   );
 
-  late final _selectors = switch (node) {
-    final MethodInvocation node => LetSelectors.of(node, typeSystem),
+  @override
+  late final replacement = switch (node) {
+    final MethodInvocation node => LetSelectors.of(node)?.rewrite(getRangeText),
     _ => null,
   };
-
-  String _textOf(SourceRange range) => getRangeText(range);
-
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [
-    ?_selectors?.rewrite(_textOf, sketch: true),
-  ];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (_selectors case final selectors?) {
-      await builder.addDartFileEdit(
-        file,
-        (builder) => builder.addSimpleReplacement(
-          range.node(selectors.invocation),
-          selectors.rewrite(_textOf, sketch: false),
-        ),
-      );
-    }
-  }
 }
 
 /// A call `x?.let((v) => body)` or `x.let((v) => body)`, the [invocation],
@@ -125,7 +100,7 @@ class LetSelectors._({
 }) {
   /// The selectors that the function of [invocation] can leave to the
   /// chain before it, or `null` when there are none.
-  static LetSelectors? of(MethodInvocation invocation, TypeSystem typeSystem) {
+  static LetSelectors? of(MethodInvocation invocation) {
     if (invocation
         case MethodInvocation(
           target: _?,
@@ -159,7 +134,7 @@ class LetSelectors._({
       final uses = _Uses(element);
       body.accept(uses);
       if (uses.found case [final use]) {
-        final chain = _movableChain(use, body, typeSystem);
+        final chain = _movableChain(use, body);
         if (chain != null) {
           return ._(
             invocation: invocation,
@@ -178,56 +153,40 @@ class LetSelectors._({
   /// in `v.y.z`.
   SourceRange get selectorRange => range.endEnd(use, chain);
 
-  /// The code that replaces [invocation], with [textOf] giving the source of
-  /// a range: `x?.y` when [chain] is the whole [body], `x?.y.let(f)` when
+  /// The replacement of [invocation], with [textOf] giving the source of a
+  /// range: `x?.y` when [chain] is the whole [body], `x?.y.let(f)` when
   /// [body] then calls a function `f` on it, and `x?.y.let((y) => …)`
-  /// otherwise. With [sketch], the function body is elided.
-  String rewrite(
-    String Function(SourceRange range) textOf, {
-    required bool sketch,
-  }) {
+  /// otherwise. The preview leaves out the function body.
+  Replacement rewrite(String Function(SourceRange range) textOf) {
+    final replaced = range.node(invocation);
     final receiver = invocation.target!;
     final nullAware = invocation.operator?.type == .QUESTION_PERIOD ? '?' : '';
     final head =
         '${textOf(range.node(receiver))}$nullAware${textOf(selectorRange)}';
     if (chain == body) {
-      return head;
+      return .new(range: replaced, code: head);
     }
-    if (_tearOff(textOf) case final function?) {
-      return '$head.let($function)';
+    if (tearOffIn(body) case (:final function, :final tearOff, :final argument)
+        when argument == chain && _isPlainFunction(function)) {
+      return .new(range: replaced, code: '$head.let($tearOff)');
     }
     final name = _newParameterName;
-    if (sketch) {
-      return '$head.let(($name) => …)';
-    }
-    final replaced = _bracedInterpolation(textOf) ?? chain;
+    final read = bracedInterpolationOf(chain) ?? chain;
     final newBody =
-        '${textOf(range.startStart(body, replaced))}${replaced == chain ? name : '\$$name'}${textOf(range.endEnd(replaced, body))}';
-    return '$head.let(($name) => $newBody)';
+        '${textOf(range.startStart(body, read))}${read == chain ? name : '\$$name'}${textOf(range.endEnd(read, body))}';
+    return .new(
+      range: replaced,
+      code: '$head.let(($name) => $newBody)',
+      preview: '$head.let(($name) => …)',
+    );
   }
-
-  /// The interpolation `${v.y}` when [chain] is all of it and the string
-  /// doesn't go on with a letter, digit or `_`, so that `$y` can replace it.
-  InterpolationExpression? _bracedInterpolation(
-    String Function(SourceRange range) textOf,
-  ) => switch (chain.parent) {
-    final InterpolationExpression interpolation
-        when !_identifierPart.hasMatch(
-          textOf(SourceRange(interpolation.end, 1)),
-        ) =>
-      interpolation,
-    _ => null,
-  };
-
-  static final _identifierPart = RegExp(r'[\w$]');
 
   /// The name of the new parameter, which holds the value of [chain]: the
   /// last name in [chain] without its leading underscores, as `name` for
   /// `v._name` and `items` for `v.items[0]`, or [parameter] when [body]
   /// already uses that name.
   String get _newParameterName {
-    final lastName = _lastName(chain);
-    final name = lastName == null ? null : withoutLeadingUnderscores(lastName);
+    final name = variableNameFor(chain);
     if (name == null) {
       return parameter;
     }
@@ -236,41 +195,11 @@ class LetSelectors._({
     return references.found ? parameter : name;
   }
 
-  /// The function that [body] calls with the value of [chain] as its only
-  /// argument, as a tear-off: `f` for `f(v.y)` and `int.parse` for
-  /// `int.parse(v.y)`; `null` for any other [body].
-  String? _tearOff(String Function(SourceRange range) textOf) => switch (body) {
-    MethodInvocation(
-      typeArguments: null,
-      isCascaded: false,
-      argumentList: ArgumentList(arguments: [final argument]),
-      :final target,
-      :final methodName,
-    )
-        when argument == chain && _isPlainFunction(methodName.element) =>
-      switch (target) {
-        null => methodName.name,
-        Identifier(element: InterfaceElement() || PrefixElement()) =>
-          '${textOf(range.node(target))}.${methodName.name}',
-        _ => null,
-      },
-    _ => null,
-  };
-
   /// Whether [element] can be torn off without inferring type arguments: a
   /// function or method that has no type parameters.
   static bool _isPlainFunction(Element? element) => switch (element) {
     ExecutableElement(typeParameters: []) => element is! GetterElement,
     _ => false,
-  };
-
-  static String? _lastName(Expression node) => switch (node) {
-    PrefixedIdentifier(:final identifier) => identifier.name,
-    PropertyAccess(:final propertyName) => propertyName.name,
-    MethodInvocation(:final methodName) => methodName.name,
-    IndexExpression(:final target?) => _lastName(target),
-    PostfixExpression(:final operand) => _lastName(operand),
-    _ => null,
   };
 }
 
@@ -282,11 +211,7 @@ class LetSelectors._({
 /// cover [body] has to be evaluated before anything else in it, and can't
 /// contain `?.`, which would skip the rest of [body] where the function
 /// doesn't.
-Expression? _movableChain(
-  SimpleIdentifier use,
-  Expression body,
-  TypeSystem typeSystem,
-) {
+Expression? _movableChain(SimpleIdentifier use, Expression body) {
   final steps = [..._steps(use)];
   if (steps.isEmpty ||
       steps.first is PostfixExpression ||
@@ -299,7 +224,7 @@ Expression? _movableChain(
   final plain = steps.takeWhile((step) => !_isNullAware(step));
   final chain = plain.lastWhereOrNull(
     (step) => switch (step.staticType) {
-      final type? => typeSystem.isNonNullable(type),
+      final type? => libraryOf(use).typeSystem.isNonNullable(type),
       null => false,
     },
   );

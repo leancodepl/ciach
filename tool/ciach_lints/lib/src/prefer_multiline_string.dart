@@ -3,7 +3,6 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -11,9 +10,10 @@ import 'package:analyzer/analysis_rule/rule_visitor_registry.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
+import 'package:ciach_lints/src/string_pieces.dart';
 
 /// Flags a single-line string literal with two or more interior `\n` escapes,
 /// and asks for a `'''` string instead.
@@ -59,7 +59,7 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
       return;
     }
     if (context.currentUnit case final unit?) {
-      final newlines = _interiorNewlines(_piecesOf(node, unit.content));
+      final newlines = _interiorNewlines(stringPiecesOf(node, unit.content));
       if (newlines >= 2) {
         rule.reportAtNode(node, arguments: [newlines]);
       }
@@ -70,10 +70,7 @@ class _Visitor(final AnalysisRule rule, final RuleContext context)
 /// Rewrites the flagged literal as a `'''` string (`"""` if it contains `'''`):
 /// `\n` escapes become line breaks, quote escapes go, the rest stays.
 class ConvertToMultilineString({required super.context})
-    extends ResolvedCorrectionProducer {
-  @override
-  CorrectionApplicability get applicability => .automatically;
-
+    extends ReplacementFix {
   @override
   FixKind get fixKind => const .new(
     'ciach_lints.fix.convertToMultilineString',
@@ -82,88 +79,32 @@ class ConvertToMultilineString({required super.context})
   );
 
   @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (node
-        case SingleStringLiteral(isRaw: false, isMultiline: false) &&
-            final literal) {
-      final pieces = _piecesOf(literal, unitResult.content);
-      if (_multilineForm(pieces) case final replacement?) {
-        await builder.addDartFileEdit(
-          file,
-          (builder) =>
-              builder.addSimpleReplacement(range.node(literal), replacement),
-        );
-      }
-    }
-  }
-}
-
-/// A piece of a single-line string literal's source.
-sealed class _Piece();
-
-/// A `\n` escape.
-final class _Newline() extends _Piece;
-
-/// An escaped quote.
-final class _Quote(final String quote) extends _Piece;
-
-/// Source kept as is: plain characters, other escapes, interpolations.
-final class _Verbatim(final String source) extends _Piece;
-
-/// The pieces of [literal] in [content], its file's text.
-List<_Piece> _piecesOf(SingleStringLiteral literal, String content) =>
-    switch (literal) {
-      SimpleStringLiteral(:final contentsOffset, :final contentsEnd) => _scan(
-        content.substring(contentsOffset, contentsEnd),
-      ),
-      StringInterpolation(:final elements) => [
-        for (final element in elements)
-          ...switch (element) {
-            InterpolationString(:final contentsOffset, :final contentsEnd) =>
-              _scan(content.substring(contentsOffset, contentsEnd)),
-            InterpolationExpression(:final offset, :final end) => [
-              _Verbatim(content.substring(offset, end)),
-            ],
-          },
-      ],
-    };
-
-/// Splits literal [text] (escapes in source form) into pieces.
-List<_Piece> _scan(String text) {
-  final pieces = <_Piece>[];
-  var index = 0;
-  while (index < text.length) {
-    if (text[index] == r'\' && index + 1 < text.length) {
-      final escaped = text[index + 1];
-      pieces.add(switch (escaped) {
-        'n' => _Newline(),
-        "'" || '"' => _Quote(escaped),
-        _ => _Verbatim(text.substring(index, index + 2)),
-      });
-      index += 2;
-    } else {
-      pieces.add(_Verbatim(text[index]));
-      index += 1;
-    }
-  }
-  return pieces;
+  late final replacement = switch (node) {
+    SingleStringLiteral(isRaw: false, isMultiline: false) && final literal =>
+      _multilineForm(literal, unitResult.content),
+    _ => null,
+  };
 }
 
 /// The `\n` escapes in [pieces], not counting one ending the string.
-int _interiorNewlines(List<_Piece> pieces) {
-  final newlines = pieces.whereType<_Newline>().length;
-  return pieces.lastOrNull is _Newline ? newlines - 1 : newlines;
-}
+int _interiorNewlines(List<StringPiece> pieces) => pieces.reversed
+    .skip(1)
+    .where((piece) => piece is EscapePiece && piece.source == r'\n')
+    .length;
 
-/// The multi-line form of [pieces], or null if a line would end in whitespace
-/// or neither triple quote can delimit the text.
-String? _multilineForm(List<_Piece> pieces) {
-  final text = pieces
+/// The replacement of [literal] with a multi-line string, or `null` if a line
+/// would end in whitespace or neither triple quote can delimit the text.
+/// [content] is the file's text.
+Replacement? _multilineForm(SingleStringLiteral literal, String content) {
+  final text = stringPiecesOf(literal, content)
       .map(
         (piece) => switch (piece) {
-          _Newline() => '\n',
-          _Quote(:final quote) => quote,
-          _Verbatim(:final source) => source,
+          EscapePiece(source: r'\n') => '\n',
+          // A quote needs no escape in a multi-line string.
+          CharPiece(char: (r'\' || r'$') && final char) => '\\$char',
+          CharPiece(:final char) => char,
+          EscapePiece(:final source) ||
+          InterpolationPiece(:final source) => source,
         },
       )
       .join();
@@ -177,5 +118,7 @@ String? _multilineForm(List<_Piece> pieces) {
   final hasTrailingWhitespace = result
       .split('\n')
       .any((line) => line.endsWith(' ') || line.endsWith('\t'));
-  return hasTrailingWhitespace ? null : result;
+  return hasTrailingWhitespace
+      ? null
+      : .new(range: range.node(literal), code: result);
 }

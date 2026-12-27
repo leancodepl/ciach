@@ -4,7 +4,6 @@
  *   harness: Claude Code
  */
 
-import 'package:analysis_server_plugin/edit/dart/correction_producer.dart';
 import 'package:analysis_server_plugin/edit/dart/dart_fix_kind_priority.dart';
 import 'package:analyzer/analysis_rule/analysis_rule.dart';
 import 'package:analyzer/analysis_rule/rule_context.dart';
@@ -13,12 +12,12 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
-import 'package:analyzer/dart/element/type_system.dart';
 import 'package:analyzer/error/error.dart';
-import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/fixes/fixes.dart';
 import 'package:analyzer_plugin/utilities/range_factory.dart';
 import 'package:ciach_lints/src/let_extension.dart';
+import 'package:ciach_lints/src/library_of.dart';
+import 'package:ciach_lints/src/replacement_fix.dart';
 import 'package:ciach_lints/src/type_arguments.dart';
 
 /// Flags the type arguments of a call, of a constructor call or of a
@@ -44,54 +43,43 @@ class UnnecessaryTypeArgument() extends AnalysisRule {
     RuleVisitorRegistry registry,
     RuleContext context,
   ) {
-    registry.addTypeArgumentList(this, _Visitor(this, context.typeSystem));
+    registry.addTypeArgumentList(this, _Visitor(this));
   }
 }
 
-class _Visitor(final AnalysisRule rule, final TypeSystem typeSystem)
-    extends SimpleAstVisitor<void> {
+class _Visitor(final AnalysisRule rule) extends SimpleAstVisitor<void> {
   @override
   void visitTypeArgumentList(TypeArgumentList node) {
-    if (_contextGivesTypeArguments(node, typeSystem)) {
+    if (_contextGivesTypeArguments(node)) {
       rule.reportAtNode(node, arguments: [node.toSource()]);
     }
   }
 }
 
 /// Removes the type arguments that [UnnecessaryTypeArgument] flags.
-class RemoveTypeArgument({required super.context})
-    extends ResolvedCorrectionProducer {
-  static const kind = FixKind(
+class RemoveTypeArgument({required super.context}) extends ReplacementFix {
+  @override
+  FixKind get fixKind => const .new(
     'ciach_lints.fix.removeTypeArgument',
     DartFixKindPriority.standard,
     "Remove '{0}'",
   );
 
   @override
-  CorrectionApplicability get applicability => .automatically;
-
-  @override
-  FixKind get fixKind => kind;
-
-  @override
-  List<String> get fixArguments => [getRangeText(range.node(node))];
-
-  @override
-  Future<void> compute(ChangeBuilder builder) async {
-    if (node case final TypeArgumentList node
-        when _contextGivesTypeArguments(node, typeSystem)) {
-      await builder.addDartFileEdit(
-        file,
-        (builder) => builder.addDeletion(range.node(node)),
-      );
-    }
-  }
+  late final replacement = switch (node) {
+    final TypeArgumentList node when _contextGivesTypeArguments(node) => .new(
+      range: range.node(node),
+      code: '',
+      preview: utils.getNodeText(node),
+    ),
+    _ => null,
+  };
 }
 
 /// Whether the call, the constructor call or the collection literal that
 /// [node] belongs to infers the same type arguments from its context without
 /// [node].
-bool _contextGivesTypeArguments(TypeArgumentList node, TypeSystem typeSystem) {
+bool _contextGivesTypeArguments(TypeArgumentList node) {
   final expression = switch (node.parent) {
     NamedType(
       parent: ConstructorName(parent: final InstanceCreationExpression call),
@@ -108,6 +96,7 @@ bool _contextGivesTypeArguments(TypeArgumentList node, TypeSystem typeSystem) {
   if (context == null || context is DynamicType) {
     return false;
   }
+  final typeSystem = libraryOf(node).typeSystem;
   bool isExpected(DartType? type) =>
       type == context || type == typeSystem.promoteToNonNull(context);
 
