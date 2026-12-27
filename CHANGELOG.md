@@ -2,7 +2,7 @@
 
 - Report the assets that nothing uses in projects with FlutterGen. `--remove`
   keeps them.
-  ([#999](https://github.com/leancodepl/ciach/pull/999))
+  ([#281](https://github.com/leancodepl/ciach/pull/281))
 
 ## 0.9.0
 
