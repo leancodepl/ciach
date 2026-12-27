@@ -9,7 +9,7 @@
  */
 
 /// What can go wrong with the analysis server: one request fails or gets no
-/// answer, or the whole process exits.
+/// answer, the analysis restarts, or the whole process exits.
 library;
 
 import 'package:ciach/src/util/plural.dart';
@@ -55,6 +55,18 @@ class UnansweredRequestException implements Exception {
 
   String get message =>
       'The Dart analysis server did not answer `$method` within ${plural(timeout.inMinutes, 'minute', 'minutes')}. Run ciach again, and do not change the code while it runs.';
+
+  @override
+  String toString() => message;
+}
+
+/// The analysis server restarted the analysis of the code during the scan, so
+/// some of its answers may leave uses out.
+class AnalysisRestartedException implements Exception {
+  const AnalysisRestartedException();
+
+  String get message =>
+      'The Dart analysis server restarted its analysis during the scan, because a file such as `pubspec.yaml` or `package_config.json` changed. Run ciach again, and do not change the code while it runs.';
 
   @override
   String toString() => message;

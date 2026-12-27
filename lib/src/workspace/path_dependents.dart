@@ -1,9 +1,31 @@
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/util/files.dart';
+import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
+
+final _log = Logger('ciach.finder');
+
+/// Notes, for `-v`, the packages outside the [analysisRoot] that depend on
+/// the package at [rootPath] by `path:`: their uses are not counted, so what
+/// only they use is reported as unused. Not a warning, as scanning a
+/// package on its own can be the point; an explicit --analysis-root, even the
+/// package itself, says it is.
+void notePathDependents({
+  required String rootPath,
+  required String analysisRoot,
+}) {
+  final dependents = pathDependentsOutside(rootPath, analysisRoot);
+  if (dependents.isEmpty) {
+    return;
+  }
+  final common = commonAncestor([analysisRoot, ...dependents]);
+  _log.config(
+    'Not counting uses in ${dependents.map(p.relative).join(', ')}, which depend on this package by `path:`: `--analysis-root ${p.relative(common)}` counts them, `--analysis-root ${p.relative(analysisRoot)}` silences this.',
+  );
+}
 
 /// The packages in the git repository holding [rootPath], outside the
 /// [analysisRoot], that depend on the package at [rootPath] by `path:`: their

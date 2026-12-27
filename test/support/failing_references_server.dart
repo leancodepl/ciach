@@ -46,13 +46,18 @@ send({
 /// - `idle`, a flag for the statements to set, `false` at first;
 /// - `send(message)`, which sends a message to the client;
 /// - `sendStatus(analyzing: …)`, which tells the client whether the server is
-///   analyzing.
+///   analyzing;
+/// - `sendMarker(hasError: …)`, which tells the client whether the marker in the
+///   user's folder has an error.
 ///
-/// With [version], the server reports that version in `initialize`.
+/// With [version], the server reports that version in `initialize`. Without
+/// [idleAtStart], it doesn't report that it is idle after it got another
+/// folder.
 String fakeServer(
   Directory dir, {
   required String onReferences,
   String? version,
+  bool idleAtStart = true,
 }) {
   final server = File(p.join(dir.path, 'server.dart'))
     ..writeAsStringSync('''
@@ -63,10 +68,15 @@ import '${File('test/support/server_messages.dart').absolute.uri}';
 void main() {
   var requests = 0;
   var idle = false;
+  late String startMarker;
+  late String marker;
+  void sendMarker({required bool hasError}) =>
+      sendDiagnostics(marker, hasError: hasError);
   serve((message) {
     final id = message['id'];
     switch (message['method']) {
       case 'initialize':
+        startMarker = '\${(message['params']! as Map)['rootUri']}marker.dart';
         send({
           'id': id,
           'result': {
@@ -74,6 +84,17 @@ void main() {
             'serverInfo': ${jsonEncode(version?.let((version) => {'name': 'fake', 'version': version}))},
           },
         });
+      case 'initialized':
+        sendDiagnostics(startMarker, hasError: true);
+        sendStatus(analyzing: false);
+      case 'textDocument/didOpen':
+        marker = ((message['params']! as Map)['textDocument'] as Map)['uri'] as String;
+      case 'workspace/didChangeWorkspaceFolders':
+        sendDiagnostics(startMarker, hasError: false);
+        sendMarker(hasError: true);
+        if ($idleAtStart) sendStatus(analyzing: false);
+      case 'textDocument/hover':
+        send({'id': id, 'result': null});
       case 'textDocument/references':
         requests++;
 $onReferences

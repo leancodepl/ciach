@@ -59,7 +59,7 @@ Future<void> main(List<String> args) {
         _after(100, () => sendStatus(analyzing: false));
         _after(150, () {
           sendStatus(analyzing: true);
-          _publishDiagnostics(marker, hasError: true);
+          sendDiagnostics(marker, hasError: true);
           reportedMarker = true;
         });
         _after(200, () => sendStatus(analyzing: false));
@@ -68,13 +68,13 @@ Future<void> main(List<String> args) {
         final dropsMarker = reportedMarker;
         _after(100, () {
           sendStatus(analyzing: true);
-          _publishDiagnostics(marker, hasError: true);
-          _publishDiagnostics('file:///other.dart', hasError: false);
+          sendDiagnostics(marker, hasError: true);
+          sendDiagnostics('file:///other.dart', hasError: false);
         });
         _after(200, () => sendStatus(analyzing: false));
         _after(300, () {
           if (dropsMarker) {
-            _publishDiagnostics(marker, hasError: false);
+            sendDiagnostics(marker, hasError: false);
           }
           sendStatus(analyzing: true);
         });
@@ -136,20 +136,3 @@ void _publishOutline(String uri, String className) {
     },
   });
 }
-
-void _publishDiagnostics(String uri, {required bool hasError}) => send({
-  'method': 'textDocument/publishDiagnostics',
-  'params': {
-    'uri': uri,
-    'diagnostics': [
-      if (hasError)
-        {
-          'range': {
-            'start': {'line': 0, 'character': 0},
-            'end': {'line': 0, 'character': 1},
-          },
-          'message': 'error',
-        },
-    ],
-  },
-});
