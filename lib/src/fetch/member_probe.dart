@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:ciach/src/project_config/test_files.dart';
 import 'package:ciach/src/source/field_references.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
@@ -26,7 +27,8 @@ typedef ProbedMembers = ({
 ///
 /// The lookup of a member stops at its first use. A use that only sets a field
 /// doesn't stop it, which saves fetching the full references of the field to
-/// check whether anything reads it.
+/// check whether anything reads it. The test files come last, which saves
+/// fetching the full references of a member to check whether only tests use it.
 Future<ProbedMembers> probeMembers({
   required LspClient client,
   required SourceIndex sources,
@@ -34,13 +36,18 @@ Future<ProbedMembers> probeMembers({
   required Map<DeclKey, Set<String>> filesByType,
   required int concurrency,
 }) async {
-  final files = {
-    for (final member in members) ...?filesByType[member.containerKey],
-  };
+  final testFiles = TestFiles();
+  final orderedFilesByType = filesByType.map(
+    (type, files) => .new(type, [
+      ...files.whereNot(testFiles.contains),
+      ...files.where(testFiles.contains),
+    ]),
+  );
   final mentionsByFile = _mentionsByFile(
     sources,
-    files,
+    orderedFilesByType.values.flattened.toSet(),
     names: {for (final member in members) ..._spellings(member)},
+    declarations: {for (final member in members) member.nameLocation},
   );
   final definitions = CachedMap<Location, Future<List<Location>>>((
     mention,
@@ -57,7 +64,7 @@ Future<ProbedMembers> probeMembers({
     // because of `--kinds`.
     final mentions = _mentionsOf(
       member,
-      filesByType[member.containerKey] ?? const {},
+      orderedFilesByType[member.containerKey] ?? const [],
       mentionsByFile,
     );
     final isField = member.reportedKind == .field;
@@ -109,11 +116,13 @@ Future<ProbedMembers> probeMembers({
 }
 
 /// Where each of [names] is written in code, per file, from the server's
-/// tokens.
+/// tokens. The names in [declarations] are left out, because the name of a
+/// declaration is no use of another one.
 Map<String, Map<String, List<Location>>> _mentionsByFile(
   SourceIndex sources,
   Set<String> files, {
   required Set<String> names,
+  required Set<Location> declarations,
 }) {
   final mentionsByFile = <String, Map<String, List<Location>>>{};
   for (final path in files) {
@@ -123,7 +132,10 @@ Map<String, Map<String, List<Location>>> _mentionsByFile(
       if (!names.contains(token.text) || sources.isDocLine(path, token.line)) {
         continue;
       }
-      (mentions[token.text] ??= []).add(.new(uri: uri, range: token.range));
+      final mention = Location(uri: uri, range: token.range);
+      if (!declarations.contains(mention)) {
+        (mentions[token.text] ??= []).add(mention);
+      }
     }
   }
   return mentionsByFile;
@@ -132,7 +144,7 @@ Map<String, Map<String, List<Location>>> _mentionsByFile(
 /// [member]'s name written in [files], outside its own declaration.
 List<Location> _mentionsOf(
   Candidate member,
-  Set<String> files,
+  List<String> files,
   Map<String, Map<String, List<Location>>> mentionsByFile,
 ) => [
   for (final path in files)
