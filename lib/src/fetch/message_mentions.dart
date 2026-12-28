@@ -7,6 +7,7 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:collection/collection.dart';
+import 'package:petitparser/petitparser.dart';
 
 /// Where the names of `gen-l10n` messages are written.
 final class MessageMentions {
@@ -64,19 +65,32 @@ final class MessageMentions {
   final Map<DeclKey, Set<String>> filesByType;
 }
 
-/// The declaration of a getter or of a `String` method, the comment that
-/// `gen-l10n` writes for a message without a description, or any other word. A
-/// declaration has to be on one line, so that a comment that ends with `get`
-/// doesn't hide a use on the next line.
-final _declarationOrWord = RegExp(
-  r'\bNo description provided for @\w+|\bget[ \t]+\w+|\bString[ \t]+(?!get\b)\w+\(|(?<word>\w+)',
-);
-
 /// The words in [content], also those in comments and strings, except for the
 /// names that `gen-l10n` writes for each message, whether something uses it or
 /// not: in its declaration, which is in the file of every locale, and in the
 /// comment for a message without a description.
-Iterable<String> mentionedNames(String content) => _declarationOrWord
-    .allMatches(content)
-    .map((match) => match.namedGroup('word'))
-    .nonNulls;
+Iterable<String> mentionedNames(String content) =>
+    _words.parse(content).value.nonNulls;
+
+final _name = word().plusString();
+final _blanks = anyOf(' \t').plusString();
+
+/// The names that `gen-l10n` writes. A declaration has to be on one line, so
+/// that a comment that ends with `get` doesn't hide a use on the next line.
+final _generatedName = [
+  string('No description provided for @') & _name,
+  string('get') & _blanks & _name,
+  string('String') &
+      _blanks &
+      (string('get') & word().not()).not() &
+      _name &
+      char('('),
+].toChoiceParser();
+
+/// Each word of a text, or `null` for a [_generatedName] and for the text
+/// between words.
+final Parser<List<String?>> _words = [
+  _generatedName.map((_) => null),
+  _name,
+  word().neg().plusString().map((_) => null),
+].toChoiceParser().star();
