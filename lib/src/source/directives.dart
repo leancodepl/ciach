@@ -138,11 +138,10 @@ Set<String> filesOfLibrary(String library, PackageResolver packages) =>
 Iterable<Directive> _directivesOf(String path) =>
     readSource(path)?.let(Directive.allIn) ?? const [];
 
-/// Whether [content] has nothing but comments and `library`, `import` or
-/// `part of` directives without annotations. Any other directive counts as
-/// content, and so that no code is lost, a syntax error does too.
-bool isDirectiveOnly(String content) {
-  final tokens = DartTokens.of(content);
+/// Whether the file with [tokens] has nothing but comments and `library`,
+/// `import` or `part of` directives without annotations. Any other directive
+/// counts as content, and so that no code is lost, a syntax error does too.
+bool isDirectiveOnly(DartTokens tokens) {
   final directives = Directive.amongTokens(tokens).toList();
   return tokens.isBalanced &&
       directives.none((directive) => directive.keepsFile) &&

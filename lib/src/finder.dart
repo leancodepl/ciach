@@ -424,7 +424,7 @@ class Ciach {
     }
     client.ensureOpen(File(path).uri, content);
     _sources.cacheContent(path, content);
-    if (checkEmpty && isDirectiveOnly(content)) {
+    if (checkEmpty && isDirectiveOnly(_sources.tokens(path))) {
       _directiveOnly.add(path);
     }
     return true;
