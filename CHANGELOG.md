@@ -1,3 +1,9 @@
+## Unreleased
+
+- Find unused translations faster. A scan of an app with thousands of messages
+  can take a quarter of the time.
+  ([#284](https://github.com/leancodepl/ciach/pull/284))
+
 ## 0.9.0
 
 - **Breaking:** A scan of a directory in a package, such as `ciach lib`, now
