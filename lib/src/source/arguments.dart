@@ -60,8 +60,8 @@ extension CallArguments on SourceIndex {
     final name = switch (open?.previous) {
       Token(lexeme: 'this') => 'new',
       Token(
+        previous: Token(previous: Token(lexeme: 'this'), lexeme: '.'),
         :final lexeme,
-        previous: Token(lexeme: '.', previous: Token(lexeme: 'this')),
       ) =>
         lexeme,
       _ => null,

@@ -55,6 +55,9 @@ it wants. These rules cover what they can't check.
 - Use the simplest pattern that does the job:
   `if (symbol.children case final children? when …)` rather than an object
   pattern that destructures fields that are read once.
+- In a pattern over neighboring tokens, write the fields in source order:
+  `previous` before `lexeme`, and `next` after it, so that
+  `Token(previous: Token(lexeme: 'this'), lexeme: '.')` reads like `this.`.
 - Use the promoted variable rather than binding a second name for it.
 - Merge nested `if`s into one if-case with a `when` guard.
 

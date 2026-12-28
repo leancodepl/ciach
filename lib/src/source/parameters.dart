@@ -215,7 +215,7 @@ extension Parameters on SourceIndex {
     final call = argumentListOf(value);
     return switch (call?.previous) {
       Token(lexeme: 'super') => true,
-      Token(previous: Token(lexeme: '.', previous: Token(:final lexeme))) =>
+      Token(previous: Token(previous: Token(:final lexeme), lexeme: '.')) =>
         lexeme == 'super' && isConstructorInitializer(path, call!),
       _ => false,
     };
