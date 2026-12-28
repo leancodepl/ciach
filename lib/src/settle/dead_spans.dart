@@ -85,6 +85,9 @@ final class DeadSpans {
 
   bool get isEmpty => _byPath.isEmpty;
 
+  /// Whether the removal of a finding deletes something in the file at [path].
+  bool areIn(String path) => _byPath.containsKey(path);
+
   bool covers(String path, Position position) =>
       ownerOf(path, position) != null;
 

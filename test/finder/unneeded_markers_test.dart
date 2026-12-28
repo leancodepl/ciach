@@ -324,8 +324,9 @@ import 'e.dart';
 import 'f.dart';
 import 'g.dart';
 import 'h.dart';
+import 'derived.dart';
 
-void main() => print([used(), partlyUsed(), B() + B(), f(1, 2), G().value, 1.twice]);
+void main() => print([used(), partlyUsed(), B() + B(), f(1, 2), G().value, 1.twice, Derived()]);
 ''',
         otherFiles: {
           'lib/b.dart': '''
@@ -377,6 +378,21 @@ extension Doubling on int {
 // ciach:ignore-file
 
 void main() {}
+''',
+          // `--remove` would delete the override along with `Base.unused`.
+          'lib/base.dart': '''
+abstract class Base {
+  void unused();
+}
+''',
+          'lib/derived.dart': '''
+// ciach:ignore-file
+import 'base.dart';
+
+class Derived extends Base {
+  @override
+  void unused() {}
+}
 ''',
         },
       );

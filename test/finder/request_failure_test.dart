@@ -373,6 +373,23 @@ void main() => print(Used());
     },
   );
 
+  test(
+    'a server that dies while ciach checks the markers does not stop the run',
+    () async {
+      final result = await scan({
+        'lib/a.dart': '''
+int used() => 1; // ciach:ignore
+int unused() => 1;
+void main() => print(used());
+''',
+      }, altered: .die);
+
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['unused'])
+        ..problems.isEmpty;
+    },
+  );
+
   test('a server that dies stops the run with its exit', () async {
     await check(
       scan(brokenLookup, altered: .die),

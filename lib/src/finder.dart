@@ -286,13 +286,14 @@ class Ciach {
       settled = scan.settled;
       parameters = scan.parameters;
       declarationsChecked = scan.checked.length;
+      await client.checkAnalysisNotRestarted();
       unneeded = await _unneededMarkers(
         scanner,
         scan,
         problems,
         ignoredFiles: discovered.ignored.where(opened.contains).toList(),
+        client: client,
       );
-      await client.checkAnalysisNotRestarted();
     } finally {
       await client.dispose();
     }
@@ -318,25 +319,36 @@ class Ciach {
 
   /// Returns a warning for each marker that is not needed. [scan] is the scan
   /// with the markers, and [ignoredFiles] are the files that a marker keeps.
+  /// Returns none when the server fails, because the findings of [scan] are
+  /// worth more than the warnings.
   Future<List<String>> _unneededMarkers(
     DeclarationScanner scanner,
     DeclarationScan scan,
     ProblemCollector problems, {
     required List<String> ignoredFiles,
+    required LspClient client,
   }) async {
     // A failed request can hide the finding that a marker prevents.
     if (problems.problems.isNotEmpty) {
       return const [];
     }
     final ownProblems = ProblemCollector(options.rootPath);
-    final warnings = await ownProblems.collect(
-      () => UnneededMarkers(
-        scanner: scanner,
-        options: options,
-        sources: _sources,
-      ).warnings(scan.collector.keptByMarkers, ignoredFiles: ignoredFiles),
-    );
-    return ownProblems.problems.isEmpty ? warnings : const [];
+    try {
+      final warnings = await ownProblems.collect(
+        () => UnneededMarkers(
+          scanner: scanner,
+          options: options,
+          sources: _sources,
+        ).warnings(scan.collector.keptByMarkers, ignoredFiles: ignoredFiles),
+      );
+      await client.checkAnalysisNotRestarted();
+      return ownProblems.problems.isEmpty ? warnings : const [];
+    } on UnansweredRequestException catch (e) {
+      _log.info('Stopped checking the markers: $e');
+    } on AnalysisServerExitedException catch (e) {
+      _log.info('Stopped checking the markers: $e');
+    }
+    return const [];
   }
 
   /// The empty candidate files, root-relative, with the conditional-import

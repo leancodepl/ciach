@@ -1,6 +1,7 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/implicit_calls.dart';
 import 'package:ciach/src/fetch/operator_uses.dart';
+import 'package:ciach/src/lsp/answer_cache.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -25,7 +26,7 @@ final class ServerReferences {
   ServerReferences(this._client);
 
   final LspClient _client;
-  final _requested = <(Uri, Position), Future<List<Location>>>{};
+  final _requested = AnswerCache<(Uri, Position), List<Location>>();
 
   /// The results of [foundBy], or `null` for a declaration whose uses can't be
   /// found.
@@ -53,16 +54,8 @@ final class ServerReferences {
   }
 
   /// Returns the server's references to the name at [position] in [uri].
-  Future<List<Location>> to(Uri uri, Position position) async {
-    final key = (uri, position);
-    try {
-      return await (_requested[key] ??= _client.references(uri, position));
-    } on LspRequestException {
-      // A failed request is sent again the next time.
-      _requested.remove(key)?.ignore();
-      rethrow;
-    }
-  }
+  Future<List<Location>> to(Uri uri, Position position) =>
+      _requested.get((uri, position), () => _client.references(uri, position));
 }
 
 /// Requests what the verdict needs from the analysis server: each candidate's

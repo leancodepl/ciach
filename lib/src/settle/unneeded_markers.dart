@@ -81,9 +81,14 @@ final class UnneededMarkers {
       _sources,
       ignoredFiles: files,
     );
+    final reported = DeadSpans.of(
+      _findingsOf(unmarked),
+      _options.rootPath,
+      withReportOnly: true,
+    );
     return [
-      ..._unneededMarkers(markers, unmarked),
-      ..._unneededFileMarkers(await files, unmarked),
+      ..._unneededMarkers(markers, unmarked, reported),
+      ..._unneededFileMarkers(await files, unmarked, reported),
     ].sorted(compareNatural);
   }
 
@@ -170,22 +175,18 @@ final class UnneededMarkers {
 
   /// Returns a warning for each marker of [keptByMarkers] that keeps only
   /// declarations and parameters that [unmarked], a scan that reads no markers,
-  /// doesn't report.
+  /// doesn't report. [reported] are the spans of its findings.
   ///
   /// A marker that keeps something which that scan doesn't check, such as an
   /// override, gets no warning: other options may report it.
   List<String> _unneededMarkers(
     KeptByMarkers keptByMarkers,
     DeclarationScan unmarked,
+    DeadSpans reported,
   ) {
     final rootPath = _options.rootPath;
     final parameters = unmarked.parameters;
     final parameterOwners = unmarked.parameterOwners;
-    final reported = DeadSpans.of(
-      _findingsOf(unmarked),
-      rootPath,
-      withReportOnly: true,
-    );
     final checkedAt = {
       for (final candidate in unmarked.checked)
         candidate.namePosition: candidate,
@@ -232,22 +233,20 @@ final class UnneededMarkers {
   }
 
   /// Returns a warning for the marker of each of [ignoredFiles] in which
-  /// [unmarked], a scan that reads no markers, reports nothing.
+  /// [unmarked], a scan that reads no markers, checks something but reports and
+  /// removes nothing. [reported] are the spans of its findings.
   List<String> _unneededFileMarkers(
     List<String> ignoredFiles,
     DeclarationScan unmarked,
+    DeadSpans reported,
   ) {
-    final reportedFiles = {
-      for (final finding in _findingsOf(unmarked)) finding.filePath,
-    };
     final checkedFiles = {
       for (final declaration in unmarked.checked) declaration.path,
     };
     return [
       for (final path in ignoredFiles)
-        if (relativePosix(path, _options.rootPath) case final file
-            when checkedFiles.contains(path) && !reportedFiles.contains(file))
-          _warning(file, (
+        if (checkedFiles.contains(path) && !reported.areIn(path))
+          _warning(relativePosix(path, _options.rootPath), (
             line: _markedSources.ignoreMarkers(path).fileMarkerLine!,
             marker: ignoreFileMarker,
           )),
