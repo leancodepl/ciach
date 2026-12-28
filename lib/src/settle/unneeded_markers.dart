@@ -15,6 +15,7 @@ import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
@@ -91,13 +92,25 @@ final class UnneededMarkers {
 
   /// Returns the markers of [keptByMarkers], without those that keep a name
   /// that is surely unused.
-  Future<KeptByMarkers> _withoutUnused(KeptByMarkers keptByMarkers) async => {
-    for (final MapEntry(key: path, value: markers) in keptByMarkers.entries)
-      path: {
+  Future<KeptByMarkers> _withoutUnused(KeptByMarkers keptByMarkers) async {
+    final entries = [
+      for (final MapEntry(key: path, value: markers) in keptByMarkers.entries)
         for (final MapEntry(key: marker, value: names) in markers.entries)
-          if (!await _hasUnused(path, names)) marker: names,
-      },
-  }..removeWhere((_, markers) => markers.isEmpty);
+          (path: path, marker: marker, names: names),
+    ];
+    final hasUnused = await mapPooled(
+      entries,
+      _options.concurrency,
+      (entry) => _hasUnused(entry.path, entry.names),
+    );
+    final unsettled = <String, Map<MarkerAt, List<MarkedName>>>{};
+    for (final (i, (:path, :marker, :names)) in entries.indexed) {
+      if (!hasUnused[i]) {
+        (unsettled[path] ??= {})[marker] = names;
+      }
+    }
+    return unsettled;
+  }
 
   /// Returns the files of [ignoredFiles] that ciach checks, without those that
   /// have a surely unused declaration. Returns none when the options leave some
