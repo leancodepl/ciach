@@ -70,10 +70,12 @@ final class UnneededMarkers {
     }
     _log.info('Checking which `// $ignoreMarker` markers are needed…');
     final markers = await _withoutUnused(keptByMarkers);
-    final files = await _filesWithoutUnused(ignoredFiles);
-    if (markers.isEmpty && files.isEmpty) {
+    if (markers.isEmpty && await _filesWithoutUnused(ignoredFiles).isEmpty) {
       return const [];
     }
+    // The scan runs in any case now, so it starts while the server answers
+    // about the rest of the files.
+    final files = _filesWithoutUnused(ignoredFiles).toList();
     final unmarked = await _scanner.scan(
       _options,
       _sources,
@@ -81,7 +83,7 @@ final class UnneededMarkers {
     );
     return [
       ..._unneededMarkers(markers, unmarked),
-      ..._unneededFileMarkers(files, unmarked),
+      ..._unneededFileMarkers(await files, unmarked),
     ].sorted(compareNatural);
   }
 
@@ -98,25 +100,40 @@ final class UnneededMarkers {
   /// Returns the files of [ignoredFiles] that ciach checks, without those that
   /// have a surely unused declaration. Returns none when the options leave some
   /// declarations out.
-  Future<List<String>> _filesWithoutUnused(List<String> ignoredFiles) async {
+  Stream<String> _filesWithoutUnused(List<String> ignoredFiles) async* {
     if (!_options.includePublic ||
         !_options.kinds.containsAll(FinderOptions.defaultKinds)) {
-      return const [];
+      return;
     }
     final collector = _scanner.collector(_options, _sources);
-    return [
-      for (final path in ignoredFiles)
-        if (await collector.collect(path) case final declarations
-            when declarations.isNotEmpty &&
-                !await _hasUnused(path, [
-                  for (final declaration in declarations)
-                    (
-                      position: declaration.namePosition.name,
-                      declaration: declaration,
-                    ),
-                ]))
-          path,
-    ];
+    for (final path in ignoredFiles) {
+      final declarations = await collector.collect(path);
+      if (declarations.isNotEmpty &&
+          !await _hasUnusedDeclaration(path, declarations)) {
+        yield path;
+      }
+    }
+  }
+
+  /// Returns whether one of [declarations] in the file at [path] is surely
+  /// unused. An unused type settles that without a request for each member.
+  Future<bool> _hasUnusedDeclaration(
+    String path,
+    List<Candidate> declarations,
+  ) async {
+    bool isMember(Candidate declaration) => declaration.parent != null;
+    for (final group in [
+      declarations.whereNot(isMember),
+      declarations.where(isMember),
+    ]) {
+      if (await _hasUnused(path, [
+        for (final declaration in group)
+          (position: declaration.namePosition.name, declaration: declaration),
+      ])) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Returns whether one of [names] in the file at [path] is surely unused.

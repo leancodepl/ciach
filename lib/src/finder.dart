@@ -277,6 +277,8 @@ class Ciach {
         dartFiles: _dartFiles,
         publicApi: _publicApi,
         conditionalImports: _conditionalImports,
+        sources: _sources,
+        concurrency: options.concurrency,
         analysisRoot: analysisRoot,
       );
       final scan = await scanner.scan(options, _sources);

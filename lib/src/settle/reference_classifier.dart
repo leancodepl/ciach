@@ -124,7 +124,8 @@ class ReferenceClassifier {
   bool isSelfReference(Candidate candidate, Location loc) =>
       (SourceIndex.pathOf(loc.uri) == candidate.path &&
           candidate.outline.range.contains(loc.range.start)) ||
-      _sources.isStatePairingReference(loc);
+      // Only a type can be a type argument.
+      (candidate.parent == null && _sources.isStatePairingReference(loc));
 
   /// Whether [candidate] — already classified as unused under
   /// `--also union-members` — is kept dead by *type patterns*: at least one

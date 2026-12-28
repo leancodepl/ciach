@@ -10,6 +10,7 @@ import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/fetch/candidate_references.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
+import 'package:ciach/src/fetch/enum_index_reads.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
 import 'package:ciach/src/fetch/redirecting_factories.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
@@ -57,6 +58,8 @@ final class DeclarationScanner {
     required Set<String> dartFiles,
     required PublicApi? publicApi,
     required ConditionalImports conditionalImports,
+    required SourceIndex sources,
+    required int concurrency,
     required String analysisRoot,
   }) : _client = client,
        _files = files,
@@ -64,6 +67,8 @@ final class DeclarationScanner {
        _dartFiles = dartFiles,
        _publicApi = publicApi,
        _conditionalImports = conditionalImports,
+       _sources = sources,
+       _concurrency = concurrency,
        _analysisRoot = analysisRoot,
        _serverReferences = .new(client);
 
@@ -73,8 +78,26 @@ final class DeclarationScanner {
   final Set<String> _dartFiles;
   final PublicApi? _publicApi;
   final ConditionalImports _conditionalImports;
+  final SourceIndex _sources;
+  final int _concurrency;
   final String _analysisRoot;
   final ServerReferences _serverReferences;
+
+  // What these find doesn't depend on the markers, so the scans share them.
+  late final _exposedTypes = ExposedTypes(_client, _sources);
+  late final _dynamicUses = DynamicUses(
+    client: _client,
+    sources: _sources,
+    files: _dartFiles,
+    concurrency: _concurrency,
+  );
+  late final _enumIndexReads = EnumIndexReads(
+    client: _client,
+    sources: _sources,
+    analyzedFiles: _dartFiles,
+    dynamicUses: _dynamicUses,
+    concurrency: _concurrency,
+  );
 
   /// Returns the server's references to the name at [position] in the file at
   /// [path], or `null` when the request fails.
@@ -88,29 +111,23 @@ final class DeclarationScanner {
 
   /// Creates the collector of the declarations that a scan checks.
   CandidateCollector collector(FinderOptions options, SourceIndex sources) =>
-      _collector(options, sources, .new(_client, sources));
-
-  CandidateCollector _collector(
-    FinderOptions options,
-    SourceIndex sources,
-    ExposedTypes exposedTypes,
-  ) => .new(
-    options: options,
-    client: _client,
-    sources: sources,
-    exposedTypes: exposedTypes,
-    publicApi: _publicApi,
-    conditionalImports: _conditionalImports,
-  );
+      .new(
+        options: options,
+        client: _client,
+        sources: sources,
+        exposedTypes: _exposedTypes,
+        publicApi: _publicApi,
+        conditionalImports: _conditionalImports,
+      );
 
   /// Runs the scan with the `// ciach:` markers that [sources] reads, also in
-  /// [ignoredFiles], which have a `// ciach:ignore-file` marker.
+  /// [ignoredFiles], which have a `// ciach:ignore-file` marker. The other
+  /// files are read while [ignoredFiles] completes.
   Future<DeclarationScan> scan(
     FinderOptions options,
     SourceIndex sources, {
-    List<String> ignoredFiles = const [],
+    Future<List<String>>? ignoredFiles,
   }) async {
-    final files = [..._files, ...ignoredFiles];
     final classifier = ReferenceClassifier(
       sources,
       unusedUnionMembers: options.unusedUnionMembers,
@@ -118,17 +135,21 @@ final class DeclarationScanner {
 
     // Phase 1: collect candidate declarations, concurrently.
     _log.info(
-      'Collecting declarations from ${plural(files.length, 'file', 'files')}…',
+      'Collecting declarations from ${plural(_files.length, 'file', 'files')}…',
     );
-    final exposedTypes = ExposedTypes(_client, sources);
-    final collector = _collector(options, sources, exposedTypes);
-    final perFile = await mapPooled(
+    final collector = this.collector(options, sources);
+    Future<List<List<Candidate>>> collect(List<String> files) => mapPooled(
       files,
       options.concurrency,
       (path) => _opened.contains(path)
           ? collector.collect(path)
           : .value(const <Candidate>[]),
     );
+    final perFile = (await Future.wait([
+      collect(_files),
+      ?ignoredFiles?.then(collect),
+    ])).flattened;
+    final files = [..._files, ...?await ignoredFiles];
     final collected = perFile.flattened
         .where((c) => options.kinds.contains(c.reportedKind))
         .toList();
@@ -168,7 +189,7 @@ final class DeclarationScanner {
       concurrency: options.concurrency,
     );
     final fetched = await references.of(
-      exposedTypes,
+      _exposedTypes,
       collected,
       scannedPaths: scannedPaths,
       totalFiles: files.length,
@@ -184,12 +205,6 @@ final class DeclarationScanner {
       classifier,
       onDropped: (candidate) => _logDropped(candidate, options.rootPath),
     );
-    final dynamicUses = DynamicUses(
-      client: _client,
-      sources: sources,
-      files: _dartFiles,
-      concurrency: options.concurrency,
-    );
 
     // Phase 3: settle the verdicts; with `transitive`, in rounds. The fields
     // that code sets but never reads come last.
@@ -200,14 +215,8 @@ final class DeclarationScanner {
       classifier: classifier,
       fetch: fetch,
       conditionalImports: _conditionalImports,
-      dynamicUses: dynamicUses,
-      enumIndexReads: .new(
-        client: _client,
-        sources: sources,
-        analyzedFiles: _dartFiles,
-        dynamicUses: dynamicUses,
-        concurrency: options.concurrency,
-      ),
+      dynamicUses: _dynamicUses,
+      enumIndexReads: _enumIndexReads,
       superclasses: .new(_client, mixinApplications),
       fetched: (refsByCandidate: refsByCandidate, probed: fetched.probed),
       scannedPaths: scannedPaths,
@@ -233,7 +242,7 @@ final class DeclarationScanner {
       parameterOwners,
       [...settled.unused, ...settled.docOnly],
       options.rootPath,
-      dynamicUses: dynamicUses,
+      dynamicUses: _dynamicUses,
       scannedPaths: scannedPaths,
     );
     return (

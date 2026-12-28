@@ -595,16 +595,9 @@ class LspClient {
   /// The hover text at [position] in [uri]: the element's signature as the
   /// analyzer resolved it, then its docs. `null` when there is none.
   Future<String?> hover(Uri uri, lsp.Position position) async {
-    final result = await _guard(
-      lsp.RequestMethod.hover.value,
-      () => _client.server.textDocument.hover(
-        .new(
-          textDocument: .new(uri: uri.toString()),
-          position: position,
-        ),
-      ),
-    );
-    return switch (result?.contents.toJson()) {
+    final json = await _requestAt(lsp.RequestMethod.hover.value, uri, position);
+    final hover = (json as Map<String, Object?>?)?.let(lsp.Hover.fromJson);
+    return switch (hover?.contents.toJson()) {
       {'value': final String value} => value,
       Map() || null => null,
       final contents => '$contents',
@@ -644,16 +637,15 @@ class LspClient {
     Uri uri,
     lsp.Position position,
   ) async {
-    final result = await _guard(
+    final json = await _requestAt(
       lsp.RequestMethod.prepareTypeHierarchy.value,
-      () => _client.server.textDocument.prepareTypeHierarchy(
-        .new(
-          textDocument: .new(uri: uri.toString()),
-          position: position,
-        ),
-      ),
+      uri,
+      position,
     );
-    return result ?? const [];
+    return [
+      if (json case final List<Object?> items)
+        for (final item in items) .fromJson(item! as Map<String, Object?>),
+    ];
   }
 
   /// The direct supertypes of [item]: its superclass, mixins, interfaces and
