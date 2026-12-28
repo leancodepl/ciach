@@ -44,9 +44,6 @@ const _superMethod = 'dart/textDocument/super';
 
 final _log = Logger('ciach.lsp');
 
-/// A position in the file at a URI.
-typedef _PositionKey = (Uri, lsp.Position);
-
 /// A session with the Dart analysis server, spoken over LSP via `pro_lsp`.
 ///
 /// `pro_lsp` handles JSON-RPC framing, request/response correlation, the typed
@@ -88,17 +85,7 @@ class LspClient {
   /// The answers of [allSupertypes], by the file and the position of the
   /// type's name, until a document is opened or changed.
   final _allSupertypes =
-      AnswerCache<_PositionKey, Set<lsp.TypeHierarchyItem>>();
-
-  /// The answers about a position, until a document is opened or changed:
-  /// those of [_locationsAt] by the method too, [hover], [superOf] and
-  /// [typeHierarchyItems].
-  final _locations =
-      AnswerCache<(lsp.RequestMethod, _PositionKey), List<lsp.Location>>();
-  final _hovers = AnswerCache<_PositionKey, String?>();
-  final _supers = AnswerCache<_PositionKey, lsp.Location?>();
-  final _typeHierarchyItems =
-      AnswerCache<_PositionKey, List<lsp.TypeHierarchyItem>>();
+      AnswerCache<(Uri, lsp.Position), Set<lsp.TypeHierarchyItem>>();
 
   final _diagnostics = <String, List<lsp.Diagnostic>>{};
 
@@ -409,10 +396,7 @@ class LspClient {
   /// folder, and it reports a restart before it has the folder again.
   Future<void> checkAnalysisNotRestarted() async {
     try {
-      await _requestHover(
-        _markers!.userMarker,
-        const .new(line: 0, character: 0),
-      );
+      await hover(_markers!.userMarker, const .new(line: 0, character: 0));
     } on LspRequestException {
       throw const AnalysisRestartedException();
     }
@@ -432,7 +416,7 @@ class LspClient {
   /// that analysis, so after the answer, waiting until it is idle is enough.
   Future<void> waitForChangesAnalyzed() async {
     if (_lastChanged case final changed?) {
-      await _requestHover(changed, const .new(line: 0, character: 0));
+      await hover(changed, const .new(line: 0, character: 0));
     }
     if (_analyzing) {
       await waitForAnalysisComplete();
@@ -472,10 +456,6 @@ class LspClient {
   void _forgetAnswersAbout(Uri uri) {
     _documentSymbols.remove(uri.toString());
     _allSupertypes.clear();
-    _locations.clear();
-    _hovers.clear();
-    _supers.clear();
-    _typeHierarchyItems.clear();
   }
 
   /// Opens [uri] with [text], unless it is open already.
@@ -566,11 +546,11 @@ class LspClient {
     lsp.RequestMethod method,
     Uri uri,
     lsp.Position position,
-  ) => _locations.get((method, (uri, position)), () async {
+  ) async {
     final json = await _requestAt(method.value, uri, position);
     final definition = json?.let(lsp.Definition.fromJson);
     return definition?.asLocationList ?? [?definition?.asLocation];
-  });
+  }
 
   /// Sends [method], a request about the symbol at [position] in [uri], and
   /// returns the JSON of the result.
@@ -588,12 +568,7 @@ class LspClient {
 
   /// The hover text at [position] in [uri]: the element's signature as the
   /// analyzer resolved it, then its docs. `null` when there is none.
-  Future<String?> hover(Uri uri, lsp.Position position) =>
-      _hovers.get((uri, position), () => _requestHover(uri, position));
-
-  /// Like [hover], but always sends the request, for a caller that needs the
-  /// server to answer now.
-  Future<String?> _requestHover(Uri uri, lsp.Position position) async {
+  Future<String?> hover(Uri uri, lsp.Position position) async {
     final result = await _guard(
       lsp.RequestMethod.hover.value,
       () => _client.server.textDocument.hover(
@@ -630,13 +605,11 @@ class LspClient {
 
   /// The superclass, super constructor or overridden member of the element at
   /// [position] in [uri]. `null` when there is none.
-  Future<lsp.Location?> superOf(Uri uri, lsp.Position position) => _supers.get(
-    (uri, position),
-    () async => switch (await _requestAt(_superMethod, uri, position)) {
-      final Map<String, Object?> json => .fromJson(json),
-      _ => null,
-    },
-  );
+  Future<lsp.Location?> superOf(Uri uri, lsp.Position position) async =>
+      switch (await _requestAt(_superMethod, uri, position)) {
+        final Map<String, Object?> json => .fromJson(json),
+        _ => null,
+      };
 
   /// The type at [position] in [uri], via `textDocument/prepareTypeHierarchy`.
   /// At a constructor call this is the class that the constructor creates.
@@ -644,7 +617,7 @@ class LspClient {
   Future<List<lsp.TypeHierarchyItem>> typeHierarchyItems(
     Uri uri,
     lsp.Position position,
-  ) => _typeHierarchyItems.get((uri, position), () async {
+  ) async {
     final result = await _guard(
       lsp.RequestMethod.prepareTypeHierarchy.value,
       () => _client.server.textDocument.prepareTypeHierarchy(
@@ -655,7 +628,7 @@ class LspClient {
       ),
     );
     return result ?? const [];
-  });
+  }
 
   /// The direct supertypes of [item]: its superclass, mixins, interfaces and
   /// `on` types, via `typeHierarchy/supertypes`.

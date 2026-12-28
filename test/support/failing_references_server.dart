@@ -52,13 +52,12 @@ send({
 ///
 /// With [version], the server reports that version in `initialize`. Without
 /// [idleAtStart], it doesn't report that it is idle after it got another
-/// folder. With [hoversAnswered], it fails the hover requests after that many.
+/// folder.
 String fakeServer(
   Directory dir, {
   required String onReferences,
   String? version,
   bool idleAtStart = true,
-  int? hoversAnswered,
 }) {
   final server = File(p.join(dir.path, 'server.dart'))
     ..writeAsStringSync('''
@@ -68,7 +67,6 @@ import '${File('test/support/server_messages.dart').absolute.uri}';
 
 void main() {
   var requests = 0;
-  var hovers = 0;
   var idle = false;
   late String startMarker;
   late String marker;
@@ -96,11 +94,7 @@ void main() {
         sendMarker(hasError: true);
         if ($idleAtStart) sendStatus(analyzing: false);
       case 'textDocument/hover':
-        if (hovers++ < ${hoversAnswered ?? 'double.infinity'}) {
-          send({'id': id, 'result': null});
-        } else {
-          send({'id': id, 'error': {'code': -32007, 'message': 'File is not being analyzed'}});
-        }
+        send({'id': id, 'result': null});
       case 'textDocument/references':
         requests++;
 $onReferences
