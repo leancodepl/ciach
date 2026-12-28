@@ -3,7 +3,6 @@ import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/source/clause_entries.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
@@ -25,27 +24,28 @@ final class DeadSpans {
     bool withReportOnly = false,
   }) {
     final byPath = <String, List<_Span>>{};
-    final absolutePaths = CachedMap<String, String>(
-      (path) => absoluteUnder(path, rootPath),
-    );
     for (final finding in findings) {
       if (finding.removalBlocked && !withReportOnly) {
         continue;
       }
-      byPath.putIfAbsent(absolutePaths[finding.filePath], () => []).add((
-        range: finding.fullRange.toRange,
-        owner: finding,
-        isClauseEntry: false,
-      ));
+      byPath
+          .putIfAbsent(absoluteUnder(finding.filePath, rootPath), () => [])
+          .add((
+            range: finding.fullRange.toRange,
+            owner: finding,
+            isClauseEntry: false,
+          ));
       if (finding.removalBlocked) {
         continue;
       }
       for (final coupled in finding.coupledRemovals) {
-        byPath.putIfAbsent(absolutePaths[coupled.filePath], () => []).add((
-          range: coupled.fullRange.toRange,
-          owner: finding,
-          isClauseEntry: coupled.kind == clauseCutKind,
-        ));
+        byPath
+            .putIfAbsent(absoluteUnder(coupled.filePath, rootPath), () => [])
+            .add((
+              range: coupled.fullRange.toRange,
+              owner: finding,
+              isClauseEntry: coupled.kind == clauseCutKind,
+            ));
       }
     }
     return DeadSpans._(byPath);
