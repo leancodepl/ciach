@@ -99,7 +99,7 @@ extension Parameters on SourceIndex {
                 entry: entry,
                 index: i,
                 kind: switch (name.previous) {
-                  Token(lexeme: '.', previous: Token(lexeme: 'super')) =>
+                  Token(previous: Token(lexeme: 'super'), lexeme: '.') =>
                     .superParameter,
                   Token(lexeme: '.') => .field,
                   _
