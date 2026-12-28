@@ -73,6 +73,8 @@ void main() {
           'Box.new.unit',
           'Brush.new._depth',
           'Repeating.repeated.separator',
+          'Pentagon.computed.edge',
+          'Hexagon.redirected.depth',
         ])
           (name, parameterKind, true),
       });
@@ -405,6 +407,25 @@ void speak() => prefix.Speaker(volume: 2);
       ).deepEquals({'Speaker.new.pitch', 'Extended.new.volume'});
     },
     timeout: const .new(.new(minutes: 1)),
+  );
+
+  test(
+    'finishes when constructors redirect to each other, which is an error',
+    () async {
+      check(
+        await unsuppliedIn({
+          'lib/a.dart': '''
+class A {
+  A.first({int a = 1}) : this.second(a: a);
+  A.second({int a = 1}) : this.first(a: a);
+  A.third({int a = 1}) : this.first(a: a);
+}
+
+void main() => A.third();
+''',
+        }),
+      ).deepEquals({'A.third.a'});
+    },
   );
 
   test('leaves out the variants of a conditional import', () async {
