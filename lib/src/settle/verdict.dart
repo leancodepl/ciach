@@ -151,14 +151,16 @@ final class Verdict {
 
   /// Whether [candidate] is a member a subclass could override. A static
   /// member can't be overridden, though the server lists its namesakes in the
-  /// subclasses as implementations of it. A declaring parameter is never
-  /// removed anyway.
+  /// subclasses as implementations of it. A declaring parameter and a message
+  /// of `gen-l10n` are never removed anyway, and every locale overrides each
+  /// message, which makes its overrides slow to find.
   bool canBeOverridden(Candidate candidate) => switch (candidate.symbol.kind) {
     .method || .property || .field =>
       candidate.container != null &&
           !candidate.isExtensionMember &&
           !_sources.isStatic(candidate.path, candidate.symbol) &&
-          !_isHeaderDeclaration(candidate),
+          !_isHeaderDeclaration(candidate) &&
+          _translations(candidate) == null,
     _ => false,
   };
 

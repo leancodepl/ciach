@@ -64,16 +64,18 @@ final class MessageMentions {
   final Map<DeclKey, Set<String>> filesByType;
 }
 
-/// The declaration of a getter or of a `String` method, or any other word. The
+/// The declaration of a getter or of a `String` method, the comment that
+/// `gen-l10n` writes for a message without a description, or any other word. A
 /// declaration has to be on one line, so that a comment that ends with `get`
 /// doesn't hide a use on the next line.
 final _declarationOrWord = RegExp(
-  r'\bget[ \t]+\w+|\bString[ \t]+(?!get\b)\w+\(|(?<word>\w+)',
+  r'\bNo description provided for @\w+|\bget[ \t]+\w+|\bString[ \t]+(?!get\b)\w+\(|(?<word>\w+)',
 );
 
 /// The words in [content], also those in comments and strings, except for the
-/// names of the getters and the `String` methods that it declares. `gen-l10n`
-/// declares each message in the file of every locale.
+/// names that `gen-l10n` writes for each message, whether something uses it or
+/// not: in its declaration, which is in the file of every locale, and in the
+/// comment for a message without a description.
 Iterable<String> mentionedNames(String content) => _declarationOrWord
     .allMatches(content)
     .map((match) => match.namedGroup('word'))

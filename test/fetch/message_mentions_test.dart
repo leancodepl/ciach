@@ -14,6 +14,7 @@ void main() {
       'String get hello;': false,
       "  String get hello => 'Hello';": false,
       'String hello(String name);': false,
+      '/// No description provided for @hello.': false,
       'l10n.hello': true,
       'l10n.hello(name)': true,
       'l10n?.hello': true,
