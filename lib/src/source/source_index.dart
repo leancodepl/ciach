@@ -64,7 +64,13 @@ class SourceIndex {
   final _scanned = <String>{};
 
   /// The absolute file path a reference [uri] points at.
-  static String pathOf(String uri) => Uri.parse(uri).toFilePath();
+  static String pathOf(String uri) => _pathOf[uri];
+
+  /// The path of each URI. The references of one scan name the same few files
+  /// many thousands of times.
+  static final _pathOf = CachedMap<String, String>(
+    (uri) => Uri.parse(uri).toFilePath(),
+  );
 
   /// The absolute file path that [uri] points at, or `null` when [uri] isn't
   /// a `file:` URI, such as `dart:core`.

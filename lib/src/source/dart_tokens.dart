@@ -213,10 +213,9 @@ final class DartTokens {
       all.firstOrNull?.comments ?? trailingComments;
 
   /// The token that starts at [offset].
-  Token? at(int offset) => switch (from(offset)) {
-    final token? when token.offset == offset => token,
-    _ => null,
-  };
+  Token? at(int offset) => _byOffset[offset];
+
+  late final _byOffset = {for (final token in all) token.offset: token};
 
   /// The first token that starts at or after [offset].
   Token? from(int offset) => all.elementAtOrNull(_indexFrom(offset));

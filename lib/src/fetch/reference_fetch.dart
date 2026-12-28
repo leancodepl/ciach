@@ -1,6 +1,7 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/implicit_calls.dart';
 import 'package:ciach/src/fetch/operator_uses.dart';
+import 'package:ciach/src/lsp/answer_cache.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -57,18 +58,10 @@ final class ReferenceFetch {
   /// The server's references to each name, so that later stages don't request
   /// them again. The operator lookup, which sends unsaved changes to the server,
   /// requests its own from [LspClient] instead.
-  final _requested = <(Uri, Position), Future<List<Location>>>{};
+  final _requested = AnswerCache<(Uri, Position), List<Location>>();
 
-  Future<List<Location>> _serverReferences(Uri uri, Position position) async {
-    final key = (uri, position);
-    try {
-      return await (_requested[key] ??= _client.references(uri, position));
-    } on LspRequestException {
-      // A failed request is sent again the next time.
-      _requested.remove(key)?.ignore();
-      rethrow;
-    }
-  }
+  Future<List<Location>> _serverReferences(Uri uri, Position position) =>
+      _requested.get((uri, position), () => _client.references(uri, position));
 
   /// Queries `textDocument/references` for every candidate through one global
   /// pool, reporting `[done/total]` progress as each file's last query lands.

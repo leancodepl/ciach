@@ -51,7 +51,7 @@ enum RefStatus {
 /// A declaration to check: the symbol plus enough context to query references
 /// for it and to report it later.
 final class Candidate {
-  const Candidate({
+  Candidate({
     required this.path,
     required this.symbol,
     required this.outline,
@@ -69,7 +69,7 @@ final class Candidate {
   /// level.
   final Candidate? parent;
 
-  Uri get uri => File(path).uri;
+  late final Uri uri = File(path).uri;
 
   /// The name of [parent].
   String? get container => parent?.symbol.name;
@@ -159,8 +159,10 @@ final class Candidate {
       container == null && typeLikeKinds.contains(symbol.kind) && !isExtension;
 
   /// The location of this declaration's name.
-  Location get nameLocation =>
-      .new(uri: uri.toString(), range: symbol.selectionRange);
+  late final nameLocation = Location(
+    uri: uri.toString(),
+    range: symbol.selectionRange,
+  );
 
   /// Whether [location], such as a definition that the server returns, points
   /// at this candidate's name.
