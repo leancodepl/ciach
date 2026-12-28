@@ -357,9 +357,9 @@ final class Settler {
     );
 
     // Every locale overrides each translation, which makes its overrides slow
-    // to find. They matter only when one of them also overrides another
-    // reported member, which then has the same name.
-    final removableNames = {
+    // to find. They matter only when one of them also overrides a reported
+    // member that isn't a translation, which then has the same name.
+    final nonTranslationNames = {
       for (final candidate in reported)
         if (!_verdict.isInTranslations(candidate)) candidate.symbol.name,
     };
@@ -369,7 +369,7 @@ final class Settler {
     final overridden = await _overrides.couple(
       reported
           .where(_verdict.canBeOverridden)
-          .where((c) => removableNames.contains(c.symbol.name))
+          .where((c) => nonTranslationNames.contains(c.symbol.name))
           .toList(),
       kept: .of([
         for (final type in keptTypes) _verdict.finding(type),
