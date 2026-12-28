@@ -212,18 +212,27 @@ extension Parameters on SourceIndex {
     if (value == null) {
       return true;
     }
+    final call = argumentListOf(value);
+    return switch (call?.previous) {
+      Token(lexeme: 'super') => true,
+      Token(previous: Token(lexeme: '.', previous: Token(:final lexeme))) =>
+        lexeme == 'super' && isConstructorInitializer(path, call!),
+      _ => false,
+    };
+  }
+
+  /// Returns the `(` of the argument list in which [value] is an argument by
+  /// itself, as in `f(value)` and `f(x: value)`, or `null` when it is only a
+  /// part of one.
+  static Token? argumentListOf(Token value) {
     final hasLabel = value.previous?.lexeme == ':';
     final start = hasLabel ? value.previous!.previous! : value;
-    final call = value.opener;
-    return call?.lexeme == '(' &&
-        start.previous!.isAny(const {'(', ','}) &&
-        value.next!.isAny(const {')', ','}) &&
-        switch (call!.previous) {
-          Token(lexeme: 'super') => true,
-          Token(previous: Token(lexeme: '.', previous: Token(:final lexeme))) =>
-            lexeme == 'super' && isConstructorInitializer(path, call),
-          _ => false,
-        };
+    final open = value.opener;
+    return open?.lexeme == '(' &&
+            start.previous!.isAny(const {'(', ','}) &&
+            value.next!.isAny(const {')', ','})
+        ? open
+        : null;
   }
 
   /// Whether [loc] is the name of a `super.x` parameter, also when the syntax
