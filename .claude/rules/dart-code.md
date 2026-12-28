@@ -58,6 +58,8 @@ it wants. These rules cover what they can't check.
 - In a pattern over neighboring tokens, write the fields in source order:
   `previous` before `lexeme`, and `next` after it, so that
   `Token(previous: Token(lexeme: 'this'), lexeme: '.')` reads like `this.`.
+- Match a constant in the pattern, as in `Token(lexeme: 'super')`, rather than
+  binding the field and comparing it in the body.
 - Use the promoted variable rather than binding a second name for it.
 - Merge nested `if`s into one if-case with a `when` guard.
 
