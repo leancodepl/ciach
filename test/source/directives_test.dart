@@ -47,7 +47,8 @@ import "a.dart" if (dart.library.io) "b.dart";
         'import': false,
       };
       check({
-        for (final source in expected.keys) source: isDirectiveOnly(source),
+        for (final source in expected.keys)
+          source: isDirectiveOnly(.of(source)),
       }).deepEquals(expected);
     },
   );

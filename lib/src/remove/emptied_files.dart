@@ -153,7 +153,8 @@ final class _Package {
   List<Directive> directives(String path) => _directives[path];
 
   /// Whether [isDirectiveOnly] holds for the file at [path].
-  bool isEmptied(String path) => content(path)?.let(isDirectiveOnly) ?? false;
+  bool isEmptied(String path) =>
+      content(path)?.let((content) => isDirectiveOnly(.of(content))) ?? false;
 
   /// The files outside the package with a directive or doc import that names
   /// [target], sorted.
