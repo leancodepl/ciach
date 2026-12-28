@@ -4,8 +4,11 @@
  *   harness: Claude Code
  */
 
+import 'dart:io';
+
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/files.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:petitparser/petitparser.dart';
 
@@ -13,23 +16,22 @@ import 'package:petitparser/petitparser.dart';
 final class MessageMentions {
   MessageMentions._({required this.unmentioned, required this.filesByType});
 
-  /// Looks for the names of [messages] in the text of [dartFiles].
+  /// Looks for the names of [messages] in every Dart file under
+  /// [analysisRoot].
   factory MessageMentions.find({
     required List<Candidate> messages,
-    required SourceIndex sources,
-    required Iterable<String> dartFiles,
+    required String analysisRoot,
     required Set<String> scannedPaths,
   }) {
-    if (messages.isEmpty) {
+    final namesByFile = messages.isEmpty
+        ? const <String, Set<String>>{}
+        : _namesByFile(analysisRoot, {
+            for (final message in messages) message.symbol.name,
+          });
+    if (namesByFile == null) {
+      // The server finds the uses of every message.
       return ._(unmentioned: const {}, filesByType: const {});
     }
-    final names = {for (final message in messages) message.symbol.name};
-    final namesByFile = {
-      for (final path in dartFiles)
-        path: mentionedNames(
-          sources.content(path),
-        ).where(names.contains).toSet(),
-    };
     final mentioned = namesByFile.values.flattened.toSet();
     return ._(
       unmentioned: {
@@ -54,6 +56,29 @@ final class MessageMentions {
           },
       },
     );
+  }
+
+  /// The ones of [names] that each Dart file under [analysisRoot] mentions, or
+  /// `null` when one of the files can't be read.
+  static Map<String, Set<String>>? _namesByFile(
+    String analysisRoot,
+    Set<String> names,
+  ) {
+    final namesByFile = <String, Set<String>>{};
+    try {
+      for (final path in allDartFilesUnder(analysisRoot)) {
+        final source = readSource(path);
+        if (source == null) {
+          return null;
+        }
+        namesByFile[path] = mentionedNames(
+          source,
+        ).where(names.contains).toSet();
+      }
+    } on FileSystemException {
+      return null;
+    }
+    return namesByFile;
   }
 
   /// The messages whose names no file mentions, which means that nothing uses

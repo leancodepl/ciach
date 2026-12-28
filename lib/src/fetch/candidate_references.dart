@@ -43,14 +43,14 @@ final class CandidateReferences {
     required SourceIndex sources,
     required ReferenceFetch fetch,
     required PublicApi? publicApi,
-    required Iterable<String> dartFiles,
+    required String analysisRoot,
     required bool Function(Candidate) isMessage,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
        _fetch = fetch,
        _publicApi = publicApi,
-       _dartFiles = dartFiles,
+       _analysisRoot = analysisRoot,
        _isMessage = isMessage,
        _concurrency = concurrency;
 
@@ -58,9 +58,7 @@ final class CandidateReferences {
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
   final PublicApi? _publicApi;
-
-  /// The Dart files under the analysis root, also those that aren't scanned.
-  final Iterable<String> _dartFiles;
+  final String _analysisRoot;
 
   /// Whether a candidate is a message that `gen-l10n` generated.
   final bool Function(Candidate) _isMessage;
@@ -107,8 +105,7 @@ final class CandidateReferences {
         .toList();
     final mentions = MessageMentions.find(
       messages: unsettled.where(_isMessage).toList(),
-      sources: _sources,
-      dartFiles: _dartFiles,
+      analysisRoot: _analysisRoot,
       scannedPaths: scannedPaths,
     );
     final toProbe = unsettled.whereNot(mentions.unmentioned.contains).toList();

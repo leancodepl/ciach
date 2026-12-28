@@ -335,7 +335,7 @@ class Ciach {
         sources: _sources,
         fetch: fetch,
         publicApi: _publicApi,
-        dartFiles: _dartFiles,
+        analysisRoot: analysisRoot,
         isMessage: (c) =>
             translationsOf(c, options.translations, options.globRootPath) !=
                 null &&

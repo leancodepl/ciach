@@ -146,21 +146,19 @@ final class Verdict {
             candidate.symbol.kind == .constructor &&
             safety.blockedCtorClasses.contains(containerKey)) ||
         _isHeaderDeclaration(candidate) ||
-        _translations(candidate) != null;
+        isTranslation(candidate);
   }
 
   /// Whether [candidate] is a member a subclass could override. A static
   /// member can't be overridden, though the server lists its namesakes in the
-  /// subclasses as implementations of it. A declaring parameter and a message
-  /// of `gen-l10n` are never removed anyway, and every locale overrides each
-  /// message, which makes its overrides slow to find.
+  /// subclasses as implementations of it. A declaring parameter is never
+  /// removed anyway.
   bool canBeOverridden(Candidate candidate) => switch (candidate.symbol.kind) {
     .method || .property || .field =>
       candidate.container != null &&
           !candidate.isExtensionMember &&
           !_sources.isStatic(candidate.path, candidate.symbol) &&
-          !_isHeaderDeclaration(candidate) &&
-          _translations(candidate) == null,
+          !_isHeaderDeclaration(candidate),
     _ => false,
   };
 
@@ -215,6 +213,10 @@ final class Verdict {
       onlyReferencedFrom: onlyReferencedFrom,
     );
   }
+
+  /// Whether [candidate] is a message that `gen-l10n` generated, which ciach
+  /// reports but never removes.
+  bool isTranslation(Candidate candidate) => _translations(candidate) != null;
 
   Translations? _translations(Candidate candidate) =>
       translationsOf(candidate, options.translations, options.globRootPath);
