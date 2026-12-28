@@ -6,6 +6,7 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/fetch/member_probe.dart';
+import 'package:ciach/src/fetch/message_mentions.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
@@ -32,23 +33,37 @@ typedef FetchedCandidates = ({
 /// `_`, also when only one library can use the declaration. So the members of
 /// a private type, and those of a type that no other package can reach, are
 /// first looked up in the files that name their type.
+///
+/// The messages of `gen-l10n` are looked up by their own names instead. There
+/// can be thousands of them, each with an override for every locale, which
+/// makes their references slow to find.
 final class CandidateReferences {
   CandidateReferences({
     required LspClient client,
     required SourceIndex sources,
     required ReferenceFetch fetch,
     required PublicApi? publicApi,
+    required Iterable<String> dartFiles,
+    required bool Function(Candidate) isMessage,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
        _fetch = fetch,
        _publicApi = publicApi,
+       _dartFiles = dartFiles,
+       _isMessage = isMessage,
        _concurrency = concurrency;
 
   final LspClient _client;
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
   final PublicApi? _publicApi;
+
+  /// The Dart files under the analysis root, also those that aren't scanned.
+  final Iterable<String> _dartFiles;
+
+  /// Whether a candidate is a message that `gen-l10n` generated.
+  final bool Function(Candidate) _isMessage;
   final int _concurrency;
 
   /// Returns the references of [collected], without the candidates that
@@ -66,7 +81,8 @@ final class CandidateReferences {
     final members = collected
         .where(
           (c) =>
-              c.isUsedThroughType && (_publicApi != null || c.isInPrivateType),
+              c.isUsedThroughType &&
+              (_publicApi != null || c.isInPrivateType || _isMessage(c)),
         )
         .toSet();
     final first = await _fetchAll(
@@ -87,16 +103,24 @@ final class CandidateReferences {
       ),
     );
     final unsettled = members
-        .where((m) => m.isInPrivateType || (reachable?.isInternal(m) ?? false))
+        .where((m) => m.isInPrivateType || (reachable?.isInternal(m) ?? true))
         .toList();
-    final types = {for (final member in unsettled) member.containerKey};
+    final mentions = MessageMentions.find(
+      messages: unsettled.where(_isMessage).toList(),
+      sources: _sources,
+      dartFiles: _dartFiles,
+      scannedPaths: scannedPaths,
+    );
+    final toProbe = unsettled.whereNot(mentions.unmentioned.contains).toList();
+    await _fetch.semanticTokensOf(mentions.filesByType.values.flattened);
+    final types = {for (final member in toProbe) member.containerKey};
     _log.info(
-      'Looking up uses of ${plural(unsettled.length, 'member', 'members')} of private and unexported types…',
+      'Looking up uses of ${plural(toProbe.length, 'member', 'members')} of private and unexported types, and of translations…',
     );
     final probed = await probeMembers(
       client: _client,
       sources: _sources,
-      members: unsettled,
+      members: toProbe,
       filesByType: {
         for (final MapEntry(key: type, value: refs) in first.entries)
           if (types.contains(type.key))
@@ -104,6 +128,7 @@ final class CandidateReferences {
               type.path,
               for (final loc in refs) SourceIndex.pathOf(loc.uri),
             },
+        ...mentions.filesByType,
       },
       concurrency: _concurrency,
     );
@@ -112,7 +137,12 @@ final class CandidateReferences {
       totalFiles: probed.rest.map((c) => c.path).toSet().length,
     );
     return (
-      refsByCandidate: {...first, ...probed.used, ...last},
+      refsByCandidate: {
+        ...first,
+        ...probed.used,
+        ...last,
+        for (final message in mentions.unmentioned) message: const <Location>[],
+      },
       probed: probed.used.keys.toSet(),
     );
   }

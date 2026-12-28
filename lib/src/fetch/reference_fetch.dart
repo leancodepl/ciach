@@ -11,6 +11,7 @@ import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
@@ -175,15 +176,15 @@ final class ReferenceFetch {
   }
 
   /// Fetches the semantic tokens of every referenced file that has none yet.
-  Future<void> semanticTokensFor(
-    Iterable<List<Location>> refsByDeclaration,
-  ) async {
-    final paths = <String>{
-      for (final refs in refsByDeclaration)
-        for (final loc in refs)
-          if (!_sources.hasSemanticTokens(SourceIndex.pathOf(loc.uri)))
-            SourceIndex.pathOf(loc.uri),
-    };
+  Future<void> semanticTokensFor(Iterable<List<Location>> refsByDeclaration) =>
+      semanticTokensOf({
+        for (final refs in refsByDeclaration)
+          for (final loc in refs) SourceIndex.pathOf(loc.uri),
+      });
+
+  /// Fetches the semantic tokens of each of [files] that has none yet.
+  Future<void> semanticTokensOf(Iterable<String> files) async {
+    final paths = files.whereNot(_sources.hasSemanticTokens).toSet().toList();
     if (paths.isEmpty) {
       return;
     }
@@ -191,7 +192,7 @@ final class ReferenceFetch {
       'Fetching tokens for ${plural(paths.length, 'referenced file', 'referenced files')}…',
     );
     await mapPooled(
-      paths.toList(),
+      paths,
       options.concurrency,
       (path) => _sources.semanticTokensOf(_client, path),
     );

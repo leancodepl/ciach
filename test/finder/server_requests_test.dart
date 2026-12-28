@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
@@ -30,6 +31,7 @@ void main() {
   Future<({FinderResult result, List<_Request> requests})> scan(
     Map<String, String> files, {
     List<String> exportedPackages = const [],
+    List<Translations> translations = const [],
   }) async {
     final root = writeTempPackage('requests', files).path;
     final log = File(p.join(root, 'requests.log'));
@@ -42,6 +44,7 @@ void main() {
         rootPath: root,
         dartExecutable: dart,
         exportedPackages: exportedPackages,
+        translations: translations,
       ),
     ).run();
     return (
@@ -221,6 +224,90 @@ void main() => print([_Small.icon, _Large.icon]);
           if (method == 'textDocument/definition' && text.startsWith('icon'))
             text,
       ]).unorderedEquals(['icon, _Large.icon]);', 'icon]);']);
+    },
+  );
+
+  test(
+    'requests the references of a translation only when no use of it is found',
+    () async {
+      const messages = [
+        'used',
+        'unused',
+        'namesake',
+        'documented',
+        'usedInDeadCode',
+        'usedInTest',
+      ];
+      final (:result, :requests) = await scan(
+        {
+          'lib/l10n/strings.dart':
+              '''
+import 'package:requests/l10n/strings_en.dart';
+
+abstract class Strings {
+  static Strings of(Object context) => StringsEn();
+
+${messages.map((name) => '  String get $name;').join('\n')}
+}
+''',
+          'lib/l10n/strings_en.dart':
+              '''
+import 'package:requests/l10n/strings.dart';
+
+class StringsEn extends Strings {
+${messages.map((name) => "  @override\n  String get $name => '';").join('\n')}
+}
+''',
+          'bin/main.dart': '''
+import 'package:requests/l10n/strings.dart';
+
+extension on Object {
+  Strings get l10n => Strings.of(this);
+}
+
+/// Prints no [Strings.documented].
+void main() {
+  const namesake = 1;
+  print([1.l10n.used, namesake]);
+}
+
+void dead() => print(1.l10n.usedInDeadCode);
+''',
+          'test/a_test.dart': '''
+import 'package:requests/l10n/strings.dart';
+
+void main() => print(Strings.of(1).usedInTest);
+''',
+        },
+        translations: [
+          (dartFile: 'lib/l10n/strings.dart', arbFile: 'lib/l10n/en.arb'),
+        ],
+      );
+
+      check(
+        result.unused.where((u) => u.filePath == 'lib/l10n/strings.dart'),
+      ).qualifiedNames.unorderedEquals([
+        for (final name in ['unused', 'namesake', 'usedInDeadCode'])
+          'Strings.$name',
+      ]);
+      check(result.docOnly).qualifiedNames.deepEquals(['Strings.documented']);
+      check(result.testOnly).qualifiedNames.deepEquals(['Strings.usedInTest']);
+      check({
+        for (final name in messages)
+          name: requests.any(
+            (r) =>
+                r.method == references &&
+                r.file == 'lib/l10n/strings.dart' &&
+                r.text.startsWith('$name;'),
+          ),
+      }).deepEquals({
+        'used': false,
+        'unused': false,
+        'namesake': true,
+        'documented': true,
+        'usedInDeadCode': true,
+        'usedInTest': true,
+      });
     },
   );
 }
