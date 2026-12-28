@@ -18,13 +18,13 @@ final class AnswerCache<K, T> {
       return await answer;
     } on LspRequestException {
       if (identical(_answers[key], answer)) {
-        _answers.remove(key)?.ignore();
+        remove(key);
       }
       rethrow;
     }
   }
 
-  void remove(K key) => _answers.remove(key)?.ignore();
+  void remove(K key) => _answers.remove(key);
 
   void clear() => _answers.clear();
 }
