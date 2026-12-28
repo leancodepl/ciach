@@ -55,28 +55,6 @@ final class DeadSpans {
 
   final Map<String, List<_Span>> _byPath;
 
-  /// The spans of each file by the lines that they are on, so that a lookup
-  /// doesn't go through all the spans of the file.
-  late final _byLine = CachedMap<String, Map<int, List<_Span>>>((path) {
-    final byLine = <int, List<_Span>>{};
-    if (_byPath[path] case final spans?) {
-      for (final span in spans) {
-        final Range(:start, :end) = span.range;
-        for (var line = start.line; line <= end.line; line++) {
-          (byLine[line] ??= []).add(span);
-        }
-      }
-    }
-    return byLine;
-  });
-
-  /// The spans that contain [position] in the file at [path].
-  Iterable<_Span> _spansAt(String path, Position position) =>
-      _byLine[path][position.line]?.where(
-        (span) => span.range.contains(position),
-      ) ??
-      const [];
-
   /// How many findings these spans delete.
   int get length => {
     for (final spans in _byPath.values)
@@ -101,12 +79,17 @@ final class DeadSpans {
   /// name of a type at the start of its own clause entry, like `C` in
   /// `class A with C<T> {}`, has no owner.
   UnusedDeclaration? ownerOf(String path, Position position) {
+    final spans = _byPath[path];
+    if (spans == null) {
+      return null;
+    }
     _Span? outermost;
-    for (final span in _spansAt(path, position)) {
+    for (final span in spans) {
       // `--remove` deletes `C` with its entry, but if the name didn't count as
       // a reference, `C` would be reported as unused, and `--remove` would
       // leave the entry.
-      if (!(span.isClauseEntry && position == span.range.start) &&
+      if (span.range.contains(position) &&
+          !(span.isClauseEntry && position == span.range.start) &&
           (outermost == null || _isOutside(span.range, outermost.range))) {
         outermost = span;
       }
@@ -118,7 +101,9 @@ final class DeadSpans {
   /// [ownerOf], this includes the type whose clause entry starts at
   /// [position].
   Iterable<UnusedDeclaration> ownersOf(String path, Position position) => {
-    for (final span in _spansAt(path, position)) span.owner,
+    if (_byPath[path] case final spans?)
+      for (final span in spans)
+        if (span.range.contains(position)) span.owner,
   };
 
   /// The findings whose removal deletes one of [refs], in source order. A
