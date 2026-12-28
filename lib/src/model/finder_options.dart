@@ -45,29 +45,6 @@ class FinderOptions {
        globRootPath = (globRootPath ?? rootPath).absoluteNormalized,
        assert(concurrency > 0, 'concurrency must be positive');
 
-  /// Creates [options] with the settings on that only add findings: those of
-  /// [transitive], [reportToJson] and [unusedUnionMembers].
-  FinderOptions.reportingMore(FinderOptions options)
-    : this(
-        rootPath: options.rootPath,
-        analysisRootPath: options.analysisRootPath,
-        globRootPath: options.globRootPath,
-        includeGlobs: options.includeGlobs,
-        excludeGlobs: options.excludeGlobs,
-        kinds: options.kinds,
-        includePublic: options.includePublic,
-        exportedPackages: options.exportedPackages,
-        includeGenerated: options.includeGenerated,
-        additionalGeneratedGlobs: options.additionalGeneratedGlobs,
-        skipOverrides: options.skipOverrides,
-        unusedUnionMembers: true,
-        reportToJson: true,
-        entryPoints: options.entryPoints,
-        translations: options.translations,
-        concurrency: options.concurrency,
-        dartExecutable: options.dartExecutable,
-      );
-
   /// The package root to analyze, absolute and normalized.
   final String rootPath;
 

@@ -25,23 +25,19 @@ final _log = Logger('ciach.finder');
 /// marker keeps.
 typedef KeptByMarkers = Map<String, Map<MarkerAt, List<MarkedName>>>;
 
-/// Finds the `// ciach:` markers without which ciach would report nothing.
+/// Finds the `// ciach:` markers without which ciach would report nothing, also
+/// with other options, such as `--also tojson`.
 ///
-/// Another scan, which reads no markers, tells what ciach would report, also
-/// with other options, such as `--also tojson`. It leaves out all markers at
-/// once, because two marked declarations that only use each other both need
-/// theirs.
-///
-/// A marker that keeps something that no code outside the tests refers to is
-/// needed, which one request tells. The other scan runs only when that leaves
-/// some markers.
+/// It compares the markers with a scan that reads none of them. That scan
+/// leaves out all markers at once, because two marked declarations that only
+/// use each other both need theirs.
 final class UnneededMarkers {
   UnneededMarkers({
     required DeclarationScanner scanner,
     required FinderOptions options,
     required SourceIndex sources,
   }) : _scanner = scanner,
-       _options = .reportingMore(options),
+       _options = _reportingMore(options),
        _sources = .withoutMarkers(sources),
        _markedSources = sources;
 
@@ -69,6 +65,7 @@ final class UnneededMarkers {
       return const [];
     }
     _log.info('Checking which `// $ignoreMarker` markers are needed…');
+    // One request often shows that a marker is needed, which saves the scan.
     final markers = await _withoutUnused(keptByMarkers);
     if (markers.isEmpty && await _filesWithoutUnused(ignoredFiles).isEmpty) {
       return const [];
@@ -185,20 +182,20 @@ final class UnneededMarkers {
     DeadSpans reported,
   ) {
     final rootPath = _options.rootPath;
-    final parameters = unmarked.parameters;
-    final parameterOwners = unmarked.parameterOwners;
     final checkedAt = {
       for (final candidate in unmarked.checked)
         candidate.namePosition: candidate,
     };
-    final ownersByPath = parameterOwners.groupListsBy((owner) => owner.path);
-    final parametersByPath = parameters.groupListsBy(
+    final ownersByPath = unmarked.parameterOwners.groupListsBy(
+      (owner) => owner.path,
+    );
+    final parametersByPath = unmarked.parameters.groupListsBy(
       (parameter) => absoluteUnder(parameter.filePath, rootPath),
     );
 
     /// Whether the parameters of [function] were checked and none is reported.
     bool hasOnlyUsedParameters(Candidate function) =>
-        parameterOwners.contains(function) &&
+        unmarked.parameterOwners.contains(function) &&
         !(parametersByPath[function.path]?.any(
               (parameter) => function.outline.range.contains(
                 parameter.range.toRange.start,
@@ -253,6 +250,29 @@ final class UnneededMarkers {
     ];
   }
 }
+
+/// Returns [options] with the settings on that make ciach report more:
+/// [FinderOptions.transitive], [FinderOptions.reportToJson] and
+/// [FinderOptions.unusedUnionMembers].
+FinderOptions _reportingMore(FinderOptions options) => .new(
+  rootPath: options.rootPath,
+  analysisRootPath: options.analysisRootPath,
+  globRootPath: options.globRootPath,
+  includeGlobs: options.includeGlobs,
+  excludeGlobs: options.excludeGlobs,
+  kinds: options.kinds,
+  includePublic: options.includePublic,
+  exportedPackages: options.exportedPackages,
+  includeGenerated: options.includeGenerated,
+  additionalGeneratedGlobs: options.additionalGeneratedGlobs,
+  skipOverrides: options.skipOverrides,
+  unusedUnionMembers: true,
+  reportToJson: true,
+  entryPoints: options.entryPoints,
+  translations: options.translations,
+  concurrency: options.concurrency,
+  dartExecutable: options.dartExecutable,
+);
 
 String _warning(String file, MarkerAt marker) =>
     '$file:${marker.line + 1}: `// ${marker.marker}` is not needed: ciach reports nothing without it.';

@@ -88,7 +88,7 @@ class LspClient {
   /// The answers of [allSupertypes], by the file and the position of the
   /// type's name, until a document is opened or changed.
   final _allSupertypes =
-      <(String, lsp.Position), Future<Set<lsp.TypeHierarchyItem>>>{};
+      AnswerCache<_PositionKey, Set<lsp.TypeHierarchyItem>>();
 
   /// The answers about a position, until a document is opened or changed:
   /// those of [_locationsAt] by the method too, [hover], [superOf] and
@@ -693,16 +693,14 @@ class LspClient {
   /// gives a document new content.
   Future<Set<lsp.TypeHierarchyItem>> allSupertypes(
     lsp.TypeHierarchyItem item,
-  ) => _allSupertypes[(item.uri, item.selectionRange.start)] ??=
-      _requestAllSupertypes(item);
-
-  Future<Set<lsp.TypeHierarchyItem>> _requestAllSupertypes(
-    lsp.TypeHierarchyItem item,
-  ) async {
-    final direct = await supertypes(item);
-    final indirect = await Future.wait(direct.map(allSupertypes));
-    return {...direct, ...indirect.flattened};
-  }
+  ) => _allSupertypes.get(
+    (.parse(item.uri), item.selectionRange.start),
+    () async {
+      final direct = await supertypes(item);
+      final indirect = await Future.wait(direct.map(allSupertypes));
+      return {...direct, ...indirect.flattened};
+    },
+  );
 
   /// The members that override the member at [position] in [uri], via
   /// `textDocument/implementation`. Empty when nothing overrides it.

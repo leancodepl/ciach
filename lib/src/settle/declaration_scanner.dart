@@ -140,33 +140,33 @@ final class DeclarationScanner {
     final collector = this.collector(options, sources);
     Future<List<List<Candidate>>> collect(List<String> files) => mapPooled(
       files,
-      options.concurrency,
+      _concurrency,
       (path) => _opened.contains(path)
           ? collector.collect(path)
           : .value(const <Candidate>[]),
     );
-    final perFile = (await Future.wait([
+    final allCandidates = (await Future.wait([
       collect(_files),
       ?ignoredFiles?.then(collect),
-    ])).flattened;
-    final files = [..._files, ...?await ignoredFiles];
-    final collected = perFile.flattened
+    ])).flattened.flattened.toList();
+    final collected = allCandidates
         .where((c) => options.kinds.contains(c.reportedKind))
         .toList();
+    final files = [..._files, ...?await ignoredFiles];
     final scannedPaths = files.where(_opened.contains).toSet();
-    final allCandidates = perFile.flattened.toList();
     final mixinApplications = MixinApplications(
       client: _client,
       sources: sources,
+      serverReferences: _serverReferences,
       candidates: allCandidates,
-      concurrency: options.concurrency,
+      concurrency: _concurrency,
     );
     final redirectingFactories = RedirectingFactories(
       client: _client,
       sources: sources,
       mixinApplications: mixinApplications,
       candidates: allCandidates,
-      concurrency: options.concurrency,
+      concurrency: _concurrency,
     );
     final fetch = ReferenceFetch(
       client: _client,
@@ -186,7 +186,7 @@ final class DeclarationScanner {
       sources: sources,
       fetch: fetch,
       publicApi: _publicApi,
-      concurrency: options.concurrency,
+      concurrency: _concurrency,
     );
     final fetched = await references.of(
       _exposedTypes,
@@ -230,7 +230,7 @@ final class DeclarationScanner {
       sources: sources,
       fetch: fetch,
       conditionalImports: _conditionalImports,
-      concurrency: options.concurrency,
+      concurrency: _concurrency,
     );
     // With the kind `parameter`, the collector also returns the functions,
     // methods and constructors of the kinds that the options leave out.

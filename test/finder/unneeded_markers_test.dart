@@ -41,8 +41,12 @@ void main() {
       return warnings;
     }
 
-    String unneeded(int line, [String marker = 'ciach:ignore']) =>
-        'lib/a.dart:$line: `// $marker` is not needed: ciach reports nothing without it.';
+    String unneeded(
+      int line, {
+      String marker = 'ciach:ignore',
+      String file = 'lib/a.dart',
+    }) =>
+        '$file:$line: `// $marker` is not needed: ciach reports nothing without it.';
 
     test('gets a warning at used code, but not at unused code', () async {
       final warnings = await warningsFor('''
@@ -71,7 +75,7 @@ void main() => print(used() + trailing() + A().member() + alsoUsed());
       check(warnings).deepEquals([
         unneeded(1),
         unneeded(7),
-        unneeded(9, 'ciach:ignore-start'),
+        unneeded(9, marker: 'ciach:ignore-start'),
       ]);
     });
 
@@ -248,9 +252,7 @@ void main() => print(helper());
         },
       );
 
-      check(warnings).deepEquals([
-        'test/a_test.dart:1: `// ciach:ignore` is not needed: ciach reports nothing without it.',
-      ]);
+      check(warnings).deepEquals([unneeded(1, file: 'test/a_test.dart')]);
     });
 
     test('gets a warning at an enum value that `values` uses', () async {
@@ -314,9 +316,11 @@ void main() => print([A()(), B(), C()()]);
       },
     );
 
-    test('at a file gets a warning only when nothing in it is reported', () async {
-      final warnings = await warningsFor(
-        '''
+    test(
+      'at a file gets a warning only when nothing in it is reported',
+      () async {
+        final warnings = await warningsFor(
+          '''
 import 'b.dart';
 import 'c.dart';
 import 'd.dart';
@@ -328,8 +332,8 @@ import 'derived.dart';
 
 void main() => print([used(), partlyUsed(), B() + B(), f(1, 2), G().value, 1.twice, Derived()]);
 ''',
-        otherFiles: {
-          'lib/b.dart': '''
+          otherFiles: {
+            'lib/b.dart': '''
 int used() => 1;
 
 // ciach:ignore-file
@@ -339,53 +343,53 @@ class B {
   String toString() => 'B';
 }
 ''',
-          'lib/c.dart': '''
+            'lib/c.dart': '''
 // ciach:ignore-file
 int partlyUsed() => 1;
 int unused() => 1;
 ''',
-          // Only the other file uses each of these two.
-          'lib/d.dart': '''
+            // Only the other file uses each of these two.
+            'lib/d.dart': '''
 // ciach:ignore-file
 import 'e.dart';
 
 int ping(int n) => pong(n);
 ''',
-          'lib/e.dart': '''
+            'lib/e.dart': '''
 // ciach:ignore-file
 import 'd.dart';
 
 int pong(int n) => ping(n);
 ''',
-          'lib/f.dart': '''
+            'lib/f.dart': '''
 // ciach:ignore-file
 int f(int a, int unread) => a;
 ''',
-          'lib/g.dart': '''
+            'lib/g.dart': '''
 // ciach:ignore-file
 class G {
   int value = 0;
   G operator -(G other) => other;
 }
 ''',
-          'lib/h.dart': '''
+            'lib/h.dart': '''
 // ciach:ignore-file
 extension Doubling on int {
   int get twice => this * 2;
 }
 ''',
-          'lib/entry_point.dart': '''
+            'lib/entry_point.dart': '''
 // ciach:ignore-file
 
 void main() {}
 ''',
-          // `--remove` would delete the override along with `Base.unused`.
-          'lib/base.dart': '''
+            // `--remove` would delete the override along with `Base.unused`.
+            'lib/base.dart': '''
 abstract class Base {
   void unused();
 }
 ''',
-          'lib/derived.dart': '''
+            'lib/derived.dart': '''
 // ciach:ignore-file
 import 'base.dart';
 
@@ -394,14 +398,15 @@ class Derived extends Base {
   void unused() {}
 }
 ''',
-        },
-      );
+          },
+        );
 
-      check(warnings).deepEquals([
-        'lib/b.dart:3: `// ciach:ignore-file` is not needed: ciach reports nothing without it.',
-        'lib/h.dart:1: `// ciach:ignore-file` is not needed: ciach reports nothing without it.',
-      ]);
-    });
+        check(warnings).deepEquals([
+          unneeded(3, marker: 'ciach:ignore-file', file: 'lib/b.dart'),
+          unneeded(1, marker: 'ciach:ignore-file', file: 'lib/h.dart'),
+        ]);
+      },
+    );
 
     test(
       'at a file gets no warning when the options leave declarations out',

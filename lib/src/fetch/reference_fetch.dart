@@ -90,9 +90,14 @@ final class ReferenceFetch {
   bool hasUnreportedUse(Candidate candidate) =>
       unreportedUses.any((uses) => uses.containsKey(candidate.namePosition));
 
+  /// Returns the references to the name at [position] in [uri], without
+  /// [unreportedUses].
+  Future<List<Location>> serverReferencesTo(Uri uri, Position position) =>
+      _serverReferences.to(uri, position);
+
   /// The references to the name at [position] in [uri], with [unreportedUses].
   Future<List<Location>> _allReferences(Uri uri, Position position) async => {
-    ...await _serverReferences.to(uri, position),
+    ...await serverReferencesTo(uri, position),
     for (final uses in unreportedUses)
       ...?uses[(path: uri.toFilePath(), name: position)],
   }.toList();
