@@ -9,28 +9,17 @@ import 'package:ciach/src/fetch/message_mentions.dart';
 import 'package:test/scaffolding.dart';
 
 void main() {
-  test('finds each use of a message, but not its declarations', () {
-    const mentions = {
-      'String get hello;': false,
-      "  String get hello => 'Hello';": false,
-      'String hello(String name);': false,
-      '/// No description provided for @hello.': false,
-      'l10n.hello': true,
-      'l10n.hello(name)': true,
-      'l10n?.hello': true,
-      r"'$hello'": true,
-      r"'get $hello'": true,
-      r"'String ${hello(name)}'": true,
-      'final Strings(:hello) = l10n;': true,
-      'final Strings(:String hello) = l10n;': true,
-      '// They get\nhello;': true,
-      '// A String\nhello(name);': true,
-      '/// [Strings.hello]': true,
-      'l10n.helloWorld': false,
+  test('finds each word of the code, its strings and its comments', () {
+    const words = {
+      'l10n.hello(name)': ['l10n', 'hello', 'name'],
+      r"'$hello ${l10n?.bye}'": ['hello', 'l10n', 'bye'],
+      'final Strings(:hello) = l10n;': ['final', 'Strings', 'hello', 'l10n'],
+      '/// [Strings.hello]': ['Strings', 'hello'],
+      'sign_in2': ['sign_in2'],
+      '': <String>[],
     };
     check({
-      for (final code in mentions.keys)
-        code: mentionedNames(code).contains('hello'),
-    }).deepEquals(mentions);
+      for (final code in words.keys) code: wordsIn(code).toList(),
+    }).deepEquals(words);
   });
 }

@@ -67,6 +67,63 @@ void linked(Strings strings) => print(strings.behindLink);
   );
 
   test(
+    'looks for messages in handwritten files next to the generated ones',
+    () async {
+      final root = writeTempPackage('translations', {
+        _strings: '''
+import 'header.dart';
+import 'strings_en.dart';
+
+abstract class Strings {
+  static Strings of(Object context) => StringsEn();
+
+  String get inHeader;
+  String get inUtils;
+  String get unused;
+}
+''',
+        'lib/l10n/strings_en.dart': '''
+import 'strings.dart';
+
+class StringsEn extends Strings {
+  @override
+  String get inHeader => '';
+  @override
+  String get inUtils => '';
+  @override
+  String get unused => '';
+}
+''',
+        'lib/l10n/header.dart': '''
+import 'strings.dart';
+
+void header(Strings strings) => print(strings.inHeader);
+''',
+        'lib/l10n/strings_utils.dart': '''
+import 'strings.dart';
+
+void utils(Strings strings) => print(strings.inUtils);
+''',
+        'bin/main.dart': '''
+import 'package:translations/l10n/header.dart';
+import 'package:translations/l10n/strings.dart';
+import 'package:translations/l10n/strings_utils.dart';
+
+void main() {
+  header(Strings.of(1));
+  utils(Strings.of(1));
+}
+''',
+      });
+
+      check([
+        for (final finding in await unusedIn(root))
+          if (finding.filePath == _strings) finding.name,
+      ]).deepEquals(['unused']);
+    },
+  );
+
+  test(
     'keeps an override that an unused message shares with another unused member',
     () async {
       final root = writeTempPackage('translations', {

@@ -7,9 +7,10 @@
 import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/conventions/gen_l10n.dart';
+import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
+import 'package:path/path.dart' as p;
 import 'package:petitparser/petitparser.dart';
 
 /// Where the names of `gen-l10n` messages are written.
@@ -17,7 +18,7 @@ final class MessageMentions {
   MessageMentions._({required this.unmentioned, required this.filesByType});
 
   /// Looks for the names of [messages] in every Dart file under
-  /// [analysisRoot].
+  /// [analysisRoot] that `gen-l10n` didn't write.
   factory MessageMentions.find({
     required List<Candidate> messages,
     required String analysisRoot,
@@ -25,9 +26,7 @@ final class MessageMentions {
   }) {
     final namesByFile = messages.isEmpty
         ? null
-        : _namesByFile(analysisRoot, {
-            for (final message in messages) message.symbol.name,
-          });
+        : _namesByFile(analysisRoot, messages);
     if (namesByFile == null) {
       // The server finds the uses of the messages, if there are any.
       return ._(unmentioned: const {}, filesByType: const {});
@@ -36,7 +35,7 @@ final class MessageMentions {
     return ._(
       unmentioned: {
         for (final message in messages)
-          // `mentionedNames` splits a name that has a `$`.
+          // `wordsIn` splits a name that has a `$`.
           if (!message.symbol.name.contains(r'$') &&
               !mentioned.contains(message.symbol.name))
             message,
@@ -58,21 +57,44 @@ final class MessageMentions {
     );
   }
 
-  /// The ones of [names] that each Dart file under [analysisRoot] mentions, or
-  /// `null` when one of the files can't be read.
+  /// The names of [messages] that each Dart file under [analysisRoot]
+  /// mentions, or `null` when one of the files can't be read. The files that
+  /// `gen-l10n` wrote are left out: they declare each message, but use none.
   static Map<String, Set<String>>? _namesByFile(
     String analysisRoot,
-    Set<String> names,
+    List<Candidate> messages,
   ) {
+    final names = {for (final message in messages) message.symbol.name};
     try {
+      final generated = {
+        for (final template in {for (final message in messages) message.path})
+          ..._generatedWith(template),
+      };
       return {
-        for (final path in allDartFilesUnder(analysisRoot))
-          path: mentionedNames(
+        for (final path in allDartFilesUnder(
+          analysisRoot,
+        ).difference(generated))
+          path: wordsIn(
             File(path).readAsStringSync(),
           ).where(names.contains).toSet(),
       };
     } on FileSystemException {
       return null;
+    }
+  }
+
+  /// The file at [template] and the files of the locales, which it imports.
+  /// Their names start with the name of [template]. An import with another name
+  /// can come from the `header` option of `gen-l10n`, and may use messages.
+  static Iterable<String> _generatedWith(String template) sync* {
+    yield template;
+    final prefix = '${p.withoutExtension(template)}_';
+    for (final directive in Directive.importsIn(
+      File(template).readAsStringSync(),
+    )) {
+      yield* directive.uris
+          .map((uri) => p.normalize(p.join(p.dirname(template), uri)))
+          .where((path) => path.startsWith(prefix));
     }
   }
 
@@ -85,17 +107,12 @@ final class MessageMentions {
   final Map<DeclKey, Set<String>> filesByType;
 }
 
-/// The words in [content], also those in comments and strings, except for the
-/// names that `gen-l10n` writes for each message, whether something uses it or
-/// not: in its declaration, which is in the file of every locale, and in the
-/// comment for a message without a description.
-Iterable<String> mentionedNames(String content) =>
+/// The words in [content], also those in comments and strings.
+Iterable<String> wordsIn(String content) =>
     _words.parse(content).value.nonNulls;
 
-/// Each word of a text, or `null` for a [generatedMessageName] and for the text
-/// between words.
+/// Each word of a text, or `null` for the text between words.
 final Parser<List<String?>> _words = [
-  generatedMessageName.map((_) => null),
   word().plusString(),
   word().neg().plusString().map((_) => null),
 ].toChoiceParser().star();

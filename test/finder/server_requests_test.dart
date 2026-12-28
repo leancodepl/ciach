@@ -242,7 +242,7 @@ void main() => print([_Small.icon, _Large.icon]);
         {
           'lib/l10n/strings.dart':
               '''
-import 'package:requests/l10n/strings_en.dart';
+import 'strings_en.dart';
 
 abstract class Strings {
   static Strings of(Object context) => StringsEn();
