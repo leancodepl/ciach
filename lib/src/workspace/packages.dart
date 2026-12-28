@@ -63,7 +63,7 @@ Set<String> dartFilesUnder({
 Set<String> allDartFilesUnder(String root) => {
   for (final entity in Directory(root).listSync(recursive: true))
     if (entity is File && entity.path.endsWith('.dart'))
-      p.normalize(entity.absolute.path),
+      entity.path.absoluteNormalized,
 };
 
 /// The package config that `dart pub get` writes for the package in [dir].

@@ -146,7 +146,7 @@ final class Verdict {
             candidate.symbol.kind == .constructor &&
             safety.blockedCtorClasses.contains(containerKey)) ||
         _isHeaderDeclaration(candidate) ||
-        isTranslation(candidate);
+        isInTranslations(candidate);
   }
 
   /// Whether [candidate] is a member a subclass could override. A static
@@ -214,9 +214,10 @@ final class Verdict {
     );
   }
 
-  /// Whether [candidate] is a message that `gen-l10n` generated, which ciach
-  /// reports but never removes.
-  bool isTranslation(Candidate candidate) => _translations(candidate) != null;
+  /// Whether ciach reports [candidate] but never removes it, because
+  /// `gen-l10n` generated it.
+  bool isInTranslations(Candidate candidate) =>
+      isTranslation(candidate, options.translations, options.globRootPath);
 
   Translations? _translations(Candidate candidate) =>
       translationsOf(candidate, options.translations, options.globRootPath);

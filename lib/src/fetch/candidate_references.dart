@@ -5,6 +5,7 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
+import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/message_mentions.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
@@ -44,14 +45,12 @@ final class CandidateReferences {
     required ReferenceFetch fetch,
     required PublicApi? publicApi,
     required String analysisRoot,
-    required bool Function(Candidate) isMessage,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
        _fetch = fetch,
        _publicApi = publicApi,
        _analysisRoot = analysisRoot,
-       _isMessage = isMessage,
        _concurrency = concurrency;
 
   final LspClient _client;
@@ -60,8 +59,6 @@ final class CandidateReferences {
   final PublicApi? _publicApi;
   final String _analysisRoot;
 
-  /// Whether a candidate is a message that `gen-l10n` generated.
-  final bool Function(Candidate) _isMessage;
   final int _concurrency;
 
   /// Returns the references of [collected], without the candidates that
@@ -80,7 +77,7 @@ final class CandidateReferences {
         .where(
           (c) =>
               c.isUsedThroughType &&
-              (_publicApi != null || c.isInPrivateType || _isMessage(c)),
+              (_publicApi != null || c.isInPrivateType || _isTranslation(c)),
         )
         .toSet();
     final first = await _fetchAll(
@@ -104,7 +101,7 @@ final class CandidateReferences {
         .where((m) => m.isInPrivateType || (reachable?.isInternal(m) ?? true))
         .toList();
     final mentions = MessageMentions.find(
-      messages: unsettled.where(_isMessage).toList(),
+      messages: unsettled.where(_isTranslation).toList(),
       analysisRoot: _analysisRoot,
       scannedPaths: scannedPaths,
     );
@@ -143,6 +140,12 @@ final class CandidateReferences {
       probed: probed.used.keys.toSet(),
     );
   }
+
+  bool _isTranslation(Candidate candidate) => isTranslation(
+    candidate,
+    _fetch.options.translations,
+    _fetch.options.globRootPath,
+  );
 
   /// Returns the server's full references of [candidates], with the semantic
   /// tokens of the files that they are in cached.

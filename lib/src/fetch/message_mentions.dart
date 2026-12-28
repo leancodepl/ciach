@@ -7,7 +7,7 @@
 import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/util/files.dart';
+import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:petitparser/petitparser.dart';
@@ -24,12 +24,12 @@ final class MessageMentions {
     required Set<String> scannedPaths,
   }) {
     final namesByFile = messages.isEmpty
-        ? const <String, Set<String>>{}
+        ? null
         : _namesByFile(analysisRoot, {
             for (final message in messages) message.symbol.name,
           });
     if (namesByFile == null) {
-      // The server finds the uses of every message.
+      // The server finds the uses of the messages, if there are any.
       return ._(unmentioned: const {}, filesByType: const {});
     }
     final mentioned = namesByFile.values.flattened.toSet();
@@ -64,21 +64,16 @@ final class MessageMentions {
     String analysisRoot,
     Set<String> names,
   ) {
-    final namesByFile = <String, Set<String>>{};
     try {
-      for (final path in allDartFilesUnder(analysisRoot)) {
-        final source = readSource(path);
-        if (source == null) {
-          return null;
-        }
-        namesByFile[path] = mentionedNames(
-          source,
-        ).where(names.contains).toSet();
-      }
+      return {
+        for (final path in allDartFilesUnder(analysisRoot))
+          path: mentionedNames(
+            File(path).readAsStringSync(),
+          ).where(names.contains).toSet(),
+      };
     } on FileSystemException {
       return null;
     }
-    return namesByFile;
   }
 
   /// The messages whose names no file mentions, which means that nothing uses
@@ -97,25 +92,10 @@ final class MessageMentions {
 Iterable<String> mentionedNames(String content) =>
     _words.parse(content).value.nonNulls;
 
-final _name = word().plusString();
-final _blanks = anyOf(' \t').plusString();
-
-/// The names that `gen-l10n` writes. A declaration has to be on one line, so
-/// that a comment that ends with `get` doesn't hide a use on the next line.
-final _generatedName = [
-  string('No description provided for @') & _name,
-  string('get') & _blanks & _name,
-  string('String') &
-      _blanks &
-      (string('get') & word().not()).not() &
-      _name &
-      char('('),
-].toChoiceParser();
-
-/// Each word of a text, or `null` for a [_generatedName] and for the text
+/// Each word of a text, or `null` for a [generatedMessageName] and for the text
 /// between words.
 final Parser<List<String?>> _words = [
-  _generatedName.map((_) => null),
-  _name,
+  generatedMessageName.map((_) => null),
+  word().plusString(),
   word().neg().plusString().map((_) => null),
 ].toChoiceParser().star();

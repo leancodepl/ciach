@@ -36,7 +36,6 @@ import 'package:ciach/src/collect/candidate_collector.dart';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
-import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/fetch/candidate_references.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
@@ -336,10 +335,6 @@ class Ciach {
         fetch: fetch,
         publicApi: _publicApi,
         analysisRoot: analysisRoot,
-        isMessage: (c) =>
-            translationsOf(c, options.translations, options.globRootPath) !=
-                null &&
-            isTranslationMessage(c),
         concurrency: options.concurrency,
       );
       final fetched = await references.of(
