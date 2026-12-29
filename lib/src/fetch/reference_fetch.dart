@@ -1,6 +1,7 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/implicit_calls.dart';
 import 'package:ciach/src/fetch/operator_uses.dart';
+import 'package:ciach/src/fetch/unsaved_changes.dart';
 import 'package:ciach/src/lsp/answer_cache.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
@@ -162,30 +163,36 @@ final class ReferenceFetch {
     required String analysisRoot,
   }) async {
     final candidates = refsByCandidate.keys;
-    final usesOf = {
-      ...await _serverReferences.foundBy(
-        (calls) => findImplicitCalls(
-          client: _client,
-          sources: _sources,
-          calls: calls,
-          referencesTo: _serverReferences.to,
-          analysisRoot: analysisRoot,
-          concurrency: options.concurrency,
+    final usesOf = await withUnsavedChanges(
+      _client,
+      _sources,
+      (changes) async => {
+        ...await _serverReferences.foundBy(
+          (calls) => findImplicitCalls(
+            client: _client,
+            sources: _sources,
+            changes: changes,
+            calls: calls,
+            referencesTo: _serverReferences.to,
+            analysisRoot: analysisRoot,
+            concurrency: options.concurrency,
+          ),
+          candidates.where((c) => c.symbol.isCallMethod),
         ),
-        candidates.where((c) => c.symbol.isCallMethod),
-      ),
-      ...await _serverReferences.foundBy(
-        (operators) => findOperatorUses(
-          client: _client,
-          sources: _sources,
-          operators: operators,
-          paths: paths,
-          analysisRoot: analysisRoot,
-          concurrency: options.concurrency,
+        ...await _serverReferences.foundBy(
+          (operators) => findOperatorUses(
+            client: _client,
+            sources: _sources,
+            changes: changes,
+            operators: operators,
+            paths: paths,
+            analysisRoot: analysisRoot,
+            concurrency: options.concurrency,
+          ),
+          candidates.where((c) => c.symbol.isOperator),
         ),
-        candidates.where((c) => c.symbol.isOperator),
-      ),
-    };
+      },
+    );
     await semanticTokensFor(usesOf.values);
     // Each lookup has a key for every candidate that it checked.
     return {
