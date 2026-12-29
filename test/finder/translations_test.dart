@@ -123,6 +123,111 @@ void main() {
     },
   );
 
+  group('finds the use of a message whose name other code has too', () {
+    final cases = {
+      'in an extension': r'''
+extension on Strings {
+  String get twice => '$save$save';
+}
+
+void use(Strings strings) => print(strings.twice);
+''',
+      'in a pattern': '''
+void use(Strings strings) {
+  final Strings(save: text) = strings;
+  print(text);
+}
+''',
+      'through the class of a locale': '''
+void use(Strings strings) => print((strings as StringsEn).save);
+''',
+      'in an override of a subclass from another file': '''
+void use(Object? strings) => print((strings! as Subclass).save);
+''',
+      'in a pattern of an alias from another file': '''
+void use(Object? strings) {
+  final Alias(:save) = strings! as Alias;
+  print(save);
+}
+''',
+      'in an extension on a subclass from another file': r'''
+extension on Subclass {
+  String get twice => '$save$save';
+}
+
+void use(Object? strings) => print((strings! as Subclass).twice);
+''',
+    };
+    for (final MapEntry(key: name, value: code) in cases.entries) {
+      test(name, () async {
+        final root = writeTempPackage('translations', {
+          _strings: '''
+import 'strings_en.dart';
+
+abstract class Strings {
+  static Strings of(Object context) => StringsEn();
+
+  String get save;
+  String get size;
+}
+''',
+          'lib/l10n/strings_en.dart': '''
+import 'strings.dart';
+
+class StringsEn extends Strings {
+  @override
+  String get save => '';
+  @override
+  String get size => '';
+}
+''',
+          'lib/names.dart': switch (code) {
+            _ when code.contains('Alias') =>
+              '''
+import 'package:translations/l10n/strings.dart';
+
+typedef Alias = Strings;
+''',
+            _ when code.contains('Subclass') =>
+              '''
+import 'package:translations/l10n/strings_en.dart';
+
+class Subclass extends StringsEn {
+  @override
+  String get save => 'Save';
+}
+''',
+            _ => '',
+          },
+          // ciach doesn't scan generated files, but their uses count.
+          'lib/use.g.dart':
+              '''
+import 'package:translations/l10n/strings.dart';
+${code.contains('StringsEn') ? "import 'package:translations/l10n/strings_en.dart';" : ''}
+import 'package:translations/names.dart';
+
+$code''',
+          'bin/main.dart': '''
+import 'package:translations/l10n/strings.dart';
+import 'package:translations/use.g.dart';
+
+void main() {
+  const save = 1;
+  final size = 'a'.length + save;
+  print(size);
+  use(Strings.of(1));
+}
+''',
+        });
+
+        check([
+          for (final finding in await unusedIn(root))
+            if (finding.filePath == _strings) finding.name,
+        ]).deepEquals(['size']);
+      });
+    }
+  });
+
   test(
     'keeps an override that an unused message shares with another unused member',
     () async {

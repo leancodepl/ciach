@@ -15,7 +15,22 @@ import 'package:petitparser/petitparser.dart';
 
 /// Where the names of `gen-l10n` messages are written.
 final class MessageMentions {
-  MessageMentions._({required this.unmentioned, required this.filesByType});
+  MessageMentions._({
+    required this.wordsByFile,
+    required this.generatedFiles,
+    required this.unmentioned,
+    required this.filesByType,
+  });
+
+  /// What is known when a file can't be read, or when there are no messages.
+  /// The server finds the uses of the messages, if there are any.
+  MessageMentions._unknown()
+    : this._(
+        wordsByFile: const {},
+        generatedFiles: const {},
+        unmentioned: const {},
+        filesByType: const {},
+      );
 
   /// Looks for the names of [messages] in every Dart file under
   /// [analysisRoot] that `gen-l10n` didn't write.
@@ -24,15 +39,29 @@ final class MessageMentions {
     required String analysisRoot,
     required Set<String> scannedPaths,
   }) {
-    final namesByFile = messages.isEmpty
-        ? null
-        : _namesByFile(analysisRoot, messages);
-    if (namesByFile == null) {
-      // The server finds the uses of the messages, if there are any.
-      return ._(unmentioned: const {}, filesByType: const {});
+    if (messages.isEmpty) {
+      return ._unknown();
     }
-    final mentioned = namesByFile.values.flattened.toSet();
+    final Set<String> generatedFiles;
+    final Map<String, Set<String>> wordsByFile;
+    try {
+      generatedFiles = {
+        for (final template in {for (final message in messages) message.path})
+          ..._generatedWith(template),
+      };
+      wordsByFile = {
+        for (final path in allDartFilesUnder(
+          analysisRoot,
+        ).difference(generatedFiles))
+          path: wordsIn(File(path).readAsStringSync()).toSet(),
+      };
+    } on FileSystemException {
+      return ._unknown();
+    }
+    final mentioned = wordsByFile.values.flattened.toSet();
     return ._(
+      wordsByFile: wordsByFile,
+      generatedFiles: generatedFiles,
       unmentioned: {
         for (final message in messages)
           // `wordsIn` splits a name that has a `$`.
@@ -46,41 +75,15 @@ final class MessageMentions {
                 .groupListsBy((message) => message.containerKey!)
                 .entries)
           type: {
-            for (final MapEntry(key: path, value: names) in namesByFile.entries)
+            for (final MapEntry(key: path, value: words) in wordsByFile.entries)
               if (scannedPaths.contains(path) &&
                   messages.any(
-                    (message) => names.contains(message.symbol.name),
+                    (message) => words.contains(message.symbol.name),
                   ))
                 path,
           },
       },
     );
-  }
-
-  /// The names of [messages] that each Dart file under [analysisRoot]
-  /// mentions, or `null` when one of the files can't be read. The files that
-  /// `gen-l10n` wrote are left out: they declare each message, but use none.
-  static Map<String, Set<String>>? _namesByFile(
-    String analysisRoot,
-    List<Candidate> messages,
-  ) {
-    final names = {for (final message in messages) message.symbol.name};
-    try {
-      final generated = {
-        for (final template in {for (final message in messages) message.path})
-          ..._generatedWith(template),
-      };
-      return {
-        for (final path in allDartFilesUnder(
-          analysisRoot,
-        ).difference(generated))
-          path: wordsIn(
-            File(path).readAsStringSync(),
-          ).where(names.contains).toSet(),
-      };
-    } on FileSystemException {
-      return null;
-    }
   }
 
   /// The file at [template] and the files of the locales, which it imports.
@@ -97,6 +100,14 @@ final class MessageMentions {
           .where((path) => path.startsWith(prefix));
     }
   }
+
+  /// The words of each Dart file, also those in comments and strings. The files
+  /// that `gen-l10n` wrote are left out: they declare each message, but use
+  /// none.
+  final Map<String, Set<String>> wordsByFile;
+
+  /// The files that `gen-l10n` wrote.
+  final Set<String> generatedFiles;
 
   /// The messages whose names no file mentions, which means that nothing uses
   /// them.

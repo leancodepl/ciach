@@ -8,6 +8,7 @@ import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/message_mentions.dart';
+import 'package:ciach/src/fetch/message_namesakes.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
@@ -126,16 +127,27 @@ final class CandidateReferences {
       },
       concurrency: _concurrency,
     );
+    final unusedMessages = {
+      ...mentions.unmentioned,
+      ...await messagesWithNamesakesOnly(
+        client: _client,
+        sources: _sources,
+        messages: probed.rest.where(_isTranslation).toList(),
+        mentions: mentions,
+        concurrency: _concurrency,
+      ),
+    };
+    final rest = probed.rest.whereNot(unusedMessages.contains).toList();
     final last = await _fetchAll(
-      probed.rest,
-      totalFiles: probed.rest.map((c) => c.path).toSet().length,
+      rest,
+      totalFiles: rest.map((c) => c.path).toSet().length,
     );
     return (
       refsByCandidate: {
         ...first,
         ...probed.used,
         ...last,
-        for (final message in mentions.unmentioned) message: const <Location>[],
+        for (final message in unusedMessages) message: const <Location>[],
       },
       probed: probed.used.keys.toSet(),
     );

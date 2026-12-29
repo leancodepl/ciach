@@ -319,7 +319,7 @@ void main() => print(Strings.of(1).usedInTest);
       }).deepEquals({
         'used': false,
         'unused': false,
-        'namesake': true,
+        'namesake': false,
         'documented': true,
         'usedInDeadCode': true,
         'usedInTest': true,

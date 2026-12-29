@@ -27,6 +27,15 @@ bool isInPattern(Token token) {
   return false;
 }
 
+/// Whether [token] is both the name of a variable and that of the member that
+/// it is read from, as in `Status(:index)` or `Status(:final index)`.
+bool isShorthandInPattern(Token token) =>
+    token.previousSiblings
+        .takeWhile((before) => before.lexeme != ',')
+        .lastOrNull
+        ?.lexeme ==
+    ':';
+
 /// Whether [token] is the `{` of a type, a function or a statement, or the `${`
 /// of a string, not that of a map.
 bool _isBody(Token token) =>
