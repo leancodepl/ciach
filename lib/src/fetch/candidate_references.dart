@@ -3,16 +3,21 @@
  *   harness: Claude Code
  */
 
+import 'dart:io';
+
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
+import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
@@ -38,17 +43,20 @@ final class CandidateReferences {
     required SourceIndex sources,
     required ReferenceFetch fetch,
     required PublicApi? publicApi,
+    required PackageResolver packages,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
        _fetch = fetch,
        _publicApi = publicApi,
+       _packages = packages,
        _concurrency = concurrency;
 
   final LspClient _client;
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
   final PublicApi? _publicApi;
+  final PackageResolver _packages;
   final int _concurrency;
 
   /// Returns the references of [collected], without the candidates that
@@ -62,6 +70,24 @@ final class CandidateReferences {
     required Set<String> scannedPaths,
     required int totalFiles,
   }) async {
+    // Only the library of a private name can use it. The server still searches
+    // all subtypes of the type for each member, which takes seconds for a type
+    // with hundreds of them.
+    final libraryFiles = CachedMap<String, Set<String>?>(
+      (path) => libraryOf(path, _packages)?.let(
+        (library) => {
+          ...filesOfLibrary(library, _packages),
+        }.where((file) => File(file).existsSync()).toSet(),
+      ),
+    );
+    final privateMembers = collected
+        .where(
+          (c) =>
+              c.container != null &&
+              c.hasPrivateName &&
+              libraryFiles[c.path] != null,
+        )
+        .toSet();
     // These wait for the references of their types.
     final members = collected
         .where(
@@ -70,10 +96,12 @@ final class CandidateReferences {
         )
         .toSet();
     final first = await _fetchAll(
-      collected.whereNot(members.contains).toList(),
+      collected
+          .whereNot((c) => members.contains(c) || privateMembers.contains(c))
+          .toList(),
       totalFiles: totalFiles,
     );
-    if (members.isEmpty) {
+    if (members.isEmpty && privateMembers.isEmpty) {
       return (refsByCandidate: first, probed: const <Candidate>{});
     }
 
@@ -88,23 +116,31 @@ final class CandidateReferences {
     );
     final unsettled = members
         .where((m) => m.isInPrivateType || (reachable?.isInternal(m) ?? false))
+        .followedBy(privateMembers)
         .toList();
     final types = {for (final member in unsettled) member.containerKey};
     _log.info(
       'Looking up uses of ${plural(unsettled.length, 'member', 'members')} of private and unexported types…',
     );
+    final filesByType = {
+      for (final MapEntry(key: type, value: refs) in first.entries)
+        if (types.contains(type.key))
+          type.key: {
+            type.path,
+            for (final loc in refs) SourceIndex.pathOf(loc.uri),
+          },
+    };
+    for (final member in privateMembers) {
+      (filesByType[member.containerKey!] ??= {}).addAll(
+        libraryFiles[member.path]!,
+      );
+    }
+    await _fetch.semanticTokensOf(filesByType.values.flattened.toSet());
     final probed = await probeMembers(
       client: _client,
       sources: _sources,
       members: unsettled,
-      filesByType: {
-        for (final MapEntry(key: type, value: refs) in first.entries)
-          if (types.contains(type.key))
-            type.key: {
-              type.path,
-              for (final loc in refs) SourceIndex.pathOf(loc.uri),
-            },
-      },
+      filesByType: filesByType,
       concurrency: _concurrency,
     );
     final last = await _fetchAll(

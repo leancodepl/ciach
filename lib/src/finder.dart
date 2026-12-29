@@ -334,6 +334,7 @@ class Ciach {
         sources: _sources,
         fetch: fetch,
         publicApi: _publicApi,
+        packages: .new(),
         concurrency: options.concurrency,
       );
       final fetched = await references.of(
