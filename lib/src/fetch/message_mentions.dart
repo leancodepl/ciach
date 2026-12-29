@@ -62,13 +62,9 @@ final class MessageMentions {
     return ._(
       wordsByFile: wordsByFile,
       generatedFiles: generatedFiles,
-      unmentioned: {
-        for (final message in messages)
-          // `wordsIn` splits a name that has a `$`.
-          if (!message.symbol.name.contains(r'$') &&
-              !mentioned.contains(message.symbol.name))
-            message,
-      },
+      unmentioned: messages
+          .whereNot((message) => mentioned.contains(message.symbol.name))
+          .toSet(),
       filesByType: {
         for (final MapEntry(key: type, value: messages)
             in messages
@@ -118,12 +114,25 @@ final class MessageMentions {
   final Map<DeclKey, Set<String>> filesByType;
 }
 
-/// The words in [content], also those in comments and strings.
-Iterable<String> wordsIn(String content) =>
-    _words.parse(content).value.nonNulls;
+/// The words in [content], also those in comments and strings. A word with a
+/// `$` is followed by its parts, because `$` can start an interpolation:
+/// `'$save'` uses `save`.
+Iterable<String> wordsIn(String content) => _words
+    .parse(content)
+    .value
+    .nonNulls
+    .expand(
+      (word) => [
+        word,
+        if (word.contains(r'$'))
+          ...word.split(r'$').where((part) => part.isNotEmpty),
+      ],
+    );
+
+final _wordCharacter = pattern(r'a-zA-Z0-9_$');
 
 /// Each word of a text, or `null` for the text between words.
 final Parser<List<String?>> _words = [
-  word().plusString(),
-  word().neg().plusString().map((_) => null),
+  _wordCharacter.plusString(),
+  _wordCharacter.neg().plusString().map((_) => null),
 ].toChoiceParser().star();

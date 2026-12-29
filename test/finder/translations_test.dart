@@ -123,6 +123,39 @@ void main() {
     },
   );
 
+  test(r'finds the uses of messages with a `$` in their names', () async {
+    final root = writeTempPackage('translations', {
+      _strings: r'''
+abstract class Strings {
+  String get after$dot;
+  String get inString$;
+  String get $inPattern;
+  String get price;
+  String get price$;
+  String get $unused;
+}
+''',
+      'bin/main.dart': r'''
+import 'package:translations/l10n/strings.dart';
+
+void main(List<Object> args) {
+  final strings = args.first as Strings;
+  final Strings(:$inPattern) = strings;
+  print(strings.after$dot + $inPattern + '${strings.inString$}$price$');
+}
+
+const price = 1;
+const price$ = 2;
+const $unused = '$price${price$}';
+''',
+    });
+
+    check([
+      for (final finding in await unusedIn(root))
+        if (finding.filePath == _strings) finding.name,
+    ]).deepEquals(['price', r'price$', r'$unused']);
+  });
+
   group('finds the use of a message whose name other code has too', () {
     final cases = {
       'in an extension': r'''
@@ -157,6 +190,13 @@ extension on Subclass {
 
 void use(Object? strings) => print((strings! as Subclass).twice);
 ''',
+      r'in an extension on a subclass with a `$` in its name': r'''
+extension on $Subclass {
+  String get twice => '$save$save';
+}
+
+void use(Object? strings) => print((strings! as $Subclass).twice);
+''',
     };
     for (final MapEntry(key: name, value: code) in cases.entries) {
       test(name, () async {
@@ -188,6 +228,12 @@ import 'package:translations/l10n/strings.dart';
 
 typedef Alias = Strings;
 ''',
+            _ when code.contains(r'$Subclass') =>
+              r'''
+import 'package:translations/l10n/strings_en.dart';
+
+class $Subclass extends StringsEn {}
+''',
             _ when code.contains('Subclass') =>
               '''
 import 'package:translations/l10n/strings_en.dart';
@@ -199,8 +245,8 @@ class Subclass extends StringsEn {
 ''',
             _ => '',
           },
-          // ciach doesn't scan generated files, but their uses count.
-          'lib/use.g.dart':
+          // ciach doesn't scan `build`, but the uses there count.
+          'lib/build/use.dart':
               '''
 import 'package:translations/l10n/strings.dart';
 ${code.contains('StringsEn') ? "import 'package:translations/l10n/strings_en.dart';" : ''}
@@ -209,7 +255,7 @@ import 'package:translations/names.dart';
 $code''',
           'bin/main.dart': '''
 import 'package:translations/l10n/strings.dart';
-import 'package:translations/use.g.dart';
+import 'package:translations/build/use.dart';
 
 void main() {
   const save = 1;
