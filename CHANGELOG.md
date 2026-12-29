@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Stop reporting a parameter that no call passes when a constructor only passes
+  it to the superclass through `this(…)`, as a widget does with `key`.
+  ([#285](https://github.com/leancodepl/ciach/pull/285))
 - Report the assets that nothing uses in projects with FlutterGen. `--remove`
   keeps them.
   ([#281](https://github.com/leancodepl/ciach/pull/281))

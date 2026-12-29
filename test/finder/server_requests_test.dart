@@ -100,7 +100,7 @@ void main() {
   });
 
   test(
-    'requests the references of a constructor parameter that no call passes only when a subclass or `super(…)` may pass it',
+    'requests the references of a constructor parameter that no call passes only when a subclass, `super(…)` or `this(…)` may pass it',
     () async {
       final (:result, :requests) = await scan({
         'bin/main.dart': '''
@@ -130,23 +130,39 @@ class Forwarding extends Target {
   Forwarding({int forwarded = 1}) : super(target: forwarded);
 }
 
+class Redirecting extends Target {
+  Redirecting({super.target});
+  Redirecting.named({int redirected = 1}) : this(target: redirected);
+}
+
 void main() {
   Alone();
   Extended();
   Extending();
   Forwarding();
+  Redirecting.named();
 }
 ''',
       });
 
       check(result.unused).qualifiedNames.deepEquals(['Alone.new.alone']);
       check({
-        for (final parameter in ['alone', 'extended', 'forwarded'])
+        for (final parameter in [
+          'alone',
+          'extended',
+          'forwarded',
+          'redirected',
+        ])
           parameter: requests.any(
             (r) =>
                 r.method == references && r.text.startsWith('$parameter = 1'),
           ),
-      }).deepEquals({'alone': false, 'extended': true, 'forwarded': true});
+      }).deepEquals({
+        'alone': false,
+        'extended': true,
+        'forwarded': true,
+        'redirected': true,
+      });
     },
   );
 

@@ -4,13 +4,17 @@
  *   harness: Claude Code
  */
 
+import 'package:ciach/src/lsp/outline.dart';
+import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/list_entries.dart';
 import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/patterns.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// The arguments of a call: the named ones by their names, and the positional
@@ -40,7 +44,49 @@ extension CallArguments on SourceIndex {
     if (open == null) {
       return null;
     }
-    final list = argumentEntriesOf(SourceIndex.pathOf(ref.uri), open);
+    return _argumentsIn(SourceIndex.pathOf(ref.uri), open);
+  }
+
+  /// Returns the constructor of [type] in [path] that a `this(…)` call passes
+  /// the [read] of a parameter to, and the parameter that receives it. Returns
+  /// `null` when [read] is no argument of such a call by itself.
+  ({Outline constructor, Parameter parameter})? redirectionOf(
+    String path,
+    Outline type,
+    SemanticToken read,
+  ) {
+    final value = tokenAt(path, read.start);
+    final open = value?.let(Parameters.argumentListOf);
+    final name = switch (open?.previous) {
+      Token(lexeme: 'this') => 'new',
+      Token(
+        previous: Token(previous: Token(lexeme: 'this'), lexeme: '.'),
+        :final lexeme,
+      ) =>
+        lexeme,
+      _ => null,
+    };
+    if (name == null || !isConstructorInitializer(path, open!)) {
+      return null;
+    }
+    final constructor = type.children.firstWhereOrNull(
+      (member) =>
+          member.element.kind == .constructor &&
+          member.symbol.declarationName(type.element.name) == name,
+    );
+    if (constructor == null) {
+      return null;
+    }
+    final arguments = _argumentsIn(path, open);
+    return parameterListOf(path, constructor)?.parameters
+        .firstWhereOrNull(
+          (parameter) => arguments.argumentOf(parameter)?.last == value,
+        )
+        ?.let((parameter) => (constructor: constructor, parameter: parameter));
+  }
+
+  Arguments _argumentsIn(String path, Token open) {
+    final list = argumentEntriesOf(path, open);
     return (
       list: list,
       named: {
