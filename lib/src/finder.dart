@@ -380,7 +380,7 @@ class Ciach {
           concurrency: options.concurrency,
         ),
         superclasses: .new(client, mixinApplications),
-        fetched: (refsByCandidate: refsByCandidate, probed: fetched.probed),
+        fetched: .new(refsByCandidate, probed: fetched.probed),
         scannedPaths: scannedPaths,
         analysisRoot: analysisRoot,
       );

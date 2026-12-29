@@ -72,7 +72,7 @@ final class CandidateReferences {
       totalFiles: totalFiles,
     );
     if (members.isEmpty && messages.isEmpty) {
-      return (refsByCandidate: first, probed: const <Candidate>{});
+      return .new(first);
     }
 
     final reachable = await _publicApi?.let(
@@ -103,12 +103,8 @@ final class CandidateReferences {
           messages.where((m) => reachable?.isInternal(m) ?? true).toList(),
           scannedPaths: scannedPaths,
         );
-    return (
-      refsByCandidate: {
-        ...first,
-        ...ofMembers.refsByCandidate,
-        ...ofMessages.refsByCandidate,
-      },
+    return .new(
+      {...first, ...ofMembers.refsByCandidate, ...ofMessages.refsByCandidate},
       probed: {...ofMembers.probed, ...ofMessages.probed},
     );
   }
@@ -120,7 +116,7 @@ final class CandidateReferences {
     required Map<Candidate, List<Location>> refsByType,
   }) async {
     if (unsettled.isEmpty) {
-      return noFetchedCandidates;
+      return .empty;
     }
     final types = {for (final member in unsettled) member.containerKey};
     _log.info(
@@ -144,9 +140,6 @@ final class CandidateReferences {
       probed.rest,
       totalFiles: probed.rest.map((c) => c.path).toSet().length,
     );
-    return (
-      refsByCandidate: {...probed.used, ...last},
-      probed: probed.used.keys.toSet(),
-    );
+    return .new({...probed.used, ...last}, probed: probed.used.keys.toSet());
   }
 }

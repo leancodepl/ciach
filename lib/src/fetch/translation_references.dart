@@ -46,7 +46,7 @@ final class TranslationReferences {
     required Set<String> scannedPaths,
   }) async {
     if (messages.isEmpty) {
-      return noFetchedCandidates;
+      return .empty;
     }
     _log.info(
       'Looking up uses of ${plural(messages.length, 'translation', 'translations')}…',
@@ -75,16 +75,13 @@ final class TranslationReferences {
       ),
     };
     final rest = probed.rest.whereNot(unused.contains).toList();
-    return (
-      refsByCandidate: {
-        ...probed.used,
-        for (final message in unused) message: const <Location>[],
-        ...await _fetch.referencesWithTokensOf(
-          rest,
-          totalFiles: rest.map((message) => message.path).toSet().length,
-        ),
-      },
-      probed: probed.used.keys.toSet(),
-    );
+    return .new({
+      ...probed.used,
+      for (final message in unused) message: const <Location>[],
+      ...await _fetch.referencesWithTokensOf(
+        rest,
+        totalFiles: rest.map((message) => message.path).toSet().length,
+      ),
+    }, probed: probed.used.keys.toSet());
   }
 }

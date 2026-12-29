@@ -21,15 +21,17 @@ final _log = Logger('ciach.finder');
 
 const _uncheckedDeclaration = 'Could not find references; kept.';
 
-/// The references of each candidate left to check. The references of the
-/// `probed` candidates are some of their uses, not all.
-typedef FetchedCandidates = ({
-  Map<Candidate, List<Location>> refsByCandidate,
-  Set<Candidate> probed,
-});
+/// The references of each candidate left to check.
+final class FetchedCandidates {
+  const FetchedCandidates(this.refsByCandidate, {this.probed = const {}});
 
-/// The references of no candidates.
-const FetchedCandidates noFetchedCandidates = (refsByCandidate: {}, probed: {});
+  static const empty = FetchedCandidates({});
+
+  final Map<Candidate, List<Location>> refsByCandidate;
+
+  /// The candidates whose references are some of their uses, not all.
+  final Set<Candidate> probed;
+}
 
 /// Requests what the verdict needs from the analysis server: each candidate's
 /// references, plus the semantic tokens the structural checks read, which it
