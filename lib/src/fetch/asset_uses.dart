@@ -64,15 +64,11 @@ final class AssetUses {
         ?flutterGenPathIn(_sources, type.path, member),
       ..._stringsNaming(assets.keys, except: generatedFiles),
     ];
-    final contents = _contentsNaming(assets.keys);
+    final namedByOthers = _namedByOthers(assets.keys).toSet();
     bool isUsed(FlutterGenAsset asset) =>
         usedLists.contains(assets[asset]!.containerKey) ||
         paths.any((text) => _names(text, asset.path)) ||
-        contents.entries.any(
-          (other) =>
-              other.key != asset &&
-              other.value.contains(p.posix.basename(asset.path)),
-        );
+        namedByOthers.contains(asset);
     return candidates.whereNot((c) => c.asset?.let(isUsed) ?? false).toList();
   }
 
@@ -166,20 +162,44 @@ final class AssetUses {
     _ => const [],
   };
 
-  /// Returns the text of each of [assets] that can name a file: one with the
-  /// extension of an asset in it. A binary file has no text.
-  static Map<FlutterGenAsset, String> _contentsNaming(
+  /// Returns those of [assets] whose file name is in the text of another one. A
+  /// binary file has no text.
+  static Iterable<FlutterGenAsset> _namedByOthers(
     Iterable<FlutterGenAsset> assets,
-  ) {
-    final extensions = {
-      for (final asset in assets) p.posix.extension(asset.path),
-    };
-    return {
-      for (final asset in assets)
-        if (readSource(asset.absolutePath) case final text?
-            when extensions.any(text.contains))
-          asset: text,
-    };
+  ) sync* {
+    final byName = assets.groupListsBy((it) => p.posix.basename(it.path));
+    final lengths = byName.keys.groupFoldBy<String, Set<int>>(
+      p.posix.extension,
+      (lengths, name) => {...?lengths, name.length},
+    );
+    for (final asset in assets) {
+      if (readSource(asset.absolutePath) case final text?) {
+        yield* _possibleNamesIn(text, lengths)
+            .where(byName.containsKey)
+            .toSet()
+            .expand((name) => byName[name]!)
+            .where((named) => named != asset);
+      }
+    }
+  }
+
+  /// Returns the parts of [text] that end in an extension in [lengths] and have
+  /// one of the lengths that it maps to. Looking these up takes one pass over
+  /// [text], and a search for each file name would take one pass per name.
+  static Iterable<String> _possibleNamesIn(
+    String text,
+    Map<String, Set<int>> lengths,
+  ) sync* {
+    for (final MapEntry(key: extension, value: nameLengths)
+        in lengths.entries) {
+      for (final match in extension.allMatches(text)) {
+        for (final length in nameLengths) {
+          if (match.end >= length) {
+            yield text.substring(match.end - length, match.end);
+          }
+        }
+      }
+    }
   }
 
   /// Whether [text] has [path] in it, or is a start of [path] that ends in or

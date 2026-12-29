@@ -498,6 +498,34 @@ flutter:
           'assets/list.json': '{"name": "list.json", "flags": ["de.png"]}',
         }),
       ).deepEquals(['icon', 'list']);
+      check(
+        await unusedWith({'assets/list.json': 'icon.png, flags/de.png'}),
+      ).deepEquals(['list']);
     });
+
+    test(
+      'is used when another asset has the name of the file, also without an extension or in two directories',
+      () async {
+        final package = writePackage(
+          generated: '''
+abstract final class Assets {
+  static const String license = 'assets/LICENSE';
+  static const String first = 'assets/a/list.json';
+  static const String second = 'assets/b/list.json';
+}
+''',
+          assets: ['assets/b/list.json'],
+          files: {
+            'assets/LICENSE': 'LICENSE',
+            'assets/a/list.json': 'See the LICENSE, not list.json.',
+            'bin/main.dart': 'void main() {}\n',
+          },
+        );
+
+        final result = await scan(package);
+
+        check([for (final d in result.unused) d.name]).deepEquals(['first']);
+      },
+    );
   });
 }
