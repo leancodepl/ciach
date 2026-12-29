@@ -6,6 +6,8 @@
 - Report the assets that nothing uses in projects with FlutterGen. `--remove`
   keeps them.
   ([#281](https://github.com/leancodepl/ciach/pull/281))
+- Make scans of large apps that declare `call` methods and operators faster.
+  ([#286](https://github.com/leancodepl/ciach/pull/286))
 
 ## 0.9.0
 
