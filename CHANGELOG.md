@@ -3,6 +3,9 @@
 - Stop reporting a parameter that no call passes when a constructor only passes
   it to the superclass through `this(…)`, as a widget does with `key`.
   ([#285](https://github.com/leancodepl/ciach/pull/285))
+- Fix a `// ciach:ignore` marker or an annotation at a declaring parameter of a
+  primary constructor, which also hid the unused ones after it.
+  ([#287](https://github.com/leancodepl/ciach/pull/287))
 
 ## 0.9.0
 
