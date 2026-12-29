@@ -120,10 +120,7 @@ final class CandidateReferences {
     required Map<Candidate, List<Location>> refsByType,
   }) async {
     if (unsettled.isEmpty) {
-      return (
-        refsByCandidate: const <Candidate, List<Location>>{},
-        probed: const <Candidate>{},
-      );
+      return noFetchedCandidates;
     }
     final types = {for (final member in unsettled) member.containerKey};
     _log.info(

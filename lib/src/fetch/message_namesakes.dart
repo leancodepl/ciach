@@ -218,7 +218,7 @@ final class _Mentions {
         for (final link in comment.text.split('[').skip(1))
           ...wordsIn(link.split(']').first).where(names.contains),
       for (final token in tokens.all)
-        if (names.contains(token.lexeme) && isShorthandInPattern(token))
+        if (names.contains(token.lexeme) && isInferredGetterName(token))
           token.lexeme,
     },
     _ => const {},

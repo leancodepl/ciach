@@ -300,14 +300,14 @@ void main() => print(Strings.of(1).usedInTest);
         ],
       );
 
-      check(
-        result.unused.where((u) => u.filePath == 'lib/l10n/strings.dart'),
-      ).qualifiedNames.unorderedEquals([
-        for (final name in ['unused', 'namesake', 'usedInDeadCode'])
-          'Strings.$name',
-      ]);
-      check(result.docOnly).qualifiedNames.deepEquals(['Strings.documented']);
-      check(result.testOnly).qualifiedNames.deepEquals(['Strings.usedInTest']);
+      check(result)
+        ..unused.qualifiedNames.unorderedEquals([
+          'dead',
+          for (final name in ['unused', 'namesake', 'usedInDeadCode'])
+            'Strings.$name',
+        ])
+        ..docOnly.qualifiedNames.deepEquals(['Strings.documented'])
+        ..testOnly.qualifiedNames.deepEquals(['Strings.usedInTest']);
       check({
         for (final name in messages)
           name: requests.any(

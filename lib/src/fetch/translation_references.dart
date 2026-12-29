@@ -46,10 +46,7 @@ final class TranslationReferences {
     required Set<String> scannedPaths,
   }) async {
     if (messages.isEmpty) {
-      return (
-        refsByCandidate: const <Candidate, List<Location>>{},
-        probed: const <Candidate>{},
-      );
+      return noFetchedCandidates;
     }
     _log.info(
       'Looking up uses of ${plural(messages.length, 'translation', 'translations')}…',

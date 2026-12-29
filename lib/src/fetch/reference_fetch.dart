@@ -27,6 +27,9 @@ typedef FetchedCandidates = ({
   Set<Candidate> probed,
 });
 
+/// The references of no candidates.
+const FetchedCandidates noFetchedCandidates = (refsByCandidate: {}, probed: {});
+
 /// Requests what the verdict needs from the analysis server: each candidate's
 /// references, plus the semantic tokens the structural checks read, which it
 /// caches in the [SourceIndex].

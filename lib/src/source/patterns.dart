@@ -27,9 +27,9 @@ bool isInPattern(Token token) {
   return false;
 }
 
-/// Whether [token] is both the name of a variable and that of the member that
-/// it is read from, as in `Status(:index)` or `Status(:final index)`.
-bool isShorthandInPattern(Token token) =>
+/// Whether a pattern infers the name of the getter that it reads from the
+/// variable [token], as in `Status(:index)` or `Status(:final index)`.
+bool isInferredGetterName(Token token) =>
     token.previousSiblings
         .takeWhile((before) => before.lexeme != ',')
         .lastOrNull
