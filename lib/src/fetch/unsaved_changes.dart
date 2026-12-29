@@ -18,25 +18,21 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 /// An error that the server published.
 typedef _Error = ({Location location, String message});
 
-/// Runs [lookup], restores every file that it changed, and returns what
-/// [lookup] returns.
+/// Runs [lookups], and then opens the files that they closed again, because
+/// the server answers requests about open files much faster. In a large app,
+/// opening the files takes longer than a lookup, so lookups that follow each
+/// other should share one call.
 Future<T> withUnsavedChanges<T>(
   LspClient client,
   SourceIndex sources,
-  Future<T> Function(UnsavedChanges changes) lookup,
+  Future<T> Function(UnsavedChanges changes) lookups,
 ) async {
-  // The server analyzes a change about three times faster with the files
-  // closed.
-  final closed = client.closeAll();
   final changes = UnsavedChanges._(client, sources);
   final T result;
   try {
-    result = await lookup(changes);
+    result = await lookups(changes);
   } finally {
-    changes.send(const {});
-    for (final uri in closed) {
-      client.ensureOpen(uri, sources.content(uri.toFilePath()));
-    }
+    changes._reopenFiles();
   }
   // Later stages read the outlines and errors of the restored files. After
   // an exception, this wait is skipped.
@@ -46,19 +42,44 @@ Future<T> withUnsavedChanges<T>(
 
 /// The files whose content on the server differs from the files on disk.
 final class UnsavedChanges {
-  UnsavedChanges._(this._client, this._sources)
-    : _errorsBefore = _publishedErrors(_client);
+  UnsavedChanges._(this._client, this._sources);
 
   final LspClient _client;
   final SourceIndex _sources;
 
+  /// The files that [during] closed.
+  final _closed = <Uri>{};
+
   /// The errors in the files on disk.
-  final Set<_Error> _errorsBefore;
+  Set<_Error> _errorsBefore = const {};
 
   /// The content on the server of each file that differs from the disk, by
   /// path. Only these files are restored, because sending a file starts a new
   /// analysis of everything that imports it.
   final _changed = <String, String>{};
+
+  /// Runs [lookup], restores every file that it changed, and returns what
+  /// [lookup] returns.
+  Future<T> during<T>(Future<T> Function() lookup) async {
+    // The server analyzes a change about three times faster with the files
+    // closed.
+    _closed.addAll(_client.closeAll());
+    _errorsBefore = _publishedErrors(_client);
+    final T result;
+    try {
+      result = await lookup();
+    } finally {
+      send(const {});
+    }
+    await _client.waitForChangesAnalyzed();
+    return result;
+  }
+
+  void _reopenFiles() {
+    for (final uri in _closed) {
+      _client.ensureOpen(uri, _sources.content(uri.toFilePath()));
+    }
+  }
 
   /// Sends [texts], the new content of files by path, to the server. A file
   /// that an earlier call changed and [texts] leaves out gets its content on
