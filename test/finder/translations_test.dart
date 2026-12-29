@@ -183,6 +183,48 @@ void use(Object? strings) {
   print(save);
 }
 ''',
+      'in a pattern of a type alias with a type parameter': '''
+void use(Object? strings) {
+  if (strings case AliasOf<int>(:final save)) print(save);
+}
+''',
+      'in a pattern that assigns to a variable': '''
+void use(Strings strings) {
+  String save;
+  Strings(:save) = strings;
+  print(save);
+}
+''',
+      'in a pattern of a mixin application class': '''
+mixin M {}
+
+class Applied = StringsEn with M;
+
+void use(Object? strings) {
+  if (strings case Applied(:final save)) print(save);
+}
+''',
+      'in a pattern of an extension type': '''
+extension type Wrapped(Strings strings) implements Strings {}
+
+void use(Strings strings) {
+  final Wrapped(:save) = Wrapped(strings);
+  print(save);
+}
+''',
+      'in an override of a class that implements an alias': '''
+class Fake implements Alias {
+  @override
+  String get save => '';
+  @override
+  String get size => '';
+}
+
+void use(Object? strings) => print((strings! as Fake).save);
+''',
+      'in a cascade after a null check': '''
+void use(Strings? strings) => print(strings?..save);
+''',
       'in an extension on a subclass from another file': r'''
 extension on Subclass {
   String get twice => '$save$save';
@@ -227,6 +269,7 @@ class StringsEn extends Strings {
 import 'package:translations/l10n/strings.dart';
 
 typedef Alias = Strings;
+typedef AliasOf<T> = Strings;
 ''',
             _ when code.contains(r'$Subclass') =>
               r'''

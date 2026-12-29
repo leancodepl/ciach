@@ -10,6 +10,7 @@ import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/fetch/translation_references.dart';
+import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
@@ -28,17 +29,20 @@ final _log = Logger('ciach.finder');
 /// first looked up in the files that name their type.
 final class CandidateReferences {
   CandidateReferences({
+    required LspClient client,
     required SourceIndex sources,
     required ReferenceFetch fetch,
     required PublicApi? publicApi,
     required String analysisRoot,
     required int concurrency,
-  }) : _sources = sources,
+  }) : _client = client,
+       _sources = sources,
        _fetch = fetch,
        _publicApi = publicApi,
        _analysisRoot = analysisRoot,
        _concurrency = concurrency;
 
+  final LspClient _client;
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
   final PublicApi? _publicApi;
@@ -94,6 +98,7 @@ final class CandidateReferences {
     );
     final ofMessages =
         await TranslationReferences(
+          hierarchies: .new(_client),
           sources: _sources,
           fetch: _fetch,
           analysisRoot: _analysisRoot,

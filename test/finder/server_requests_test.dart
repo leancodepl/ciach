@@ -255,12 +255,13 @@ void main() => print([_Small.icon, _Large.icon]);
   );
 
   test(
-    'requests the references of a translation only when no use of it is found',
+    'requests the references of a translation only when just dead code uses it',
     () async {
       const messages = [
         'used',
         'unused',
         'namesake',
+        'namesakeInPattern',
         'documented',
         'usedInDeadCode',
         'usedInTest',
@@ -295,7 +296,17 @@ extension on Object {
 /// Prints no [Strings.documented].
 void main() {
   const namesake = 1;
-  print([1.l10n.used, namesake]);
+  final (:namesakeInPattern) = (namesakeInPattern: 1);
+  print([1.l10n.used, namesake, namesakeInPattern]);
+  if (Box(2) case Box<int>(:final namesakeInPattern)) {
+    print(namesakeInPattern);
+  }
+}
+
+class Box<T> {
+  Box(this.namesakeInPattern);
+
+  final T namesakeInPattern;
 }
 
 void dead() => print(1.l10n.usedInDeadCode);
@@ -314,7 +325,12 @@ void main() => print(Strings.of(1).usedInTest);
       check(result)
         ..unused.qualifiedNames.unorderedEquals([
           'dead',
-          for (final name in ['unused', 'namesake', 'usedInDeadCode'])
+          for (final name in [
+            'unused',
+            'namesake',
+            'namesakeInPattern',
+            'usedInDeadCode',
+          ])
             'Strings.$name',
         ])
         ..docOnly.qualifiedNames.deepEquals(['Strings.documented'])
@@ -331,9 +347,10 @@ void main() => print(Strings.of(1).usedInTest);
         'used': false,
         'unused': false,
         'namesake': false,
-        'documented': true,
+        'namesakeInPattern': false,
+        'documented': false,
         'usedInDeadCode': true,
-        'usedInTest': true,
+        'usedInTest': false,
       });
     },
   );

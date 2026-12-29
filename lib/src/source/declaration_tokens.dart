@@ -93,16 +93,6 @@ final class DeclarationTokens {
       .takeWhile((token) => token.offset <= range.last.offset)
       .firstWhereOrNull(_endsHeader);
 
-  /// The name of the type that this declares: `A` for `mixin class A {}`.
-  String? get typeName => header
-      .skipWhile((token) => !token.isAny(_typeKeywords))
-      .firstWhereOrNull((token) => token.isWord && !token.isAny(_typeKeywords))
-      ?.lexeme;
-
-  static const _typeKeywords = {
-    ...{'class', 'mixin', 'enum', 'typedef', 'extension', 'type', 'const'},
-  };
-
   /// The variables that this declares, each with its name and the end of its
   /// value: `a` and `b = 2` in `int a, b = 2;`.
   Iterable<({Token name, int end})> get variables =>
