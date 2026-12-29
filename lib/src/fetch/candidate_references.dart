@@ -10,10 +10,12 @@ import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
+import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/cached_map.dart';
+import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
@@ -70,9 +72,10 @@ final class CandidateReferences {
     required Set<String> scannedPaths,
     required int totalFiles,
   }) async {
-    // Only the library of a private name can use it. The server still searches
-    // all subtypes of the type for each member, which takes seconds for a type
-    // with hundreds of them.
+    // Only the library of a private name can use it, but the server searches
+    // all subtypes of the type for each member, which takes seconds when there
+    // are hundreds of them. For a type without subtypes, the server's search
+    // is faster than the lookup.
     final libraryFiles = CachedMap<String, Set<String>?>(
       (path) => libraryOf(path, _packages)?.let(
         (library) => {
@@ -80,13 +83,23 @@ final class CandidateReferences {
         }.where((file) => File(file).existsSync()).toSet(),
       ),
     );
-    final privateMembers = collected
+    final candidatesToProbe = collected
         .where(
           (c) =>
-              c.container != null &&
+              c.isClassOrMixinMember &&
               c.hasPrivateName &&
               libraryFiles[c.path] != null,
         )
+        .toList();
+    final typesWithSubtypes = {
+      ...(await mapPooled(
+        {for (final c in candidatesToProbe) c.parent!}.toList(),
+        _concurrency,
+        (type) async => await _hasSubtypes(type) ? type : null,
+      )).nonNulls,
+    };
+    final privateMembers = candidatesToProbe
+        .where((c) => typesWithSubtypes.contains(c.parent))
         .toSet();
     // These wait for the references of their types.
     final members = collected
@@ -151,6 +164,15 @@ final class CandidateReferences {
       refsByCandidate: {...first, ...probed.used, ...last},
       probed: probed.used.keys.toSet(),
     );
+  }
+
+  Future<bool> _hasSubtypes(Candidate type) async {
+    try {
+      final start = type.symbol.selectionRange.start;
+      return (await _client.implementations(type.uri, start)).isNotEmpty;
+    } on LspRequestException {
+      return false;
+    }
   }
 
   /// Returns the server's full references of [candidates], with the semantic
