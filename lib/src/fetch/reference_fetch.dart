@@ -32,6 +32,10 @@ final class ServerReferences {
   /// found.
   final _found = <DeclarationPosition, List<Location>?>{};
 
+  /// Some uses of each member that a lookup in the files that name its type
+  /// found used.
+  final usesOfMembers = <DeclarationPosition, List<Location>>{};
+
   /// Returns the uses of [declarations] that [find] finds, without the
   /// declarations whose uses it can't find. [find] sends unsaved changes to the
   /// server, which is slow, so it gets only the declarations that no earlier

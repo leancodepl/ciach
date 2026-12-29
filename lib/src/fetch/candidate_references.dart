@@ -37,17 +37,20 @@ final class CandidateReferences {
     required LspClient client,
     required SourceIndex sources,
     required ReferenceFetch fetch,
+    required ServerReferences serverReferences,
     required PublicApi? publicApi,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
        _fetch = fetch,
+       _serverReferences = serverReferences,
        _publicApi = publicApi,
        _concurrency = concurrency;
 
   final LspClient _client;
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
+  final ServerReferences _serverReferences;
   final PublicApi? _publicApi;
   final int _concurrency;
 
@@ -89,14 +92,20 @@ final class CandidateReferences {
     final unsettled = members
         .where((m) => m.isInPrivateType || (reachable?.isInternal(m) ?? false))
         .toList();
-    final types = {for (final member in unsettled) member.containerKey};
+    final usesOfMembers = _serverReferences.usesOfMembers;
+    final known = {
+      for (final member in unsettled)
+        member: ?usesOfMembers[member.namePosition],
+    };
+    final unknown = unsettled.whereNot(known.containsKey).toList();
+    final types = {for (final member in unknown) member.containerKey};
     _log.info(
-      'Looking up uses of ${plural(unsettled.length, 'member', 'members')} of private and unexported types…',
+      'Looking up uses of ${plural(unknown.length, 'member', 'members')} of private and unexported types…',
     );
     final probed = await probeMembers(
       client: _client,
       sources: _sources,
-      members: unsettled,
+      members: unknown,
       filesByType: {
         for (final MapEntry(key: type, value: refs) in first.entries)
           if (types.contains(type.key))
@@ -107,13 +116,16 @@ final class CandidateReferences {
       },
       concurrency: _concurrency,
     );
+    usesOfMembers.addAll(
+      probed.used.map((member, uses) => .new(member.namePosition, uses)),
+    );
     final last = await _fetchAll(
       probed.rest,
       totalFiles: probed.rest.map((c) => c.path).toSet().length,
     );
     return (
-      refsByCandidate: {...first, ...probed.used, ...last},
-      probed: probed.used.keys.toSet(),
+      refsByCandidate: {...first, ...known, ...probed.used, ...last},
+      probed: {...known.keys, ...probed.used.keys},
     );
   }
 

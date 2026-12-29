@@ -185,6 +185,7 @@ final class DeclarationScanner {
       client: _client,
       sources: sources,
       fetch: fetch,
+      serverReferences: _serverReferences,
       publicApi: _publicApi,
       concurrency: _concurrency,
     );

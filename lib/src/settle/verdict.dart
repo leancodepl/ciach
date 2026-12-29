@@ -8,6 +8,7 @@ import 'package:ciach/src/settle/remove_safety.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
+import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
@@ -24,6 +25,11 @@ final class Verdict {
   final FinderOptions options;
   final SourceIndex _sources;
   final ReferenceClassifier _classifier;
+
+  /// The path of each file relative to the root, by its absolute path.
+  late final _relativePaths = CachedMap<String, String>(
+    (path) => relativePosix(path, options.rootPath),
+  );
 
   /// Advisory note attached to a sole, zero-parameter private constructor
   /// (`Foo._();`) — the classic prevent-instantiation marker. Such a
@@ -196,7 +202,7 @@ final class Verdict {
     return .new(
       name: name,
       kind: candidate.reportedKind,
-      filePath: relativePosix(candidate.path, options.rootPath),
+      filePath: _relativePaths[candidate.path],
       // LSP positions are zero-based; report them one-based for humans.
       line: start.line + 1,
       column: start.character + 1,
