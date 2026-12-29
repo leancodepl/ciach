@@ -119,7 +119,7 @@ This finding is always report-only, because the default value has to replace the
 - when a call that passes it may exist but ciach can't tell: a file uses a member of the same name through `dynamic`, an annotation calls the constructor, or the function is in a file that a conditional import chooses;
 - when the parameter is positional and a call has an argument such as `[]`;
 - when nothing calls the function;
-- when the constructor only passes the parameter to `super(…)`, as it does with `key` in `Button({Key? key}) : super(key: key)`;
+- when the constructor only passes the parameter to `super(…)`, as it does with `key` in `Button({Key? key}) : super(key: key)`, or to a `this(…)` that passes it to the superclass;
 - when a subclass passes it as `super.x`.
 
 A parameter of either kind is not reported when something other than the calls fixes the signature, such as an interface or a function type, and in a few other cases:

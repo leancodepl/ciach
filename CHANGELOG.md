@@ -3,6 +3,9 @@
 - Warn about `// ciach:ignore` markers, ranges and `// ciach:ignore-file` that
   are not needed, because ciach reports nothing without them.
   ([#280](https://github.com/leancodepl/ciach/pull/280))
+- Stop reporting a parameter that no call passes when a constructor only passes
+  it to the superclass through `this(…)`, as a widget does with `key`.
+  ([#285](https://github.com/leancodepl/ciach/pull/285))
 
 ## 0.9.0
 

@@ -6,6 +6,7 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
+import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/lsp/semantic_tokens.dart';
 import 'package:ciach/src/settle/function_calls.dart';
 import 'package:ciach/src/source/arguments.dart';
@@ -13,7 +14,6 @@ import 'package:ciach/src/source/parameters.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/concurrency.dart';
-import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// Finds the optional parameters that no call passes, so that they always
@@ -80,43 +80,95 @@ final class UnsuppliedParameters {
 
   /// Whether a constructor of a subclass passes [parameter] of the
   /// constructor [owner] on as `super.x`, which is no argument of a call, or
-  /// [owner] only passes it to `super(…)`. A failed request counts as yes.
+  /// [owner] only passes it to the superclass. A failed request counts as yes.
+  ///
+  /// The constructors in [redirecting] pass their own parameter to this one.
   Future<bool> _isPassedBetweenConstructors(
     Candidate owner,
-    Parameter parameter,
-  ) async {
+    Parameter parameter, {
+    Set<Outline> redirecting = const {},
+  }) async {
     final path = owner.path;
     final reads = _sources
         .readsOf(path, _sources.parameterScopeOf(owner), parameter.name)!
         .toList();
-    if (reads.none((read) => _sources.isPassedToSuper(path, read)) &&
-        !await _functionCalls.hasSubtypes(owner)) {
+    final mayReachSuper = reads.any(
+      (read) =>
+          _sources.isPassedToSuper(path, read) ||
+          _redirectionOf(owner, read) != null,
+    );
+    if (!mayReachSuper &&
+        (redirecting.isNotEmpty || !await _functionCalls.hasSubtypes(owner))) {
       return false;
     }
     final refs = await _functionCalls.referencesToParameter(
       owner,
       parameter.name,
     );
-    return refs == null || _areOnlyPassedToSuper(path, reads, refs);
+    return refs == null ||
+        await _areOnlyPassedToSuper(owner, reads, refs, redirecting);
   }
 
-  /// Whether the constructor in [path] does nothing with a parameter but pass
-  /// it to `super(…)`, as in `Button({Key? key}) : super(key: key)`. It is the
-  /// long form of `super.key`, which is never reported either.
+  /// Whether the constructor [owner] does nothing with a parameter but pass it
+  /// to `super(…)`, as in `Button({Key? key}) : super(key: key)`, or to a
+  /// `this(…)` that passes it to the superclass. It is the long form of
+  /// `super.key`, which is never reported either.
   ///
   /// The references [refs] to the parameter tell its [reads] from those of
   /// another parameter with its name in the class body.
-  bool _areOnlyPassedToSuper(
-    String path,
+  Future<bool> _areOnlyPassedToSuper(
+    Candidate owner,
     List<SemanticToken> reads,
     List<Location> refs,
-  ) {
+    Set<Outline> redirecting,
+  ) async {
+    final path = owner.path;
     final referenced = {
       for (final ref in refs)
         if (SourceIndex.pathOf(ref.uri) == path) ref.range.start,
     };
     final ownReads = reads.where((read) => referenced.contains(read.start));
-    return ownReads.isNotEmpty &&
-        ownReads.every((read) => _sources.isPassedToSuper(path, read));
+    for (final read in ownReads) {
+      if (!_sources.isPassedToSuper(path, read) &&
+          !await _isRedirectedToSuper(owner, read, redirecting)) {
+        return false;
+      }
+    }
+    return ownReads.isNotEmpty;
   }
+
+  /// Whether [owner] passes the [read] of its parameter to a `this(…)` whose
+  /// constructor only passes it to the superclass.
+  Future<bool> _isRedirectedToSuper(
+    Candidate owner,
+    SemanticToken read,
+    Set<Outline> redirecting,
+  ) async {
+    final target = _redirectionOf(owner, read);
+    // Constructors that redirect to each other don't compile, but a scan of
+    // them must end.
+    if (target == null || redirecting.contains(target.constructor)) {
+      return false;
+    }
+    final (:constructor, :parameter) = target;
+    return switch (parameter.kind) {
+      .superParameter => true,
+      .field => false,
+      .plain => await _isPassedBetweenConstructors(
+        .new(
+          path: owner.path,
+          symbol: constructor.symbol,
+          outline: constructor,
+          parent: owner.parent,
+        ),
+        parameter,
+        redirecting: {...redirecting, owner.outline},
+      ),
+    };
+  }
+
+  ({Outline constructor, Parameter parameter})? _redirectionOf(
+    Candidate owner,
+    SemanticToken read,
+  ) => _sources.redirectionOf(owner.path, owner.parent!.outline, read);
 }
