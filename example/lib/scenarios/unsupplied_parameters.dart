@@ -127,6 +127,31 @@ class Triangle({int id = 3}) extends Shape {
   int renumber(int id) => id + 1;
 }
 
+/// `super.id` passes the value on for the constructors that redirect here.
+class Pentagon({super.id}) extends Shape {
+  this : super.of();
+
+  /// `this(…)` passes `id` on to the superclass.
+  Pentagon.redirected({int id = 5}) : this(id: id);
+
+  /// `id` reaches the superclass through two redirections.
+  Pentagon.twice({int id = 5}) : this.redirected(id: id);
+
+  /// `edge` -> UNSUPPLIED: `this(…)` passes it to another parameter with an
+  /// expression around it.
+  Pentagon.computed({int edge = 5}) : this(id: edge + 1);
+}
+
+class Hexagon extends Shape {
+  Hexagon([int id = 6, this.depth = 1]) : super.of(id: id);
+
+  /// `id` reaches the superclass, as a positional argument.
+  /// `depth` -> UNSUPPLIED: `this(…)` passes it to a field.
+  Hexagon.redirected({int id = 6, int depth = 2}) : this(id, depth);
+
+  final int depth;
+}
+
 abstract interface class Sink {
   void put({int value});
 }
@@ -221,6 +246,10 @@ void useOptionalParameters({int code = 0}) {
   print(Square.long().name);
   print(Shape.of().sides());
   print(Triangle().renumber(1));
+  print(Pentagon.redirected().edge);
+  print(Pentagon.twice().edge);
+  print(Pentagon.computed().edge);
+  print(Hexagon.redirected().depth);
   Drain().put();
   final Sink sink = Both();
   sink.put(value: 1);
