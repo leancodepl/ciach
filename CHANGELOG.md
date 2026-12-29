@@ -6,6 +6,8 @@
 - Fix a `// ciach:ignore` marker or an annotation at a declaring parameter of a
   primary constructor, which also hid the unused ones after it.
   ([#287](https://github.com/leancodepl/ciach/pull/287))
+- Make scans of large apps that declare `call` methods and operators faster.
+  ([#286](https://github.com/leancodepl/ciach/pull/286))
 
 ## 0.9.0
 

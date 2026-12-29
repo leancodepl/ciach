@@ -25,9 +25,11 @@ typedef _Request = ({String method, String file, String text});
 
 /// Runs the finder, and checks what it asks the server.
 void main() {
-  /// Scans a package with [files], and returns its findings and the requests
-  /// that the scan sent about a position in one of the files.
-  Future<({FinderResult result, List<_Request> requests})> scan(
+  /// Scans a package with [files], and returns its findings, the requests that
+  /// the scan sent about a position in one of the files, and the files that it
+  /// opened, in order.
+  Future<({FinderResult result, List<_Request> requests, List<String> opened})>
+  scan(
     Map<String, String> files, {
     List<String> exportedPackages = const [],
   }) async {
@@ -44,10 +46,19 @@ void main() {
         exportedPackages: exportedPackages,
       ),
     ).run();
+    final messages = await messagesIn(log.openRead()).toList();
     return (
       result: result,
+      opened: [
+        for (final message in messages)
+          if (message case {
+            'method': 'textDocument/didOpen',
+            'params': {'textDocument': {'uri': final String uri}},
+          })
+            p.relative(p.fromUri(uri), from: root),
+      ],
       requests: [
-        await for (final message in messagesIn(log.openRead()))
+        for (final message in messages)
           if (message case {
             'method': final String method,
             'params': {
@@ -73,7 +84,7 @@ void main() {
 
   test('requests the references of each function once', () async {
     // The functions have an optional parameter that no call passes.
-    final (:result, :requests) = await scan({
+    final (:result, :requests, opened: _) = await scan({
       'lib/a.dart': '''
 void f0({int x = 1}) => print(x);
 void f1({int x = 1}) => print(x);
@@ -102,7 +113,7 @@ void main() {
   test(
     'requests the references of a constructor parameter that no call passes only when a subclass, `super(…)` or `this(…)` may pass it',
     () async {
-      final (:result, :requests) = await scan({
+      final (:result, :requests, opened: _) = await scan({
         'bin/main.dart': '''
 class Alone {
   Alone({int alone = 1}) {
@@ -169,7 +180,7 @@ void main() {
   test(
     'does not request the references of a member that tests and other code use',
     () async {
-      final (:result, :requests) = await scan(
+      final (:result, :requests, opened: _) = await scan(
         {
           'lib/src/helper.dart': '''
 class Helper {
@@ -217,7 +228,7 @@ void main() => Helper()
   test(
     'does not look for a use of a member in the names of other declarations',
     () async {
-      final (:result, :requests) = await scan({
+      final (:result, :requests, opened: _) = await scan({
         'bin/main.dart': '''
 class _Small {
   static const icon = 1;
@@ -237,6 +248,38 @@ void main() => print([_Small.icon, _Large.icon]);
           if (method == 'textDocument/definition' && text.startsWith('icon'))
             text,
       ]).unorderedEquals(['icon, _Large.icon]);', 'icon]);']);
+    },
+  );
+
+  test(
+    'opens a file again only once after looking up `call` methods and operators',
+    () async {
+      final (:result, requests: _, :opened) = await scan({
+        'lib/a.dart': '''
+class Adder {
+  int call(int x) => x + 1;
+  int operator +(int x) => x;
+  int operator -(int x) => x;
+}
+''',
+        'lib/untouched.dart': 'void f() {}',
+        'bin/main.dart': '''
+import 'package:requests/a.dart';
+import 'package:requests/untouched.dart';
+
+void main() {
+  print(Adder()(1));
+  print(Adder() + 1);
+  f();
+}
+''',
+      });
+
+      check(result.unused).qualifiedNames.deepEquals(['Adder.-']);
+      // The lookups change the other files, and open them for that.
+      check(
+        opened.where((file) => file == 'lib/untouched.dart').length,
+      ).isLessOrEqual(2);
     },
   );
 }

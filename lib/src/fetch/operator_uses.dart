@@ -46,6 +46,7 @@ const _renamedKeyword = r'o$$$$$$$';
 Future<Map<Candidate, List<Location>>?> findOperatorUses({
   required LspClient client,
   required SourceIndex sources,
+  required UnsavedChanges changes,
   required List<Candidate> operators,
   required Iterable<String> paths,
   required String analysisRoot,
@@ -68,7 +69,7 @@ Future<Map<Candidate, List<Location>>?> findOperatorUses({
     );
     return client.needsWorkaround(.operatorRenaming)
         ? await _usesFromErrors(
-            client,
+            changes,
             sources,
             await mergedByExtensionOperators(
               client,
@@ -109,7 +110,7 @@ Future<Map<Candidate, List<Location>>> _usesFromReferences(
 /// Returns the uses of the operators in [hierarchies], read from the compile
 /// errors that renaming each hierarchy causes.
 Future<Map<Candidate, List<Location>>> _usesFromErrors(
-  LspClient client,
+  UnsavedChanges changes,
   SourceIndex sources,
   List<OverrideHierarchy> hierarchies,
 ) async {
@@ -119,7 +120,7 @@ Future<Map<Candidate, List<Location>>> _usesFromErrors(
   };
   // Each hierarchy gets its own round: once `a + b` is an error, the server
   // reports no error at the `*` of `(a + b) * c`.
-  return await withUnsavedChanges(client, sources, (changes) async {
+  return await changes.during(() async {
     final usesOf = <Candidate, List<Location>>{};
     for (final (i, MapEntry(key: hierarchy, value: renamed))
         in renamedContentOf.entries.indexed) {
