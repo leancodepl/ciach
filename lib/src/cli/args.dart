@@ -228,7 +228,7 @@ enum CiachOption<V> implements OptionDefinition<V> {
       configKey: '/project-config',
       defaultsTo: true,
       helpText:
-          'Read entry points and generated files from pubspec.yaml, build.yaml, l10n.yaml, analysis_options.yaml, firebase.json and Pigeon input files.',
+          'Read entry points and generated files from pubspec.yaml, build.yaml, l10n.yaml, analysis_options.yaml, firebase.json and Pigeon input files. Also report the unused assets in the file that FlutterGen generates.',
     ),
   ),
   // Config file only: a map has no command-line spelling.

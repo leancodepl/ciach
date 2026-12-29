@@ -38,6 +38,7 @@ class FinderOptions {
     this.transitive = true,
     this.entryPoints = const [],
     this.translations = const [],
+    this.flutterGenFiles = const [],
     this.concurrency = 16,
     this.dartExecutable,
   }) : rootPath = rootPath.absoluteNormalized,
@@ -59,9 +60,10 @@ class FinderOptions {
   final String? analysisRootPath;
 
   /// The directory that every glob, also one of the [entryPoints], and the paths
-  /// of the [translations] are relative to, absolute and normalized.
-  /// It is [rootPath], or a directory above it: for a scan of `lib/`, the
-  /// package root, which a `ProjectConfig` read from there is relative to.
+  /// of the [translations] and [flutterGenFiles] are relative to, absolute and
+  /// normalized. It is [rootPath], or a directory above it: for a scan of
+  /// `lib/`, the package root, which a `ProjectConfig` read from there is
+  /// relative to.
   final String globRootPath;
 
   /// If non-empty, only files matching one of these globs (relative to
@@ -141,6 +143,11 @@ class FinderOptions {
   /// The `gen-l10n` template files that are scanned for unused messages. The
   /// findings in these files are report-only.
   final List<Translations> translations;
+
+  /// The files that FlutterGen generated for assets, as POSIX paths. They are
+  /// scanned for unused assets, unless one of the [additionalGeneratedGlobs]
+  /// matches them. The findings in these files are report-only.
+  final List<String> flutterGenFiles;
 
   /// How many `textDocument/references` requests to keep in flight at once.
   /// Higher values keep the analysis server busier; there are diminishing

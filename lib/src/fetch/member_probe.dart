@@ -151,8 +151,7 @@ List<Location> _mentionsOf(
     for (final spelling in _spellings(member))
       if (mentionsByFile[path]![spelling] case final mentions?)
         for (final mention in mentions)
-          if (path != member.path ||
-              !member.outline.range.contains(mention.range.start))
+          if (!member.isOwnUse(path: path, position: mention.range.start))
             mention,
 ];
 

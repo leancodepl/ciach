@@ -169,6 +169,7 @@ ResolvedOptions resolveOptions(
       transitive: configuration.value(CiachOption.transitive),
       entryPoints: [...entryPoints, ...detected.entryPoints],
       translations: unusedTranslations ? detected.translations : const [],
+      flutterGenFiles: detected.flutterGenFiles,
       concurrency: configuration.value(CiachOption.concurrency),
       dartExecutable: configuration.optionalValue(CiachOption.dart),
     ),

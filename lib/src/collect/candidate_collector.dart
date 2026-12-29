@@ -23,6 +23,7 @@ import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 import 'package:collection/collection.dart';
 
@@ -64,6 +65,14 @@ final class CandidateCollector {
     options.entryPoints,
     directory: relativePosix(options.rootPath, options.globRootPath),
   );
+
+  /// The paths of the files that FlutterGen generated for assets.
+  late final _flutterGenFiles = {
+    for (final file in options.flutterGenFiles)
+      absoluteUnder(file, options.globRootPath),
+  };
+
+  final _packages = PackageResolver();
 
   late final _resolvedClasses = ResolvedClasses(
     _client,
@@ -159,6 +168,9 @@ final class CandidateCollector {
         isVisibleForTesting:
             (parent?.isVisibleForTesting ?? false) ||
             _annotationPackages.marksVisibleForTesting(path, leadingMetadata),
+        asset: _flutterGenFiles.contains(path)
+            ? .of(_sources, _packages, path, outline)
+            : null,
       );
       final declaration = _kept.declarationOf(
         relativePath,
@@ -205,18 +217,23 @@ final class CandidateCollector {
   /// Whether [candidate] is public and left out: by `--no-public`, or as part
   /// of an API that `exported-packages` leaves out. A private declaration is
   /// never left out, nor is an unnamed extension, its members or a member of
-  /// a private type.
+  /// a private type. An asset of an exported package is left out, because code
+  /// in another package can load it by its path.
   bool _skipsPublic(Candidate candidate) {
     if (candidate.isPrivate) {
       return false;
     }
-    final symbol = candidate.symbol;
     return !options.includePublic ||
-        (_publicApi?.exposes(
-              candidate.path,
-              candidate.container ?? symbol.name,
-            ) ??
-            false);
+        switch (_publicApi) {
+          null => false,
+          final api when candidate.asset != null => api.isImportable(
+            candidate.path,
+          ),
+          final api => api.exposes(
+            candidate.path,
+            candidate.container ?? candidate.symbol.name,
+          ),
+        };
   }
 
   /// Returns whether [candidate], which the rules read as [declaration] and
@@ -280,6 +297,10 @@ final class CandidateCollector {
     if (translationsOf(candidate, options.translations, options.globRootPath) !=
             null &&
         !isTranslationMessage(candidate)) {
+      return false;
+    }
+    // The rest of a FlutterGen file is code around the assets.
+    if (_flutterGenFiles.contains(candidate.path) && candidate.asset == null) {
       return false;
     }
     if (_kept.isEntryPoint(declaration, containerMembers)) {

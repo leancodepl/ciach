@@ -13,7 +13,6 @@ import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/fetch/cross_library_refs.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
-import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
@@ -119,11 +118,14 @@ class ReferenceClassifier {
   /// Whether [loc] is a reference to [candidate] that does not count as a use:
   /// one inside the declaration's own span (body, signature, doc and
   /// annotation lines — text that goes when it does, so a recursive call or
-  /// the unnamed constructor's declaration keeps nothing alive), or the
-  /// `State<Foo>` pairing ([FlutterWidgets.isStatePairingReference]).
+  /// the unnamed constructor's declaration keeps nothing alive), one in the
+  /// `values` list that FlutterGen generated, or the `State<Foo>` pairing
+  /// ([FlutterWidgets.isStatePairingReference]).
   bool isSelfReference(Candidate candidate, Location loc) =>
-      (SourceIndex.pathOf(loc.uri) == candidate.path &&
-          candidate.outline.range.contains(loc.range.start)) ||
+      candidate.isOwnUse(
+        path: SourceIndex.pathOf(loc.uri),
+        position: loc.range.start,
+      ) ||
       _sources.isStatePairingReference(loc);
 
   /// Whether [candidate] — already classified as unused under

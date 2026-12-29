@@ -66,7 +66,10 @@ final class CandidateReferences {
     final members = collected
         .where(
           (c) =>
-              c.isUsedThroughType && (_publicApi != null || c.isInPrivateType),
+              // The class around an asset isn't checked, so it has no references.
+              c.asset == null &&
+              c.isUsedThroughType &&
+              (_publicApi != null || c.isInPrivateType),
         )
         .toSet();
     final first = await _fetchAll(
