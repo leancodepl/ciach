@@ -3,6 +3,8 @@
 - Stop reporting a parameter that no call passes when a constructor only passes
   it to the superclass through `this(…)`, as a widget does with `key`.
   ([#285](https://github.com/leancodepl/ciach/pull/285))
+- Make scans of large apps that declare `call` methods and operators faster.
+  ([#286](https://github.com/leancodepl/ciach/pull/286))
 - Find unused translations faster. A scan of an app with thousands of messages
   can take a quarter of the time.
   ([#284](https://github.com/leancodepl/ciach/pull/284))

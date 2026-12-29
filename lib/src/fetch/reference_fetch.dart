@@ -1,6 +1,7 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/implicit_calls.dart';
 import 'package:ciach/src/fetch/operator_uses.dart';
+import 'package:ciach/src/fetch/unsaved_changes.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -164,24 +165,30 @@ final class ReferenceFetch {
     required String analysisRoot,
   }) async {
     final candidates = refsByCandidate.keys;
-    final usesOf = {
-      ...?await findImplicitCalls(
-        client: _client,
-        sources: _sources,
-        calls: candidates.where((c) => c.symbol.isCallMethod).toList(),
-        referencesTo: _serverReferences,
-        analysisRoot: analysisRoot,
-        concurrency: options.concurrency,
-      ),
-      ...?await findOperatorUses(
-        client: _client,
-        sources: _sources,
-        operators: candidates.where((c) => c.symbol.isOperator).toList(),
-        paths: paths,
-        analysisRoot: analysisRoot,
-        concurrency: options.concurrency,
-      ),
-    };
+    final usesOf = await withUnsavedChanges(
+      _client,
+      _sources,
+      (changes) async => {
+        ...?await findImplicitCalls(
+          client: _client,
+          sources: _sources,
+          changes: changes,
+          calls: candidates.where((c) => c.symbol.isCallMethod).toList(),
+          referencesTo: _serverReferences,
+          analysisRoot: analysisRoot,
+          concurrency: options.concurrency,
+        ),
+        ...?await findOperatorUses(
+          client: _client,
+          sources: _sources,
+          changes: changes,
+          operators: candidates.where((c) => c.symbol.isOperator).toList(),
+          paths: paths,
+          analysisRoot: analysisRoot,
+          concurrency: options.concurrency,
+        ),
+      },
+    );
     await semanticTokensFor(usesOf.values);
     // Each lookup has a key for every candidate that it checked.
     return {

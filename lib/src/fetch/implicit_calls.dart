@@ -60,6 +60,7 @@ const _lookupFailed =
 Future<Map<Candidate, List<Location>>?> findImplicitCalls({
   required LspClient client,
   required SourceIndex sources,
+  required UnsavedChanges changes,
   required List<Candidate> calls,
   required Future<List<Location>> Function(Uri uri, Position name) referencesTo,
   required String analysisRoot,
@@ -90,10 +91,8 @@ Future<Map<Candidate, List<Location>>?> findImplicitCalls({
       for (final hierarchy in hierarchies) ...hierarchy.members,
       ...references.flattened,
     });
-    final hierarchiesOf = await withUnsavedChanges(
-      client,
-      sources,
-      (changes) => _ImplicitUses(
+    final hierarchiesOf = await changes.during(
+      () => _ImplicitUses(
         client,
         sources,
         changes,
