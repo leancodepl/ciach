@@ -8,25 +8,26 @@ import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/flutter_gen_asset.dart';
+import 'package:ciach/src/fetch/asset_search.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/project_config/project_files.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/concurrency.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/files.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 
 /// Finds the uses of FlutterGen assets that name no getter of an asset:
 ///
 /// - through the `values` list or the `path` of a directory;
-/// - through the path of the asset in a string of the Dart code or in a YAML
-///   file at the root of the package, such as `flutter_launcher_icons.yaml`;
-/// - through a string that such a path starts with, such as `'assets/flags/'`
-///   in `'assets/flags/$code.png'`;
-/// - through the name of the file in another asset, such as a JSON file.
+/// - through the name of the file in a string of the Dart code, in a YAML file
+///   at the root of the package, such as `flutter_launcher_icons.yaml`, or in
+///   another asset, such as a JSON file;
+/// - through a string that the path of the asset can continue, such as
+///   `'assets/flags/'` in `'assets/flags/$code.png'`.
 final class AssetUses {
   AssetUses({
     required LspClient client,
@@ -53,23 +54,38 @@ final class AssetUses {
       for (final candidate in candidates)
         if (candidate.asset != null) candidate.path,
     };
+    final packageRoots = {for (final asset in assets) asset.packageRoot};
     final usedMembers = await _usedDirectoryMembers(generatedFiles);
     final usedLists = {
       for (final (:type, :member) in usedMembers)
         if (member.element.name == _valuesName) type,
     };
-    final paths = {
+    final search = AssetSearch(assets);
+    final texts = {
       for (final (:type, :member) in usedMembers)
         ?flutterGenPathIn(_sources, type.path, member),
-      ..._stringsNaming(assets, except: generatedFiles),
+      ..._dartStrings(search, assets, except: generatedFiles),
+      for (final root in packageRoots) ..._yamlTextsIn(root),
     };
-    final namedByOthers = _namedByOthers(assets).toSet();
-    bool isUsed(Candidate candidate, FlutterGenAsset asset) =>
-        usedLists.contains(candidate.containerKey) ||
-        paths.any((text) => _names(text, asset.path)) ||
-        namedByOthers.contains(asset);
+    final used = {
+      for (final text in texts) ...[
+        ...search.namedIn(text),
+        ...search.continuing(text),
+      ],
+      for (final file in {
+        for (final asset in assets) asset.absolutePath,
+        ...packageRoots.expand(_registeredAssets),
+      })
+        ...search
+            .namedIn(readText(file) ?? '')
+            .where((asset) => asset.absolutePath != file),
+    };
     return candidates
-        .whereNot((c) => c.asset?.let((asset) => isUsed(c, asset)) ?? false)
+        .whereNot(
+          (c) =>
+              used.contains(c.asset) ||
+              c.asset != null && usedLists.contains(c.containerKey),
+        )
         .toList();
   }
 
@@ -107,51 +123,64 @@ final class AssetUses {
     }
   }
 
-  /// Returns the strings that can name one of [assets], from the Dart code,
-  /// without the files in [except], and from the YAML files: each has the first
-  /// directory of an asset, or the name of an asset without a directory.
-  Iterable<String> _stringsNaming(
-    Iterable<FlutterGenAsset> assets, {
+  /// Returns the strings of the Dart files that can name an asset, without the
+  /// files in [except]. A file whose strings are unknown can use every one of
+  /// [assets], so their paths stand for its strings.
+  Iterable<String> _dartStrings(
+    AssetSearch search,
+    List<FlutterGenAsset> assets, {
     required Set<String> except,
-  }) sync* {
-    final firstNames = {
-      for (final asset in assets) asset.path.split('/').first,
-    };
-    bool isRelevant(String text) => firstNames.any(text.contains);
-    for (final path in _analyzedFiles.whereNot(except.contains)) {
-      if (!isRelevant(_sources.content(path))) {
-        continue;
+  }) => _analyzedFiles
+      .whereNot(except.contains)
+      .where((path) => search.canNameAsset(_sources.content(path)))
+      .map(_sources.tokens)
+      .expand(
+        (tokens) => tokens.isBalanced
+            ? tokens.all.map((token) => token.text).nonNulls
+            : assets.map((asset) => asset.path),
+      );
+
+  /// Returns the strings in the YAML files in [packageRoot], except those that
+  /// register assets in pubspec.yaml, and the whole text of each other file,
+  /// which may not parse.
+  static Iterable<String> _yamlTextsIn(String packageRoot) sync* {
+    final pubspec = readPubspec(packageRoot).yaml;
+    yield* _stringsIn({
+      ...?pubspec,
+      if (pubspec?['flutter'] case final Map<Object?, Object?> flutter)
+        'flutter': {...flutter}
+          ..removeWhere((key, _) => _assetKeys.contains(key)),
+    });
+    for (final file in Directory(packageRoot).listSync().whereType<File>()) {
+      if (const {'.yaml', '.yml'}.contains(p.extension(file.path)) &&
+          p.basename(file.path) != 'pubspec.yaml') {
+        yield* _stringsIn(readYamlMap(file.path));
+        yield readText(file.path) ?? '';
       }
-      final tokens = _sources.tokens(path);
-      if (!tokens.isBalanced) {
-        // The strings are unknown, so keep every asset.
-        yield* firstNames;
-      }
-      yield* tokens.all.map((token) => token.text).nonNulls.where(isRelevant);
-    }
-    for (final root in {for (final asset in assets) asset.packageRoot}) {
-      yield* _yamlStringsIn(root).where(isRelevant);
     }
   }
 
-  /// Returns the strings in the pubspec.yaml in [packageRoot], except those that
-  /// register assets, and the whole text of each other YAML file in it.
-  static Iterable<String> _yamlStringsIn(String packageRoot) {
-    final pubspec = readPubspec(packageRoot).yaml;
-    return [
-      ..._stringsIn({
-        ...?pubspec,
-        if (pubspec?['flutter'] case final Map<Object?, Object?> flutter)
-          'flutter': {...flutter}
-            ..remove('assets')
-            ..remove('deferred-components'),
-      }),
-      for (final file in Directory(packageRoot).listSync().whereType<File>())
-        if (const {'.yaml', '.yml'}.contains(p.extension(file.path)) &&
-            p.basename(file.path) != 'pubspec.yaml')
-          ?readSource(file.path),
-    ];
+  /// Returns the absolute paths of the files that pubspec.yaml in [packageRoot]
+  /// registers as assets. FlutterGen can leave some of them out.
+  static Iterable<String> _registeredAssets(String packageRoot) sync* {
+    if (readPubspec(packageRoot).yaml?['flutter']
+        case final Map<Object?, Object?> flutter) {
+      for (final entry in _assetKeys.expand(
+        (key) => _stringsIn(flutter[key]),
+      )) {
+        final path = absoluteUnder(entry, packageRoot);
+        final directory = Directory(path);
+        if (directory.existsSync()) {
+          yield* directory.listSync().whereType<File>().map((it) => it.path);
+        } else {
+          yield path;
+        }
+      }
+    }
   }
+
+  /// The keys under `flutter` in pubspec.yaml that register assets.
+  static const _assetKeys = {'assets', 'deferred-components'};
 
   static Iterable<String> _stringsIn(Object? yaml) => switch (yaml) {
     final String text => [text],
@@ -159,55 +188,4 @@ final class AssetUses {
     final Map<Object?, Object?> map => map.values.expand(_stringsIn),
     _ => const [],
   };
-
-  /// Returns those of [assets] whose file name is in the text of another one. A
-  /// binary file has no text.
-  static Iterable<FlutterGenAsset> _namedByOthers(
-    Iterable<FlutterGenAsset> assets,
-  ) sync* {
-    final byName = assets.groupListsBy((it) => p.posix.basename(it.path));
-    final lengths = byName.keys.groupFoldBy<String, Set<int>>(
-      p.posix.extension,
-      (lengths, name) => {...?lengths, name.length},
-    );
-    for (final asset in assets) {
-      if (readSource(asset.absolutePath) case final text?) {
-        yield* _possibleNamesIn(text, lengths)
-            .where(byName.containsKey)
-            .toSet()
-            .expand((name) => byName[name]!)
-            .where((named) => named != asset);
-      }
-    }
-  }
-
-  /// Returns the parts of [text] that end in an extension in [lengths] and have
-  /// one of the lengths that it maps to. Looking these up takes one pass over
-  /// [text], and a search for each file name would take one pass per name.
-  static Iterable<String> _possibleNamesIn(
-    String text,
-    Map<String, Set<int>> lengths,
-  ) sync* {
-    for (final MapEntry(key: extension, value: nameLengths)
-        in lengths.entries) {
-      for (final match in extension.allMatches(text)) {
-        for (final length in nameLengths) {
-          if (match.end >= length) {
-            yield text.substring(match.end - length, match.end);
-          }
-        }
-      }
-    }
-  }
-
-  /// Whether [text] has [path] in it, or is a start of [path] that ends in or
-  /// after its first directory.
-  static bool _names(String text, String path) {
-    if (text.contains(path)) {
-      return true;
-    }
-    final key = withoutPackagePrefix(text);
-    final start = key.startsWith('/') ? key.substring(1) : key;
-    return path.startsWith(start.contains('/') ? start : '$start/');
-  }
 }

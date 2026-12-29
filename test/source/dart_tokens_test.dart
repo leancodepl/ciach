@@ -57,13 +57,17 @@ a(); // one
     });
   });
 
-  test('`text` is the value of a string, or its source or a part of it', () {
+  test('`text` is the value of a string or of a part of it', () {
     List<String> texts(String source) => [
       for (final token in DartTokens.of(source).all) ?token.text,
     ];
     const strings = {
       "x = 'a';": ['a'],
-      r"'a\n';": [r"'a\n'"],
+      r"'a\n\'\$\\';": ["a\n'\$\\"],
+      r"'\u00e9\u{1F600}\x41';": ['é😀A'],
+      r"'\u{FFFFFF}';": ['u{FFFFFF}'],
+      r"r'\u00e9';": [r'\u00e9'],
+      r"'\x41$x\n';": ["'", 'A', '\n', "'"],
       r"'a/$x/${y}b';": ["'", 'a/', '/', 'b', "'"],
     };
 

@@ -10,74 +10,20 @@ library;
 import 'dart:io';
 
 import 'package:checks/checks.dart';
-import 'package:ciach/ciach.dart';
-import 'package:ciach/src/cli/options.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
+import '../support/flutter_gen.dart';
 import '../support/package_config.dart';
 import '../support/temp_dir.dart';
-import '../support/temp_package.dart';
-
-const _header = '''
-// dart format width=80
-
-/// GENERATED CODE - DO NOT MODIFY BY HAND
-/// *****************************************************
-///  FlutterGen
-/// *****************************************************
-
-// coverage:ignore-file
-// ignore_for_file: type=lint
-''';
-
-/// The start of the class that FlutterGen writes for the images. The real one
-/// uses Flutter's widgets.
-const _assetGenImage = r'''
-class AssetGenImage {
-  const AssetGenImage(this._assetName, {this.flavors = const {}});
-
-  final String _assetName;
-
-  final Set<String> flavors;
-
-  String get path => _assetName;
-
-  String get keyName => 'packages/app/$_assetName';
-}
-''';
 
 void main() {
-  /// Runs ciach on [package] as the CLI does.
-  Future<FinderResult> scan(
-    Directory package, [
-    List<String> arguments = const [],
-  ]) => Ciach(
-    resolveOptions(
-      resolveConfiguration([package.path, ...arguments], const .empty()),
-      progressDefault: false,
-      detectedCi: null,
-    ).finder,
-  ).run();
-
-  /// Writes a package whose `lib/gen/assets.gen.dart` is [generated], without
-  /// its header, with the files in [assets] and the other [files].
-  Directory writePackage({
-    required String generated,
-    required List<String> assets,
-    required Map<String, String> files,
-  }) => writeTempPackage('app', {
-    'lib/gen/assets.gen.dart': [_header, generated, _assetGenImage].join('\n'),
-    for (final asset in assets) asset: '',
-    ...files,
-  });
-
   group('the dot-delimiter style', () {
     late Directory package;
 
     setUp(
-      () => package = writePackage(
+      () => package = writeFlutterGenPackage(
         generated: r'''
 class $AssetsIconsGen {
   const $AssetsIconsGen();
@@ -165,7 +111,7 @@ void dead() => print(Assets.images.usedByDeadCode);
     test(
       'reports the assets whose getters only `values` uses, report-only, and none of the other generated code',
       () async {
-        final result = await scan(package);
+        final result = await scanAsCli(package);
         const file = 'lib/gen/assets.gen.dart';
 
         check([
@@ -202,7 +148,9 @@ import 'package:app/gen/assets.gen.dart';
 void main() => print(Assets.images.values);
 ''');
 
-        check((await scan(package)).unused).qualifiedNames.unorderedEquals([
+        check(
+          (await scanAsCli(package)).unused,
+        ).qualifiedNames.unorderedEquals([
           r'$AssetsIconsGen.home',
           r'$AssetsIconsGen.package',
           'Assets.changelog',
@@ -219,7 +167,9 @@ import 'package:app/gen/assets.gen.dart';
 void main([String x = '']) => print('${Assets.icons.path}/$x.png');
 ''');
 
-        check((await scan(package)).unused).qualifiedNames.unorderedEquals([
+        check(
+          (await scanAsCli(package)).unused,
+        ).qualifiedNames.unorderedEquals([
           r'$AssetsImagesGen.logo',
           r'$AssetsImagesGen.used',
           r'$AssetsImagesGen.usedByDeadCode',
@@ -231,14 +181,14 @@ void main([String x = '']) => print('${Assets.icons.path}/$x.png');
     test(
       'finds the same when `analysis_options.yaml` excludes the file',
       () async {
-        final before = await scan(package);
+        final before = await scanAsCli(package);
         package.write('analysis_options.yaml', '''
 analyzer:
   exclude: ['**/*.gen.dart']
 ''');
 
         check(
-          (await scan(package)).unused,
+          (await scanAsCli(package)).unused,
         ).qualifiedNames.deepEquals(before.unused.map((d) => d.qualifiedName));
       },
     );
@@ -251,7 +201,7 @@ analyzer:
             '--generated-glob=lib/gen/**',
             '--no-project-config',
           ])
-            argument: (await scan(package, [
+            argument: (await scanAsCli(package, [
               argument,
             ])).unused.map((d) => d.qualifiedName).toList(),
         };
@@ -280,7 +230,9 @@ class Images {
 }
 ''');
 
-        check((await scan(package)).unused).qualifiedNames.deepEquals(['dead']);
+        check(
+          (await scanAsCli(package)).unused,
+        ).qualifiedNames.deepEquals(['dead']);
       },
     );
   });
@@ -289,7 +241,7 @@ class Images {
     late Directory package;
 
     setUp(
-      () => package = writePackage(
+      () => package = writeFlutterGenPackage(
         generated: '''
 abstract final class MyAssets {
   static const String package = 'app';
@@ -313,7 +265,7 @@ abstract final class MyAssets {
     );
 
     test('reports the constants of the assets', () async {
-      check((await scan(package)).unused.map((d) => d.hint)).deepEquals([
+      check((await scanAsCli(package)).unused.map((d) => d.hint)).deepEquals([
         'generated by FlutterGen; remove assets/data/countries.json instead',
         'generated by FlutterGen; remove assets/images/logo.png instead',
       ]);
@@ -326,7 +278,7 @@ import 'package:app/gen/assets.gen.dart';
 void main() => print(MyAssets.values);
 ''');
 
-      check((await scan(package)).unused).isEmpty;
+      check((await scanAsCli(package)).unused).isEmpty;
     });
 
     test(
@@ -338,7 +290,9 @@ void main() => print(MyAssets.values);
           p.join(package.path, 'lib/gen'),
         ).renameSync(p.join(package.path, 'lib/src/gen'));
 
-        check((await scan(package, ['--exported-packages=**'])).unused).isEmpty;
+        check(
+          (await scanAsCli(package, ['--exported-packages=**'])).unused,
+        ).isEmpty;
       },
     );
 
@@ -353,7 +307,7 @@ void main() => print(MyAssets.values);
           )
           ..write('ui/lib/ui.dart', 'void exported() {}\n');
 
-        final result = await scan(package, ['--exported-packages=ui']);
+        final result = await scanAsCli(package, ['--exported-packages=ui']);
 
         check(
           result.unused.map((d) => d.name),
@@ -375,156 +329,10 @@ void main() => print(MyAssets.values);
           // Deleted after the test.
           ..createSync();
 
-        check((await scan(root)).unused.map((d) => d.hint)).deepEquals([
+        check((await scanAsCli(root)).unused.map((d) => d.hint)).deepEquals([
           'generated by FlutterGen; remove app/assets/data/countries.json instead',
           'generated by FlutterGen; remove app/assets/images/logo.png instead',
         ]);
-      },
-    );
-  });
-
-  group('the path of an asset', () {
-    /// Returns the assets that a scan reports in a package with [files] and
-    /// the assets `assets/flags/de.png`, `assets/icon.png` and
-    /// `assets/list.json`.
-    Future<List<String>> unusedWith(Map<String, String> files) async {
-      final package = writePackage(
-        generated: '''
-abstract final class Assets {
-  static const AssetGenImage de = AssetGenImage('assets/flags/de.png');
-  static const AssetGenImage icon = AssetGenImage('assets/icon.png');
-  static const String list = 'assets/list.json';
-}
-''',
-        assets: ['assets/flags/de.png', 'assets/icon.png', 'assets/list.json'],
-        files: {'bin/main.dart': 'void main() {}\n', ...files},
-      );
-      final result = await scan(package);
-      return [for (final d in result.unused) d.name];
-    }
-
-    Future<List<String>> unusedWithMain(String body) =>
-        unusedWith({'bin/main.dart': 'void main([String x = ""]) => $body;\n'});
-
-    test('in a Dart string is a use', () async {
-      check(
-        await unusedWithMain("print('packages/app/assets/icon.png')"),
-      ).deepEquals(['de', 'list']);
-    });
-
-    test('in a comment is not a use', () async {
-      check(
-        await unusedWithMain("print('') /* 'assets/icon.png' */"),
-      ).deepEquals(['de', 'icon', 'list']);
-    });
-
-    test('is used when a Dart string has the start of it', () async {
-      const starts = [
-        r"print('assets/flags/$x.png')",
-        r"print('packages/app/assets/flags/$x.png')",
-        r"print('$x/assets/fl${x}ags/de.png')",
-        "print('assets/flags' + x)",
-      ];
-
-      check({
-        for (final start in starts) start: await unusedWithMain(start),
-      }).deepEquals({
-        for (final start in starts) start: ['icon', 'list'],
-      });
-    });
-
-    test(
-      'is used when a Dart string is its first directory, but not when that is a word in it',
-      () async {
-        check(await unusedWithMain("print(['assets', x])")).isEmpty;
-        check(
-          await unusedWithMain("print('assets of a company')"),
-        ).deepEquals(['de', 'icon', 'list']);
-      },
-    );
-
-    test(
-      'is used when a file whose strings are unknown has its first directory',
-      () async {
-        check(
-          await unusedWith({
-            'lib/broken.dart': "void f() { print('assets of a company');\n",
-          }),
-        ).deepEquals(['f']);
-      },
-    );
-
-    test('in a YAML file at the root of the package is a use', () async {
-      check(
-        await unusedWith({
-          'pubspec.yaml': '''
-name: app
-environment: {sdk: ^3.13.0}
-flutter:
-  fonts: [{family: Icons, fonts: [{asset: assets/icon.png}]}]
-flutter_native_splash:
-  web: [{image: assets/list.json}]
-''',
-        }),
-      ).deepEquals(['de']);
-      check(
-        await unusedWith({
-          'icons.yml': 'image: {{unparsable}} assets/icon.png',
-        }),
-      ).deepEquals(['de', 'list']);
-    });
-
-    test('where pubspec.yaml registers it is not a use', () async {
-      check(
-        await unusedWith({
-          'pubspec.yaml': '''
-name: app
-environment: {sdk: ^3.13.0}
-flutter:
-  assets:
-    - assets/icon.png
-    - path: assets/flags/
-      flavors: [dev]
-  deferred-components:
-    - {name: lists, assets: [assets/list.json]}
-''',
-        }),
-      ).deepEquals(['de', 'icon', 'list']);
-    });
-
-    test('is used when another asset has the name of the file', () async {
-      check(
-        await unusedWith({
-          'assets/list.json': '{"name": "list.json", "flags": ["de.png"]}',
-        }),
-      ).deepEquals(['icon', 'list']);
-      check(
-        await unusedWith({'assets/list.json': 'icon.png, flags/de.png'}),
-      ).deepEquals(['list']);
-    });
-
-    test(
-      'is used when another asset has the name of the file, also without an extension or in two directories',
-      () async {
-        final package = writePackage(
-          generated: '''
-abstract final class Assets {
-  static const String license = 'assets/LICENSE';
-  static const String first = 'assets/a/list.json';
-  static const String second = 'assets/b/list.json';
-}
-''',
-          assets: ['assets/b/list.json'],
-          files: {
-            'assets/LICENSE': 'LICENSE',
-            'assets/a/list.json': 'See the LICENSE, not list.json.',
-            'bin/main.dart': 'void main() {}\n',
-          },
-        );
-
-        final result = await scan(package);
-
-        check([for (final d in result.unused) d.name]).deepEquals(['first']);
       },
     );
   });

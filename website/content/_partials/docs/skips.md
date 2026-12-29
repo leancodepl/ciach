@@ -116,9 +116,8 @@ Besides files named like generated code or carrying a generated-code banner, cia
 ciach also scans the `assets.gen.dart` file that [FlutterGen](https://github.com/FlutterGen/flutter_gen) writes, and reports the assets that nothing uses. An asset counts as used in these cases:
 
 - Code uses its getter, or the `values` list or the `path` of its directory.
-- Its path is in a string in Dart code, or in a YAML file at the root of the package, such as `flutter_launcher_icons.yaml`.
-- Its file name is in another asset, such as a JSON file.
-- A string in Dart code has the start of its path, such as `'assets/flags/$code.png'` for each file in `assets/flags`.
+- Its file name is in a string in Dart code, in a YAML file at the root of the package, such as `flutter_launcher_icons.yaml`, or in another asset, such as a JSON file.
+- A string in Dart code or in such a YAML file has the start of its path, such as `'assets/flags/$code.png'` for each file in `assets/flags`. The string can leave out the first directories, as in `'flags/$code.png'`.
 
 ciach doesn't report images in a directory such as `2.0x`, or the assets of a package that `--exported-packages` matches. When you delete an asset, delete its variants and its own entry in `pubspec.yaml` too, and run FlutterGen again. To treat `assets.gen.dart` as generated, list it under `generated-glob`.
 

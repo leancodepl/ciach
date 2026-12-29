@@ -74,11 +74,11 @@ String? flutterGenPathIn(
     ?.let((range) => sources.tokens(dartFile).between(range.start, range.end))
     .firstWhereOrNull((token) => token.kind == .string)
     ?.stringValue
-    ?.let(withoutPackagePrefix);
+    ?.let(_withoutPackagePrefix);
 
 /// Returns the asset path in [key], which can start with `packages/<name>/` for
 /// an asset of another package.
-String withoutPackagePrefix(String key) => switch (key.split('/')) {
+String _withoutPackagePrefix(String key) => switch (key.split('/')) {
   ['packages', _, ...final rest] when rest.isNotEmpty => rest.join('/'),
   _ => key,
 };
