@@ -21,9 +21,9 @@ import 'package:ciach/src/source/parameter_markers.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/source/syntax_rules.dart';
-import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/paths.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 import 'package:collection/collection.dart';
 
@@ -71,6 +71,8 @@ final class CandidateCollector {
     for (final file in options.flutterGenFiles)
       absoluteUnder(file, options.globRootPath),
   };
+
+  final _packages = PackageResolver();
 
   late final _resolvedClasses = ResolvedClasses(
     _client,
@@ -167,7 +169,7 @@ final class CandidateCollector {
             (parent?.isVisibleForTesting ?? false) ||
             _annotationPackages.marksVisibleForTesting(path, leadingMetadata),
         asset: _flutterGenFiles.contains(path)
-            ? .of(_sources, path, outline)
+            ? .of(_sources, _packages, path, outline)
             : null,
       );
       final declaration = _kept.declarationOf(
@@ -221,17 +223,17 @@ final class CandidateCollector {
     if (candidate.isPrivate) {
       return false;
     }
-    final symbol = candidate.symbol;
     return !options.includePublic ||
-        (_publicApi?.let(
-              (api) => candidate.asset == null
-                  ? api.exposes(
-                      candidate.path,
-                      candidate.container ?? symbol.name,
-                    )
-                  : api.isImportable(candidate.path),
-            ) ??
-            false);
+        switch (_publicApi) {
+          null => false,
+          final api when candidate.asset != null => api.isImportable(
+            candidate.path,
+          ),
+          final api => api.exposes(
+            candidate.path,
+            candidate.container ?? candidate.symbol.name,
+          ),
+        };
   }
 
   /// Returns whether [candidate], which the rules read as [declaration] and

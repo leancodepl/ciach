@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:ciach/src/lsp/outline.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
@@ -27,13 +28,14 @@ final class FlutterGenAsset {
   /// can load it when code uses `assets/logo.png`.
   static FlutterGenAsset? of(
     SourceIndex sources,
+    PackageResolver packages,
     String dartFile,
     Outline outline,
   ) {
     if (!const <OutlineKind>{.getter, .field}.contains(outline.element.kind)) {
       return null;
     }
-    final packageRoot = PackageResolver().packageRootOf(p.dirname(dartFile));
+    final packageRoot = packages.packageRootOf(p.dirname(dartFile));
     final path = flutterGenPathIn(sources, dartFile, outline);
     if (packageRoot == null || path == null) {
       return null;
@@ -50,7 +52,7 @@ final class FlutterGenAsset {
   /// The POSIX path of the asset, relative to [packageRoot].
   final String path;
 
-  String get absolutePath => p.joinAll([packageRoot, ...p.posix.split(path)]);
+  String get absolutePath => absoluteUnder(path, packageRoot);
 
   /// Whether the asset is in a directory such as `2.0x`.
   bool get _isPixelRatioVariant {

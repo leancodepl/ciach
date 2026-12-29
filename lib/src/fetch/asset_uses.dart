@@ -45,31 +45,32 @@ final class AssetUses {
 
   /// Returns [candidates] without the assets that have such a use.
   Future<List<Candidate>> withoutUsedAssets(List<Candidate> candidates) async {
-    final assets = {
-      for (final candidate in candidates) ?candidate.asset: candidate,
-    };
+    final assets = [for (final candidate in candidates) ?candidate.asset];
     if (assets.isEmpty) {
       return candidates;
     }
     final generatedFiles = {
-      for (final candidate in assets.values) candidate.path,
+      for (final candidate in candidates)
+        if (candidate.asset != null) candidate.path,
     };
     final usedMembers = await _usedDirectoryMembers(generatedFiles);
     final usedLists = {
       for (final (:type, :member) in usedMembers)
         if (member.element.name == _valuesName) type,
     };
-    final paths = [
+    final paths = {
       for (final (:type, :member) in usedMembers)
         ?flutterGenPathIn(_sources, type.path, member),
-      ..._stringsNaming(assets.keys, except: generatedFiles),
-    ];
-    final namedByOthers = _namedByOthers(assets.keys).toSet();
-    bool isUsed(FlutterGenAsset asset) =>
-        usedLists.contains(assets[asset]!.containerKey) ||
+      ..._stringsNaming(assets, except: generatedFiles),
+    };
+    final namedByOthers = _namedByOthers(assets).toSet();
+    bool isUsed(Candidate candidate, FlutterGenAsset asset) =>
+        usedLists.contains(candidate.containerKey) ||
         paths.any((text) => _names(text, asset.path)) ||
         namedByOthers.contains(asset);
-    return candidates.whereNot((c) => c.asset?.let(isUsed) ?? false).toList();
+    return candidates
+        .whereNot((c) => c.asset?.let((asset) => isUsed(c, asset)) ?? false)
+        .toList();
   }
 
   /// Returns the `values` lists and the `path` getters that code uses, among
@@ -85,15 +86,12 @@ final class AssetUses {
             if (const {_valuesName, 'path'}.contains(member.element.name))
               (type: DeclKey(file, type.element.name), member: member),
     ];
-    final uses = await mapPooled(
+    final used = await mapPooled(
       members,
       _concurrency,
-      (it) => _isUsed(it.type.path, it.member),
+      (it) async => await _isUsed(it.type.path, it.member) ? it : null,
     );
-    return [
-      for (final (i, member) in members.indexed)
-        if (uses[i]) member,
-    ];
+    return used.nonNulls.toList();
   }
 
   static const _valuesName = 'values';
@@ -210,7 +208,6 @@ final class AssetUses {
     }
     final key = withoutPackagePrefix(text);
     final start = key.startsWith('/') ? key.substring(1) : key;
-    return path.startsWith(start) &&
-        (start.contains('/') || path.startsWith('$start/'));
+    return path.startsWith(start.contains('/') ? start : '$start/');
   }
 }
