@@ -2,7 +2,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/conventions/freezed.dart';
-import 'package:ciach/src/fetch/candidate_references.dart';
+import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/fetch/cross_library_refs.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/enum_index_reads.dart';
@@ -361,7 +361,7 @@ final class Settler {
     // member that isn't a translation, which then has the same name.
     final nonTranslationNames = {
       for (final candidate in reported)
-        if (!_verdict.isInTranslations(candidate)) candidate.symbol.name,
+        if (!options.isTranslation(candidate)) candidate.symbol.name,
     };
 
     // Remove a dead member's overrides with it. If an override has to stay,

@@ -6,12 +6,11 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/message_mentions.dart';
-import 'package:ciach/src/lsp/exceptions.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:ciach/src/source/patterns.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
@@ -30,10 +29,12 @@ import 'package:pro_lsp/pro_lsp.dart' show Location;
 ///   name of the class, of a subtype or of an alias, so the server is asked
 ///   only about the names in such files.
 ///
+/// [definitions] says what a name refers to.
+///
 /// A message is left out when the server can't tell what one of the names
 /// refers to, or when a doc comment may refer to the message.
 Future<Set<Candidate>> messagesWithNamesakesOnly({
-  required LspClient client,
+  required CachedMap<Location, Future<List<Location>>> definitions,
   required SourceIndex sources,
   required List<Candidate> messages,
   required MessageMentions mentions,
@@ -78,22 +79,15 @@ Future<Set<Candidate>> messagesWithNamesakesOnly({
     /// Whether the server says that the name at [use] is neither a message nor
     /// an override of one.
     Future<bool> isNamesake(Location use) async {
-      try {
-        final declarations = await client.definition(
-          .parse(use.uri),
-          use.range.start,
-        );
-        return declarations.isNotEmpty &&
-            declarations
-                .map((declaration) => SourceIndex.pathOf(declaration.uri))
-                .none(
-                  (path) =>
-                      mentions.generatedFiles.contains(path) ||
-                      classes.subtypeFiles.contains(path),
-                );
-      } on LspRequestException {
-        return false;
-      }
+      final declarations = await definitions[use];
+      return declarations.isNotEmpty &&
+          declarations
+              .map((declaration) => SourceIndex.pathOf(declaration.uri))
+              .none(
+                (path) =>
+                    mentions.generatedFiles.contains(path) ||
+                    classes.subtypeFiles.contains(path),
+              );
     }
 
     final areUnused = await mapPooled(toCheck, concurrency, (message) async {

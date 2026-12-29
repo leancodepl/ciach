@@ -330,7 +330,6 @@ class Ciach {
       // Phase 2: check references for every candidate through a single global
       // pool, so the server stays saturated instead of stalling between files.
       final references = CandidateReferences(
-        client: client,
         sources: _sources,
         fetch: fetch,
         publicApi: _publicApi,

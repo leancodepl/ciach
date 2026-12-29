@@ -1,8 +1,6 @@
 import 'dart:io';
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/lsp/exceptions.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/project_config/test_files.dart';
 import 'package:ciach/src/source/field_references.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
@@ -23,14 +21,14 @@ typedef ProbedMembers = ({
 /// Splits [members] into those that a definition lookup finds used, with the
 /// uses that it found, and the rest. [filesByType] holds, for each type, the
 /// files where the uses of its members are looked for. The semantic tokens of
-/// these files have to be cached.
+/// these files have to be cached. [definitions] says what a name refers to.
 ///
 /// The lookup of a member stops at its first use. A use that only sets a field
 /// doesn't stop it, which saves fetching the full references of the field to
 /// check whether anything reads it. The test files come last, which saves
 /// fetching the full references of a member to check whether only tests use it.
 Future<ProbedMembers> probeMembers({
-  required LspClient client,
+  required CachedMap<Location, Future<List<Location>>> definitions,
   required SourceIndex sources,
   required List<Candidate> members,
   required Map<DeclKey, Set<String>> filesByType,
@@ -49,16 +47,6 @@ Future<ProbedMembers> probeMembers({
     names: {for (final member in members) ..._spellings(member)},
     declarations: {for (final member in members) member.nameLocation},
   );
-  final definitions = CachedMap<Location, Future<List<Location>>>((
-    mention,
-  ) async {
-    try {
-      return await client.definition(.parse(mention.uri), mention.range.start);
-    } on LspRequestException {
-      // A name that the server can't resolve proves no use.
-      return const [];
-    }
-  });
   final uses = await mapPooled(members, concurrency, (member) async {
     // The files are unknown when the type itself isn't checked, for example
     // because of `--kinds`.

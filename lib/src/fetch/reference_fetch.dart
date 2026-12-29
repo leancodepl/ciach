@@ -7,6 +7,7 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
@@ -18,6 +19,13 @@ import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 final _log = Logger('ciach.finder');
 
 const _uncheckedDeclaration = 'Could not find references; kept.';
+
+/// The references of each candidate left to check. The references of the
+/// `probed` candidates are some of their uses, not all.
+typedef FetchedCandidates = ({
+  Map<Candidate, List<Location>> refsByCandidate,
+  Set<Candidate> probed,
+});
 
 /// Requests what the verdict needs from the analysis server: each candidate's
 /// references, plus the semantic tokens the structural checks read, which it
@@ -69,6 +77,32 @@ final class ReferenceFetch {
       _requested.remove(key)?.ignore();
       rethrow;
     }
+  }
+
+  /// The declarations that the name at a location refers to, or an empty list
+  /// when the server can't resolve the name.
+  late final definitions = CachedMap<Location, Future<List<Location>>>((
+    name,
+  ) async {
+    try {
+      return await _client.definition(.parse(name.uri), name.range.start);
+    } on LspRequestException {
+      return const [];
+    }
+  });
+
+  /// Returns the server's full references of [candidates], with the semantic
+  /// tokens of the files that they are in cached.
+  Future<Map<Candidate, List<Location>>> referencesWithTokensOf(
+    List<Candidate> candidates, {
+    required int totalFiles,
+  }) async {
+    _log.info(
+      'Checking references for ${plural(candidates.length, 'declaration', 'declarations')}…',
+    );
+    final fetched = await references(candidates, totalFiles: totalFiles);
+    await semanticTokensFor(fetched.values);
+    return fetched;
   }
 
   /// Queries `textDocument/references` for every candidate through one global

@@ -22,8 +22,8 @@ final class MessageMentions {
     required this.filesByType,
   });
 
-  /// What is known when a file can't be read, or when there are no messages.
-  /// The server finds the uses of the messages, if there are any.
+  /// What is known when a file can't be read. The server then finds the uses of
+  /// the messages.
   MessageMentions._unknown()
     : this._(
         wordsByFile: const {},
@@ -39,9 +39,6 @@ final class MessageMentions {
     required String analysisRoot,
     required Set<String> scannedPaths,
   }) {
-    if (messages.isEmpty) {
-      return ._unknown();
-    }
     final Set<String> generatedFiles;
     final Map<String, Set<String>> wordsByFile;
     try {

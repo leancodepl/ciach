@@ -1,5 +1,6 @@
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/lsp/outline.dart';
+import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
@@ -9,27 +10,21 @@ import 'package:collection/collection.dart';
 /// ARB file. Both are POSIX paths that are relative to the package root.
 typedef Translations = ({String dartFile, String arbFile});
 
-/// Returns the [Translations] whose Dart file declares [candidate], or `null`
-/// when there are none. The paths in [translations] are relative to
-/// [packagePath]. A finding in such a file is report-only, because the
-/// message is defined in the ARB file. If the message were removed only from
-/// the Dart file, `gen-l10n` would generate it again.
-Translations? translationsOf(
-  Candidate candidate,
-  List<Translations> translations,
-  String packagePath,
-) {
-  final path = relativePosix(candidate.path, packagePath);
-  return translations.firstWhereOrNull((t) => t.dartFile == path);
-}
+/// Looks up which candidates `gen-l10n` generated.
+extension TranslationFiles on FinderOptions {
+  /// Returns the [Translations] whose Dart file declares [candidate], or `null`
+  /// when there are none. A finding in such a file is report-only, because the
+  /// message is defined in the ARB file. If the message were removed only from
+  /// the Dart file, `gen-l10n` would generate it again.
+  Translations? translationsOf(Candidate candidate) {
+    final path = relativePosix(candidate.path, globRootPath);
+    return translations.firstWhereOrNull((t) => t.dartFile == path);
+  }
 
-/// Whether [candidate] is a message in one of [translations]. ciach collects
-/// no other candidates from their Dart files.
-bool isTranslation(
-  Candidate candidate,
-  List<Translations> translations,
-  String packagePath,
-) => translationsOf(candidate, translations, packagePath) != null;
+  /// Whether [candidate] is a message in one of the [translations]. ciach
+  /// collects no other candidates from their Dart files.
+  bool isTranslation(Candidate candidate) => translationsOf(candidate) != null;
+}
 
 /// The static members and the field that `gen-l10n` writes into the
 /// localizations class next to the messages. A message can't share their
