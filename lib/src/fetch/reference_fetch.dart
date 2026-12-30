@@ -9,6 +9,7 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
@@ -21,8 +22,8 @@ final _log = Logger('ciach.finder');
 
 const _uncheckedDeclaration = 'Could not find references; kept.';
 
-/// The uses that the server found, so that later stages and a second scan don't
-/// look them up again.
+/// The uses and the declarations that the server found, so that later stages and
+/// a second scan don't look them up again.
 final class ServerReferences {
   ServerReferences(this._client);
 
@@ -33,9 +34,17 @@ final class ServerReferences {
   /// found.
   final _found = <DeclarationPosition, List<Location>?>{};
 
-  /// Some uses of each member that a lookup in the files that name its type
-  /// found used.
-  final usesOfMembers = <DeclarationPosition, List<Location>>{};
+  /// The declarations that the name at a location refers to, or an empty list
+  /// when the server can't resolve the name.
+  late final definitions = CachedMap<Location, Future<List<Location>>>((
+    name,
+  ) async {
+    try {
+      return await _client.definition(.parse(name.uri), name.range.start);
+    } on LspRequestException {
+      return const [];
+    }
+  });
 
   /// Returns the uses of [declarations] that [find] finds, without the
   /// declarations whose uses it can't find. [find] sends unsaved changes to the
@@ -61,6 +70,18 @@ final class ServerReferences {
   /// Returns the server's references to the name at [position] in [uri].
   Future<List<Location>> to(Uri uri, Position position) =>
       _requested.get((uri, position), () => _client.references(uri, position));
+}
+
+/// The references of each candidate left to check.
+final class FetchedCandidates {
+  const FetchedCandidates(this.refsByCandidate, {this.probed = const {}});
+
+  static const empty = FetchedCandidates({});
+
+  final Map<Candidate, List<Location>> refsByCandidate;
+
+  /// The candidates whose references are some of their uses, not all.
+  final Set<Candidate> probed;
 }
 
 /// Requests what the verdict needs from the analysis server: each candidate's
@@ -106,6 +127,25 @@ final class ReferenceFetch {
     for (final uses in unreportedUses)
       ...?uses[(path: uri.toFilePath(), name: position)],
   }.toList();
+
+  /// The declarations that the name at a location refers to, or an empty list
+  /// when the server can't resolve the name.
+  CachedMap<Location, Future<List<Location>>> get definitions =>
+      _serverReferences.definitions;
+
+  /// Returns the server's full references of [candidates], with the semantic
+  /// tokens of the files that they are in cached.
+  Future<Map<Candidate, List<Location>>> referencesWithTokensOf(
+    List<Candidate> candidates, {
+    required int totalFiles,
+  }) async {
+    _log.info(
+      'Checking references for ${plural(candidates.length, 'declaration', 'declarations')}…',
+    );
+    final fetched = await references(candidates, totalFiles: totalFiles);
+    await semanticTokensFor(fetched.values);
+    return fetched;
+  }
 
   /// Queries `textDocument/references` for every candidate through one global
   /// pool, reporting `[done/total]` progress as each file's last query lands.
@@ -224,15 +264,15 @@ final class ReferenceFetch {
   }
 
   /// Fetches the semantic tokens of every referenced file that has none yet.
-  Future<void> semanticTokensFor(
-    Iterable<List<Location>> refsByDeclaration,
-  ) async {
-    final paths = <String>{
-      for (final refs in refsByDeclaration)
-        for (final loc in refs)
-          if (!_sources.hasSemanticTokens(SourceIndex.pathOf(loc.uri)))
-            SourceIndex.pathOf(loc.uri),
-    };
+  Future<void> semanticTokensFor(Iterable<List<Location>> refsByDeclaration) =>
+      semanticTokensOf({
+        for (final refs in refsByDeclaration)
+          for (final loc in refs) SourceIndex.pathOf(loc.uri),
+      });
+
+  /// Fetches the semantic tokens of each of [files] that has none yet.
+  Future<void> semanticTokensOf(Iterable<String> files) async {
+    final paths = files.whereNot(_sources.hasSemanticTokens).toSet().toList();
     if (paths.isEmpty) {
       return;
     }
@@ -240,7 +280,7 @@ final class ReferenceFetch {
       'Fetching tokens for ${plural(paths.length, 'referenced file', 'referenced files')}…',
     );
     await mapPooled(
-      paths.toList(),
+      paths,
       options.concurrency,
       (path) => _sources.semanticTokensOf(_client, path),
     );

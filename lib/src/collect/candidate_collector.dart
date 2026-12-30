@@ -284,9 +284,7 @@ final class CandidateCollector {
     }
     // Only the messages of a gen-l10n file are checked: removing one from the
     // ARB file leaves the code around them.
-    if (translationsOf(candidate, options.translations, options.globRootPath) !=
-            null &&
-        !isTranslationMessage(candidate)) {
+    if (options.isTranslation(candidate) && !isTranslationMessage(candidate)) {
       return false;
     }
     if (_kept.isEntryPoint(declaration, containerMembers)) {

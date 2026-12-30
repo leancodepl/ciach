@@ -12,11 +12,13 @@ import 'dart:io';
 
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
 import '../support/dart_executable.dart';
+import '../support/finder_log.dart';
 import '../support/server_messages.dart';
 import '../support/temp_package.dart';
 
@@ -32,6 +34,7 @@ void main() {
   scan(
     Map<String, String> files, {
     List<String> exportedPackages = const [],
+    List<Translations> translations = const [],
   }) async {
     final root = writeTempPackage('requests', files).path;
     final log = File(p.join(root, 'requests.log'));
@@ -44,6 +47,7 @@ void main() {
         rootPath: root,
         dartExecutable: dart,
         exportedPackages: exportedPackages,
+        translations: translations,
       ),
     ).run();
     final messages = await messagesIn(log.openRead()).toList();
@@ -248,6 +252,171 @@ void main() => print([_Small.icon, _Large.icon]);
           if (method == 'textDocument/definition' && text.startsWith('icon'))
             text,
       ]).unorderedEquals(['icon, _Large.icon]);', 'icon]);']);
+    },
+  );
+
+  test(
+    'requests the references of a translation only when just dead code uses it',
+    () async {
+      const messages = [
+        'used',
+        'unused',
+        'namesake',
+        'namesakeInPattern',
+        'documented',
+        'usedInDeadCode',
+        'usedInTest',
+      ];
+      final (:result, :requests, opened: _) = await scan(
+        {
+          'lib/l10n/strings.dart':
+              '''
+import 'strings_en.dart';
+
+abstract class Strings {
+  static Strings of(Object context) => StringsEn();
+
+${messages.map((name) => '  String get $name;').join('\n')}
+}
+''',
+          'lib/l10n/strings_en.dart':
+              '''
+import 'package:requests/l10n/strings.dart';
+
+class StringsEn extends Strings {
+${messages.map((name) => "  @override\n  String get $name => '';").join('\n')}
+}
+''',
+          'bin/main.dart': '''
+import 'package:requests/l10n/strings.dart';
+
+extension on Object {
+  Strings get l10n => Strings.of(this);
+}
+
+/// Prints no [Strings.documented].
+void main() {
+  const namesake = 1;
+  final (:namesakeInPattern) = (namesakeInPattern: 1);
+  print([1.l10n.used, namesake, namesakeInPattern]);
+  if (Box(2) case Box<int>(:final namesakeInPattern)) {
+    print(namesakeInPattern);
+  }
+}
+
+class Box<T> {
+  Box(this.namesakeInPattern);
+
+  final T namesakeInPattern;
+}
+
+void dead() => print(1.l10n.usedInDeadCode);
+''',
+          'test/a_test.dart': '''
+import 'package:requests/l10n/strings.dart';
+
+void main() => print(Strings.of(1).usedInTest);
+''',
+        },
+        translations: [
+          (dartFile: 'lib/l10n/strings.dart', arbFile: 'lib/l10n/en.arb'),
+        ],
+      );
+
+      check(result)
+        ..unused.qualifiedNames.unorderedEquals([
+          'dead',
+          for (final name in [
+            'unused',
+            'namesake',
+            'namesakeInPattern',
+            'usedInDeadCode',
+          ])
+            'Strings.$name',
+        ])
+        ..docOnly.qualifiedNames.deepEquals(['Strings.documented'])
+        ..testOnly.qualifiedNames.deepEquals(['Strings.usedInTest']);
+      check({
+        for (final name in messages)
+          name: requests.any(
+            (r) =>
+                r.method == references &&
+                r.file == 'lib/l10n/strings.dart' &&
+                r.text.startsWith('$name;'),
+          ),
+      }).deepEquals({
+        'used': false,
+        'unused': false,
+        'namesake': false,
+        'namesakeInPattern': false,
+        'documented': false,
+        'usedInDeadCode': true,
+        'usedInTest': false,
+      });
+    },
+  );
+
+  test(
+    'asks only once what a name refers to when an unneeded marker makes ciach scan again',
+    () async {
+      final warnings = finderLog(.WARNING);
+      final (:result, :requests, opened: _) = await scan(
+        {
+          'lib/l10n/strings.dart': '''
+import 'strings_en.dart';
+
+abstract class Strings {
+  static Strings of(Object context) => StringsEn();
+
+  String get hello;
+}
+''',
+          'lib/l10n/strings_en.dart': '''
+import 'package:requests/l10n/strings.dart';
+
+class StringsEn extends Strings {
+  @override
+  String get hello => '';
+}
+''',
+          'bin/main.dart': '''
+import 'package:requests/l10n/strings.dart';
+
+class _Greeter {
+  void greet() {}
+
+  // To find the uses of an operator, ciach changes the files that the server
+  // sees.
+  _Greeter operator +(int times) => this;
+}
+
+void main() => start();
+
+// ciach:ignore
+void start() {
+  print(Strings.of(1).hello);
+  (_Greeter() + 1).greet();
+}
+''',
+        },
+        translations: [
+          (dartFile: 'lib/l10n/strings.dart', arbFile: 'lib/l10n/en.arb'),
+        ],
+      );
+
+      check(result.unused).isEmpty;
+      check(warnings).length.equals(1);
+      check({
+        for (final use in ['hello);', 'greet();'])
+          use: requests
+              .where(
+                (r) =>
+                    r.method == 'textDocument/definition' &&
+                    r.file == 'bin/main.dart' &&
+                    r.text.startsWith(use),
+              )
+              .length,
+      }).deepEquals({'hello);': 1, 'greet();': 1});
     },
   );
 

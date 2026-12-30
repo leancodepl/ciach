@@ -5,9 +5,11 @@
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
+import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
+import 'package:ciach/src/fetch/translation_references.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/util/extensions.dart';
@@ -18,13 +20,6 @@ import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 final _log = Logger('ciach.finder');
-
-/// The references of each candidate left to check. The references of the
-/// `probed` candidates are some of their uses, not all.
-typedef FetchedCandidates = ({
-  Map<Candidate, List<Location>> refsByCandidate,
-  Set<Candidate> probed,
-});
 
 /// Finds the references of the collected candidates.
 ///
@@ -37,21 +32,21 @@ final class CandidateReferences {
     required LspClient client,
     required SourceIndex sources,
     required ReferenceFetch fetch,
-    required ServerReferences serverReferences,
     required PublicApi? publicApi,
+    required String analysisRoot,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
        _fetch = fetch,
-       _serverReferences = serverReferences,
        _publicApi = publicApi,
+       _analysisRoot = analysisRoot,
        _concurrency = concurrency;
 
   final LspClient _client;
   final SourceIndex _sources;
   final ReferenceFetch _fetch;
-  final ServerReferences _serverReferences;
   final PublicApi? _publicApi;
+  final String _analysisRoot;
   final int _concurrency;
 
   /// Returns the references of [collected], without the candidates that
@@ -65,19 +60,23 @@ final class CandidateReferences {
     required Set<String> scannedPaths,
     required int totalFiles,
   }) async {
-    // These wait for the references of their types.
+    // The messages and the members wait for the references of their types.
+    final messages = collected
+        .where((c) => c.isUsedThroughType && _fetch.options.isTranslation(c))
+        .toSet();
     final members = collected
+        .whereNot(messages.contains)
         .where(
           (c) =>
               c.isUsedThroughType && (_publicApi != null || c.isInPrivateType),
         )
         .toSet();
-    final first = await _fetchAll(
-      collected.whereNot(members.contains).toList(),
+    final first = await _fetch.referencesWithTokensOf(
+      collected.whereNot(members.contains).whereNot(messages.contains).toList(),
       totalFiles: totalFiles,
     );
-    if (members.isEmpty) {
-      return (refsByCandidate: first, probed: const <Candidate>{});
+    if (members.isEmpty && messages.isEmpty) {
+      return .new(first);
     }
 
     final reachable = await _publicApi?.let(
@@ -89,25 +88,51 @@ final class CandidateReferences {
         refsByCandidate: first,
       ),
     );
-    final unsettled = members
-        .where((m) => m.isInPrivateType || (reachable?.isInternal(m) ?? false))
-        .toList();
-    final usesOfMembers = _serverReferences.usesOfMembers;
-    final known = {
-      for (final member in unsettled)
-        member: ?usesOfMembers[member.namePosition],
-    };
-    final unknown = unsettled.whereNot(known.containsKey).toList();
-    final types = {for (final member in unknown) member.containerKey};
+    final ofMembers = await _ofMembers(
+      members
+          .where(
+            (m) => m.isInPrivateType || (reachable?.isInternal(m) ?? false),
+          )
+          .toList(),
+      refsByType: first,
+    );
+    final ofMessages =
+        await TranslationReferences(
+          hierarchies: .new(_client),
+          sources: _sources,
+          fetch: _fetch,
+          analysisRoot: _analysisRoot,
+          concurrency: _concurrency,
+        ).of(
+          // Without a public API, no other package can use a message.
+          messages.where((m) => reachable?.isInternal(m) ?? true).toList(),
+          scannedPaths: scannedPaths,
+        );
+    return .new(
+      {...first, ...ofMembers.refsByCandidate, ...ofMessages.refsByCandidate},
+      probed: {...ofMembers.probed, ...ofMessages.probed},
+    );
+  }
+
+  /// Returns the references of [unsettled], the members that no other package
+  /// can use. [refsByType] holds the references of their types.
+  Future<FetchedCandidates> _ofMembers(
+    List<Candidate> unsettled, {
+    required Map<Candidate, List<Location>> refsByType,
+  }) async {
+    if (unsettled.isEmpty) {
+      return .empty;
+    }
+    final types = {for (final member in unsettled) member.containerKey};
     _log.info(
-      'Looking up uses of ${plural(unknown.length, 'member', 'members')} of private and unexported types…',
+      'Looking up uses of ${plural(unsettled.length, 'member', 'members')} of private and unexported types…',
     );
     final probed = await probeMembers(
-      client: _client,
+      definitions: _fetch.definitions,
       sources: _sources,
-      members: unknown,
+      members: unsettled,
       filesByType: {
-        for (final MapEntry(key: type, value: refs) in first.entries)
+        for (final MapEntry(key: type, value: refs) in refsByType.entries)
           if (types.contains(type.key))
             type.key: {
               type.path,
@@ -116,30 +141,10 @@ final class CandidateReferences {
       },
       concurrency: _concurrency,
     );
-    usesOfMembers.addAll(
-      probed.used.map((member, uses) => .new(member.namePosition, uses)),
-    );
-    final last = await _fetchAll(
+    final last = await _fetch.referencesWithTokensOf(
       probed.rest,
       totalFiles: probed.rest.map((c) => c.path).toSet().length,
     );
-    return (
-      refsByCandidate: {...first, ...known, ...probed.used, ...last},
-      probed: {...known.keys, ...probed.used.keys},
-    );
-  }
-
-  /// Returns the server's full references of [candidates], with the semantic
-  /// tokens of the files that they are in cached.
-  Future<Map<Candidate, List<Location>>> _fetchAll(
-    List<Candidate> candidates, {
-    required int totalFiles,
-  }) async {
-    _log.info(
-      'Checking references for ${plural(candidates.length, 'declaration', 'declarations')}…',
-    );
-    final fetched = await _fetch.references(candidates, totalFiles: totalFiles);
-    await _fetch.semanticTokensFor(fetched.values);
-    return fetched;
+    return .new({...probed.used, ...last}, probed: probed.used.keys.toSet());
   }
 }

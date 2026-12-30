@@ -185,8 +185,8 @@ final class DeclarationScanner {
       client: _client,
       sources: sources,
       fetch: fetch,
-      serverReferences: _serverReferences,
       publicApi: _publicApi,
+      analysisRoot: _analysisRoot,
       concurrency: _concurrency,
     );
     final fetched = await references.of(
@@ -219,7 +219,7 @@ final class DeclarationScanner {
       dynamicUses: _dynamicUses,
       enumIndexReads: _enumIndexReads,
       superclasses: .new(_client, mixinApplications),
-      fetched: (refsByCandidate: refsByCandidate, probed: fetched.probed),
+      fetched: .new(refsByCandidate, probed: fetched.probed),
       scannedPaths: scannedPaths,
       analysisRoot: _analysisRoot,
     );
