@@ -8,8 +8,9 @@
 - Find unused translations faster. A scan of an app with thousands of messages
   can take a third of the time.
   ([#284](https://github.com/leancodepl/ciach/pull/284))
-- Stop reporting a translation that is used through a class that implements a
-  type alias of the localizations class.
+- Stop reporting a translation that is used only through a class declared as
+  `class Fake implements Alias`, where `Alias` is a `typedef` of the
+  localizations class.
   ([#284](https://github.com/leancodepl/ciach/pull/284))
 
 ## 0.9.0

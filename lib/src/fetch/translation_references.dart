@@ -92,12 +92,10 @@ final class TranslationReferences {
     final uses = {for (final message in messages) message: <Location>[]};
     final unclear = <Candidate>{};
     for (final (i, mention) in mentions.indexed) {
-      switch ((direct[i], any[i])) {
-        case (true, _) || (_, true):
-          uses[mention.message]!.add(mention.location);
-        case (_, null):
-          unclear.add(mention.message);
-        case _:
+      if ((direct[i] ?? false) || (any[i] ?? false)) {
+        uses[mention.message]!.add(mention.location);
+      } else if (any[i] == null) {
+        unclear.add(mention.message);
       }
     }
     return .new({
