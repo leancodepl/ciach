@@ -119,6 +119,38 @@ void main() => print(Mix(1));
   );
 
   test(
+    'keeps every unnamed constructor when the server cannot find the superclass of a class with a primary constructor',
+    () async {
+      final result = await scan(
+        {
+          'lib/a.dart': '''
+// @dart=3.13
+import 'b.dart';
+class Sub() extends Base {}
+void main() => print(Sub());
+''',
+          'lib/b.dart': '''
+class Base {
+  Base() {
+    print('called');
+  }
+  Base.unused();
+}
+''',
+        },
+        method: 'textDocument/definition',
+        failingLines: const {2},
+      );
+
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['Base.unused'])
+        ..problems.namesAndLocations.deepEquals([
+          (name: 'Base', location: 'lib/a.dart:3:21'),
+        ]);
+    },
+  );
+
+  test(
     'keeps a type that only clauses name when the server cannot find its supertypes',
     () async {
       final result = await scan({

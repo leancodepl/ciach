@@ -8,6 +8,8 @@
 /// class.
 library;
 
+import 'dart:math';
+
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:collection/collection.dart';
@@ -41,17 +43,48 @@ ClassAlias? _classAliasOf(DeclarationTokens declaration) {
       : null;
 }
 
+/// Returns the names of the superclasses in [declarations] whose unnamed
+/// constructor a primary constructor calls without `super(…)`: `Base` for
+/// `class Sub(super.x) extends Base;`.
+Iterable<Token> implicitlyCalledSuperclassesIn(
+  Iterable<DeclarationTokens> declarations,
+) => declarations.map(_implicitlyCalledSuperclassOf).nonNulls;
+
+Token? _implicitlyCalledSuperclassOf(DeclarationTokens declaration) {
+  final header = declaration.header.toList();
+  final extendsIndex = header.indexWhere((token) => token.lexeme == 'extends');
+  // Before `extends`, only a primary constructor has a parameter list.
+  if (header.take(max(extendsIndex, 0)).none((token) => token.lexeme == '(')) {
+    return null;
+  }
+  final callsSuper = DeclarationTokens.from(declaration.headerEnd?.inside)
+      .where((member) => afterMetadata(member.range.first).lexeme == 'this')
+      .expand(_superCallsIn)
+      .isNotEmpty;
+  return callsSuper ? null : typeNameOf(header[extendsIndex].next!);
+}
+
+/// The `super` of each `super(…)` and `super.named(…)` in the initializers of
+/// [constructor].
+Iterable<Token> _superCallsIn(DeclarationTokens constructor) =>
+    switch (constructor.headerEnd) {
+      final colon? when colon.lexeme == ':' =>
+        TokenRange(colon, constructor.range.last).tokens
+            .where((token) => token.isAny(const {':', ','}))
+            .map((token) => token.next)
+            .nonNulls
+            .where((token) => token.lexeme == 'super'),
+      _ => const [],
+    };
+
 extension ConstructorSyntax on DartTokens {
   /// The names of the superclass constructors that constructors call, such as
   /// `named` in `Sub() : super.named();`.
   Iterable<Token> get superConstructorNames => _declarationsInTypes
-      .where((declaration) => declaration.headerEnd?.lexeme == ':')
-      .expand((declaration) => declaration.headerEnd!.siblings)
-      .where((token) => token.isAny(const {':', ','}))
+      .expand(_superCallsIn)
       .map(
         (token) => switch (token.next) {
-          Token(lexeme: 'super', next: Token(lexeme: '.', next: final name)) =>
-            name,
+          Token(lexeme: '.', next: final name) => name,
           _ => null,
         },
       )

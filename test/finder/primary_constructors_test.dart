@@ -7,13 +7,18 @@
 @Timeout(Duration(minutes: 5))
 library;
 
+import 'dart:io';
+
 import 'package:checks/checks.dart';
-import 'package:pro_lsp/pro_lsp.dart' show SymbolKind;
+import 'package:ciach/ciach.dart';
+import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
+import '../support/find_unused.dart';
+import '../support/temp_package.dart';
 
 void main() {
   setUpAll(resolveExample);
@@ -71,5 +76,101 @@ void main() {
       // A query at the header resolves to the class, so `Secret._` inherits the
       // references of a class that is still used as a type.
       ..doesNotContain('Secret._');
+  });
+
+  group('a superclass constructor that a primary constructor calls', () {
+    test('is used, also without `super(…)`', () async {
+      final result = await runFinder(
+        include: ['lib/scenarios/primary_constructors_su*.dart'],
+      );
+
+      check(result.unused).qualifiedNames.deepEquals([
+        'DeadSubclass',
+        'usePrimaryConstructorSubclasses',
+        'ImplicitCallBase.uncalled',
+        'NamedSuperCallBase.new',
+      ]);
+    });
+
+    test('is unused when only a dead subclass calls it', () async {
+      final result = await findUnusedIn(
+        library: '''
+// @dart=3.13
+class Base {
+  Base() {
+    print('called');
+  }
+  static void run() {}
+}
+class Dead() extends Base;
+''',
+        main: '''
+import 'package:ops/ops.dart';
+
+void main() => Base.run();
+''',
+        transitive: true,
+      );
+
+      check(result).unorderedEquals({'Dead', 'Base.new'});
+    });
+
+    test('still runs after `--remove`', () async {
+      final root = writeTempPackage('pkg', {
+        'lib/bases.dart': '''
+class Implicit {
+  Implicit() {
+    print('Implicit');
+  }
+}
+class WithNamed {
+  WithNamed() {
+    print('WithNamed');
+  }
+  WithNamed.other(int x) {
+    print(x);
+  }
+  WithNamed.unused();
+}
+class BodyPart {
+  BodyPart() {
+    print('BodyPart');
+  }
+}
+class SuperParameter {
+  SuperParameter(int x) {
+    print(x);
+  }
+}
+''',
+        'bin/main.dart': '''
+// @dart=3.13
+import 'package:pkg/bases.dart';
+
+class A() extends Implicit {}
+class B() extends WithNamed {}
+class C(int x) extends BodyPart {
+  this : assert(x > 0);
+}
+class D(super.x) extends SuperParameter {}
+
+void main() => print([A(), B(), C(1), D(1), WithNamed.other(2)]);
+''',
+      }).path;
+      Future<ProcessResult> runMain() => Process.run(
+        Platform.resolvedExecutable,
+        [p.join(root, 'bin', 'main.dart')],
+      );
+      final before = await runMain();
+      checkProcess(before).exitCode.equals(0);
+
+      final result = await Ciach(.new(rootPath: root)).run();
+      removeDeclarations(result.unused, root);
+
+      check(result.unused).qualifiedNames.deepEquals(['WithNamed.unused']);
+      checkProcess(await runMain())
+        ..exitCode.equals(0)
+        ..stdout.equals(before.stdout as String);
+    });
   });
 }
