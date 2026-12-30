@@ -7,11 +7,10 @@
   ([#286](https://github.com/leancodepl/ciach/pull/286))
 - Find unused translations faster. A scan of an app with thousands of messages
   can take a quarter of the time.
-  ([#284](https://github.com/leancodepl/ciach/pull/284),
-  [#288](https://github.com/leancodepl/ciach/pull/288))
+  ([#284](https://github.com/leancodepl/ciach/pull/284))
 - Stop reporting a translation that is used through a class that implements a
   type alias of the localizations class.
-  ([#288](https://github.com/leancodepl/ciach/pull/288))
+  ([#284](https://github.com/leancodepl/ciach/pull/284))
 
 ## 0.9.0
 
