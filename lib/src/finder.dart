@@ -328,7 +328,6 @@ class Ciach {
           await PrimaryConstructors(
             client: client,
             sources: _sources,
-            mixinApplications: mixinApplications,
             candidates: allCandidates,
             concurrency: options.concurrency,
           ).usesIn(_dartFiles),

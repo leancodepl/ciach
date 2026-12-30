@@ -111,7 +111,7 @@ class NamedSuperCallBase {
 }
 
 class DeadSubclassBase {
-  /// Only the constructor of a dead class calls it -> UNUSED when transitive.
+  /// Only the constructor of a dead class calls it -> UNUSED.
   DeadSubclassBase() {
     print('uncalled');
   }

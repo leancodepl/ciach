@@ -189,12 +189,10 @@ extension StructuralChecks on SourceIndex {
     if (name == null || name.opener != null) {
       return false;
     }
-    final type = declarationOf(SourceIndex.pathOf(loc.uri), name).clauses
-        .firstWhereOrNull((clause) => clause.keyword.lexeme == 'extends')
-        ?.types
-        .first
-        .first
-        .let(typeNameOf);
+    final type = declarationOf(
+      SourceIndex.pathOf(loc.uri),
+      name,
+    ).superclassName;
     final open = type?.next;
     final arguments = open?.lexeme == '<'
         ? splitAtCommas(open!.inside, end: open.partner).toList()

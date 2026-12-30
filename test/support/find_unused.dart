@@ -15,7 +15,6 @@ Future<Set<String>> findUnusedIn({
   Map<String, String> files = const {},
   bool skipOverrides = true,
   bool includePublic = true,
-  bool transitive = false,
   List<String> exportedPackages = const [],
 }) async {
   final root = writeTempPackage('ops', {
@@ -28,7 +27,6 @@ Future<Set<String>> findUnusedIn({
       rootPath: root.path,
       skipOverrides: skipOverrides,
       includePublic: includePublic,
-      transitive: transitive,
       exportedPackages: exportedPackages,
     ),
   ).run();

@@ -54,8 +54,7 @@ class NamedSuperCall() extends NamedSuperCallBase {
 /// Never used -> UNUSED.
 class DeadSubclass() extends DeadSubclassBase;
 
-/// Nothing in the scan calls it -> UNUSED.
-void usePrimaryConstructorSubclasses() {
+void main() {
   DeadSubclassBase.run();
   print(const ConstBase.named());
   print(<ClauseInterface>[ImplementsClause()]);

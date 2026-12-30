@@ -31,31 +31,37 @@ void main() {
   });
 
   test(
-    '`implicitlyCalledSuperclassesIn` finds the superclass of a primary constructor without a `super` call',
+    '`implicitSuperCallersIn` finds the classes with a primary constructor without a `super` call',
     () {
       const expected = {
-        'class A() extends B;': ['B'],
-        'class A(super.x) extends B {}': ['B'],
-        'class const A<T extends C>.named() extends p.B<T> with M {}': ['B'],
-        '@D(1) final class A() extends B implements C {}': ['B'],
-        'class A(int x) extends B { this : assert(x > 0); }': ['B'],
-        'class A() extends B { this { super.f(); } }': ['B'],
-        'class A() extends B { this : x = 1, super(); int x; }': <String>[],
-        'class A() extends B { @D() this : super.named(); }': <String>[],
-        'class A() implements B {}': <String>[],
-        '@D(1) class A extends B { A(); }': <String>[],
-        'class A<T extends C Function()> extends B {}': <String>[],
-        'class A = B with M;': <String>[],
-        'void f() {}': <String>[],
+        'class A() extends B;': [('A', 'B')],
+        'class A(super.x) extends B {}': [('A', 'B')],
+        'class const A<T extends C>.named() extends p.B<T> with M {}': [
+          ('A', 'B'),
+        ],
+        '@D(1) final class A() extends B implements C {}': [('A', 'B')],
+        'class A(int x) extends B { this : assert(x > 0); }': [('A', 'B')],
+        'class A() extends B { this { super.f(); } }': [('A', 'B')],
+        'class A() extends B { this : x = 1, super(); int x; }':
+            <(String, String)>[],
+        'class A() extends B { @D() this : super.named(); }':
+            <(String, String)>[],
+        'class A() implements B {}': <(String, String)>[],
+        '@D(1) class A extends B { A(); }': <(String, String)>[],
+        'class A<T extends C Function()> extends B {}': <(String, String)>[],
+        'class A = B with M;': <(String, String)>[],
+        // Unfinished code.
+        'class A() extends': <(String, String)>[],
+        'void f() {}': <(String, String)>[],
       };
 
       check({
         for (final source in expected.keys)
           source: [
-            for (final name in implicitlyCalledSuperclassesIn(
+            for (final (:subclass, :superclass) in implicitSuperCallersIn(
               DeclarationTokens.from(DartTokens.of(source).all.first),
             ))
-              name.lexeme,
+              (subclass.lexeme, superclass.lexeme),
           ],
       }).deepEquals(expected);
     },

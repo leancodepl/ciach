@@ -8,8 +8,6 @@
 /// class.
 library;
 
-import 'dart:math';
-
 import 'package:ciach/src/source/dart_tokens.dart';
 import 'package:ciach/src/source/declaration_tokens.dart';
 import 'package:collection/collection.dart';
@@ -43,37 +41,48 @@ ClassAlias? _classAliasOf(DeclarationTokens declaration) {
       : null;
 }
 
-/// Returns the names of the superclasses in [declarations] whose unnamed
-/// constructor a primary constructor calls without `super(…)`: `Base` for
-/// `class Sub(super.x) extends Base;`.
-Iterable<Token> implicitlyCalledSuperclassesIn(
-  Iterable<DeclarationTokens> declarations,
-) => declarations.map(_implicitlyCalledSuperclassOf).nonNulls;
+/// The names of a class and of its superclass.
+typedef SubclassNames = ({Token subclass, Token superclass});
 
-Token? _implicitlyCalledSuperclassOf(DeclarationTokens declaration) {
-  final header = declaration.header.toList();
-  final extendsIndex = header.indexWhere((token) => token.lexeme == 'extends');
+/// Returns the classes among [declarations] whose primary constructor calls the
+/// unnamed constructor of the superclass without `super(…)`, such as
+/// `class Sub(super.x) extends Base;`.
+Iterable<SubclassNames> implicitSuperCallersIn(
+  Iterable<DeclarationTokens> declarations,
+) => declarations.map(_implicitSuperCallerOf).nonNulls;
+
+SubclassNames? _implicitSuperCallerOf(DeclarationTokens declaration) {
   // Before `extends`, only a primary constructor has a parameter list.
-  if (header.take(max(extendsIndex, 0)).none((token) => token.lexeme == '(')) {
+  final beforeExtends = declaration.header.takeWhile(
+    (token) => token.lexeme != 'extends',
+  );
+  final superclass = declaration.superclassName;
+  final subclass = beforeExtends
+      .skipWhile((token) => token.lexeme != 'class')
+      .skip(1)
+      .firstWhereOrNull((token) => token.lexeme != 'const');
+  if (superclass == null ||
+      subclass == null ||
+      beforeExtends.none((token) => token.lexeme == '(')) {
     return null;
   }
-  final callsSuper = DeclarationTokens.from(declaration.headerEnd?.inside)
-      .where((member) => afterMetadata(member.range.first).lexeme == 'this')
-      .expand(_superCallsIn)
-      .isNotEmpty;
-  return callsSuper ? null : typeNameOf(header[extendsIndex].next!);
+  // The other constructors of such a class can't call `super(…)`.
+  final callsSuper = DeclarationTokens.from(
+    declaration.headerEnd?.inside,
+  ).expand(_superCallsIn).isNotEmpty;
+  return callsSuper ? null : (subclass: subclass, superclass: superclass);
 }
 
 /// The `super` of each `super(…)` and `super.named(…)` in the initializers of
 /// [constructor].
 Iterable<Token> _superCallsIn(DeclarationTokens constructor) =>
     switch (constructor.headerEnd) {
-      final colon? when colon.lexeme == ':' =>
-        TokenRange(colon, constructor.range.last).tokens
-            .where((token) => token.isAny(const {':', ','}))
-            .map((token) => token.next)
-            .nonNulls
-            .where((token) => token.lexeme == 'super'),
+      Token(lexeme: ':') && final colon =>
+        TokenRange(colon, constructor.range.last).tokens.where(
+          (token) =>
+              token.lexeme == 'super' &&
+              token.previous!.isAny(const {':', ','}),
+        ),
       _ => const [],
     };
 

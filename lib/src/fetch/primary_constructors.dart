@@ -12,7 +12,7 @@
 library;
 
 import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/fetch/mixin_applications.dart';
+import 'package:ciach/src/fetch/uses_by_declaration.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -30,12 +30,10 @@ final class PrimaryConstructors {
   PrimaryConstructors({
     required LspClient client,
     required SourceIndex sources,
-    required MixinApplications mixinApplications,
     required List<Candidate> candidates,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
-       _mixinApplications = mixinApplications,
        _concurrency = concurrency,
        _unnamedConstructors = {
          for (final candidate in candidates)
@@ -46,7 +44,6 @@ final class PrimaryConstructors {
 
   final LspClient _client;
   final SourceIndex _sources;
-  final MixinApplications _mixinApplications;
   final int _concurrency;
 
   /// The position of each unnamed constructor, by the position of its class.
@@ -57,53 +54,48 @@ final class PrimaryConstructors {
   /// at the name of the superclass in the `extends` clause.
   ///
   /// When the request for a superclass fails, its name counts as a use of every
-  /// unnamed constructor, because it may be a type alias.
+  /// unnamed constructor.
   Future<Map<DeclarationPosition, List<Location>>> usesIn(
     Iterable<String> paths,
   ) async {
-    final superclasses = [
+    final callers = [
       for (final path in paths)
         if (_sources.content(path).contains('extends'))
-          for (final name in implicitlyCalledSuperclassesIn(
+          for (final (:subclass, :superclass) in implicitSuperCallersIn(
             _sources.declarationsIn(path, null),
           ))
-            _sources.locationOf(path, name),
+            (
+              subclass: _sources.locationOf(path, subclass),
+              superclass: _sources.locationOf(path, superclass),
+            ),
     ];
-    final constructors = await mapPooled(
-      superclasses,
-      _concurrency,
-      _constructorsCalledThrough,
+    return usesByDeclaration(
+      await mapPooled(
+        callers,
+        _concurrency,
+        (caller) async => (
+          use: caller.superclass,
+          declarations: await _constructorsCalledBy(caller.subclass),
+        ),
+      ),
     );
-    final uses = <DeclarationPosition, List<Location>>{};
-    for (final (i, superclass) in superclasses.indexed) {
-      for (final constructor in constructors[i]) {
-        uses.putIfAbsent(constructor, () => []).add(superclass);
-      }
-    }
-    return uses;
   }
 
-  /// The unnamed constructors that a subclass may call when its `extends`
-  /// clause names [superclass].
-  Future<Iterable<DeclarationPosition>> _constructorsCalledThrough(
-    Location superclass,
+  /// The unnamed constructors that the primary constructor of the class named
+  /// at [subclass] may call.
+  Future<Iterable<DeclarationPosition>> _constructorsCalledBy(
+    Location subclass,
   ) async {
-    final path = SourceIndex.pathOf(superclass.uri);
-    final start = superclass.range.start;
+    final path = SourceIndex.pathOf(subclass.uri);
+    final start = subclass.range.start;
     try {
-      final definitions = await _client.definition(
-        .parse(superclass.uri),
-        start,
-      );
+      final superclass = await _client.superOf(.parse(subclass.uri), start);
       return [
-        for (final definition in definitions)
-          // The definition can be a type alias of the class.
-          if (await _mixinApplications.superclassOf(definition) ?? definition
-              case Location(:final uri, :final range))
-            ?_unnamedConstructors[(
-              path: SourceIndex.pathOf(uri),
-              name: range.start,
-            )],
+        if (superclass != null)
+          ?_unnamedConstructors[(
+            path: SourceIndex.pathOf(superclass.uri),
+            name: superclass.range.start,
+          )],
       ];
     } on LspRequestException catch (e) {
       recordProblem(
@@ -111,7 +103,7 @@ final class PrimaryConstructors {
         e,
         path: path,
         position: start,
-        name: _sources.textOf(path, superclass.range),
+        name: _sources.textOf(path, subclass.range),
       );
       return _unnamedConstructors.values;
     }

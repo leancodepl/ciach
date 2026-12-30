@@ -138,14 +138,14 @@ class Base {
 }
 ''',
         },
-        method: 'textDocument/definition',
+        method: 'dart/textDocument/super',
         failingLines: const {2},
       );
 
       check(result)
         ..unused.qualifiedNames.deepEquals(['Base.unused'])
         ..problems.namesAndLocations.deepEquals([
-          (name: 'Base', location: 'lib/a.dart:3:21'),
+          (name: 'Sub', location: 'lib/a.dart:3:7'),
         ]);
     },
   );

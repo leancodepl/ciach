@@ -17,7 +17,6 @@ import 'package:test/scaffolding.dart';
 import '../support/checks.dart';
 import '../support/example_package.dart';
 import '../support/example_scans.dart';
-import '../support/find_unused.dart';
 import '../support/temp_package.dart';
 
 void main() {
@@ -79,40 +78,18 @@ void main() {
   });
 
   group('a superclass constructor that a primary constructor calls', () {
-    test('is used, also without `super(…)`', () async {
+    test('is used, unless only a dead subclass calls it', () async {
       final result = await runFinder(
         include: ['lib/scenarios/primary_constructors_su*.dart'],
+        transitive: true,
       );
 
       check(result.unused).qualifiedNames.deepEquals([
         'DeadSubclass',
-        'usePrimaryConstructorSubclasses',
         'ImplicitCallBase.uncalled',
         'NamedSuperCallBase.new',
+        'DeadSubclassBase.new',
       ]);
-    });
-
-    test('is unused when only a dead subclass calls it', () async {
-      final result = await findUnusedIn(
-        library: '''
-// @dart=3.13
-class Base {
-  Base() {
-    print('called');
-  }
-  static void run() {}
-}
-class Dead() extends Base;
-''',
-        main: '''
-import 'package:ops/ops.dart';
-
-void main() => Base.run();
-''',
-        transitive: true,
-      );
-
-      check(result).unorderedEquals({'Dead', 'Base.new'});
     });
 
     test('still runs after `--remove`', () async {
