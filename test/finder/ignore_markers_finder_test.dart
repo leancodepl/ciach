@@ -45,6 +45,48 @@ void main() => print(area(Square()));
     },
   );
 
+  test(
+    'a marker or annotation at a declaring parameter applies only to that one',
+    () async {
+      final package = writeTempPackage('markers', const {
+        'lib/shapes.dart': '''
+abstract interface class Shape {
+  int get a;
+}
+
+class const Square({
+  @override final int a = 1,
+  final int afterOverride = 2,
+}) implements Shape;
+
+class const Circle({
+  // ciach:ignore
+  final int kept = 1,
+  final int afterMarker = 2,
+});
+
+// ciach:ignore
+class const Line({
+  final int first = 1,
+});
+
+void main() => print([const Square().a, const Circle(), const Line()]);
+''',
+      });
+
+      final result = await Ciach(.new(rootPath: package.path)).run();
+
+      check([
+        for (final finding in result.unused)
+          if (finding.kind == .field) finding.qualifiedName,
+      ]).deepEquals([
+        'Square.afterOverride',
+        'Circle.afterMarker',
+        'Line.first',
+      ]);
+    },
+  );
+
   test('--remove keeps a marked override, and its dead member', () async {
     final package = writeTempPackage('markers', const {
       'lib/hooks.dart': '''

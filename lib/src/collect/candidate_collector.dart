@@ -311,6 +311,9 @@ final class CandidateCollector {
 /// first declarator, so a later one (`b` in `@override final int a, b;`) reads
 /// that statement's instead of its own, which are empty. Likewise, a marker
 /// above the statement keeps every declarator.
+///
+/// Only a later declarator starts at its name. A declaring parameter of a
+/// primary constructor, which is a field too, starts at its `final` or `var`.
 final class _Statement {
   var _metadata = const <SemanticToken>[];
   var _start = 0;
@@ -325,7 +328,7 @@ final class _Statement {
       .field,
       .topLevelVariable,
     }.contains(outline.element.kind);
-    if (isVariable && outline.range.start == outline.codeRange.start) {
+    if (isVariable && outline.range.start == outline.nameStart) {
       return (leadingMetadata: _metadata, start: _start);
     }
     _metadata = isVariable ? ownMetadata.toList() : const [];
