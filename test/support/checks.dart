@@ -54,6 +54,8 @@ extension FinderResultChecks on Subject<FinderResult> {
   Subject<List<UnusedDeclaration>> get unused => has('unused', (r) => r.unused);
   Subject<List<UnusedDeclaration>> get docOnly =>
       has('docOnly', (r) => r.docOnly);
+  Subject<List<UnusedDeclaration>> get testOnly =>
+      has('testOnly', (r) => r.testOnly);
   Subject<List<AnalysisProblem>> get problems =>
       has('problems', (r) => r.problems);
   Subject<List<EmptiedContainer>> get emptiedContainers =>

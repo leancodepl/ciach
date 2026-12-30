@@ -27,6 +27,15 @@ bool isInPattern(Token token) {
   return false;
 }
 
+/// Whether a pattern infers the name of the getter that it reads from the
+/// variable [token], as in `Status(:index)` or `Status(:final index)`.
+bool isInferredGetterName(Token token) =>
+    token.previousSiblings
+        .takeWhile((before) => before.lexeme != ',')
+        .lastOrNull
+        ?.lexeme ==
+    ':';
+
 /// Whether [token] is the `{` of a type, a function or a statement, or the `${`
 /// of a string, not that of a map.
 bool _isBody(Token token) =>

@@ -55,6 +55,17 @@ Set<String> dartFilesUnder({
   required String analysisRoot,
 }) => scanNestedTrees(rootPath: rootPath, outerRoot: analysisRoot).dartFiles;
 
+/// Every Dart file under [root], also in the directories that [scanPackageTree]
+/// skips and behind links, because the analysis server finds uses there too.
+/// Paths are absolute and normalized.
+///
+/// Throws a [FileSystemException] at a directory that can't be listed.
+Set<String> allDartFilesUnder(String root) => {
+  for (final entity in Directory(root).listSync(recursive: true))
+    if (entity is File && entity.path.endsWith('.dart'))
+      entity.path.absoluteNormalized,
+};
+
 /// The package config that `dart pub get` writes for the package in [dir].
 File packageConfigFile(String dir) =>
     .new(p.join(dir, '.dart_tool', 'package_config.json'));
