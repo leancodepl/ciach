@@ -8,16 +8,30 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as p;
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 final _log = Logger('ciach.finder');
 
 const _uncheckedDeclaration = 'Could not find references; kept.';
+
+/// The references of each candidate left to check.
+final class FetchedCandidates {
+  const FetchedCandidates(this.refsByCandidate, {this.probed = const {}});
+
+  static const empty = FetchedCandidates({});
+
+  final Map<Candidate, List<Location>> refsByCandidate;
+
+  /// The candidates whose references are some of their uses, not all.
+  final Set<Candidate> probed;
+}
 
 /// Requests what the verdict needs from the analysis server: each candidate's
 /// references, plus the semantic tokens the structural checks read, which it
@@ -69,6 +83,32 @@ final class ReferenceFetch {
       _requested.remove(key)?.ignore();
       rethrow;
     }
+  }
+
+  /// The declarations that the name at a location refers to, or an empty list
+  /// when the server can't resolve the name.
+  late final definitions = CachedMap<Location, Future<List<Location>>>((
+    name,
+  ) async {
+    try {
+      return await _client.definition(.parse(name.uri), name.range.start);
+    } on LspRequestException {
+      return const [];
+    }
+  });
+
+  /// Returns the server's full references of [candidates], with the semantic
+  /// tokens of the files that they are in cached.
+  Future<Map<Candidate, List<Location>>> referencesWithTokensOf(
+    List<Candidate> candidates, {
+    required int totalFiles,
+  }) async {
+    _log.info(
+      'Checking references for ${plural(candidates.length, 'declaration', 'declarations')}…',
+    );
+    final fetched = await references(candidates, totalFiles: totalFiles);
+    await semanticTokensFor(fetched.values);
+    return fetched;
   }
 
   /// Queries `textDocument/references` for every candidate through one global
@@ -182,15 +222,15 @@ final class ReferenceFetch {
   }
 
   /// Fetches the semantic tokens of every referenced file that has none yet.
-  Future<void> semanticTokensFor(
-    Iterable<List<Location>> refsByDeclaration,
-  ) async {
-    final paths = <String>{
-      for (final refs in refsByDeclaration)
-        for (final loc in refs)
-          if (!_sources.hasSemanticTokens(SourceIndex.pathOf(loc.uri)))
-            SourceIndex.pathOf(loc.uri),
-    };
+  Future<void> semanticTokensFor(Iterable<List<Location>> refsByDeclaration) =>
+      semanticTokensOf({
+        for (final refs in refsByDeclaration)
+          for (final loc in refs) SourceIndex.pathOf(loc.uri),
+      });
+
+  /// Fetches the semantic tokens of each of [files] that has none yet.
+  Future<void> semanticTokensOf(Iterable<String> files) async {
+    final paths = files.whereNot(_sources.hasSemanticTokens).toSet().toList();
     if (paths.isEmpty) {
       return;
     }
@@ -198,7 +238,7 @@ final class ReferenceFetch {
       'Fetching tokens for ${plural(paths.length, 'referenced file', 'referenced files')}…',
     );
     await mapPooled(
-      paths.toList(),
+      paths,
       options.concurrency,
       (path) => _sources.semanticTokensOf(_client, path),
     );

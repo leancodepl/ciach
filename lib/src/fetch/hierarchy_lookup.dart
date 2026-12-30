@@ -144,6 +144,37 @@ final class HierarchyLookup {
     return await _membersIn(await _supertypes[type] ?? const {}, name);
   }
 
+  /// One of the members that each member overrides, or `null` when it overrides
+  /// none.
+  late final _overridden = CachedMap<Location, Future<Location?>>(
+    (member) => _client.superOf(.parse(member.uri), member.range.start),
+  );
+
+  /// Whether [member] overrides a member that [type] declares or inherits.
+  Future<bool> overridesMemberOf(
+    Location type, {
+    required Location member,
+  }) async {
+    // Most members override nothing, and finding every supertype is slow.
+    if (await _overridden[member] == null) {
+      return false;
+    }
+    final declaring = await _typeDeclaring(member);
+    return declaring != null &&
+        ((await _supertypes[declaring])?.contains(type) ?? false);
+  }
+
+  /// Whether the type that the code at [name] refers to, also by an alias, is
+  /// [type] or a subtype of it. Returns `null` when the server doesn't find it.
+  Future<bool?> isSubtypeAt(Location name, {required Location type}) async {
+    final found = (await _itemsAt(name)).firstOrNull;
+    if (found == null) {
+      return null;
+    }
+    return found.location == type ||
+        (await _supertypeLocations(found)).contains(type);
+  }
+
   /// Returns the type that declares [member].
   Future<Location?> _typeDeclaring(Location member) async {
     final symbols = await _client.documentSymbol(.parse(member.uri));

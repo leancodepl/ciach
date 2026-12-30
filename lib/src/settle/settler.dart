@@ -2,7 +2,7 @@ import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
 import 'package:ciach/src/conventions/flutter_widgets.dart';
 import 'package:ciach/src/conventions/freezed.dart';
-import 'package:ciach/src/fetch/candidate_references.dart';
+import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/fetch/cross_library_refs.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/enum_index_reads.dart';
@@ -356,10 +356,21 @@ final class Settler {
       safety,
     );
 
+    // Every locale overrides each translation, which makes its overrides slow
+    // to find. They matter only when one of them also overrides a reported
+    // member that isn't a translation, which then has the same name.
+    final nonTranslationNames = {
+      for (final candidate in reported)
+        if (!options.isTranslation(candidate)) candidate.symbol.name,
+    };
+
     // Remove a dead member's overrides with it. If an override has to stay,
     // for example because it is in a doc-only type, keep the member too.
     final overridden = await _overrides.couple(
-      reported.where(_verdict.canBeOverridden).toList(),
+      reported
+          .where(_verdict.canBeOverridden)
+          .where((c) => nonTranslationNames.contains(c.symbol.name))
+          .toList(),
       kept: .of([
         for (final type in keptTypes) _verdict.finding(type),
       ], _rootPath),
