@@ -15,6 +15,10 @@
   `class Fake implements Alias`, where `Alias` is a `typedef` of the
   localizations class.
   ([#284](https://github.com/leancodepl/ciach/pull/284))
+- Report the unused translations in a file that is named like generated code,
+  such as `app_localizations.gen.dart`, or whose `header` in `l10n.yaml` says
+  that it is generated.
+  ([#289](https://github.com/leancodepl/ciach/pull/289))
 
 ## 0.9.0
 

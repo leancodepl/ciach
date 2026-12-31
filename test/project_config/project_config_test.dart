@@ -226,6 +226,14 @@ template-arb-file: app_pl.arb
         ).deepEquals(['lib/src/gen/l10n_*.dart']);
     });
 
+    test('the locale goes before the first dot of the output file', () {
+      write('l10n.yaml', 'output-localization-file: strings.gen.dart\n');
+      check(read()).generatedGlobs.deepEquals([
+        'lib/l10n/strings_*.gen.dart',
+        'lib/l10n/strings.gen.dart',
+      ]);
+    });
+
     test('defaults to app_localizations.dart in the arb-dir', () {
       write('l10n.yaml', 'arb-dir: lib/i18n\n');
       check(read()).translations.deepEquals([

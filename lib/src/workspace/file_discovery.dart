@@ -92,6 +92,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   );
   final excludeGlobs = _globs(options.excludeGlobs);
   final generatedGlobs = _globs(options.additionalGeneratedGlobs);
+  final templates = options.translations.map((t) => t.dartFile).toSet();
 
   final candidates = <String>[];
   final warmOnly = <String>[];
@@ -113,7 +114,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
     late final source = readSource(path) ?? '';
     if (!options.includeGenerated &&
         (_matchesAny(generatedGlobs, relative) ||
-            _isGenerated(relative, () => source))) {
+            _isGenerated(relative, () => source, templates: templates))) {
       warmOnly.add(path);
       continue;
     }
@@ -197,8 +198,16 @@ bool Function(String path) excludedBy(FinderOptions options) {
 bool _isDotDir(String name) => name.startsWith('.') && name != '.';
 
 /// Whether the file at [relativePath] is generated: by its name, or by the
-/// banner atop its [source].
-bool _isGenerated(String relativePath, String Function() source) {
+/// banner atop its [source]. The `gen-l10n` [templates] don't count, because
+/// they are scanned for unused messages.
+bool _isGenerated(
+  String relativePath,
+  String Function() source, {
+  required Set<String> templates,
+}) {
+  if (templates.contains(relativePath)) {
+    return false;
+  }
   final name = p.basename(relativePath);
   if (_generatedSuffixes.any(name.endsWith)) {
     return true;
