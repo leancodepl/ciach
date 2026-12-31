@@ -119,6 +119,38 @@ void main() => print(Mix(1));
   );
 
   test(
+    'keeps every unnamed constructor when the server cannot find the superclass of a class with a primary constructor',
+    () async {
+      final result = await scan(
+        {
+          'lib/a.dart': '''
+// @dart=3.13
+import 'b.dart';
+class Sub() extends Base {}
+void main() => print(Sub());
+''',
+          'lib/b.dart': '''
+class Base {
+  Base() {
+    print('called');
+  }
+  Base.unused();
+}
+''',
+        },
+        method: 'dart/textDocument/super',
+        failingLines: const {2},
+      );
+
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['Base.unused'])
+        ..problems.namesAndLocations.deepEquals([
+          (name: 'Sub', location: 'lib/a.dart:3:7'),
+        ]);
+    },
+  );
+
+  test(
     'keeps a type that only clauses name when the server cannot find its supertypes',
     () async {
       final result = await scan({
@@ -369,6 +401,23 @@ void main() => print(Used());
       check(File(p.join(serverDir.path, 'restarted')).existsSync()).isTrue;
       check(result)
         ..unused.qualifiedNames.deepEquals(['reallyUnused'])
+        ..problems.isEmpty;
+    },
+  );
+
+  test(
+    'a server that dies while ciach checks the markers does not stop the run',
+    () async {
+      final result = await scan({
+        'lib/a.dart': '''
+int used() => 1; // ciach:ignore
+int unused() => 1;
+void main() => print(used());
+''',
+      }, altered: .die);
+
+      check(result)
+        ..unused.qualifiedNames.deepEquals(['unused'])
         ..problems.isEmpty;
     },
   );

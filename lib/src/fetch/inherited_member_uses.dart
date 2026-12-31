@@ -14,14 +14,12 @@ library;
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/hierarchy_lookup.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
-import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 final _log = Logger('ciach.inherited_member_uses');
 
@@ -36,7 +34,8 @@ const _lookupFailed =
 /// `FormatException.message` from the SDK. ciach doesn't remove that member, so
 /// a class may still need the member from [members] to implement it.
 Future<Map<Candidate, List<Location>>> findInheritedMemberUses({
-  required LspClient client,
+  required Future<List<Location>> Function(Uri uri, Position position)
+  referencesTo,
   required HierarchyLookup lookup,
   required List<Candidate> members,
   required bool Function(Location member) isChecked,
@@ -45,13 +44,10 @@ Future<Map<Candidate, List<Location>>> findInheritedMemberUses({
   _log.info(
     'Looking up the subtypes that inherit ${plural(members.length, 'member', 'members')}…',
   );
-  final referencesOf = CachedMap<Location, Future<List<Location>>>(
-    (member) => client.references(.parse(member.uri), member.range.start),
-  );
   final usesOf = await mapPooled(
     members,
     concurrency,
-    (member) => _usesOf(member, lookup, isChecked, referencesOf),
+    (member) => _usesOf(member, lookup, isChecked, referencesTo),
   );
   return {for (final (i, uses) in usesOf.indexed) members[i]: ?uses};
 }
@@ -62,7 +58,7 @@ Future<List<Location>?> _usesOf(
   Candidate member,
   HierarchyLookup lookup,
   bool Function(Location member) isChecked,
-  CachedMap<Location, Future<List<Location>>> referencesOf,
+  Future<List<Location>> Function(Uri uri, Position position) referencesTo,
 ) async {
   try {
     final inherited = await lookup.inheritedAlongWith(
@@ -72,7 +68,10 @@ Future<List<Location>?> _usesOf(
     if (inherited == null || !inherited.every(isChecked)) {
       return null;
     }
-    return [for (final other in inherited) ...await referencesOf[other]];
+    return [
+      for (final other in inherited)
+        ...await referencesTo(.parse(other.uri), other.range.start),
+    ];
   } on LspRequestException catch (e) {
     recordProblem(
       _lookupFailed,

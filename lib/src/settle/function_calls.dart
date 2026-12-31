@@ -113,7 +113,7 @@ final class FunctionCalls {
     SemanticToken parameter,
   ) async {
     try {
-      final refs = await _client.references(owner.uri, parameter.start);
+      final refs = await _fetch.serverReferencesTo(owner.uri, parameter.start);
       await _fetch.semanticTokensFor([refs]);
       return refs.any(_sources.isSuperParameter) ? null : refs;
     } on LspRequestException catch (e) {
