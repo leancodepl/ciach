@@ -18,6 +18,9 @@
   `class Fake implements Alias`, where `Alias` is a `typedef` of the
   localizations class.
   ([#284](https://github.com/leancodepl/ciach/pull/284))
+- Stop reporting, and deleting with `--remove`, a superclass constructor that a
+  primary constructor calls without `super(…)`.
+  ([#289](https://github.com/leancodepl/ciach/pull/289))
 
 ## 0.9.0
 

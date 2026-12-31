@@ -12,6 +12,7 @@ import 'package:ciach/src/fetch/candidate_references.dart';
 import 'package:ciach/src/fetch/dynamic_uses.dart';
 import 'package:ciach/src/fetch/enum_index_reads.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
+import 'package:ciach/src/fetch/primary_constructors.dart';
 import 'package:ciach/src/fetch/redirecting_factories.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
@@ -176,6 +177,12 @@ final class DeclarationScanner {
       unreportedUses: [
         await redirectingFactories.usesIn(_dartFiles),
         await mixinApplications.usesIn(_dartFiles),
+        await PrimaryConstructors(
+          client: _client,
+          sources: sources,
+          candidates: allCandidates,
+          concurrency: _concurrency,
+        ).usesIn(_dartFiles),
       ],
     );
 

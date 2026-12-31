@@ -14,6 +14,7 @@ library;
 
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/fetch/mixin_applications.dart';
+import 'package:ciach/src/fetch/uses_by_declaration.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/outline.dart';
@@ -68,9 +69,9 @@ final class RedirectingFactories {
       for (final path in paths)
         if (_sources.content(path).contains('factory')) ..._targetNames(path),
     ];
-    final declarations = await mapPooled(names, _concurrency, (name) async {
+    final uses = await mapPooled(names, _concurrency, (name) async {
       try {
-        return await _declarationsOf(name);
+        return (use: name.location, declarations: await _declarationsOf(name));
       } on LspRequestException catch (e) {
         recordProblem(
           _unresolvedTarget,
@@ -79,16 +80,13 @@ final class RedirectingFactories {
           position: name.location.range.start,
           name: name.text,
         );
-        return _possibleDeclarationsOf(name);
+        return (
+          use: name.location,
+          declarations: _possibleDeclarationsOf(name),
+        );
       }
     });
-    final uses = <DeclarationPosition, List<Location>>{};
-    for (final (i, name) in names.indexed) {
-      for (final declaration in declarations[i]) {
-        uses.putIfAbsent(declaration, () => []).add(name.location);
-      }
-    }
-    return uses;
+    return usesByDeclaration(uses);
   }
 
   /// The names in the targets of the redirecting factories in the file at
