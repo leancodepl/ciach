@@ -76,6 +76,53 @@ Foo get foo => Foo();
   );
 
   test(
+    'reports the members of an internal type when a generated file only names something else like it',
+    () async {
+      final root = writeTempPackage('ops', {
+        'lib/ops.dart': '''
+import 'src/config.dart';
+
+void start() => print(Config());
+''',
+        'lib/src/config.dart': '''
+class Config {
+  void unused() {}
+}
+''',
+        'lib/api.g.dart': '''
+class Config {}
+
+Config config(Config Config) => Config;
+''',
+      });
+
+      check(await findUnused(root)).contains('Config.unused');
+    },
+  );
+
+  test(
+    'keeps the members of an internal type when a generated file calls its constructor',
+    () async {
+      final root = writeTempPackage('ops', {
+        'lib/src/config.dart': '''
+class Config {
+  Config();
+
+  void unused() {}
+}
+''',
+        'lib/api.g.dart': '''
+import 'src/config.dart' as src;
+
+final config = src.Config();
+''',
+      });
+
+      check(await findUnused(root)).doesNotContain('Config.unused');
+    },
+  );
+
+  test(
     'keeps the members of a private type of another library that a public variable gets through its inferred type',
     () async {
       final root = writeTempPackage('ops', {

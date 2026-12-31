@@ -23,7 +23,7 @@ import 'package:ciach/src/util/parsers.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
 import 'package:petitparser/petitparser.dart' hide Token;
-import 'package:pro_lsp/pro_lsp.dart' show Position;
+import 'package:pro_lsp/pro_lsp.dart' show Location, Position;
 
 /// The members of a private type that other libraries can reach through a
 /// public declaration.
@@ -182,8 +182,7 @@ final class ExposedTypes {
     for (
       Iterable<_Mention> mentions = [
         ...await _mentionsByAll(visible, scope),
-        for (final path in unreadFiles)
-          ..._namesInFile(path, scope).map(_Mention.new),
+        ...(await _usedIn(unreadFiles, hidden)).map(_Mention.new),
       ];
       mentions.isNotEmpty;
     ) {
@@ -422,13 +421,59 @@ final class ExposedTypes {
         ?scope.lookUp(nameIn(path, name)),
   };
 
-  /// Returns the declarations of [scope] that the file at [path] names. Only a
-  /// file with such a name is tokenized, which is slow for thousands of files.
-  Set<TopLevelName> _namesInFile(String path, _Scope scope) {
-    final content = _sources.content(path);
-    return _word.allMatches(content).any((word) => scope.hasName(word[0]!))
-        ? _namesIn(path, content, scope, anyLibrary: false)
-        : const {};
+  /// Returns which of the [hidden] declarations the files at [paths] use, also
+  /// when the server can't tell whether a name refers to one of them.
+  Future<Set<TopLevelName>> _usedIn(
+    Iterable<String> paths,
+    Map<TopLevelName, List<_Declaration>> hidden,
+  ) async {
+    final names = {for (final name in hidden.keys) name.name};
+    final used = <TopLevelName>{};
+    await Future.wait([
+      for (final path in paths)
+        // Tokenizing thousands of files is slow.
+        if (_word
+            .allMatches(_sources.content(path))
+            .any((word) => names.contains(word[0])))
+          Future(() async {
+            for (final token in DartTokens.of(_sources.content(path)).all) {
+              if (!token.isWord || !names.contains(token.lexeme)) {
+                continue;
+              }
+              final name = nameIn(path, token.lexeme);
+              if (hidden[name] case final declarations?
+                  when !used.contains(name) &&
+                      await _mayReferTo(declarations, path, token)) {
+                used.add(name);
+              }
+            }
+          }),
+    ]);
+    return used;
+  }
+
+  /// Whether [token] in the file at [path] refers to one of [declarations] or
+  /// to a constructor in it, or the server can't tell.
+  Future<bool> _mayReferTo(
+    List<_Declaration> declarations,
+    String path,
+    Token token,
+  ) async {
+    final List<Location> definitions;
+    try {
+      definitions = await _client.definition(
+        File(path).uri,
+        _sources.positionOf(path, token.offset),
+      );
+    } on LspRequestException {
+      return true;
+    }
+    return definitions.isEmpty ||
+        definitions.any(
+          (definition) => declarations.any(
+            (declaration) => declaration.contains(definition),
+          ),
+        );
   }
 
   static final _word = identifierPart().plus().toPattern();
@@ -463,8 +508,6 @@ final class _Scope {
 
   late final _byName = hidden.groupSetsBy((name) => name.name);
 
-  bool hasName(String name) => _byName.containsKey(name);
-
   /// Returns [name] when it is one of [hidden].
   TopLevelName? lookUp(TopLevelName name) =>
       hidden.contains(name) ? name : null;
@@ -490,6 +533,11 @@ final class _Declaration {
 
   final String path;
   final Outline node;
+
+  /// Whether [location] is in this declaration.
+  bool contains(Location location) =>
+      SourceIndex.filePathOf(location.uri) == path &&
+      node.range.contains(location.range.start);
 }
 
 /// A file that the server can't give the outline or the semantic tokens of.
