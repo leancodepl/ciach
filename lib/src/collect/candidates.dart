@@ -132,6 +132,12 @@ final class Candidate {
   /// declaration or the type that declares it.
   final bool isVisibleForTesting;
 
+  /// Whether code can use this declaration without naming it, as `a + b` uses
+  /// an operator, `E.values` uses each value of an enum, and a call of a member
+  /// uses its extension. The server doesn't list such uses as references.
+  bool get hasUnnamedUses =>
+      isExtension || symbol.isOperator || symbol.isCallMethod || isEnumValue;
+
   bool get isInUnnamedExtension => parent?.isUnnamedExtension ?? false;
 
   /// Whether this is an unnamed extension or one of its members, which no

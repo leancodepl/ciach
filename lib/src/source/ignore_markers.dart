@@ -34,7 +34,7 @@ typedef MarkerIssue = ({int line, String message});
 /// a doc comment, a block comment or a string is plain text.
 final class IgnoreMarkers {
   IgnoreMarkers._({
-    required this.ignoresFile,
+    required this.fileMarkerLine,
     required List<int> nextLine,
     required List<int> sameLine,
     required List<(int, int)> ranges,
@@ -47,7 +47,7 @@ final class IgnoreMarkers {
     if (!content.contains('ciach:')) {
       return none;
     }
-    var ignoresFile = false;
+    int? fileMarkerLine;
     final nextLine = <int>[];
     final sameLine = <int>[];
     final ranges = <(int, int)>[];
@@ -64,7 +64,7 @@ final class IgnoreMarkers {
         case null:
           continue;
         case ignoreFileMarker:
-          ignoresFile = true;
+          fileMarkerLine ??= line;
         case ignoreMarker when isOnOwnLine:
           nextLine.add(line);
         case ignoreMarker:
@@ -107,7 +107,7 @@ final class IgnoreMarkers {
       ));
     }
     return ._(
-      ignoresFile: ignoresFile,
+      fileMarkerLine: fileMarkerLine,
       nextLine: nextLine,
       sameLine: sameLine,
       ranges: ranges,
@@ -117,7 +117,7 @@ final class IgnoreMarkers {
 
   /// A file without markers.
   static final none = IgnoreMarkers._(
-    ignoresFile: false,
+    fileMarkerLine: null,
     nextLine: const [],
     sameLine: const [],
     ranges: const [],
@@ -125,7 +125,10 @@ final class IgnoreMarkers {
   );
 
   /// Whether a `// ciach:ignore-file` marker keeps the whole file.
-  final bool ignoresFile;
+  bool get ignoresFile => fileMarkerLine != null;
+
+  /// The zero-based line of the first `// ciach:ignore-file` marker.
+  final int? fileMarkerLine;
 
   /// The markers that are malformed or out of place.
   final List<MarkerIssue> issues;

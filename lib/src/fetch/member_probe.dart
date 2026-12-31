@@ -6,7 +6,6 @@ import 'package:ciach/src/source/field_references.dart';
 import 'package:ciach/src/source/reference_kinds.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location;
@@ -21,14 +20,14 @@ typedef ProbedMembers = ({
 /// Splits [members] into those that a definition lookup finds used, with the
 /// uses that it found, and the rest. [filesByType] holds, for each type, the
 /// files where the uses of its members are looked for. The semantic tokens of
-/// these files have to be cached. [definitions] says what a name refers to.
+/// these files have to be cached. [definitionsOf] says what a name refers to.
 ///
 /// The lookup of a member stops at its first use. A use that only sets a field
 /// doesn't stop it, which saves fetching the full references of the field to
 /// check whether anything reads it. The test files come last, which saves
 /// fetching the full references of a member to check whether only tests use it.
 Future<ProbedMembers> probeMembers({
-  required CachedMap<Location, Future<List<Location>>> definitions,
+  required Future<List<Location>> Function(Location name) definitionsOf,
   required SourceIndex sources,
   required List<Candidate> members,
   required Map<DeclKey, Set<String>> filesByType,
@@ -59,7 +58,7 @@ Future<ProbedMembers> probeMembers({
     bool maySet(Location mention) =>
         isField && sources.maySetOrCopyField(mention);
     Future<bool> isNameOfMember(Location at) async =>
-        (await definitions[at]).any(member.isNamedAt);
+        (await definitionsOf(at)).any(member.isNamedAt);
     Future<bool> isUse(Location mention) async {
       if (await isNameOfMember(mention)) {
         return true;
@@ -67,7 +66,7 @@ Future<ProbedMembers> probeMembers({
       if (maySet(mention)) {
         // The argument name in `A(x: 1)` resolves to the parameter `this.x`,
         // which sets the field.
-        for (final parameter in await definitions[mention]) {
+        for (final parameter in await definitionsOf(mention)) {
           if (mentions.contains(parameter) && await isNameOfMember(parameter)) {
             return true;
           }

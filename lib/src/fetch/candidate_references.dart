@@ -128,7 +128,7 @@ final class CandidateReferences {
       'Looking up uses of ${plural(unsettled.length, 'member', 'members')} of private and unexported types…',
     );
     final probed = await probeMembers(
-      definitions: _fetch.definitions,
+      definitionsOf: _fetch.definitionsOf,
       sources: _sources,
       members: unsettled,
       filesByType: {

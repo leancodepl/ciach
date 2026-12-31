@@ -26,16 +26,19 @@ void main() {
 
   /// Starts a client of a server that runs [onReferences] for each references
   /// request. Without [idleAtStart], the server doesn't report that it is idle
-  /// after it got [tmp].
+  /// after it got [tmp]. It fails the hover requests after the first
+  /// [hoversAnswered].
   Future<LspClient> clientOf(
     String onReferences, {
     bool idleAtStart = true,
+    int? hoversAnswered,
   }) async {
     final client = await LspClient.start(
       dartExecutable: fakeServer(
         tmp,
         onReferences: onReferences,
         idleAtStart: idleAtStart,
+        hoversAnswered: hoversAnswered,
       ),
     );
     addTearDown(client.dispose);
@@ -192,6 +195,16 @@ if (requests == 1) {
       await client.waitForAnalysisComplete();
       await client.checkAnalysisNotRestarted();
       await referencesFrom(client);
+
+      await check(
+        client.checkAnalysisNotRestarted(),
+      ).throws<AnalysisRestartedException>();
+    });
+
+    test('makes the check fail when it drops the folder', () async {
+      final client = await clientOf(answerNothing, hoversAnswered: 1);
+      await client.waitForAnalysisComplete();
+      await client.checkAnalysisNotRestarted();
 
       await check(
         client.checkAnalysisNotRestarted(),
