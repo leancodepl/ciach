@@ -3,8 +3,6 @@
  *   harness: Claude Code
  */
 
-import 'dart:io';
-
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/gen_l10n.dart';
@@ -12,9 +10,9 @@ import 'package:ciach/src/fetch/member_probe.dart';
 import 'package:ciach/src/fetch/reachable_types.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/fetch/translation_references.dart';
-import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
 import 'package:ciach/src/util/plural.dart';
 import 'package:ciach/src/workspace/public_api.dart';
@@ -55,7 +53,7 @@ final class CandidateReferences {
   /// another package can reach or whose references the server failed to find.
   ///
   /// A member that the lookup finds no use of gets the server's full
-  /// references. The server knows the outlines of [openedPaths] only.
+  /// references.
   Future<FetchedCandidates> of(
     ExposedTypes exposedTypes,
     List<Candidate> collected, {
@@ -82,23 +80,24 @@ final class CandidateReferences {
       return .new(first);
     }
 
-    final ReachableTypes? reachable;
-    if (_publicApi case final api?) {
-      final translationFiles = {
-        for (final template in {for (final message in messages) message.path})
-          ...generatedWith(template),
-      }.intersection(openedPaths);
-      reachable = await .find(
+    final reachable = await _publicApi?.let(
+      (api) => ReachableTypes.find(
+        {
+          ...first.keys.where((candidate) => candidate.isType),
+          for (final message in messages) message.parent!,
+        },
         exposedTypes: exposedTypes,
         sources: _sources,
-        scannedPaths: scannedPaths.union(translationFiles),
-        openedPaths: openedPaths,
+        readPaths: {
+          ...scannedPaths,
+          // The server gives no outline of a file that isn't open.
+          for (final template in {for (final message in messages) message.path})
+            ...generatedWith(template).where(openedPaths.contains),
+        },
+        analysisRoot: _analysisRoot,
         api: api,
-        refsByCandidate: {...first, ...await _declarationsIn(translationFiles)},
-      );
-    } else {
-      reachable = null;
-    }
+      ),
+    );
     final ofMembers = await _ofMembers(
       members
           .where(
@@ -123,28 +122,6 @@ final class CandidateReferences {
       {...first, ...ofMembers.refsByCandidate, ...ofMessages.refsByCandidate},
       probed: {...ofMembers.probed, ...ofMessages.probed},
     );
-  }
-
-  /// Returns the top-level declarations in [files] with their references, or
-  /// nothing when the server fails to answer for one of them.
-  Future<Map<Candidate, List<Location>>> _declarationsIn(
-    Set<String> files,
-  ) async {
-    final List<Candidate> declarations;
-    try {
-      declarations = [
-        for (final path in files)
-          for (final node in (await _client.outline(File(path).uri)).children)
-            Candidate(path: path, symbol: node.symbol, outline: node),
-      ];
-    } on LspRequestException {
-      return const {};
-    }
-    final refs = await _fetch.referencesWithTokensOf(
-      declarations,
-      totalFiles: files.length,
-    );
-    return refs.length == declarations.length ? refs : const {};
   }
 
   /// Returns the references of [unsettled], the members that no other package
