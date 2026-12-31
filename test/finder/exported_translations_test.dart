@@ -19,7 +19,11 @@ const _strings = 'lib/src/l10n/strings.dart';
 /// `exported-packages`.
 void main() {
   /// Returns the messages reported in a package with the libraries [api].
-  Future<List<String>> unusedMessages(Map<String, String> api) async {
+  /// The scan leaves out the files that [excludeGlobs] match.
+  Future<List<String>> unusedMessages(
+    Map<String, String> api, {
+    List<String> excludeGlobs = const [],
+  }) async {
     final root = writeTempPackage('translations', {
       _strings: '''
 import 'strings_en.dart';
@@ -54,6 +58,7 @@ void showPage() => print(Strings.of(1).used);
       .new(
         rootPath: root.path,
         exportedPackages: const ['**'],
+        excludeGlobs: excludeGlobs,
         additionalGeneratedGlobs: const ['lib/src/l10n/strings_*.dart'],
         translations: [(dartFile: _strings, arbFile: 'lib/l10n/en.arb')],
       ),
@@ -101,18 +106,53 @@ dynamic get strings => Strings.of(1);
     });
   }
 
-  test(
-    'keeps a message that other packages reach through a class of a locale in a generated file',
-    () async {
-      check(
-        await unusedMessages(const {
-          'lib/api.g.dart': '''
+  const unscanned = {
+    'the class of a locale': '''
 import 'src/l10n/strings_en.dart';
 
 StringsEn english() => StringsEn();
 ''',
-        }),
-      ).isEmpty;
-    },
-  );
+    'a function that returns the localizations class': '''
+import 'src/l10n/strings.dart';
+
+final strings = lookupStrings();
+''',
+    'a class that a marker keeps': '''
+import 'src/wrapper.dart';
+
+Wrapper wrapper() => Wrapper();
+''',
+  };
+  const wrapper = {
+    'lib/src/wrapper.dart': '''
+import 'l10n/strings.dart';
+
+// ciach:ignore
+class Wrapper {
+  Strings get strings => lookupStrings();
+}
+''',
+  };
+  for (final MapEntry(key: name, value: api) in unscanned.entries) {
+    test(
+      'keeps a message that a generated file exposes through $name',
+      () async {
+        check(
+          await unusedMessages({...wrapper, 'lib/api.g.dart': api}),
+        ).isEmpty;
+      },
+    );
+  }
+
+  test('keeps a message that an excluded file exposes', () async {
+    check(
+      await unusedMessages(
+        {
+          'lib/api.dart':
+              unscanned['a function that returns the localizations class']!,
+        },
+        excludeGlobs: const ['lib/api.dart'],
+      ),
+    ).isEmpty;
+  });
 }

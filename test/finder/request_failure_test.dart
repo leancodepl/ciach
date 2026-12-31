@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
+import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/scaffolding.dart';
@@ -29,6 +30,7 @@ void main() {
     Directory? serverDir,
     bool transitive = true,
     List<String> exportedPackages = const [],
+    List<Translations> translations = const [],
   }) => Ciach(
     .new(
       rootPath: writeTempPackage('pkg', files).path,
@@ -41,6 +43,7 @@ void main() {
       ),
       transitive: transitive,
       exportedPackages: exportedPackages,
+      translations: translations,
     ),
   ).run();
 
@@ -80,6 +83,33 @@ class Unused {}
             ..contains((name: 'Circle', location: 'lib/a.dart:3:21'))
             ..contains((name: 'Tile', location: 'lib/a.dart:4:35')),
         );
+    },
+  );
+
+  test(
+    'keeps the messages of an exported package when the server cannot give the semantic tokens of its API',
+    () async {
+      final result = await scan(
+        {
+          'lib/api.dart': '''
+import 'src/strings.dart';
+class Custom extends Strings {}
+''',
+          'lib/src/strings.dart': '''
+class Strings {
+  String get save => '';
+}
+''',
+        },
+        method: 'textDocument/semanticTokens/full',
+        failingFile: 'lib/api.dart',
+        exportedPackages: const ['**'],
+        translations: const [
+          (dartFile: 'lib/src/strings.dart', arbFile: 'en.arb'),
+        ],
+      );
+
+      check(result).unused.qualifiedNames.isEmpty;
     },
   );
 

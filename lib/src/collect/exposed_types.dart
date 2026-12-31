@@ -216,6 +216,13 @@ final class ExposedTypes {
       path,
       () => _sources.semanticTokensOf(_client, path),
     );
+    // The request for the tokens failed: [node] has at least a name.
+    if (tokens.isEmpty) {
+      throw _UnreadFile(
+        path,
+        const .new('textDocument/semanticTokens/full', 'no semantic tokens'),
+      );
+    }
     return switch (node.element) {
       OutlineElement(isUnnamedExtension: true) => const [],
       OutlineElement(

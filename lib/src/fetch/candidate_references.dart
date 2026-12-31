@@ -91,9 +91,10 @@ final class CandidateReferences {
       reachable = await .find(
         exposedTypes: exposedTypes,
         sources: _sources,
-        readPaths: scannedPaths.union(translationFiles),
+        scannedPaths: scannedPaths.union(translationFiles),
+        openedPaths: openedPaths,
         api: api,
-        refsByCandidate: {...first, ...await _typesIn(translationFiles)},
+        refsByCandidate: {...first, ...await _declarationsIn(translationFiles)},
       );
     } else {
       reachable = null;
@@ -124,24 +125,26 @@ final class CandidateReferences {
     );
   }
 
-  /// Returns the types that [files] declare, with their references, or nothing
-  /// when the server fails to answer for one of them.
-  Future<Map<Candidate, List<Location>>> _typesIn(Set<String> files) async {
-    final List<Candidate> types;
+  /// Returns the top-level declarations in [files] with their references, or
+  /// nothing when the server fails to answer for one of them.
+  Future<Map<Candidate, List<Location>>> _declarationsIn(
+    Set<String> files,
+  ) async {
+    final List<Candidate> declarations;
     try {
-      types = [
+      declarations = [
         for (final path in files)
           for (final node in (await _client.outline(File(path).uri)).children)
             Candidate(path: path, symbol: node.symbol, outline: node),
-      ].where((declaration) => declaration.isType).toList();
+      ];
     } on LspRequestException {
       return const {};
     }
     final refs = await _fetch.referencesWithTokensOf(
-      types,
+      declarations,
       totalFiles: files.length,
     );
-    return refs.length == types.length ? refs : const {};
+    return refs.length == declarations.length ? refs : const {};
   }
 
   /// Returns the references of [unsettled], the members that no other package
