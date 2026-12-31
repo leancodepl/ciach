@@ -53,9 +53,9 @@ final class ReferenceFetch {
   /// comments may mention them.
   final uncheckedTypes = <Candidate>[];
 
-  /// The uses in redirecting factories and through mixin application classes,
-  /// which the server may not report. Every request for references adds them to
-  /// its result.
+  /// The uses in redirecting factories, through mixin application classes and
+  /// by primary constructors, which the server may not report. Every request for
+  /// references adds them to its result.
   final List<Map<DeclarationPosition, List<Location>>> unreportedUses;
 
   /// Whether [unreportedUses] has a use of [candidate].
