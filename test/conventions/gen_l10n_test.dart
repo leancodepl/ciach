@@ -13,11 +13,11 @@ import '../support/temp_dir.dart';
 
 void main() {
   test(
-    '`generatedWith` finds the locales of a template with two extensions',
+    '`generatedWith` finds only the locales of a template with two extensions',
     () {
       final dir = createTempDir()
         ..write('strings.gen.dart', '''
-import 'strings.dart';
+import 'strings_helpers.dart';
 import 'strings_en.gen.dart';
 import 'strings_pl.gen.dart' deferred as strings_pl;
 ''');

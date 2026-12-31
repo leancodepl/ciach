@@ -34,28 +34,33 @@ extension TranslationFiles on FinderOptions {
 /// [template], which is a POSIX path. The locale goes before the first dot of
 /// the file name: `strings_en.gen.dart` belongs to `strings.gen.dart`.
 String localesGlob(String template) {
-  final stem = _stemOf(template);
-  final extensions = p.posix.basename(template).substring(stem.length);
+  final (:stem, :extensions) = _splitName(template);
   final directory = escapeGlob(p.posix.dirname(template));
   return '$directory/${escapeGlob(stem)}_*${escapeGlob(extensions)}';
 }
 
-/// Returns the name of the file at [path] up to its first dot.
-String _stemOf(String path) => p.basename(path).split('.').first;
+/// Splits the name of the file at [path] before its first dot, such as
+/// `strings.gen.dart` into `strings` and `.gen.dart`.
+({String stem, String extensions}) _splitName(String path) {
+  final name = p.basename(path);
+  final stem = name.split('.').first;
+  return (stem: stem, extensions: name.substring(stem.length));
+}
 
 /// Returns the file at [template] and the files of the locales, which it
-/// imports. Their names start with the name of [template] up to its first dot.
-/// An import with another name can come from the `header` option of `gen-l10n`,
+/// imports. In a file name such as `strings_en.gen.dart`, the locale goes
+/// before the first dot of the name of [template]. An import with another name can come from the `header` option of `gen-l10n`,
 /// and may use messages.
 Iterable<String> generatedWith(String template) sync* {
   yield template;
-  final prefix = p.join(p.dirname(template), '${_stemOf(template)}_');
+  final (:stem, :extensions) = _splitName(template);
+  final prefix = p.join(p.dirname(template), '${stem}_');
   for (final directive in Directive.importsIn(
     File(template).readAsStringSync(),
   )) {
     yield* directive.uris
         .map((uri) => p.normalize(p.join(p.dirname(template), uri)))
-        .where((path) => path.startsWith(prefix));
+        .where((path) => path.startsWith(prefix) && path.endsWith(extensions));
   }
 }
 
