@@ -34,27 +34,25 @@ extension TranslationFiles on FinderOptions {
 /// [template], which is a POSIX path. The locale goes before the first dot of
 /// the file name: `strings_en.gen.dart` belongs to `strings.gen.dart`.
 String localesGlob(String template) {
-  final (:stem, :extensions) = _splitName(template);
-  final directory = escapeGlob(p.posix.dirname(template));
-  return '$directory/${escapeGlob(stem)}_*${escapeGlob(extensions)}';
+  final (:prefix, :extensions) = _aroundLocale(template);
+  return '${escapeGlob(prefix)}*${escapeGlob(extensions)}';
 }
 
-/// Splits the name of the file at [path] before its first dot, such as
-/// `strings.gen.dart` into `strings` and `.gen.dart`.
-({String stem, String extensions}) _splitName(String path) {
-  final name = p.basename(path);
-  final stem = name.split('.').first;
-  return (stem: stem, extensions: name.substring(stem.length));
+/// Returns the paths of the files of the locales before and after the locale,
+/// such as `lib/strings_` and `.gen.dart` for `lib/strings.gen.dart`.
+({String prefix, String extensions}) _aroundLocale(String template) {
+  final name = p.basename(template);
+  final extensions = name.substring(name.split('.').first.length);
+  final stem = template.substring(0, template.length - extensions.length);
+  return (prefix: '${stem}_', extensions: extensions);
 }
 
 /// Returns the file at [template] and the files of the locales, which it
-/// imports. In a file name such as `strings_en.gen.dart`, the locale goes
-/// before the first dot of the name of [template]. An import with another name can come from the `header` option of `gen-l10n`,
-/// and may use messages.
+/// imports. An import with another name can come from the `header` option of
+/// `gen-l10n`, and may use messages.
 Iterable<String> generatedWith(String template) sync* {
   yield template;
-  final (:stem, :extensions) = _splitName(template);
-  final prefix = p.join(p.dirname(template), '${stem}_');
+  final (:prefix, :extensions) = _aroundLocale(template);
   for (final directive in Directive.importsIn(
     File(template).readAsStringSync(),
   )) {

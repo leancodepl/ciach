@@ -31,8 +31,7 @@ import 'package:path/path.dart' as p;
     'app_localizations.dart',
   );
   final templateArb = setting('template-arb-file', 'app_en.arb');
-  final dir = p.posix.normalize(outputDir);
-  final dartFile = p.posix.join(dir, outputFile);
+  final dartFile = p.posix.join(p.posix.normalize(outputDir), outputFile);
   return (
     template: (
       dartFile: dartFile,

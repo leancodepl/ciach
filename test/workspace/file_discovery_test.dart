@@ -140,9 +140,19 @@ void main() {
     check(discover(translations: translations))
       ..candidates.deepEquals(templates)
       ..warmOnly.deepEquals(['lib/a/strings_en.gen.dart']);
+  });
+
+  test('does not scan a file of `translations` that a glob matches', () {
+    tempDir.write('lib/strings.dart', 'abstract class Strings {}');
+
     check(
-      discover(translations: translations, additionalGenerated: ['lib/**']),
-    ).candidates.isEmpty;
+        discover(
+          translations: [(dartFile: 'lib/strings.dart', arbFile: 'en.arb')],
+          additionalGenerated: ['lib/**'],
+        ),
+      )
+      ..candidates.isEmpty
+      ..warmOnly.deepEquals(['lib/strings.dart']);
   });
 
   test('a file that `flutterfire configure` wrote is generated', () {
