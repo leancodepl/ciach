@@ -8,6 +8,7 @@
 library;
 
 import 'package:ciach/src/source/dart_tokens.dart';
+import 'package:ciach/src/util/extensions.dart';
 import 'package:collection/collection.dart';
 
 /// Neighboring tokens with the same bracket around them, such as an argument.
@@ -115,6 +116,13 @@ final class DeclarationTokens {
         token.lexeme == keyword &&
         !(token.next?.isAny(const {'=', ',', ';'}) ?? true),
   );
+
+  /// The name of the superclass in the `extends` clause: `Base` for
+  /// `class A extends p.Base<int> {}`.
+  Token? get superclassName => header
+      .firstWhereOrNull((token) => token.lexeme == 'extends')
+      ?.next
+      ?.let(typeNameOf);
 
   /// The `extends`, `with`, `implements` and `on` clauses of a type.
   Iterable<TypeClause> get clauses sync* {

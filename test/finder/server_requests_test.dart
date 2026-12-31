@@ -18,6 +18,7 @@ import 'package:test/scaffolding.dart';
 
 import '../support/checks.dart';
 import '../support/dart_executable.dart';
+import '../support/finder_log.dart';
 import '../support/server_messages.dart';
 import '../support/temp_package.dart';
 
@@ -352,6 +353,70 @@ void main() => print(Strings.of(1).usedInTest);
         'usedInDeadCode': true,
         'usedInTest': false,
       });
+    },
+  );
+
+  test(
+    'asks only once what a name refers to when an unneeded marker makes ciach scan again',
+    () async {
+      final warnings = finderLog(.WARNING);
+      final (:result, :requests, opened: _) = await scan(
+        {
+          'lib/l10n/strings.dart': '''
+import 'strings_en.dart';
+
+abstract class Strings {
+  static Strings of(Object context) => StringsEn();
+
+  String get hello;
+}
+''',
+          'lib/l10n/strings_en.dart': '''
+import 'package:requests/l10n/strings.dart';
+
+class StringsEn extends Strings {
+  @override
+  String get hello => '';
+}
+''',
+          'bin/main.dart': '''
+import 'package:requests/l10n/strings.dart';
+
+class _Greeter {
+  void greet() {}
+
+  // To find the uses of an operator, ciach changes the files that the server
+  // sees.
+  _Greeter operator +(int times) => this;
+}
+
+void main() => start();
+
+// ciach:ignore
+void start() {
+  print(Strings.of(1).hello);
+  (_Greeter() + 1).greet();
+}
+''',
+        },
+        translations: [
+          (dartFile: 'lib/l10n/strings.dart', arbFile: 'lib/l10n/en.arb'),
+        ],
+      );
+
+      check(result.unused).isEmpty;
+      check(warnings).length.equals(1);
+      check({
+        for (final use in ['hello);', 'greet();'])
+          use: requests
+              .where(
+                (r) =>
+                    r.method == 'textDocument/definition' &&
+                    r.file == 'bin/main.dart' &&
+                    r.text.startsWith(use),
+              )
+              .length,
+      }).deepEquals({'hello);': 1, 'greet();': 1});
     },
   );
 

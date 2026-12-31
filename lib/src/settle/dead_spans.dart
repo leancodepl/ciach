@@ -3,6 +3,7 @@ import 'package:ciach/src/model/unused_declaration.dart';
 import 'package:ciach/src/source/clause_entries.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
+import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:collection/collection.dart';
 import 'package:pro_lsp/pro_lsp.dart' show Location, Position, Range;
@@ -55,6 +56,28 @@ final class DeadSpans {
 
   final Map<String, List<_Span>> _byPath;
 
+  /// The spans of each file by the lines that they are on, so that a lookup
+  /// doesn't go through all the spans of the file.
+  late final _byLine = CachedMap<String, Map<int, List<_Span>>>((path) {
+    final byLine = <int, List<_Span>>{};
+    if (_byPath[path] case final spans?) {
+      for (final span in spans) {
+        final Range(:start, :end) = span.range;
+        for (var line = start.line; line <= end.line; line++) {
+          (byLine[line] ??= []).add(span);
+        }
+      }
+    }
+    return byLine;
+  });
+
+  /// The spans that contain [position] in the file at [path].
+  Iterable<_Span> _spansAt(String path, Position position) =>
+      _byLine[path][position.line]?.where(
+        (span) => span.range.contains(position),
+      ) ??
+      const [];
+
   /// How many findings these spans delete.
   int get length => {
     for (final spans in _byPath.values)
@@ -62,6 +85,9 @@ final class DeadSpans {
   }.length;
 
   bool get isEmpty => _byPath.isEmpty;
+
+  /// Whether the removal of a finding deletes something in the file at [path].
+  bool areIn(String path) => _byPath.containsKey(path);
 
   bool covers(String path, Position position) =>
       ownerOf(path, position) != null;
@@ -79,17 +105,12 @@ final class DeadSpans {
   /// name of a type at the start of its own clause entry, like `C` in
   /// `class A with C<T> {}`, has no owner.
   UnusedDeclaration? ownerOf(String path, Position position) {
-    final spans = _byPath[path];
-    if (spans == null) {
-      return null;
-    }
     _Span? outermost;
-    for (final span in spans) {
+    for (final span in _spansAt(path, position)) {
       // `--remove` deletes `C` with its entry, but if the name didn't count as
       // a reference, `C` would be reported as unused, and `--remove` would
       // leave the entry.
-      if (span.range.contains(position) &&
-          !(span.isClauseEntry && position == span.range.start) &&
+      if (!(span.isClauseEntry && position == span.range.start) &&
           (outermost == null || _isOutside(span.range, outermost.range))) {
         outermost = span;
       }
@@ -101,9 +122,7 @@ final class DeadSpans {
   /// [ownerOf], this includes the type whose clause entry starts at
   /// [position].
   Iterable<UnusedDeclaration> ownersOf(String path, Position position) => {
-    if (_byPath[path] case final spans?)
-      for (final span in spans)
-        if (span.range.contains(position)) span.owner,
+    for (final span in _spansAt(path, position)) span.owner,
   };
 
   /// The findings whose removal deletes one of [refs], in source order. A

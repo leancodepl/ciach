@@ -9,8 +9,8 @@
  */
 
 /// A scan as a pipeline: discover the files, collect the candidates, fetch
-/// their references, settle the verdicts. [Ciach] wires the stages, and each
-/// directory under `lib/src/` holds one part of the work:
+/// their references, settle the verdicts. [Ciach] and [DeclarationScanner] wire
+/// the stages, and each directory under `lib/src/` holds one part of the work:
 ///
 /// | Directory         | What it holds                                                         |
 /// |-------------------|-----------------------------------------------------------------------|
@@ -33,13 +33,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ciach/src/collect/candidate_collector.dart';
-import 'package:ciach/src/collect/candidates.dart';
-import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/conventions/conditional_imports.dart';
-import 'package:ciach/src/fetch/candidate_references.dart';
-import 'package:ciach/src/fetch/dynamic_uses.dart';
-import 'package:ciach/src/fetch/mixin_applications.dart';
-import 'package:ciach/src/fetch/redirecting_factories.dart';
 import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
@@ -48,11 +42,12 @@ import 'package:ciach/src/lsp/scan_again.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/model/finder_result.dart';
 import 'package:ciach/src/model/unused_declaration.dart';
+import 'package:ciach/src/settle/declaration_scanner.dart';
 import 'package:ciach/src/settle/never_read_fields.dart';
 import 'package:ciach/src/settle/reference_classifier.dart';
 import 'package:ciach/src/settle/settled.dart';
 import 'package:ciach/src/settle/settler.dart';
-import 'package:ciach/src/settle/unused_parameters.dart';
+import 'package:ciach/src/settle/unneeded_markers.dart';
 import 'package:ciach/src/settle/verdict.dart';
 import 'package:ciach/src/source/directives.dart';
 import 'package:ciach/src/source/ignore_markers.dart';
@@ -81,11 +76,12 @@ final _log = Logger('ciach.finder');
 /// `includeDeclaration: false`. An empty result means the declaration is unused.
 ///
 /// `Ciach` owns the server session and the pipeline (discover → collect →
-/// fetch → settle); each stage is a collaborator: [CandidateCollector] decides
-/// what to check, [ReferenceFetch] asks the server, [Settler] turns the answers
-/// into findings with [ReferenceClassifier] deciding used/unused, [Verdict]
-/// deciding how a dead candidate is reported, and the `conventions/` rules
-/// keeping framework-driven declarations alive.
+/// fetch → settle). [DeclarationScanner] runs the stages after the discovery.
+/// Each stage is a collaborator: [CandidateCollector] decides what to check,
+/// [ReferenceFetch] asks the server, [Settler] turns the answers into findings
+/// with [ReferenceClassifier] deciding used/unused, [Verdict] deciding how a
+/// dead candidate is reported, and the `conventions/` rules keeping
+/// framework-driven declarations alive.
 ///
 /// A run logs through `package:logging`, with loggers such as `ciach.finder`
 /// and `ciach.lsp`, and never configures the root logger: listen on
@@ -104,11 +100,6 @@ class Ciach {
   /// The candidate files with nothing but directives and comments, as they
   /// are opened.
   final _directiveOnly = <String>[];
-
-  late final _classifier = ReferenceClassifier(
-    _sources,
-    unusedUnionMembers: options.unusedUnionMembers,
-  );
 
   /// What other packages can import, when exported declarations are left out.
   late final PublicApi? _publicApi = options.exportedPackages.isEmpty
@@ -227,6 +218,7 @@ class Ciach {
     final Settled settled;
     final List<UnusedDeclaration> parameters;
     final int declarationsChecked;
+    final List<String> unneeded;
     final ({List<String> files, List<String> variants}) empty;
     try {
       if (analysisRoot != rootPath) {
@@ -278,140 +270,34 @@ class Ciach {
       await _analyzeDotDirs(client, opened);
       empty = _emptyFiles();
 
-      // Phase 1: collect candidate declarations, concurrently.
-      _log.info(
-        'Collecting declarations from ${plural(files.length, 'file', 'files')}…',
-      );
-      final exposedTypes = ExposedTypes(client, _sources);
-      final collector = CandidateCollector(
-        options: options,
+      final scanner = DeclarationScanner(
         client: client,
-        sources: _sources,
-        exposedTypes: exposedTypes,
+        files: files,
+        opened: opened,
+        dartFiles: _dartFiles,
         publicApi: _publicApi,
         conditionalImports: _conditionalImports,
-      );
-      final perFile = await mapPooled(
-        files,
-        options.concurrency,
-        (path) => opened.contains(path)
-            ? collector.collect(path)
-            : .value(const <Candidate>[]),
-      );
-      final collected = perFile.flattened
-          .where((c) => options.kinds.contains(c.reportedKind))
-          .toList();
-      collector.reportSkipped();
-      final scannedPaths = files.where(opened.contains).toSet();
-      final allCandidates = perFile.flattened.toList();
-      final mixinApplications = MixinApplications(
-        client: client,
         sources: _sources,
-        candidates: allCandidates,
         concurrency: options.concurrency,
-      );
-      final redirectingFactories = RedirectingFactories(
-        client: client,
-        sources: _sources,
-        mixinApplications: mixinApplications,
-        candidates: allCandidates,
-        concurrency: options.concurrency,
-      );
-      final fetch = ReferenceFetch(
-        client: client,
-        options: options,
-        sources: _sources,
-        unreportedUses: [
-          await redirectingFactories.usesIn(_dartFiles),
-          await mixinApplications.usesIn(_dartFiles),
-        ],
-      );
-
-      // Phase 2: check references for every candidate through a single global
-      // pool, so the server stays saturated instead of stalling between files.
-      final references = CandidateReferences(
-        client: client,
-        sources: _sources,
-        fetch: fetch,
-        publicApi: _publicApi,
-        analysisRoot: analysisRoot,
-        concurrency: options.concurrency,
-      );
-      final fetched = await references.of(
-        exposedTypes,
-        collected,
-        scannedPaths: scannedPaths,
-        openedPaths: opened,
-        totalFiles: files.length,
-      );
-      final withImplicitUses = await fetch.withImplicitUses(
-        fetched.refsByCandidate,
-        paths: _dartFiles,
         analysisRoot: analysisRoot,
       );
-      final refsByCandidate = _conditionalImports.share(
-        withImplicitUses,
-        collector.declaredInVariants,
-        _classifier,
-        onDropped: _logDropped,
-      );
-      declarationsChecked = refsByCandidate.length;
-
-      final dynamicUses = DynamicUses(
-        client: client,
-        sources: _sources,
-        files: _dartFiles,
-        concurrency: options.concurrency,
-      );
-
-      // Phase 3: settle the verdicts; with `transitive`, in rounds. The fields
-      // that code sets but never reads come last.
-      final settler = Settler(
-        options: options,
-        client: client,
-        sources: _sources,
-        classifier: _classifier,
-        fetch: fetch,
-        conditionalImports: _conditionalImports,
-        dynamicUses: dynamicUses,
-        enumIndexReads: .new(
-          client: client,
-          sources: _sources,
-          analyzedFiles: _dartFiles,
-          dynamicUses: dynamicUses,
-          concurrency: options.concurrency,
-        ),
-        superclasses: .new(client, mixinApplications),
-        fetched: .new(refsByCandidate, probed: fetched.probed),
-        scannedPaths: scannedPaths,
-        analysisRoot: analysisRoot,
-      );
-      settled = await settler.settle();
-
-      // Phase 4: the parameters that the bodies never read, and those that no
-      // call passes.
-      final unusedParameters = UnusedParameters(
-        sources: _sources,
-        fetch: fetch,
-        conditionalImports: _conditionalImports,
-        concurrency: options.concurrency,
-      );
-      parameters = await unusedParameters.findings(
-        client,
-        // With the kind `parameter`, the collector also returns the functions,
-        // methods and constructors of the kinds that the options leave out.
-        options.kinds.contains(parameterKind)
-            ? allCandidates.where(unusedParameters.reportsParametersOf).toList()
-            : const [],
-        [...settled.unused, ...settled.docOnly],
-        rootPath,
-        dynamicUses: dynamicUses,
-        scannedPaths: scannedPaths,
-      );
+      final scan = await scanner.scan(options, _sources);
+      scan.collector.reportSkipped();
+      settled = scan.settled;
+      parameters = scan.parameters;
+      declarationsChecked = scan.checked.length;
       await client.checkAnalysisNotRestarted();
+      unneeded = await _unneededMarkers(
+        scanner,
+        scan,
+        problems,
+        ignoredFiles: discovered.ignored.where(opened.contains).toList(),
+        client: client,
+      );
     } finally {
       await client.dispose();
     }
+    unneeded.forEach(_log.warning);
 
     return .new(
       unused: [
@@ -429,6 +315,40 @@ class Ciach {
       problems: problems.problems,
       emptiedContainers: settled.emptied,
     );
+  }
+
+  /// Returns a warning for each marker that is not needed. [scan] is the scan
+  /// with the markers, and [ignoredFiles] are the files that a marker keeps.
+  /// Returns none when the server fails, because the findings of [scan] are
+  /// worth more than the warnings.
+  Future<List<String>> _unneededMarkers(
+    DeclarationScanner scanner,
+    DeclarationScan scan,
+    ProblemCollector problems, {
+    required List<String> ignoredFiles,
+    required LspClient client,
+  }) async {
+    // A failed request can hide the finding that a marker prevents.
+    if (problems.problems.isNotEmpty) {
+      return const [];
+    }
+    final ownProblems = ProblemCollector(options.rootPath);
+    try {
+      final warnings = await ownProblems.collect(
+        () => UnneededMarkers(
+          scanner: scanner,
+          options: options,
+          sources: _sources,
+        ).warnings(scan.collector.keptByMarkers, ignoredFiles: ignoredFiles),
+      );
+      await client.checkAnalysisNotRestarted();
+      return ownProblems.problems.isEmpty ? warnings : const [];
+    } on UnansweredRequestException catch (e) {
+      _log.info('Stopped checking the markers: $e');
+    } on AnalysisServerExitedException catch (e) {
+      _log.info('Stopped checking the markers: $e');
+    }
+    return const [];
   }
 
   /// The empty candidate files, root-relative, with the conditional-import
@@ -451,13 +371,6 @@ class Ciach {
     }
     return (files: files, variants: variants);
   }
-
-  void _logDropped(Candidate candidate) => _log.fine(
-    'Skipped ${relativePosix(candidate.path, options.rootPath)}:'
-    '${candidate.symbol.selectionRange.start.line + 1} '
-    '${candidate.symbol.name}: its namesake in another conditional-import '
-    'variant is not checked.',
-  );
 
   /// Opens the files of the libraries of [files] that aren't [opened]. Their
   /// outlines show which private types of a scanned library a public

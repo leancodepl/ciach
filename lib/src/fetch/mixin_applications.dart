@@ -13,6 +13,7 @@
 library;
 
 import 'package:ciach/src/collect/candidates.dart';
+import 'package:ciach/src/fetch/reference_fetch.dart';
 import 'package:ciach/src/lsp/exceptions.dart';
 import 'package:ciach/src/lsp/lsp_client.dart';
 import 'package:ciach/src/lsp/problems.dart';
@@ -33,10 +34,12 @@ final class MixinApplications {
   MixinApplications({
     required LspClient client,
     required SourceIndex sources,
+    required ServerReferences serverReferences,
     required List<Candidate> candidates,
     required int concurrency,
   }) : _client = client,
        _sources = sources,
+       _serverReferences = serverReferences,
        _concurrency = concurrency,
        _constructors = candidates
            .where((candidate) => candidate.symbol.kind == .constructor)
@@ -44,6 +47,7 @@ final class MixinApplications {
 
   final LspClient _client;
   final SourceIndex _sources;
+  final ServerReferences _serverReferences;
   final int _concurrency;
   final List<Candidate> _constructors;
 
@@ -138,7 +142,7 @@ final class MixinApplications {
     if (!seen.add(name)) {
       return const {};
     }
-    final references = await _client.references(
+    final references = await _serverReferences.to(
       .parse(name.uri),
       name.range.start,
     );

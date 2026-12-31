@@ -27,14 +27,19 @@ final class TestFiles {
     'patrol_test',
   ];
 
+  /// Whether each file is a test file, by its absolute path.
+  late final _isTestFile = CachedMap<String, bool>(
+    (path) =>
+        _packages
+            .packageRootOf(p.dirname(path))
+            ?.let(_directoriesOf.get)
+            .any((directory) => p.isWithin(directory, path)) ??
+        false,
+  );
+
   /// Whether the file at the absolute [path] is a test file of the package
   /// that contains it.
-  bool contains(String path) =>
-      _packages
-          .packageRootOf(p.dirname(path))
-          ?.let(_directoriesOf.get)
-          .any((directory) => p.isWithin(directory, path)) ??
-      false;
+  bool contains(String path) => _isTestFile[path];
 
   List<String> _directories(String packageRoot) => [
     for (final directory in [

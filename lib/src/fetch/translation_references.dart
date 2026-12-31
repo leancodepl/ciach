@@ -167,9 +167,9 @@ final class TranslationReferences {
   /// localizations class.
   Future<bool> _isDirectUse(_Mention mention) async =>
       mention.isOfMember &&
-      (await _fetch.definitions[mention.location]).any(
-        mention.message.isNamedAt,
-      );
+      (await _fetch.definitionsOf(
+        mention.location,
+      )).any(mention.message.isNamedAt);
 
   /// Whether [mention] refers to its message or to an override of it, or `null`
   /// when the server can't tell.
@@ -181,7 +181,7 @@ final class TranslationReferences {
       if (!mention.isOfMember) {
         return false;
       }
-      final declarations = await _fetch.definitions[mention.location];
+      final declarations = await _fetch.definitionsOf(mention.location);
       if (declarations.isEmpty) {
         return null;
       }

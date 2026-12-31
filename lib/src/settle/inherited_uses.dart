@@ -33,8 +33,7 @@ final class InheritedUses {
     required ReferenceClassifier classifier,
     required Iterable<Candidate> candidates,
     required int concurrency,
-  }) : _client = client,
-       _fetch = fetch,
+  }) : _fetch = fetch,
        _late = late,
        _classifier = classifier,
        _lookup = .new(client),
@@ -42,7 +41,6 @@ final class InheritedUses {
        _names = {for (final candidate in candidates) candidate.namePosition},
        _pending = candidates.where((c) => c.isClassOrMixinMember).toSet();
 
-  final LspClient _client;
   final ReferenceFetch _fetch;
   final LateReferences _late;
   final ReferenceClassifier _classifier;
@@ -86,7 +84,7 @@ final class InheritedUses {
     }
     _pending.removeAll(unsure);
     final usesOf = await findInheritedMemberUses(
-      client: _client,
+      referencesTo: _fetch.serverReferencesTo,
       lookup: _lookup,
       members: unsure,
       isChecked: (member) =>

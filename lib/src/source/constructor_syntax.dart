@@ -41,17 +41,59 @@ ClassAlias? _classAliasOf(DeclarationTokens declaration) {
       : null;
 }
 
+/// The names of a class and of its superclass.
+typedef SubclassNames = ({Token subclass, Token superclass});
+
+/// Returns the classes among [declarations] whose primary constructor calls the
+/// unnamed constructor of the superclass without `super(…)`, such as
+/// `class Sub(super.x) extends Base;`.
+Iterable<SubclassNames> implicitSuperCallersIn(
+  Iterable<DeclarationTokens> declarations,
+) => declarations.map(_implicitSuperCallerOf).nonNulls;
+
+SubclassNames? _implicitSuperCallerOf(DeclarationTokens declaration) {
+  // Before `extends`, only a primary constructor has a parameter list.
+  final beforeExtends = declaration.header.takeWhile(
+    (token) => token.lexeme != 'extends',
+  );
+  final superclass = declaration.superclassName;
+  final subclass = beforeExtends
+      .skipWhile((token) => token.lexeme != 'class')
+      .skip(1)
+      .firstWhereOrNull((token) => token.lexeme != 'const');
+  if (superclass == null ||
+      subclass == null ||
+      beforeExtends.none((token) => token.lexeme == '(')) {
+    return null;
+  }
+  // The other constructors of such a class can't call `super(…)`.
+  final callsSuper = DeclarationTokens.from(
+    declaration.headerEnd?.inside,
+  ).expand(_superCallsIn).isNotEmpty;
+  return callsSuper ? null : (subclass: subclass, superclass: superclass);
+}
+
+/// The `super` of each `super(…)` and `super.named(…)` in the initializers of
+/// [constructor].
+Iterable<Token> _superCallsIn(DeclarationTokens constructor) =>
+    switch (constructor.headerEnd) {
+      Token(lexeme: ':') && final colon =>
+        TokenRange(colon, constructor.range.last).tokens.where(
+          (token) =>
+              token.lexeme == 'super' &&
+              token.previous!.isAny(const {':', ','}),
+        ),
+      _ => const [],
+    };
+
 extension ConstructorSyntax on DartTokens {
   /// The names of the superclass constructors that constructors call, such as
   /// `named` in `Sub() : super.named();`.
   Iterable<Token> get superConstructorNames => _declarationsInTypes
-      .where((declaration) => declaration.headerEnd?.lexeme == ':')
-      .expand((declaration) => declaration.headerEnd!.siblings)
-      .where((token) => token.isAny(const {':', ','}))
+      .expand(_superCallsIn)
       .map(
         (token) => switch (token.next) {
-          Token(lexeme: 'super', next: Token(lexeme: '.', next: final name)) =>
-            name,
+          Token(lexeme: '.', next: final name) => name,
           _ => null,
         },
       )

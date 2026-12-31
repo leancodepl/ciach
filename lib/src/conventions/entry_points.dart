@@ -118,8 +118,6 @@ sealed class EntryPoint {
     String annotation, {
     required String package,
     List<String> files = const [],
-    // Code that imports ciach can pass it, although no call here does.
-    // ciach:ignore
     String reason = _configReason,
   }) {
     if (annotation.startsWith('@')) {
