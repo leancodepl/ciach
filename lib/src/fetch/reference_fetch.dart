@@ -9,7 +9,6 @@ import 'package:ciach/src/lsp/problems.dart';
 import 'package:ciach/src/model/finder_options.dart';
 import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
-import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/concurrency.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/log.dart';
@@ -29,6 +28,7 @@ final class ServerReferences {
 
   final LspClient _client;
   final _requested = AnswerCache<(Uri, Position), List<Location>>();
+  final _definitions = AnswerCache<Location, List<Location>>();
 
   /// The results of [foundBy], or `null` for a declaration whose uses can't be
   /// found.
@@ -36,15 +36,16 @@ final class ServerReferences {
 
   /// The declarations that the name at a location refers to, or an empty list
   /// when the server can't resolve the name.
-  late final definitions = CachedMap<Location, Future<List<Location>>>((
-    name,
-  ) async {
+  Future<List<Location>> definitionsOf(Location name) async {
     try {
-      return await _client.definition(.parse(name.uri), name.range.start);
+      return await _definitions.get(
+        name,
+        () => _client.definition(.parse(name.uri), name.range.start),
+      );
     } on LspRequestException {
       return const [];
     }
-  });
+  }
 
   /// Returns the uses of [declarations] that [find] finds, without the
   /// declarations whose uses it can't find. [find] sends unsaved changes to the
@@ -130,8 +131,8 @@ final class ReferenceFetch {
 
   /// The declarations that the name at a location refers to, or an empty list
   /// when the server can't resolve the name.
-  CachedMap<Location, Future<List<Location>>> get definitions =>
-      _serverReferences.definitions;
+  Future<List<Location>> definitionsOf(Location name) =>
+      _serverReferences.definitionsOf(name);
 
   /// Returns the server's full references of [candidates], with the semantic
   /// tokens of the files that they are in cached.
