@@ -11,6 +11,8 @@ import 'package:checks/checks.dart';
 import 'package:ciach/ciach.dart';
 import 'package:test/scaffolding.dart';
 
+import '../support/proxy_dart.dart';
+import '../support/temp_dir.dart';
 import '../support/temp_package.dart';
 
 const _strings = 'lib/src/l10n/strings.dart';
@@ -35,6 +37,7 @@ void main() {
   Future<List<String>> unusedMessages(
     Map<String, String> api, {
     List<String> excludeGlobs = const [],
+    String? dartExecutable,
   }) async {
     final root = writeTempPackage('translations', {
       _strings: '''
@@ -71,6 +74,7 @@ void showPage() => print(Strings.of(1).used);
         rootPath: root.path,
         exportedPackages: const ['**'],
         excludeGlobs: excludeGlobs,
+        dartExecutable: dartExecutable,
         additionalGeneratedGlobs: const ['lib/src/l10n/strings_*.dart'],
         translations: [(dartFile: _strings, arbFile: 'lib/l10n/en.arb')],
       ),
@@ -157,4 +161,27 @@ Wrapper wrapper() => Wrapper();
       ),
     ).isEmpty;
   });
+
+  test(
+    'keeps a message when the server cannot give the semantic tokens of a file that exposes it',
+    () async {
+      check(
+        await unusedMessages(
+          const {
+            'lib/api.dart': '''
+import 'src/l10n/strings_en.dart';
+
+class Custom extends StringsEn {}
+''',
+          },
+          dartExecutable: proxyDart(
+            createTempDir(),
+            method: 'textDocument/semanticTokens/full',
+            failingFile: 'lib/api.dart',
+          ),
+        ),
+      ).isEmpty;
+    },
+    testOn: '!windows',
+  );
 }
