@@ -19,8 +19,10 @@ import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/source/symbols.dart';
 import 'package:ciach/src/util/cached_map.dart';
 import 'package:ciach/src/util/extensions.dart';
+import 'package:ciach/src/util/parsers.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:collection/collection.dart';
+import 'package:petitparser/petitparser.dart' hide Token;
 import 'package:pro_lsp/pro_lsp.dart' show Position;
 
 /// The members of a private type that other libraries can reach through a
@@ -429,7 +431,7 @@ final class ExposedTypes {
         : const {};
   }
 
-  static final _word = RegExp(r'[\w$]+');
+  static final _word = identifierPart().plus().toPattern();
 
   /// Whether the server infers the type of [element], a variable without a
   /// declared type.
