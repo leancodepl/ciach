@@ -15,6 +15,9 @@
   `class Fake implements Alias`, where `Alias` is a `typedef` of the
   localizations class.
   ([#284](https://github.com/leancodepl/ciach/pull/284))
+- Report the unused translations of a package in `exported-packages` when no
+  other package can use its localizations class.
+  ([#290](https://github.com/leancodepl/ciach/pull/290))
 
 ## 0.9.0
 

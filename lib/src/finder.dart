@@ -341,6 +341,7 @@ class Ciach {
         exposedTypes,
         collected,
         scannedPaths: scannedPaths,
+        openedPaths: opened,
         totalFiles: files.length,
       );
       final withImplicitUses = await fetch.withImplicitUses(

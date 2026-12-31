@@ -21,14 +21,14 @@ final class ReachableTypes {
   static Future<ReachableTypes> find({
     required ExposedTypes exposedTypes,
     required SourceIndex sources,
-    required Set<String> scannedPaths,
+    required Set<String> readPaths,
     required PublicApi api,
     required Map<Candidate, List<Location>> refsByCandidate,
   }) async {
     bool isNamedOutside(Location loc) {
       final path = SourceIndex.pathOf(loc.uri);
       return api.isImportable(path) &&
-          !scannedPaths.contains(path) &&
+          !readPaths.contains(path) &&
           !sources.isDocReference(loc);
     }
 
@@ -36,7 +36,7 @@ final class ReachableTypes {
         exposedTypes.nameIn(type.path, type.key.name);
     final types = refsByCandidate.keys.where((candidate) => candidate.isType);
     final reached = await exposedTypes.reachableIn(
-      scannedPaths,
+      readPaths,
       isVisible: api.exposes,
       roots: {
         for (final type in types)
