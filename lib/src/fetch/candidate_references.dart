@@ -87,12 +87,10 @@ final class CandidateReferences {
           for (final message in messages) message.parent!,
         },
         exposedTypes: exposedTypes,
-        sources: _sources,
         readPaths: {
           ...scannedPaths,
           // The server gives no outline of a file that isn't open.
-          for (final template in {for (final message in messages) message.path})
-            ...generatedWith(template).where(openedPaths.contains),
+          ...generatedFilesOf(messages).where(openedPaths.contains),
         },
         analysisRoot: _analysisRoot,
         api: api,

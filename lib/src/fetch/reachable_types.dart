@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/collect/top_level_name.dart';
-import 'package:ciach/src/source/source_index.dart';
 import 'package:ciach/src/workspace/packages.dart';
 import 'package:ciach/src/workspace/public_api.dart';
 
@@ -24,27 +23,22 @@ final class ReachableTypes {
   static Future<ReachableTypes> find(
     Iterable<Candidate> types, {
     required ExposedTypes exposedTypes,
-    required SourceIndex sources,
     required Set<String> readPaths,
     required String analysisRoot,
     required PublicApi api,
   }) async {
-    final Set<TopLevelName> namedOutside;
+    final Set<TopLevelName>? reached;
     try {
-      namedOutside = {
-        for (final path in allDartFilesUnder(analysisRoot))
-          if (api.isImportable(path) && !readPaths.contains(path))
-            for (final token in sources.tokens(path).all)
-              if (token.isWord) exposedTypes.nameIn(path, token.lexeme),
-      };
+      reached = await exposedTypes.reachableIn(
+        readPaths,
+        isVisible: api.exposes,
+        unreadFiles: allDartFilesUnder(
+          analysisRoot,
+        ).difference(readPaths).where(api.isImportable),
+      );
     } on FileSystemException {
       return ._(const {});
     }
-    final reached = await exposedTypes.reachableIn(
-      readPaths,
-      isVisible: api.exposes,
-      roots: namedOutside,
-    );
     if (reached == null) {
       return ._(const {});
     }

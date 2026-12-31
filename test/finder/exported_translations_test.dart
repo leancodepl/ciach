@@ -15,6 +15,18 @@ import '../support/temp_package.dart';
 
 const _strings = 'lib/src/l10n/strings.dart';
 
+const _returnsLocaleClass = '''
+import 'src/l10n/strings_en.dart';
+
+StringsEn english() => StringsEn();
+''';
+
+const _callsLookup = '''
+import 'src/l10n/strings.dart';
+
+final strings = lookupStrings();
+''';
+
 /// Checks which messages of `gen-l10n` ciach reports in a package in
 /// `exported-packages`.
 void main() {
@@ -85,11 +97,7 @@ extension StringsOf on Object {
   Strings get strings => Strings.of(this);
 }
 ''',
-    'a function that returns the class of a locale': '''
-import 'src/l10n/strings_en.dart';
-
-StringsEn english() => StringsEn();
-''',
+    'a function that returns the class of a locale': _returnsLocaleClass,
     'a subclass': '''
 import 'src/l10n/strings_en.dart';
 
@@ -106,25 +114,24 @@ dynamic get strings => Strings.of(1);
     });
   }
 
-  const unscanned = {
-    'the class of a locale': '''
-import 'src/l10n/strings_en.dart';
+  for (final MapEntry(key: name, value: api) in const {
+    'the class of a locale': _returnsLocaleClass,
+    'a function that returns the localizations class': _callsLookup,
+  }.entries) {
+    test(
+      'keeps a message that a generated file exposes through $name',
+      () async {
+        check(await unusedMessages({'lib/api.g.dart': api})).isEmpty;
+      },
+    );
+  }
 
-StringsEn english() => StringsEn();
-''',
-    'a function that returns the localizations class': '''
-import 'src/l10n/strings.dart';
-
-final strings = lookupStrings();
-''',
-    'a class that a marker keeps': '''
-import 'src/wrapper.dart';
-
-Wrapper wrapper() => Wrapper();
-''',
-  };
-  const wrapper = {
-    'lib/src/wrapper.dart': '''
+  test(
+    'keeps a message that a generated file exposes through a class that a marker keeps',
+    () async {
+      check(
+        await unusedMessages(const {
+          'lib/src/wrapper.dart': '''
 import 'l10n/strings.dart';
 
 // ciach:ignore
@@ -132,25 +139,20 @@ class Wrapper {
   Strings get strings => lookupStrings();
 }
 ''',
-  };
-  for (final MapEntry(key: name, value: api) in unscanned.entries) {
-    test(
-      'keeps a message that a generated file exposes through $name',
-      () async {
-        check(
-          await unusedMessages({...wrapper, 'lib/api.g.dart': api}),
-        ).isEmpty;
-      },
-    );
-  }
+          'lib/api.g.dart': '''
+import 'src/wrapper.dart';
+
+Wrapper wrapper() => Wrapper();
+''',
+        }),
+      ).isEmpty;
+    },
+  );
 
   test('keeps a message that an excluded file exposes', () async {
     check(
       await unusedMessages(
-        {
-          'lib/api.dart':
-              unscanned['a function that returns the localizations class']!,
-        },
+        const {'lib/api.dart': _callsLookup},
         excludeGlobs: const ['lib/api.dart'],
       ),
     ).isEmpty;

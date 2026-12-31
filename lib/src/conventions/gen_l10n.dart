@@ -46,6 +46,12 @@ Iterable<String> generatedWith(String template) sync* {
   }
 }
 
+/// Returns the files that `gen-l10n` wrote for [messages].
+Set<String> generatedFilesOf(Iterable<Candidate> messages) => {
+  for (final template in {for (final message in messages) message.path})
+    ...generatedWith(template),
+};
+
 /// The static members and the field that `gen-l10n` writes into the
 /// localizations class next to the messages. A message can't share their
 /// names: Dart allows no instance member named like a static one.

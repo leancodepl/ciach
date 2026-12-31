@@ -117,10 +117,9 @@ final class TranslationReferences {
   Future<Set<String>?> _handwrittenFiles(List<Candidate> messages) async {
     final Set<String> files;
     try {
-      files = allDartFilesUnder(_analysisRoot).difference({
-        for (final template in {for (final message in messages) message.path})
-          ...generatedWith(template),
-      });
+      files = allDartFilesUnder(
+        _analysisRoot,
+      ).difference(generatedFilesOf(messages));
       await _fetch.semanticTokensOf(files);
     } on FileSystemException {
       return null;

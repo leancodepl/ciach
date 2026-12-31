@@ -95,16 +95,20 @@ final class ExposedTypes {
 
   /// Returns the declarations in [files] that code outside them can't name
   /// but can reach, where [isVisible] tells whether outside code can name a
-  /// top-level declaration of a file, and [roots] are declarations that
-  /// outside code reaches in another way. Returns `null` when a file can't be
-  /// read.
+  /// top-level declaration of a file. Outside code also reaches each
+  /// declaration that [unreadFiles] name. Returns `null` when the server can't
+  /// read a file.
   Future<Set<TopLevelName>?> reachableIn(
     Set<String> files, {
     required bool Function(String path, String name) isVisible,
-    Set<TopLevelName> roots = const {},
+    Iterable<String> unreadFiles = const [],
   }) async {
     try {
-      return (await _reachedIn(files, isVisible, roots: roots)).keys.toSet();
+      return (await _reachedIn(
+        files,
+        isVisible,
+        unreadFiles: unreadFiles,
+      )).keys.toSet();
     } on _UnreadFile catch (e) {
       recordProblem(_unreadApi, e.cause, path: e.path);
       return null;
@@ -143,15 +147,15 @@ final class ExposedTypes {
   }
 
   /// Returns the declarations in [files] that outside code can't name but
-  /// can reach, and which members of each it reaches. Outside code reaches
-  /// [roots] in another way.
+  /// can reach, and which members of each it reaches. Outside code also
+  /// reaches each declaration that [unreadFiles] name.
   ///
   /// Starts from the declarations that outside code can name, and reads a
   /// declaration only once outside code reaches it.
   Future<Map<TopLevelName, ExposedMembers>> _reachedIn(
     Set<String> files,
     bool Function(String path, String name) isVisible, {
-    Set<TopLevelName> roots = const {},
+    Iterable<String> unreadFiles = const [],
   }) async {
     final declarations = [
       for (final path in files)
@@ -176,7 +180,8 @@ final class ExposedTypes {
     for (
       Iterable<_Mention> mentions = [
         ...await _mentionsByAll(visible, scope),
-        for (final root in roots) ?scope.lookUp(root)?.let(_Mention.new),
+        for (final path in unreadFiles)
+          ..._namesInFile(path, scope).map(_Mention.new),
       ];
       mentions.isNotEmpty;
     ) {
@@ -212,11 +217,8 @@ final class ExposedTypes {
     _Scope scope,
   ) async {
     final _Declaration(:path, :node) = declaration;
-    final tokens = await _reading(
-      path,
-      () => _sources.semanticTokensOf(_client, path),
-    );
-    // The request for the tokens failed: [node] has at least a name.
+    final tokens = await _sources.semanticTokensOf(_client, path);
+    // A file with a declaration has tokens, so the request for them failed.
     if (tokens.isEmpty) {
       throw _UnreadFile(
         path,
@@ -418,6 +420,17 @@ final class ExposedTypes {
         ?scope.lookUp(nameIn(path, name)),
   };
 
+  /// Returns the declarations of [scope] that the file at [path] names. Only a
+  /// file with such a name is tokenized, which is slow for thousands of files.
+  Set<TopLevelName> _namesInFile(String path, _Scope scope) {
+    final content = _sources.content(path);
+    return _word.allMatches(content).any((word) => scope.hasName(word[0]!))
+        ? _namesIn(path, content, scope, anyLibrary: false)
+        : const {};
+  }
+
+  static final _word = RegExp(r'[\w$]+');
+
   /// Whether the server infers the type of [element], a variable without a
   /// declared type.
   static bool _isInferred(OutlineElement element) => switch (element) {
@@ -447,6 +460,8 @@ final class _Scope {
   final Set<TopLevelName> hidden;
 
   late final _byName = hidden.groupSetsBy((name) => name.name);
+
+  bool hasName(String name) => _byName.containsKey(name);
 
   /// Returns [name] when it is one of [hidden].
   TopLevelName? lookUp(TopLevelName name) =>
