@@ -58,6 +58,7 @@ final class CandidateReferences {
     ExposedTypes exposedTypes,
     List<Candidate> collected, {
     required Set<String> scannedPaths,
+    required Set<String> openedPaths,
     required int totalFiles,
   }) async {
     // The messages and the members wait for the references of their types.
@@ -81,11 +82,21 @@ final class CandidateReferences {
 
     final reachable = await _publicApi?.let(
       (api) => ReachableTypes.find(
+        {
+          ...first.keys.where((candidate) => candidate.isType),
+          for (final message in messages) message.parent!,
+        },
         exposedTypes: exposedTypes,
-        sources: _sources,
-        scannedPaths: scannedPaths,
+        readPaths: {
+          ...scannedPaths,
+          // The classes of the locales extend the class of the messages. If
+          // these files were only searched for uses, that class would count as
+          // reachable, and no message would be reported. A file that isn't
+          // open is only searched, because the server gives no outline of it.
+          ...generatedFilesOf(messages).where(openedPaths.contains),
+        },
+        analysisRoot: _analysisRoot,
         api: api,
-        refsByCandidate: first,
       ),
     );
     final ofMembers = await _ofMembers(

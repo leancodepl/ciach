@@ -21,6 +21,9 @@
 - Stop reporting, and deleting with `--remove`, a superclass constructor that a
   primary constructor calls without `super(…)`.
   ([#289](https://github.com/leancodepl/ciach/pull/289))
+- Report the unused translations of a package in `exported-packages` when no
+  other package can use its localizations class.
+  ([#291](https://github.com/leancodepl/ciach/pull/291))
 
 ## 0.9.0
 

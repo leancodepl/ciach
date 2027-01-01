@@ -200,6 +200,7 @@ final class DeclarationScanner {
       _exposedTypes,
       collected,
       scannedPaths: scannedPaths,
+      openedPaths: _opened,
       totalFiles: files.length,
     );
     final withImplicitUses = await fetch.withImplicitUses(
