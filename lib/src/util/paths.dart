@@ -8,6 +8,7 @@
  *     - mark-ai-provenance
  */
 
+import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:petitparser/petitparser.dart';
 
@@ -62,7 +63,7 @@ Iterable<String> selfAndAncestors(String dir) sync* {
 /// the stem `lib/strings` and the extensions `.gen.dart`.
 ({String stem, String extensions}) splitExtensions(String path) {
   final name = p.basename(path);
-  final extensions = name.substring(name.split('.').first.length);
+  final extensions = name.substring(name.indexOfOrNull('.') ?? name.length);
   final stem = path.substring(0, path.length - extensions.length);
   return (stem: stem, extensions: extensions);
 }
