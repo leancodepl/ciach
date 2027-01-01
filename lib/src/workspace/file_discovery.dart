@@ -91,8 +91,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
     options.includeGlobs.where((glob) => _namesDotDir(glob, scannedDirectory)),
   );
   final excludeGlobs = _globs(options.excludeGlobs);
-  final generatedGlobs = _globs(options.additionalGeneratedGlobs);
-  final scannedGenerated = _scannedGeneratedFiles(options);
+  final isLeftOut = _leftOutAsGenerated(options);
 
   final candidates = <String>[];
   final warmOnly = <String>[];
@@ -112,10 +111,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
     }
     // Read once, and only when a check needs it.
     late final source = readSource(path) ?? '';
-    if (!options.includeGenerated &&
-        (_matchesAny(generatedGlobs, relative) ||
-            !scannedGenerated.contains(relative) &&
-                _isGenerated(relative, () => source))) {
+    if (isLeftOut(relative, () => source)) {
       warmOnly.add(path);
       continue;
     }
@@ -197,6 +193,20 @@ bool Function(String path) excludedBy(FinderOptions options) {
 }
 
 bool _isDotDir(String name) => name.startsWith('.') && name != '.';
+
+/// Returns whether a scan with [options] leaves out the file at a path, whose
+/// source the second argument reads, because it is generated.
+bool Function(String relativePath, String Function() source)
+_leftOutAsGenerated(FinderOptions options) {
+  if (options.includeGenerated) {
+    return (_, _) => false;
+  }
+  final globs = _globs(options.additionalGeneratedGlobs);
+  final scanned = _scannedGeneratedFiles(options);
+  return (relativePath, source) =>
+      _matchesAny(globs, relativePath) ||
+      !scanned.contains(relativePath) && _isGenerated(relativePath, source);
+}
 
 /// Returns the generated files that are scanned, because what they declare comes
 /// from a file that people write, such as an ARB file.
