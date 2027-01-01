@@ -1,55 +1,51 @@
+import 'dart:io';
+
 import 'package:ciach/src/collect/candidates.dart';
 import 'package:ciach/src/collect/exposed_types.dart';
 import 'package:ciach/src/collect/top_level_name.dart';
-import 'package:ciach/src/source/reference_kinds.dart';
-import 'package:ciach/src/source/source_index.dart';
+import 'package:ciach/src/workspace/packages.dart';
 import 'package:ciach/src/workspace/public_api.dart';
-import 'package:pro_lsp/pro_lsp.dart' show Location;
 
 /// The types that no other package can hold an instance of, when
 /// `exported-packages` lists a package.
 ///
 /// A type is reachable when another package can import it, or when
 /// [ExposedTypes] finds that a declaration another package can import
-/// exposes it. A mention in an importable file whose declarations the scan
-/// doesn't collect, such as a generated file or one outside the scanned
-/// package, makes a type reachable too, and with it the types that it
-/// exposes.
+/// exposes it. An importable file whose declarations aren't read, such as a
+/// generated file or one outside the scanned package, makes every declaration
+/// that it uses reachable, and with it the types that they expose.
 final class ReachableTypes {
   ReachableTypes._(this._internal);
 
-  static Future<ReachableTypes> find({
+  /// Checks which of [types] are reachable. [readPaths] are the files whose
+  /// declarations are read, and the other files under [analysisRoot] are
+  /// searched for uses. When a file can't be read, every type is reachable.
+  static Future<ReachableTypes> find(
+    Iterable<Candidate> types, {
     required ExposedTypes exposedTypes,
-    required SourceIndex sources,
-    required Set<String> scannedPaths,
+    required Set<String> readPaths,
+    required String analysisRoot,
     required PublicApi api,
-    required Map<Candidate, List<Location>> refsByCandidate,
   }) async {
-    bool isNamedOutside(Location loc) {
-      final path = SourceIndex.pathOf(loc.uri);
-      return api.isImportable(path) &&
-          !scannedPaths.contains(path) &&
-          !sources.isDocReference(loc);
+    final Set<TopLevelName>? reached;
+    try {
+      reached = await exposedTypes.reachableIn(
+        readPaths,
+        isVisible: api.exposes,
+        unreadFiles: allDartFilesUnder(
+          analysisRoot,
+        ).difference(readPaths).where(api.isImportable),
+      );
+    } on FileSystemException {
+      return ._(const {});
     }
-
-    TopLevelName nameOf(Candidate type) =>
-        exposedTypes.nameIn(type.path, type.key.name);
-    final types = refsByCandidate.keys.where((candidate) => candidate.isType);
-    final reached = await exposedTypes.reachableIn(
-      scannedPaths,
-      isVisible: api.exposes,
-      roots: {
-        for (final type in types)
-          if (refsByCandidate[type]!.any(isNamedOutside)) nameOf(type),
-      },
-    );
     if (reached == null) {
       return ._(const {});
     }
     return ._({
       for (final type in types)
         if (!api.exposes(type.path, type.key.name) &&
-            !reached.contains(nameOf(type)))
+            !reached.contains(exposedTypes.nameIn(type.path, type.key.name)))
           type.key,
     });
   }
