@@ -92,7 +92,7 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
   );
   final excludeGlobs = _globs(options.excludeGlobs);
   final generatedGlobs = _globs(options.additionalGeneratedGlobs);
-  final templates = options.translations.map((t) => t.dartFile).toSet();
+  final scannedGenerated = _scannedGeneratedFiles(options);
 
   final candidates = <String>[];
   final warmOnly = <String>[];
@@ -114,7 +114,8 @@ DiscoveredDartFiles discoverDartFilesSplit(FinderOptions options) {
     late final source = readSource(path) ?? '';
     if (!options.includeGenerated &&
         (_matchesAny(generatedGlobs, relative) ||
-            _isGenerated(relative, () => source, templates: templates))) {
+            !scannedGenerated.contains(relative) &&
+                _isGenerated(relative, () => source))) {
       warmOnly.add(path);
       continue;
     }
@@ -197,17 +198,15 @@ bool Function(String path) excludedBy(FinderOptions options) {
 
 bool _isDotDir(String name) => name.startsWith('.') && name != '.';
 
+/// Returns the generated files that are scanned, because what they declare comes
+/// from a file that people write, such as an ARB file.
+Set<String> _scannedGeneratedFiles(FinderOptions options) => {
+  for (final translations in options.translations) translations.dartFile,
+};
+
 /// Whether the file at [relativePath] is generated: by its name, or by the
-/// banner atop its [source]. The `gen-l10n` [templates] don't count, because
-/// they are scanned for unused messages.
-bool _isGenerated(
-  String relativePath,
-  String Function() source, {
-  required Set<String> templates,
-}) {
-  if (templates.contains(relativePath)) {
-    return false;
-  }
+/// banner atop its [source].
+bool _isGenerated(String relativePath, String Function() source) {
   final name = p.basename(relativePath);
   if (_generatedSuffixes.any(name.endsWith)) {
     return true;
