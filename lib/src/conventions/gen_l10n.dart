@@ -34,17 +34,8 @@ extension TranslationFiles on FinderOptions {
 /// [template], which is a POSIX path. The locale goes before the first dot of
 /// the file name: `strings_en.gen.dart` belongs to `strings.gen.dart`.
 String localesGlob(String template) {
-  final (:prefix, :extensions) = _aroundLocale(template);
-  return '${escapeGlob(prefix)}*${escapeGlob(extensions)}';
-}
-
-/// Returns the paths of the files of the locales before and after the locale,
-/// such as `lib/strings_` and `.gen.dart` for `lib/strings.gen.dart`.
-({String prefix, String extensions}) _aroundLocale(String template) {
-  final name = p.basename(template);
-  final extensions = name.substring(name.split('.').first.length);
-  final stem = template.substring(0, template.length - extensions.length);
-  return (prefix: '${stem}_', extensions: extensions);
+  final (:stem, :extensions) = splitExtensions(template);
+  return '${escapeGlob(stem)}_*${escapeGlob(extensions)}';
 }
 
 /// Returns the file at [template] and the files of the locales, which it
@@ -52,13 +43,15 @@ String localesGlob(String template) {
 /// `gen-l10n`, and may use messages.
 Iterable<String> generatedWith(String template) sync* {
   yield template;
-  final (:prefix, :extensions) = _aroundLocale(template);
+  final (:stem, :extensions) = splitExtensions(template);
   for (final directive in Directive.importsIn(
     File(template).readAsStringSync(),
   )) {
     yield* directive.uris
         .map((uri) => p.normalize(p.join(p.dirname(template), uri)))
-        .where((path) => path.startsWith(prefix) && path.endsWith(extensions));
+        .where(
+          (path) => path.startsWith('${stem}_') && path.endsWith(extensions),
+        );
   }
 }
 

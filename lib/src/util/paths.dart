@@ -58,6 +58,15 @@ Iterable<String> selfAndAncestors(String dir) sync* {
   }
 }
 
+/// Splits [path] at the first dot of its file name: `lib/strings.gen.dart` into
+/// the stem `lib/strings` and the extensions `.gen.dart`.
+({String stem, String extensions}) splitExtensions(String path) {
+  final name = p.basename(path);
+  final extensions = name.substring(name.split('.').first.length);
+  final stem = path.substring(0, path.length - extensions.length);
+  return (stem: stem, extensions: extensions);
+}
+
 /// Returns a glob that matches only the path [literal].
 String escapeGlob(String literal) =>
     literal.replaceAllMapped(_globSyntax, (m) => '\\${m[0]}');

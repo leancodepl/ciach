@@ -28,4 +28,16 @@ void main() {
       }).deepEquals(expected);
     },
   );
+
+  test('`splitExtensions` splits a path at the first dot of its file name', () {
+    const expected = {
+      'lib/strings.dart': (stem: 'lib/strings', extensions: '.dart'),
+      'lib/strings.gen.dart': (stem: 'lib/strings', extensions: '.gen.dart'),
+      'lib.v2/strings.dart': (stem: 'lib.v2/strings', extensions: '.dart'),
+      'lib.v2/LICENSE': (stem: 'lib.v2/LICENSE', extensions: ''),
+    };
+    check({
+      for (final path in expected.keys) path: splitExtensions(path),
+    }).deepEquals(expected);
+  });
 }
