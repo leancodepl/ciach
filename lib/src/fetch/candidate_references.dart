@@ -89,7 +89,10 @@ final class CandidateReferences {
         exposedTypes: exposedTypes,
         readPaths: {
           ...scannedPaths,
-          // The server gives no outline of a file that isn't open.
+          // The classes of the locales extend the class of the messages. If
+          // these files were only searched for uses, that class would count as
+          // reachable, and no message would be reported. A file that isn't
+          // open is only searched, because the server gives no outline of it.
           ...generatedFilesOf(messages).where(openedPaths.contains),
         },
         analysisRoot: _analysisRoot,
