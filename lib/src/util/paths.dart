@@ -8,6 +8,7 @@
  *     - mark-ai-provenance
  */
 
+import 'package:ciach/src/util/extensions.dart';
 import 'package:path/path.dart' as p;
 import 'package:petitparser/petitparser.dart';
 
@@ -56,6 +57,15 @@ Iterable<String> selfAndAncestors(String dir) sync* {
   if (p.dirname(dir) case final parent when parent != dir) {
     yield* selfAndAncestors(parent);
   }
+}
+
+/// Splits [path] at the first dot of its file name: `lib/strings.gen.dart` into
+/// the stem `lib/strings` and the extensions `.gen.dart`.
+({String stem, String extensions}) splitExtensions(String path) {
+  final name = p.basename(path);
+  final extensions = name.substring(name.indexOfOrNull('.') ?? name.length);
+  final stem = path.substring(0, path.length - extensions.length);
+  return (stem: stem, extensions: extensions);
 }
 
 /// Returns a glob that matches only the path [literal].

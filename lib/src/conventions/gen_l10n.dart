@@ -30,19 +30,28 @@ extension TranslationFiles on FinderOptions {
   bool isTranslation(Candidate candidate) => translationsOf(candidate) != null;
 }
 
+/// Returns the glob of the files that `gen-l10n` writes for the locales next to
+/// [template], which is a POSIX path. The locale goes before the first dot of
+/// the file name: `strings_en.gen.dart` belongs to `strings.gen.dart`.
+String localesGlob(String template) {
+  final (:stem, :extensions) = splitExtensions(template);
+  return '${escapeGlob(stem)}_*${escapeGlob(extensions)}';
+}
+
 /// Returns the file at [template] and the files of the locales, which it
-/// imports. Their names start with the name of [template]. An import with
-/// another name can come from the `header` option of `gen-l10n`, and may use
-/// messages.
+/// imports. An import with another name can come from the `header` option of
+/// `gen-l10n`, and may use messages.
 Iterable<String> generatedWith(String template) sync* {
   yield template;
-  final prefix = '${p.withoutExtension(template)}_';
+  final (:stem, :extensions) = splitExtensions(template);
   for (final directive in Directive.importsIn(
     File(template).readAsStringSync(),
   )) {
     yield* directive.uris
         .map((uri) => p.normalize(p.join(p.dirname(template), uri)))
-        .where((path) => path.startsWith(prefix));
+        .where(
+          (path) => path.startsWith('${stem}_') && path.endsWith(extensions),
+        );
   }
 }
 

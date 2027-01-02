@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:checks/checks.dart';
+import 'package:ciach/src/conventions/gen_l10n.dart';
 import 'package:ciach/src/util/extensions.dart';
 import 'package:ciach/src/util/paths.dart';
 import 'package:ciach/src/workspace/file_discovery.dart';
@@ -23,6 +24,7 @@ void main() {
     List<String> exclude = const [],
     List<String> additionalGenerated = const [],
     bool includeGenerated = false,
+    List<Translations> translations = const [],
     String? globRoot,
   }) {
     final result = discoverDartFilesSplit(
@@ -33,6 +35,7 @@ void main() {
         excludeGlobs: exclude,
         additionalGeneratedGlobs: additionalGenerated,
         includeGenerated: includeGenerated,
+        translations: translations,
       ),
     );
     List<String> relative(List<String> paths) => [
@@ -119,6 +122,37 @@ void main() {
     check(discover(includeGenerated: true))
       ..candidates.deepEquals(['lib/model.dart', 'lib/model.g.dart'])
       ..warmOnly.isEmpty;
+  });
+
+  test('scans the files of `translations` that look generated', () {
+    tempDir
+      ..write('lib/a/strings.gen.dart', 'abstract class Strings {}')
+      ..write('lib/a/strings_en.gen.dart', 'class StringsEn {}')
+      ..write(
+        'lib/b/strings.dart',
+        '// GENERATED CODE - DO NOT MODIFY BY HAND\nabstract class Strings {}',
+      );
+    const templates = ['lib/a/strings.gen.dart', 'lib/b/strings.dart'];
+    final translations = [
+      for (final dartFile in templates) (dartFile: dartFile, arbFile: 'en.arb'),
+    ];
+
+    check(discover(translations: translations))
+      ..candidates.deepEquals(templates)
+      ..warmOnly.deepEquals(['lib/a/strings_en.gen.dart']);
+  });
+
+  test('does not scan a file of `translations` that a glob matches', () {
+    tempDir.write('lib/strings.dart', 'abstract class Strings {}');
+
+    check(
+        discover(
+          translations: [(dartFile: 'lib/strings.dart', arbFile: 'en.arb')],
+          additionalGenerated: ['lib/**'],
+        ),
+      )
+      ..candidates.isEmpty
+      ..warmOnly.deepEquals(['lib/strings.dart']);
   });
 
   test('a file that `flutterfire configure` wrote is generated', () {
